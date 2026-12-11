@@ -2669,8 +2669,8 @@ function attachAircraftCockpitAndRotorDetails(
   wrapper: THREE.Group,
   anim: ReturnType<typeof discoverAircraftAnimNodes>,
 ): void {
-  const isCrewedAircraft = kind === 'dornier228' || kind === 'gazelle' || kind === 'puma' || kind === 'medevacHeli';
-  if (isCrewedAircraft) {
+  const needsCockpitKit = kind === 'gazelle' || kind === 'puma' || kind === 'medevacHeli';
+  if (needsCockpitKit) {
     wrapper.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(wrapper);
     const width = Math.max(1.1, bounds.max.x - bounds.min.x);
