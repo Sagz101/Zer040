@@ -2215,16 +2215,20 @@ export function createGazelleHelicopter(textures: ProceduralTextureSet): Gazelle
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  const fuselageMat = new THREE.MeshStandardMaterial({
+  const fuselageMat = new THREE.MeshPhysicalMaterial({
     color: 0x3b593f,
-    roughness: 0.28,
-    metalness: 0.38,
-    envMapIntensity: 1.15,
+    roughness: 0.27,
+    metalness: 0.34,
+    envMapIntensity: 1.2,
+    clearcoat: 0.46,
+    clearcoatRoughness: 0.2,
   });
-  const stripeMat = new THREE.MeshStandardMaterial({
+  const stripeMat = new THREE.MeshPhysicalMaterial({
     color: 0xf2b705,
-    roughness: 0.4,
+    roughness: 0.36,
     metalness: 0.2,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.24,
   });
   const metalMat = new THREE.MeshStandardMaterial({
     color: 0x262b30,
@@ -2360,8 +2364,20 @@ export function createPumaHelicopter(textures: ProceduralTextureSet): PumaRig {
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4b5340, roughness: 0.32, metalness: 0.28, envMapIntensity: 1.15 });
-  const orangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.38 });
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4b5340,
+    roughness: 0.3,
+    metalness: 0.28,
+    envMapIntensity: 1.2,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.22,
+  });
+  const orangeMat = new THREE.MeshPhysicalMaterial({
+    color: 0xea580c,
+    roughness: 0.34,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.2,
+  });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.45, metalness: 0.65 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x122634,
@@ -2491,14 +2507,22 @@ export function createDornier228(textures: ProceduralTextureSet): DornierRig {
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  const whiteMat = new THREE.MeshStandardMaterial({
+  const whiteMat = new THREE.MeshPhysicalMaterial({
     color: 0xf4f4ef,
     roughnessMap: textures.vehicleRoughness,
     roughness: 0.22,
-    metalness: 0.22,
-    envMapIntensity: 1.2,
+    metalness: 0.2,
+    envMapIntensity: 1.25,
+    clearcoat: 0.52,
+    clearcoatRoughness: 0.16,
   });
-  const greenMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.42, metalness: 0.15 });
+  const greenMat = new THREE.MeshPhysicalMaterial({
+    color: 0x166534,
+    roughness: 0.38,
+    metalness: 0.16,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.2,
+  });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.35 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x20262b, roughness: 0.38, metalness: 0.75 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.92 });
