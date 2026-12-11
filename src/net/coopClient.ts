@@ -26,6 +26,7 @@ export interface CoopClientEvents {
 }
 
 const SESSION_PID_KEY = 'malawi_pursuit_session_pid_v1';
+const SESSION_TOKEN_KEY = 'zero40_multiplayer_session_token_v1';
 const SESSION_ROOM_KEY = 'malawi_pursuit_session_room_v1';
 
 function getOrCreatePlayerId(): string {
@@ -41,7 +42,8 @@ function getOrCreatePlayerId(): string {
 }
 
 export class CoopClient {
-  public readonly playerId: string;
+  public playerId: string;
+  private sessionToken: string | null = null;
   private ws: WebSocket | null = null;
   private events: CoopClientEvents;
   private currentRoomCode: string | null = null;
@@ -54,6 +56,7 @@ export class CoopClient {
     this.events = events;
     this.playerId = getOrCreatePlayerId();
     try {
+      this.sessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       this.currentRoomCode = sessionStorage.getItem(SESSION_ROOM_KEY);
     } catch {
       this.currentRoomCode = null;
@@ -103,9 +106,15 @@ export class CoopClient {
         const slot = (msg.slot as 1 | 2 | 3) || null;
         this.currentRoomCode = room.code;
         this.currentSlot = slot;
+        if (typeof msg.playerId === 'string' && msg.playerId.length > 0) this.playerId = msg.playerId;
+        if (typeof msg.sessionToken === 'string' && /^[a-f0-9]{64}$/.test(msg.sessionToken)) {
+          this.sessionToken = msg.sessionToken;
+        }
         this.lastRoom = room;
         try {
           sessionStorage.setItem(SESSION_ROOM_KEY, room.code);
+          sessionStorage.setItem(SESSION_PID_KEY, this.playerId);
+          if (this.sessionToken) sessionStorage.setItem(SESSION_TOKEN_KEY, this.sessionToken);
         } catch {
           // ignore
         }
@@ -131,7 +140,22 @@ export class CoopClient {
           totalCashReward: Number(msg.totalCashReward ?? 0),
         });
       } else if (type === 'error') {
-        this.events.onError(String(msg.message || 'Connection error'));
+        const message = String(msg.message || 'Connection error');
+        if (message.includes('session has expired')) {
+          this.currentRoomCode = null;
+          this.currentSlot = null;
+          this.sessionToken = null;
+          try {
+            sessionStorage.removeItem(SESSION_ROOM_KEY);
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      sessionStorage.removeItem(SESSION_PID_KEY);
+            sessionStorage.removeItem(SESSION_TOKEN_KEY);
+            sessionStorage.removeItem(SESSION_PID_KEY);
+          } catch {
+            // ignore
+          }
+        }
+        this.events.onError(message);
       }
     };
 
@@ -334,7 +358,7 @@ export class CoopClient {
 
   private send(data: Record<string, unknown>): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(data));
+      this.ws.send(JSON.stringify(this.sessionToken ? { ...data, sessionToken: this.sessionToken } : data));
     }
   }
 }
