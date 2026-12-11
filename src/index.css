@@ -170,3 +170,49 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Component-level hierarchy and depth */
+[data-ui-screen="title-home"] > div:last-child {
+  padding: clamp(1rem, 2.2vw, 1.55rem);
+  border: 1px solid rgba(226,237,242,.12);
+  border-left: 2px solid rgba(242,181,68,.72);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(8,16,21,.82), rgba(8,16,21,.42));
+  backdrop-filter: blur(10px);
+  box-shadow: 0 22px 70px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.05);
+}
+[data-ui-screen="title-home"] svg[role="img"] {
+  filter: drop-shadow(0 8px 28px rgba(0,0,0,.48));
+}
+[data-ui-screen="mission-setup"] .rounded-xl.border:not(button),
+[data-ui-screen="mission-setup"] .rounded-2xl.border:not(button) {
+  box-shadow: 0 10px 28px rgba(0,0,0,.16), inset 0 1px rgba(255,255,255,.025);
+}
+[data-ui-screen="mission-setup"] h1 {
+  text-shadow: 0 3px 18px rgba(0,0,0,.42);
+}
+[data-ui-screen="garage"] .rounded-xl.border:not(button),
+[data-ui-screen="garage"] .rounded-2xl.border:not(button) {
+  box-shadow: 0 10px 28px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.035);
+}
+[data-ui-screen="garage"] [role="tablist"] {
+  padding: 4px;
+  border: 1px solid var(--z40-line);
+  border-radius: 13px;
+  background: rgba(4,10,14,.56);
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] > div:nth-child(2) {
+  text-shadow: 0 0 18px rgba(242,181,68,.16);
+}
+@media (min-width: 900px) {
+  [data-ui-screen="title-home"] > div:last-child { margin-left: clamp(1rem, 3vw, 3rem); }
+  [data-ui-screen="garage"] > div:nth-child(2) { max-width: min(1120px, 96vw); }
+}
+@media (max-width: 640px) {
+  [data-ui-screen="title-home"] > div:last-child {
+    margin: 0 2px;
+    border-radius: 14px;
+    background: linear-gradient(145deg, rgba(8,16,21,.9), rgba(8,16,21,.68));
+  }
+}
