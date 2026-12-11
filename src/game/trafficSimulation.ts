@@ -567,12 +567,12 @@ export function stepDeterministicGroundKinematic(
   surfaceFn: (x: number, z: number) => 'tarmac' | 'gravel',
   carId?: string,
 ): DeterministicGroundKinematicState {
-  if (!Number.isFinite(safeDt) || safeDt <= 0) return { ...state };
-  const safeDt = Math.min(safeDt, 0.05);
-  const safeAccel = Number.isFinite(safeAccel) ? Math.max(-1, Math.min(1, safeAccel)) : 0;
-  const safeSteer = Number.isFinite(safeSteer) ? Math.max(-1, Math.min(1, safeSteer)) : 0;
-  const safeBoost = safeBoost === true;
-  const safeBrake = safeBrake === true;
+  if (!Number.isFinite(dt) || dt <= 0) return { ...state };
+  const safeDt = Math.min(dt, 0.05);
+  const safeAccel = Number.isFinite(input.accel) ? Math.max(-1, Math.min(1, input.accel)) : 0;
+  const safeSteer = Number.isFinite(input.steer) ? Math.max(-1, Math.min(1, input.steer)) : 0;
+  const safeBoost = input.boost === true;
+  const safeBrake = input.brake === true;
   const spec = getPlayerCarSpec(carId);
   const colSpec = getPlayerCarCollisionSpec(carId, false, false);
   const surface = surfaceFn(state.x, state.z);
