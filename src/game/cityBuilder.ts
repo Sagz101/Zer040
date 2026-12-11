@@ -629,14 +629,14 @@ export function buildLilongwe2063City(
 
       // Pitched corrugated roof planes, ridge cap and rain gutters replace the flat slab silhouette.
       const roofSlopeL = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.62, 0.18, hd + 1.0), terracottaMat);
-      roofSlopeL.position.set(hx - hw * 0.24, hh + 0.48, hz);
-      roofSlopeL.rotation.z = 0.32;
+      roofSlopeL.position.set(hx - hw * 0.24, hh + 0.85, hz);
+      roofSlopeL.rotation.z = 0.14;
       const roofSlopeR = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.62, 0.18, hd + 1.0), terracottaMat);
-      roofSlopeR.position.set(hx + hw * 0.24, hh + 0.48, hz);
-      roofSlopeR.rotation.z = -0.32;
+      roofSlopeR.position.set(hx + hw * 0.24, hh + 0.85, hz);
+      roofSlopeR.rotation.z = -0.14;
       const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, hd + 1.05, 8), steelMat);
       ridgeCap.rotation.x = Math.PI / 2;
-      ridgeCap.position.set(hx, hh + 0.91, hz);
+      ridgeCap.position.set(hx, hh + 1.43, hz);
       const gutterL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, hd + 1.1), steelMat);
       gutterL.position.set(hx - hw * 0.51, hh + 0.32, hz);
       const gutterR = gutterL.clone();
