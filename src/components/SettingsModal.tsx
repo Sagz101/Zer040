@@ -1,0 +1,990 @@
+import { useEffect, useState } from 'react';
+import {
+  AccessibilitySettings,
+  AssistSettings,
+  ColorBlindMode,
+  GamepadBindings,
+  GraphicsPreset,
+  KeyBindings,
+  Language,
+  RadioTrackId,
+  TargetFps,
+} from '../types/game';
+import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
+import { TRANSLATIONS } from '../i18n/translations';
+import {
+  MalawiRadioZoneId,
+  RADIO_TRACKS,
+  resolveDynamicRadioTrack,
+} from '../game/radioData';
+import type { GovernorSnapshot, RenderResolutionSpec } from '../game/renderPipeline';
+import {
+  Cpu,
+  Disc,
+  Eye,
+  Gamepad2,
+  Globe,
+  MapPin,
+  Radio,
+  RotateCcw,
+  Sliders,
+  Smartphone,
+  Volume2,
+  VolumeX,
+  Wrench,
+  X,
+} from 'lucide-react';
+
+export interface GraphicsDiagnosticsSnapshot {
+  preset: GraphicsPreset;
+  resolution: RenderResolutionSpec;
+  governor: GovernorSnapshot;
+  postProcessingEnabled: boolean;
+  forceWebgl: boolean;
+  glbLoadedCount: number;
+}
+
+interface SettingsModalProps {
+  language: Language;
+  muted: boolean;
+  hapticsEnabled: boolean;
+  radioTrack: RadioTrackId;
+  dynamicRadio: boolean;
+  currentZoneId?: MalawiRadioZoneId;
+  currentZoneName?: string | null;
+  graphicsPreset: GraphicsPreset;
+  targetFps: TargetFps;
+  assistSettings: AssistSettings;
+  accessibility: AccessibilitySettings;
+  // Developer tools
+  touchLayoutPreview: boolean;
+  postProcessingEnabled: boolean;
+  governorLocked: boolean;
+  forceWebgl: boolean;
+  webgpuTrialNote: string | null;
+  diagnostics: GraphicsDiagnosticsSnapshot | null;
+  onToggleLanguage: () => void;
+  onToggleMute: () => void;
+  onToggleHaptics: () => void;
+  onSelectRadioTrack: (track: RadioTrackId) => void;
+  onToggleDynamicRadio: () => void;
+  onChangeGraphics: (preset: GraphicsPreset) => void;
+  onChangeFps: (fps: TargetFps) => void;
+  onToggleAssist: (key: keyof AssistSettings) => void;
+  onChangeAccessibility: (next: AccessibilitySettings) => void;
+  onToggleTouchLayoutPreview: () => void;
+  onTogglePostProcessing: () => void;
+  onToggleGovernorLocked: () => void;
+  onToggleForceWebgl: () => void;
+  onTestWebGpu: () => void;
+  onOpenShowcase: () => void;
+  onResetSave: () => void;
+  onClose: () => void;
+  initialTab?: SettingsTab;
+}
+
+type SettingsTab = 'general' | 'controls' | 'developer';
+
+const REBINDABLE_KEYS: Array<{ id: keyof KeyBindings; labelEn: string; labelNy: string }> = [
+  { id: 'accelerate', labelEn: 'Accelerate / Throttle Up', labelNy: 'Liwiro / Throttle' },
+  { id: 'brake', labelEn: 'Brake / Reverse', labelNy: 'Buleki' },
+  { id: 'steerLeft', labelEn: 'Steer / Bank Left', labelNy: 'Tembenukani Kumanzere' },
+  { id: 'steerRight', labelEn: 'Steer / Bank Right', labelNy: 'Tembenukani Kumanja' },
+  { id: 'boost', labelEn: 'Boost / Sprint', labelNy: 'Boost / Kuthamanga' },
+  { id: 'interact', labelEn: 'Enter / Exit / Board', labelNy: 'Lowani / Tulukani' },
+  { id: 'swapOutfit', labelEn: 'Swap Outfit / Air Descend', labelNy: 'Sinthani Chovala' },
+  { id: 'flightClimb', labelEn: 'Climb / Handbrake', labelNy: 'Kwerani' },
+  { id: 'yawLeft', labelEn: 'Aircraft Yaw Left', labelNy: 'Yaw Kumanzere' },
+  { id: 'yawRight', labelEn: 'Aircraft Yaw Right', labelNy: 'Yaw Kumanja' },
+  { id: 'pullOver', labelEn: 'Pull Over / Handoff', labelNy: 'Imani m’mbali' },
+];
+
+const GAMEPAD_LABELS: Record<number, string> = {
+  0: 'A (South)',
+  1: 'B (East)',
+  2: 'X (West)',
+  3: 'Y (North)',
+  4: 'LB',
+  5: 'RB',
+  9: 'Start',
+};
+
+const GAMEPAD_CYCLE = [0, 1, 2, 3, 4, 5, 9];
+
+export function SettingsModal({
+  language,
+  muted,
+  hapticsEnabled,
+  radioTrack,
+  dynamicRadio,
+  currentZoneId = 'capital',
+  currentZoneName = null,
+  graphicsPreset,
+  targetFps,
+  assistSettings,
+  accessibility,
+  touchLayoutPreview,
+  postProcessingEnabled,
+  governorLocked,
+  forceWebgl,
+  webgpuTrialNote,
+  diagnostics,
+  onToggleLanguage,
+  onToggleMute,
+  onToggleHaptics,
+  onSelectRadioTrack,
+  onToggleDynamicRadio,
+  onChangeGraphics,
+  onChangeFps,
+  onToggleAssist,
+  onChangeAccessibility,
+  onToggleTouchLayoutPreview,
+  onTogglePostProcessing,
+  onToggleGovernorLocked,
+  onToggleForceWebgl,
+  onTestWebGpu,
+  onOpenShowcase,
+  onResetSave,
+  onClose,
+  initialTab = 'general',
+}: SettingsModalProps) {
+  const t = TRANSLATIONS[language];
+  const devParam =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('dev') : null;
+  const isViteDev =
+    typeof import.meta !== 'undefined' && Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
+  const showDeveloperTab =
+    devParam === '1' || devParam === 'true' || (isViteDev && devParam !== '0');
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const activeTab: SettingsTab = !showDeveloperTab && tab === 'developer' ? 'general' : tab;
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [capturingKey, setCapturingKey] = useState<keyof KeyBindings | null>(null);
+  const dynamicZoneTrack = resolveDynamicRadioTrack(currentZoneId);
+
+  const keyBindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS, ...(accessibility.keyBindings || {}) };
+  const gamepadBindings: GamepadBindings = {
+    ...DEFAULT_GAMEPAD_BINDINGS,
+    ...(accessibility.gamepadBindings || {}),
+  };
+
+  useEffect(() => {
+    if (!capturingKey || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code !== 'Escape') {
+        onChangeAccessibility({
+          ...accessibility,
+          keyBindings: { ...keyBindings, [capturingKey]: e.code },
+        });
+      }
+      setCapturingKey(null);
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, [capturingKey, accessibility, keyBindings, onChangeAccessibility]);
+
+  const toggleA11y = (
+    key:
+      | 'leftHandedTouch'
+      | 'oneThumbTouch'
+      | 'subtitlesEnabled'
+      | 'reducedShake'
+      | 'muteSafeCues'
+      | 'analogDrivingSteer'
+      | 'showFlightInstruments',
+  ) => {
+    onChangeAccessibility({ ...accessibility, [key]: !accessibility[key] });
+  };
+
+  const cycleGamepadBinding = (field: keyof GamepadBindings) => {
+    const cur = gamepadBindings[field];
+    const idx = GAMEPAD_CYCLE.indexOf(cur);
+    const nextBtn = GAMEPAD_CYCLE[(idx + 1) % GAMEPAD_CYCLE.length];
+    onChangeAccessibility({
+      ...accessibility,
+      gamepadBindings: { ...gamepadBindings, [field]: nextBtn },
+    });
+  };
+
+  const estFps =
+    diagnostics && diagnostics.governor.frameMsEma > 0
+      ? Math.min(targetFps, Math.round(1000 / diagnostics.governor.frameMsEma))
+      : targetFps;
+
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#060a0d]/88 p-4 pointer-events-auto safe-area-hud">
+      <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#0B1215] overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+        <div className="chitenje-strip shrink-0" />
+        <div className="p-5 flex flex-col min-h-0 flex-1">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <Sliders className="w-5 h-5 text-amber-400" />
+            <h2 className="font-display text-lg font-bold text-white tracking-wide">
+              {language === 'en' ? 'Settings' : 'Zosintha'}
+            </h2>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-xl border border-white/15 bg-[#162229] hover:bg-[#1f3039] min-h-[48px] min-w-[48px] flex items-center justify-center text-stone-200 cursor-pointer"
+            aria-label="Close settings"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className={`grid gap-2 mt-3 shrink-0 ${showDeveloperTab ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          {(
+            [
+              ['general', language === 'en' ? 'Display & Audio' : 'Zithunzi & Mawu'],
+              ['controls', language === 'en' ? 'Controls & Access' : 'Zoyendetsera'],
+              ...(showDeveloperTab
+                ? ([['developer', language === 'en' ? 'Developer' : 'Developer']] as Array<[SettingsTab, string]>)
+                : []),
+            ] as Array<[SettingsTab, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              className={`rounded-xl px-3 py-2.5 min-h-[48px] font-display text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === id
+                  ? id === 'developer'
+                    ? 'bg-sky-500 text-[#071117]'
+                    : 'bg-amber-500 text-[#0c1215]'
+                  : 'border border-white/10 bg-[#142027] text-stone-300 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Tab Body */}
+        <div className="mt-4 space-y-3.5 overflow-y-auto pr-1 text-xs">
+          {activeTab === 'general' && (
+            <>
+              {/* Graphics & FPS */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display font-bold text-stone-200">{t.graphicsLabel}</span>
+                  <div className="flex gap-1.5">
+                    {(['low', 'medium', 'high'] as GraphicsPreset[]).map((p) => (
+                      <button
+                        key={p}
+                        onClick={() => onChangeGraphics(p)}
+                        className={`rounded-lg px-3.5 min-h-[48px] font-display text-xs font-bold uppercase cursor-pointer ${
+                          graphicsPreset === p
+                            ? 'bg-amber-500 text-[#0c1215]'
+                            : 'bg-[#162229] text-stone-300 hover:bg-[#20303a]'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                  <span className="font-display font-bold text-stone-200">{t.fpsLabel}</span>
+                  <div className="flex gap-1.5">
+                    {([30, 60] as TargetFps[]).map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => onChangeFps(f)}
+                        className={`rounded-lg px-4 min-h-[48px] font-mono-tabular text-xs font-bold cursor-pointer ${
+                          targetFps === f
+                            ? 'bg-sky-500 text-[#071117]'
+                            : 'bg-[#162229] text-stone-300 hover:bg-[#20303a]'
+                        }`}
+                      >
+                        {f} FPS
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Language, Sound & Haptics */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2 font-display font-bold text-stone-200">
+                    <Globe className="w-4 h-4 text-amber-400" />
+                    <span>{language === 'en' ? 'Language' : 'Chilankhulo'}</span>
+                  </span>
+                  <button
+                    onClick={onToggleLanguage}
+                    className="rounded-lg bg-[#162229] hover:bg-[#20303a] border border-white/15 px-4 min-h-[48px] font-display font-bold text-white cursor-pointer"
+                  >
+                    {language === 'en' ? 'English (Switch to Chichewa)' : 'Chichewa (Sinthani ku English)'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <span className="flex items-center gap-2 font-display font-bold text-stone-200">
+                    {muted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+                    <span>{language === 'en' ? 'Game Audio & Radio' : 'Mawu & Wailesi'}</span>
+                  </span>
+                  <button
+                    onClick={onToggleMute}
+                    className={`rounded-lg px-5 min-h-[48px] font-bold cursor-pointer ${
+                      !muted ? 'bg-emerald-500 text-[#07140d]' : 'bg-[#2a1518] text-red-200 border border-red-400/40'
+                    }`}
+                  >
+                    {muted ? 'MUTED' : 'ON'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <span className="flex items-center gap-2 font-display font-bold text-stone-200">
+                    <Smartphone className="w-4 h-4 text-amber-400" />
+                    <span>{t.hapticsLabel}</span>
+                  </span>
+                  <button
+                    onClick={onToggleHaptics}
+                    className={`rounded-lg px-5 min-h-[48px] font-bold cursor-pointer ${
+                      hapticsEnabled ? 'bg-amber-500 text-[#0c1215]' : 'bg-[#162229] text-stone-400'
+                    }`}
+                  >
+                    {hapticsEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Radio Stations & Dynamic Location Tuner */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-display font-bold text-stone-100">
+                    <Radio className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>{language === 'en' ? 'Radio Stations & Genres' : 'Wailesi & Mitundu ya Nyimbo'}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-stone-400">
+                    <MapPin className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                    <span className="truncate max-w-[230px]">
+                      {currentZoneName
+                        ? currentZoneName
+                        : language === 'en'
+                          ? '5 Malawi Regional Stations'
+                          : 'Madera 5 a Malawi'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-white/10">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-stone-100">
+                      {language === 'en' ? 'Dynamic Radio' : 'Dynamic Radio (Malinga ndi Dera)'}
+                    </div>
+                    <div className="text-[11px] text-stone-400">
+                      {language === 'en'
+                        ? 'Automatically switches genre stations based on your location in Malawi.'
+                        : 'Imasintha nyimbo yokha malinga ndi dera la Malawi lomwe muli.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={dynamicRadio}
+                    onClick={onToggleDynamicRadio}
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer whitespace-nowrap shrink-0 ${
+                      dynamicRadio ? 'bg-emerald-500 text-[#07140d]' : 'bg-[#162229] text-stone-300'
+                    }`}
+                  >
+                    {dynamicRadio ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                {muted && (
+                  <div className="text-[11px] text-amber-300 pt-1">
+                    {language === 'en'
+                      ? 'Game audio is currently muted above. Unmute to hear radio stations.'
+                      : 'Mawu azimitsidwa pamwambapa. Yatsani kuti mumve wailesi.'}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2.5 border-t border-white/10">
+                  {RADIO_TRACKS.map((trk) => {
+                    const isOff = trk.id === 'off';
+                    const isAutoMatched = dynamicRadio && dynamicZoneTrack === trk.id;
+                    const isManualSelected = !dynamicRadio && radioTrack === trk.id;
+                    const isActive = isAutoMatched || isManualSelected;
+                    return (
+                      <button
+                        key={trk.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => onSelectRadioTrack(trk.id)}
+                        className={`w-full text-left rounded-lg border px-3 py-2.5 min-h-[48px] flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                          isActive
+                            ? isOff
+                              ? 'border-stone-400/60 bg-[#182026] text-white'
+                              : 'border-amber-400/80 bg-[#1e180b] text-white'
+                            : 'border-white/10 bg-[#121b21] hover:border-white/25 hover:bg-[#162229] text-stone-200'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-display text-xs font-bold text-white truncate">
+                            {isOff ? (
+                              <VolumeX className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-stone-200' : 'text-stone-400'}`} />
+                            ) : (
+                              <Disc className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-amber-400' : 'text-stone-400'}`} />
+                            )}
+                            <span className="truncate">{language === 'en' ? trk.titleEn : trk.titleNy}</span>
+                          </div>
+                          <div className="text-[11px] font-mono-tabular text-stone-400 truncate mt-0.5">
+                            {isOff
+                              ? `${trk.freqLabel} · ${language === 'en' ? 'Engine & World Audio Only' : 'Mawu a Galimoto Okha'}`
+                              : `${trk.freqLabel} · ${language === 'en' ? trk.genreEn : trk.genreNy} · ${trk.bpm} BPM · ${language === 'en' ? trk.regionEn : trk.regionNy}`}
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono-tabular text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                            isAutoMatched
+                              ? 'text-emerald-300'
+                              : isManualSelected
+                                ? 'text-amber-300'
+                                : 'text-stone-400'
+                          }`}
+                        >
+                          {isAutoMatched
+                            ? language === 'en'
+                              ? 'Auto · Live'
+                              : 'Auto'
+                            : isManualSelected
+                              ? isOff
+                                ? language === 'en'
+                                  ? 'Muted'
+                                  : 'Zimitsa'
+                                : language === 'en'
+                                  ? 'Selected'
+                                  : 'Yasankhidwa'
+                              : language === 'en'
+                                ? 'Select'
+                                : 'Sankhani'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Gameplay Assists */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-2">
+                <div className="font-display font-bold text-amber-300 mb-1">{t.assistsHeader}</div>
+                {(
+                  [
+                    ['steeringAssist', t.assistSteering],
+                    ['autoBrake', t.assistAutoBrake],
+                    ['slowerHazards', t.assistSlowerHazards],
+                    ['extraGroundTime', t.assistExtraGroundTime],
+                    ['reducedMotion', t.assistReducedMotion],
+                  ] as Array<[keyof AssistSettings, string]>
+                ).map(([key, label]) => (
+                  <div key={key} className="flex items-center justify-between gap-3">
+                    <span className="text-stone-300">{label}</span>
+                    <button
+                      onClick={() => onToggleAssist(key)}
+                      className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer shrink-0 ${
+                        assistSettings[key] ? 'bg-emerald-500 text-[#07140d]' : 'bg-[#162229] text-stone-400'
+                      }`}
+                    >
+                      {assistSettings[key] ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {activeTab === 'controls' && (
+            <>
+              {/* Driving & Flight Control Preferences */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 font-display font-bold text-amber-300">
+                  <Gamepad2 className="w-4 h-4" />
+                  <span>{language === 'en' ? 'Touch & HUD Preferences' : 'Zoyendetsera & HUD'}</span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-stone-200">{t.oneThumbModeLabel}</div>
+                    <div className="text-[11px] text-stone-400">
+                      {language === 'en'
+                        ? 'Steer and throttle with a single thumb pad when driving on portrait phones.'
+                        : 'Yendetsani ndi chala chimodzi pa foni.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleA11y('oneThumbTouch')}
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer shrink-0 ${
+                      accessibility.oneThumbTouch ? 'bg-teal-500 text-[#071412]' : 'bg-[#162229] text-stone-400'
+                    }`}
+                  >
+                    {accessibility.oneThumbTouch ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <div>
+                    <div className="font-semibold text-stone-200">
+                      {language === 'en' ? 'Driving Steering Mode' : 'Chiwongero cha Galimoto'}
+                    </div>
+                    <div className="text-[11px] text-stone-400">
+                      {language === 'en'
+                        ? 'Choose between broad Left/Right buttons or a continuous analog thumb pad.'
+                        : 'Sankhani mabatani kapena choyendetsera chosalala.'}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => toggleA11y('analogDrivingSteer')}
+                    className={`rounded-lg px-3.5 min-h-[48px] font-bold cursor-pointer shrink-0 ${
+                      accessibility.analogDrivingSteer
+                        ? 'bg-sky-500 text-[#071117]'
+                        : 'bg-[#162229] text-stone-200 border border-white/15'
+                    }`}
+                  >
+                    {accessibility.analogDrivingSteer ? 'Analog Stick' : 'L/R Buttons'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <div>
+                    <div className="font-semibold text-stone-200">
+                      {language === 'en' ? 'Flight Instrument View' : 'Zida za Ndege (Instruments)'}
+                    </div>
+                    <div className="text-[11px] text-stone-400">
+                      {language === 'en'
+                        ? 'Show VSI, wind speed, trim controls & assist toggles tucked at the edge.'
+                        : 'Onetsani VSI, mphepo, trim ndi thandizo m’mbali.'}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => toggleA11y('showFlightInstruments')}
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer shrink-0 ${
+                      accessibility.showFlightInstruments
+                        ? 'bg-emerald-500 text-[#07140d]'
+                        : 'bg-[#162229] text-stone-400'
+                    }`}
+                  >
+                    {accessibility.showFlightInstruments ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-stone-200">
+                      {language === 'en' ? 'Touch Button Scale' : 'Kukula kwa Mabatani'}
+                    </span>
+                    <span className="font-mono-tabular font-bold text-amber-300">
+                      {Math.round(accessibility.controlScale * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={85}
+                    max={135}
+                    step={5}
+                    value={Math.round(accessibility.controlScale * 100)}
+                    onChange={(e) =>
+                      onChangeAccessibility({ ...accessibility, controlScale: Number(e.target.value) / 100 })
+                    }
+                    className="w-full h-8 accent-amber-400 cursor-pointer"
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-stone-200">{t.controlOpacityLabel}</span>
+                    <span className="font-mono-tabular font-bold text-teal-300">
+                      {Math.round((accessibility.controlOpacity ?? 0.9) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={45}
+                    max={100}
+                    step={5}
+                    value={Math.round((accessibility.controlOpacity ?? 0.9) * 100)}
+                    onChange={(e) =>
+                      onChangeAccessibility({ ...accessibility, controlOpacity: Number(e.target.value) / 100 })
+                    }
+                    className="w-full h-8 accent-teal-400 cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <span className="font-semibold text-stone-200">{t.textSizeLabel}</span>
+                  <div className="flex gap-1.5">
+                    {(['normal', 'large'] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => onChangeAccessibility({ ...accessibility, textScale: sz })}
+                        className={`rounded-lg px-3.5 min-h-[48px] font-bold cursor-pointer ${
+                          (accessibility.textScale ?? 'normal') === sz
+                            ? 'bg-amber-500 text-[#0c1215]'
+                            : 'bg-[#162229] text-stone-300'
+                        }`}
+                      >
+                        {sz === 'normal' ? t.textSizeNormal : t.textSizeLarge}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-stone-200">{t.cameraShakeLabel}</span>
+                    <span className="font-mono-tabular font-bold text-amber-300">
+                      {Math.round((accessibility.shakeScale ?? (accessibility.reducedShake ? 0 : 1)) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={150}
+                    step={10}
+                    value={Math.round((accessibility.shakeScale ?? (accessibility.reducedShake ? 0 : 1)) * 100)}
+                    onChange={(e) => {
+                      const pct = Number(e.target.value);
+                      onChangeAccessibility({
+                        ...accessibility,
+                        shakeScale: pct / 100,
+                        reducedShake: pct === 0,
+                      });
+                    }}
+                    className="w-full h-8 accent-amber-400 cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <span className="font-semibold text-stone-200">{t.showHintsLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeAccessibility({
+                        ...accessibility,
+                        hintsDisabled: !accessibility.hintsDisabled,
+                      })
+                    }
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer ${
+                      !accessibility.hintsDisabled ? 'bg-emerald-500 text-[#07140d]' : 'bg-[#162229] text-stone-400'
+                    }`}
+                  >
+                    {!accessibility.hintsDisabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Accessibility Toggles */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-2">
+                {(
+                  [
+                    [
+                      'leftHandedTouch',
+                      language === 'en'
+                        ? 'Left-Handed Touch Layout (Swap Steering & Pedals)'
+                        : 'Mabatani a Kumanzere (Sinthani Mbali)',
+                    ],
+                    [
+                      'subtitlesEnabled',
+                      language === 'en'
+                        ? 'Ambient Radio Captions (Live Dispatch Ticker)'
+                        : 'Mawu a Wailesi Pamwamba',
+                    ],
+                    [
+                      'muteSafeCues',
+                      language === 'en'
+                        ? 'Mute-Safe Visual Alert Indicators'
+                        : 'Zizindikiro za Chenjezo Popanda Mawu',
+                    ],
+                    [
+                      'reducedShake',
+                      language === 'en'
+                        ? 'Reduced Camera Shake & Hitstop'
+                        : 'Kuchepetsa Kugwedezeka kwa Kamera',
+                    ],
+                  ] as const
+                ).map(([key, label]) => (
+                  <div key={key} className="flex items-center justify-between gap-3">
+                    <span className="text-stone-300">{label}</span>
+                    <button
+                      onClick={() => toggleA11y(key)}
+                      className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer shrink-0 ${
+                        accessibility[key] ? 'bg-emerald-500 text-[#07140d]' : 'bg-[#162229] text-stone-400'
+                      }`}
+                    >
+                      {accessibility[key] ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Keyboard & Gamepad Rebinding */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display font-bold text-amber-300">{t.rebindTitle}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCapturingKey(null);
+                      onChangeAccessibility({
+                        ...accessibility,
+                        keyBindings: { ...DEFAULT_KEY_BINDINGS },
+                        gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
+                      });
+                    }}
+                    className="rounded-lg border border-white/15 bg-[#162229] hover:bg-[#1f3039] px-3 min-h-[44px] font-semibold text-stone-200 cursor-pointer"
+                  >
+                    {t.resetBindingsBtn}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {REBINDABLE_KEYS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setCapturingKey(item.id)}
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 min-h-[44px] text-left cursor-pointer ${
+                        capturingKey === item.id
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                          : 'border-white/10 bg-[#121b21] text-stone-200 hover:border-white/25'
+                      }`}
+                    >
+                      <span className="truncate">{language === 'en' ? item.labelEn : item.labelNy}</span>
+                      <span className="font-mono-tabular font-bold text-amber-300 shrink-0">
+                        {capturingKey === item.id ? t.pressKeyToBind : keyBindings[item.id]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-2 border-t border-white/10">
+                  {(
+                    [
+                      ['boostButton', 'Boost'],
+                      ['interactButton', 'Interact'],
+                      ['brakeButton', 'Brake'],
+                      ['airDescendButton', 'Air Descend'],
+                      ['pauseButton', 'Pause'],
+                      ['pullOverButton', 'Pull Over'],
+                    ] as Array<[keyof GamepadBindings, string]>
+                  ).map(([field, label]) => (
+                    <button
+                      key={field}
+                      type="button"
+                      onClick={() => cycleGamepadBinding(field)}
+                      className="flex items-center justify-between gap-1.5 rounded-lg border border-white/10 bg-[#121b21] hover:border-teal-400/50 px-2.5 min-h-[44px] text-[11px] cursor-pointer"
+                    >
+                      <span className="text-stone-300 truncate">{label}</span>
+                      <span className="font-mono-tabular font-bold text-teal-300 shrink-0">
+                        {GAMEPAD_LABELS[gamepadBindings[field]] ?? `Btn ${gamepadBindings[field]}`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Colour-Blind Palette */}
+              <div className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 font-display font-bold text-amber-300">
+                  <Eye className="w-4 h-4" />
+                  <span>{language === 'en' ? 'Colour-Blind Minimap Palette' : 'Mitundu ya Mapu'}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      ['off', 'Standard'],
+                      ['deuteranopia', 'Deuteranopia'],
+                      ['protanopia', 'Protanopia'],
+                      ['tritanopia', 'Tritanopia'],
+                    ] as Array<[ColorBlindMode, string]>
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      onClick={() => onChangeAccessibility({ ...accessibility, colorBlindMode: mode })}
+                      className={`rounded-lg px-2.5 min-h-[48px] font-semibold cursor-pointer ${
+                        accessibility.colorBlindMode === mode
+                          ? 'bg-sky-500 text-[#071117]'
+                          : 'bg-[#162229] text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Two-step Local Save Reset */}
+              <div className="rounded-xl border border-red-500/30 bg-[#1a0d10] p-3.5 space-y-2">
+                <div className="font-display font-bold text-red-300">
+                  {language === 'en' ? 'Local Save Management (Offline Ready)' : 'Kusunga M’foni'}
+                </div>
+                {!confirmReset ? (
+                  <button
+                    onClick={() => setConfirmReset(true)}
+                    className="flex items-center gap-2 rounded-lg border border-red-400/50 bg-[#2a1216] hover:bg-[#3a181e] px-4 min-h-[48px] font-semibold text-red-200 cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Reset Campaign & Garage Save</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        onResetSave();
+                        setConfirmReset(false);
+                      }}
+                      className="rounded-lg bg-red-600 hover:bg-red-500 px-4 min-h-[48px] font-bold text-white cursor-pointer"
+                    >
+                      Confirm Full Reset
+                    </button>
+                    <button
+                      onClick={() => setConfirmReset(false)}
+                      className="rounded-lg bg-[#162229] px-4 min-h-[48px] text-stone-200 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {activeTab === 'developer' && showDeveloperTab && (
+            <>
+              <div className="rounded-xl border border-sky-400/30 bg-[#0b141a] p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 font-display font-bold text-sky-300">
+                  <Wrench className="w-4 h-4" />
+                  <span>Developer &amp; Renderer Controls</span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-white">Touch Layout Preview</div>
+                    <div className="text-[11px] text-stone-400">
+                      Render full Android multi-touch controls on desktop and hide keyboard badges.
+                    </div>
+                  </div>
+                  <button
+                    onClick={onToggleTouchLayoutPreview}
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer shrink-0 ${
+                      touchLayoutPreview ? 'bg-emerald-500 text-[#07140d]' : 'bg-[#162229] text-stone-300'
+                    }`}
+                  >
+                    {touchLayoutPreview ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <span className="text-stone-300">{t.postFxLabel}</span>
+                  <button
+                    onClick={onTogglePostProcessing}
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer ${
+                      postProcessingEnabled ? 'bg-emerald-500 text-[#07140d]' : 'bg-[#162229] text-stone-300'
+                    }`}
+                  >
+                    {postProcessingEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <span className="text-stone-300">{t.governorLabel}</span>
+                  <button
+                    onClick={onToggleGovernorLocked}
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer ${
+                      !governorLocked ? 'bg-sky-500 text-[#071117]' : 'bg-[#162229] text-stone-300'
+                    }`}
+                  >
+                    {governorLocked ? t.governorLocked : t.governorAuto}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <span className="text-stone-300">{t.forceWebglLabel}</span>
+                  <button
+                    onClick={onToggleForceWebgl}
+                    className={`rounded-lg px-4 min-h-[48px] font-bold cursor-pointer ${
+                      forceWebgl ? 'bg-amber-500 text-[#0c1215]' : 'bg-[#162229] text-stone-300'
+                    }`}
+                  >
+                    {forceWebgl ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                  <button
+                    onClick={onTestWebGpu}
+                    className="rounded-lg bg-[#16242d] hover:bg-[#1f3441] border border-sky-400/40 px-4 min-h-[48px] font-display font-bold text-sky-200 cursor-pointer"
+                  >
+                    {t.testWebGpuBtn}
+                  </button>
+                  <button
+                    onClick={onOpenShowcase}
+                    className="rounded-lg bg-[#16242d] hover:bg-[#1f3441] border border-amber-400/40 px-4 min-h-[48px] font-display font-bold text-amber-200 cursor-pointer"
+                  >
+                    Before / After 3D
+                  </button>
+                </div>
+
+                {webgpuTrialNote && (
+                  <div className="rounded-lg bg-[#070c10] border border-sky-400/25 px-3 py-2 font-mono-tabular text-[11px] text-sky-200">
+                    {webgpuTrialNote}
+                  </div>
+                )}
+              </div>
+
+              {/* Performance Counters */}
+              {diagnostics && (
+                <div className="rounded-xl border border-white/10 bg-[#0b1115] p-3.5 space-y-2 font-mono-tabular">
+                  <div className="flex items-center gap-2 font-display font-bold text-amber-300">
+                    <Cpu className="w-4 h-4" />
+                    <span>Performance Counters</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Est. FPS / Cap</div>
+                      <div className="text-emerald-300 font-bold">
+                        {estFps} / {targetFps}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Frame EMA</div>
+                      <div className="text-white font-bold">{diagnostics.governor.frameMsEma.toFixed(1)} ms</div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Post-FX EMA</div>
+                      <div className="text-sky-300 font-bold">{diagnostics.governor.postFxMsEma.toFixed(2)} ms</div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Render Res</div>
+                      <div className="text-white font-bold">
+                        {diagnostics.resolution.renderWidth}×{diagnostics.resolution.renderHeight}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Effective DPR</div>
+                      <div className="text-amber-300 font-bold">
+                        {diagnostics.resolution.effectiveDpr}x (Nat {diagnostics.resolution.nativeDpr}x)
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Gov Stage / GLBs</div>
+                      <div className="text-white font-bold">
+                        S{diagnostics.governor.stage} · {diagnostics.glbLoadedCount}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}

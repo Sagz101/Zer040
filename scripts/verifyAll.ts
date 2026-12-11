@@ -1,0 +1,391 @@
+import assert from 'node:assert/strict';
+import {
+  ACHIEVEMENTS,
+  COLLECTIBLES,
+  computeMedalForRun,
+  GARAGE_UPGRADES,
+  getEffectiveUpgradeMultipliers,
+  LAUNCH_AIRCRAFT_IDS,
+  LAUNCH_CAR_IDS,
+} from '../src/game/progressionData';
+import { GAME_CONFIG } from '../src/game/gameConfig';
+import { RADIO_TRACKS, resolveDynamicRadioTrack } from '../src/game/radioData';
+import {
+  advanceAchievement,
+  CORRUPT_BACKUP_KEY,
+  createDefaultSaveV2,
+  LEGACY_ASSISTS_KEY,
+  LEGACY_CLAIMED_KEY,
+  LEGACY_PROGRESS_KEY,
+  loadSaveFromStorage,
+  migrateRawSave,
+  resetSaveInStorage,
+  SAVE_KEY_V2,
+  SAVE_VERSION,
+} from '../src/game/saveSystem';
+import {
+  buildThreeRoleContributions,
+  CAMPAIGN_CHAPTERS,
+  CAMPAIGN_ENDINGS,
+  resolveCampaignEnding,
+} from '../src/game/storyData';
+import { getActiveDailyChallenge, getActiveWeeklyChallenge } from '../src/game/challengeSystem';
+import {
+  CANOPY_ZONES,
+  CLONED_PLATE_INTEL,
+  isPositionUnderCanopy,
+  LANDING_SITES,
+  LEVEL_DEFS,
+  ROAD_OBSTACLES,
+  SCAN_DECOY_PLATES,
+  SCAN_DECOY_VEHICLES,
+} from '../src/game/worldData';
+import { CareerLevelId } from '../src/types/game';
+
+function installMemoryLocalStorage() {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => {
+      store.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+    clear: () => store.clear(),
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: mockStorage,
+    configurable: true,
+    writable: true,
+  });
+  return store;
+}
+
+function testStoryAndEndings(): void {
+  const chapters: CareerLevelId[] = [1, 2, 3, 4, 5];
+  for (const id of chapters) {
+    const ch = CAMPAIGN_CHAPTERS[id];
+    assert.ok(ch.chapterTitleEn.length > 0 && ch.chapterTitleNy.length > 0);
+    assert.ok(ch.introBeats.length >= 1 && ch.outroBeat.id.length > 0);
+    assert.ok(ch.goldTimeSec < ch.parTimeSec);
+  }
+  assert.equal(Object.keys(CAMPAIGN_ENDINGS).length, 3);
+
+  assert.equal(
+    resolveCampaignEnding({
+      allFirstFourNoPursuit: true,
+      sharedLedgerWithKachingwe: true,
+      totalPursuitTriggersThisRun: 0,
+      offencesCount: 0,
+      kachingweTrust: 1,
+    }),
+    'theOpenRoad',
+  );
+  assert.equal(
+    resolveCampaignEnding({
+      allFirstFourNoPursuit: false,
+      sharedLedgerWithKachingwe: true,
+      totalPursuitTriggersThisRun: 1,
+      offencesCount: 2,
+      kachingweTrust: 1,
+      anyEnemyContactInFlight: false,
+      heavyCollisionAfterLanding: false,
+    }),
+    'cleanEscape',
+  );
+  // Shield-absorbed air hit or heavy getaway collision disqualifies cleanEscape
+  assert.equal(
+    resolveCampaignEnding({
+      allFirstFourNoPursuit: false,
+      sharedLedgerWithKachingwe: true,
+      totalPursuitTriggersThisRun: 0,
+      offencesCount: 0,
+      kachingweTrust: 1,
+      anyEnemyContactInFlight: true,
+      heavyCollisionAfterLanding: false,
+    }),
+    'narrowEscape',
+  );
+  assert.equal(
+    resolveCampaignEnding({
+      allFirstFourNoPursuit: false,
+      sharedLedgerWithKachingwe: true,
+      totalPursuitTriggersThisRun: 0,
+      offencesCount: 0,
+      kachingweTrust: 1,
+      anyEnemyContactInFlight: false,
+      heavyCollisionAfterLanding: true,
+    }),
+    'narrowEscape',
+  );
+  assert.equal(
+    resolveCampaignEnding({
+      deliveredLedger: false,
+      allFirstFourNoPursuit: true,
+      sharedLedgerWithKachingwe: true,
+      totalPursuitTriggersThisRun: 0,
+      offencesCount: 0,
+      kachingweTrust: 1,
+    }),
+    'narrowEscape',
+  );
+  assert.equal(
+    resolveCampaignEnding({
+      allFirstFourNoPursuit: false,
+      sharedLedgerWithKachingwe: false,
+      totalPursuitTriggersThisRun: 3,
+      offencesCount: 4,
+      kachingweTrust: -1,
+    }),
+    'narrowEscape',
+  );
+
+  // 3-Role Contributions Debrief
+  const roles = buildThreeRoleContributions({
+    deliveredLedger: true,
+    duplicateConfirmed: true,
+    witnessAuthenticated: true,
+    kachingweTrust: 1,
+    allFirstFourNoPursuit: true,
+  });
+  assert.equal(roles.length, 3);
+  assert.deepEqual(
+    roles.map((r) => r.role),
+    ['driver', 'directorate', 'police'],
+  );
+  assert.ok(roles.every((r) => r.completed));
+}
+
+function testProgressionDataAndAchievements(): void {
+  assert.equal(ACHIEVEMENTS.length, 50, `Expected 50 achievements, got ${ACHIEVEMENTS.length}`);
+  assert.equal(new Set(ACHIEVEMENTS.map((a) => a.id)).size, 50, 'Achievement IDs must be unique');
+
+  assert.equal(COLLECTIBLES.length, 18, `Expected 18 collectibles, got ${COLLECTIBLES.length}`);
+  assert.equal(new Set(COLLECTIBLES.map((c) => c.id)).size, 18, 'Collectible IDs must be unique');
+  assert.equal(COLLECTIBLES.filter((c) => c.kind === 'postcard').length, 6);
+  assert.equal(COLLECTIBLES.filter((c) => c.kind === 'cassette').length, 6);
+  assert.equal(COLLECTIBLES.filter((c) => c.kind === 'badge').length, 6);
+
+  assert.equal(GARAGE_UPGRADES.length, 3);
+  for (const pathSpec of GARAGE_UPGRADES) {
+    assert.equal(pathSpec.tierCosts.length, 5, `Upgrade path ${pathSpec.category} must have 5 tiers`);
+  }
+  assert.equal(LAUNCH_CAR_IDS.length, 5, 'Expected 5 launch cars');
+  assert.equal(LAUNCH_AIRCRAFT_IDS.length, 3, 'Expected 3 launch aircraft');
+  assert.equal(GAME_CONFIG.weather.heatHazeDrivingGripScale, 1.0, 'Heat haze must not silently penalize grip');
+  assert.ok(RADIO_TRACKS.length >= 6);
+  assert.equal(resolveDynamicRadioTrack('capital', 'oldTown'), 'marimba_market');
+  assert.equal(resolveDynamicRadioTrack('lakeshore', 'eastbank'), 'lakeshore_guitar');
+  assert.equal(resolveDynamicRadioTrack('hills', 'westRail'), 'highland_synth');
+  assert.equal(resolveDynamicRadioTrack('highway', 'northernGateway'), 'highway_funk');
+  assert.equal(resolveDynamicRadioTrack('highlands', 'chisamba'), 'chisamba_groove');
+
+  // Medal tiers
+  assert.equal(
+    computeMedalForRun({
+      timeSec: 70,
+      parTimeSec: 120,
+      goldTimeSec: 80,
+      offencesCount: 0,
+      damageTaken: 10,
+      miniObjectiveDone: true,
+    }),
+    'gold',
+  );
+  assert.equal(
+    computeMedalForRun({
+      timeSec: 105,
+      parTimeSec: 120,
+      goldTimeSec: 80,
+      offencesCount: 1,
+      damageTaken: 30,
+      miniObjectiveDone: false,
+    }),
+    'silver',
+  );
+  assert.equal(
+    computeMedalForRun({
+      timeSec: 150,
+      parTimeSec: 120,
+      goldTimeSec: 80,
+      offencesCount: 4,
+      damageTaken: 70,
+      miniObjectiveDone: false,
+    }),
+    'bronze',
+  );
+
+  // Stock PvP normalization zeroes out upgrade advantages
+  const maxed = {
+    speed: 5,
+    grip: 5,
+    stealth: 5,
+    tyreCompound: 'tarmac' as const,
+  };
+  const soloMult = getEffectiveUpgradeMultipliers(maxed, false);
+  const pvpMult = getEffectiveUpgradeMultipliers(maxed, true);
+  assert.ok(soloMult.topSpeedMult > 1 && soloMult.samMarginBonusSec > 0);
+  assert.equal(pvpMult.topSpeedMult, 1);
+  assert.equal(pvpMult.accelMult, 1);
+  assert.equal(pvpMult.tarmacGripMult, 1);
+  assert.equal(pvpMult.gravelGripMult, 1);
+  assert.equal(pvpMult.brakeMult, 1);
+  assert.equal(pvpMult.wobbleDampen, 1);
+  assert.equal(pvpMult.boostChargeMult, 1);
+  assert.equal(pvpMult.airArmorMult, 1);
+  assert.equal(pvpMult.samMarginBonusSec, 0);
+
+  // Idempotent MK achievement reward
+  const base = createDefaultSaveV2();
+  const r1 = advanceAchievement(base, 'ach_ch1_clear', 1, 'setMax');
+  assert.deepEqual(r1.newlyUnlocked, ['ach_ch1_clear']);
+  assert.ok(r1.rewardCash > 0);
+  assert.equal(r1.save.progress.cash, base.progress.cash + r1.rewardCash);
+
+  const r2 = advanceAchievement(r1.save, 'ach_ch1_clear', 1, 'setMax');
+  assert.deepEqual(r2.newlyUnlocked, []);
+  assert.equal(r2.rewardCash, 0);
+  assert.equal(r2.save.progress.cash, r1.save.progress.cash);
+}
+
+function testSaveMigrationAndRecovery(): void {
+  const store = installMemoryLocalStorage();
+
+  // 1. Legacy v1 migration
+  store.set(
+    LEGACY_PROGRESS_KEY,
+    JSON.stringify({
+      cash: 88000,
+      flightLicenseUnlocked: true,
+      completedLevels: { 1: true, 2: true, 3: false, 4: false, 5: false },
+    }),
+  );
+  store.set(LEGACY_ASSISTS_KEY, JSON.stringify({ steeringAssist: true }));
+  store.set(LEGACY_CLAIMED_KEY, JSON.stringify(['run-1']));
+
+  const mig = loadSaveFromStorage();
+  assert.equal(mig.recovered, false);
+  assert.equal(mig.save.version, SAVE_VERSION);
+  assert.equal(mig.save.progress.cash, 88000);
+  assert.equal(mig.save.progress.flightLicenseUnlocked, true);
+  assert.equal(mig.save.assists.steeringAssist, true);
+  assert.deepEqual(mig.save.claimedRunIds, ['run-1']);
+  assert.equal(mig.save.achievements.ach_ch1_clear.unlocked, true);
+  assert.equal(mig.save.achievements.ach_flight_license.unlocked, true);
+
+  // 2. Corrupt v2 JSON recovery + backup preservation
+  store.set(SAVE_KEY_V2, '{corrupt_json_payload');
+  const rec = loadSaveFromStorage();
+  assert.equal(rec.recovered, true);
+  assert.equal(store.get(CORRUPT_BACKUP_KEY), '{corrupt_json_payload');
+  assert.equal(rec.save.version, SAVE_VERSION);
+
+  // 3. Corrupt structural envelope
+  const badEnv = migrateRawSave(JSON.stringify({ wrong: true }), null, null, null);
+  assert.equal(badEnv.recoveredFromCorruption, true);
+
+  // 4. Dynamic radio flag & invalid radioTrack fallback
+  const dynMig = migrateRawSave(
+    JSON.stringify({ version: SAVE_VERSION, dynamicRadio: true, radioTrack: 'unknown_station' }),
+    null,
+    null,
+    null,
+  );
+  assert.equal(dynMig.recoveredFromCorruption, false);
+  assert.equal(dynMig.save.dynamicRadio, true);
+  assert.equal(dynMig.save.radioTrack, 'marimba_market');
+
+  // 4. MidRunCheckpoint flightStart & postLandingStop migration preservation
+  const baseV2 = createDefaultSaveV2();
+  const cpPayload = {
+    ...baseV2,
+    claimedRunIds: ['solo_5_101'],
+    midRunCheckpoint: {
+      level: 5 as const,
+      hardMode: false,
+      labelEn: 'Lakeside Strip Runway Stop',
+      labelNy: 'Msewu wa Ndege wa ku Nyanja',
+      checkpointKind: 'postLandingStop' as const,
+      x: 122,
+      y: 0.1,
+      z: -195,
+      heading: Math.PI,
+      cashAtSave: 52000,
+      ringPoints: 900,
+      health: 95,
+      elapsedSec: 74,
+      uniqueRings: ['r1', 'r2'],
+      storyChoices: { 2: 'help_joe' as const, 3: 'share_page' as const },
+      hasDeliveryReceipt: true,
+      receiptSubmitted: true,
+      duplicateConfirmed: true,
+      hasLedger: true,
+      witnessRendezvousConfirmed: true,
+      selectedLandingSite: 'lakeside' as const,
+      stripConfirmedByPlayer: true,
+      flightShieldState: 'ready' as const,
+      shieldAbsorbedAirHit: false,
+      tookAirFireHit: false,
+      unshieldedAirHits: 0,
+      controlledTouchdownAchieved: true,
+      groundResponseTimerSec: 42,
+      groundResponseActive: false,
+      getawayCollisions: 0,
+      savedAt: 1700000000000,
+    },
+  };
+  const migratedCp = migrateRawSave(JSON.stringify(cpPayload), null, null, null);
+  assert.equal(migratedCp.recoveredFromCorruption, false);
+  assert.equal(migratedCp.save.midRunCheckpoint?.checkpointKind, 'postLandingStop');
+  assert.equal(migratedCp.save.midRunCheckpoint?.hasDeliveryReceipt, true);
+  assert.equal(migratedCp.save.midRunCheckpoint?.witnessRendezvousConfirmed, true);
+  assert.equal(migratedCp.save.midRunCheckpoint?.selectedLandingSite, 'lakeside');
+  assert.deepEqual(migratedCp.save.claimedRunIds, ['solo_5_101']);
+
+  // 5. Clean reset
+  const reset = resetSaveInStorage();
+  assert.equal(reset.progress.cash, 25000);
+  assert.equal(reset.collectibles.length, 0);
+}
+
+function testWorldHazardsAndChallenges(): void {
+  assert.ok(ROAD_OBSTACLES.length >= 15);
+  assert.ok(CANOPY_ZONES.length >= 5);
+  const firstCanopy = CANOPY_ZONES[0];
+  assert.equal(isPositionUnderCanopy(firstCanopy.x, firstCanopy.z), true);
+  assert.equal(isPositionUnderCanopy(firstCanopy.x + 120, firstCanopy.z + 120), false);
+
+  // Cloned-plate intel & Level 4 Chisamba Dornier Apron checkpoint
+  assert.equal(CLONED_PLATE_INTEL.targetPlate, 'LL 402 MW');
+  assert.equal(CLONED_PLATE_INTEL.tadalaVehicle.bodyType, 'Rally Coupe');
+  assert.equal(CLONED_PLATE_INTEL.clonedVehicle.bodyType, 'Utility Sedan');
+  for (const plate of SCAN_DECOY_PLATES) {
+    assert.ok(SCAN_DECOY_VEHICLES[plate]?.bodyType && SCAN_DECOY_VEHICLES[plate]?.colour);
+  }
+  assert.equal(LEVEL_DEFS[4].checkpoint?.x, -12);
+  assert.equal(LEVEL_DEFS[4].checkpoint?.z, -552);
+  assert.equal(LEVEL_DEFS[4].checkpoint?.radius, 18);
+  assert.equal(LEVEL_DEFS[5].checkpoint, null);
+
+  const daily = getActiveDailyChallenge(new Date('2026-11-23T10:00:00Z'));
+  const weekly = getActiveWeeklyChallenge(new Date('2026-11-23T10:00:00Z'));
+  assert.equal(daily.kind, 'daily');
+  assert.equal(weekly.kind, 'weekly');
+  assert.ok(daily.targetTimeSec > 0 && daily.rewardMk > 0);
+  assert.ok(weekly.targetTimeSec > 0 && weekly.rewardMk > 0);
+
+  // Verify baseline report-only Getaway timers remain untouched (Highland 30s, Lakeside 42s)
+  assert.equal(LANDING_SITES.highland.responseTimerSec, 30);
+  assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
+}
+
+testStoryAndEndings();
+testProgressionDataAndAchievements();
+testSaveMigrationAndRecovery();
+testWorldHazardsAndChallenges();
+console.log('ALL ZERO40 CAMPAIGN, PROGRESSION, SAVE V2 & CHALLENGE CHECKS PASSED.');

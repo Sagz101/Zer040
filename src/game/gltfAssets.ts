@@ -1,0 +1,3012 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { AircraftKind, DirectorateFleetId, PlayerCarId } from '../types/game';
+import { getPlayerCarSpec } from './progressionData';
+import type { ProceduralTextureSet } from './textures';
+import type {
+  DirectorateCarRig,
+  DornierRig,
+  GazelleRig,
+  PlayerCarRig,
+  PoliceCarRig,
+  PumaRig,
+} from './models';
+
+export interface GlbAssetStats {
+  key: string;
+  url: string;
+  loadDecodeMs: number;
+  vertices: number;
+  triangles: number;
+}
+
+export interface LandingGearBinding {
+  node: THREE.Object3D;
+  kind: 'nose' | 'mainL' | 'mainR' | 'tail';
+  axis: 'x' | 'z';
+  retractAngle: number;
+  baseRotX: number;
+  baseRotZ: number;
+}
+
+export interface GearDoorBinding {
+  node: THREE.Object3D;
+  axis: 'x' | 'z';
+  openDelta: number;
+  baseRotX: number;
+  baseRotZ: number;
+}
+
+export interface RollingWheelBinding {
+  node: THREE.Object3D;
+  radius: number;
+}
+
+export interface AircraftVfxRig {
+  navPortMat: THREE.MeshStandardMaterial;
+  navStbdMat: THREE.MeshStandardMaterial;
+  strobeMat: THREE.MeshStandardMaterial;
+  beaconMat: THREE.MeshStandardMaterial;
+  landingMat: THREE.MeshStandardMaterial;
+  propBlurMats: THREE.MeshBasicMaterial[];
+  jetGlowMats: THREE.MeshBasicMaterial[];
+  jetGlowCones: THREE.Mesh[];
+}
+
+export interface GenericAircraftRig {
+  kind: AircraftKind;
+  root: THREE.Group;
+  bodyTilt: THREE.Group;
+  pilotSeatMount: THREE.Group;
+  copilotSeatMount: THREE.Group;
+  propellers: THREE.Object3D[];
+  mainRotors: THREE.Object3D[];
+  tailRotors: THREE.Object3D[];
+  aileronL: THREE.Object3D | null;
+  aileronR: THREE.Object3D | null;
+  elevator: THREE.Object3D | null;
+  rudder: THREE.Object3D | null;
+  aileronsL: THREE.Object3D[];
+  aileronsR: THREE.Object3D[];
+  elevators: THREE.Object3D[];
+  rudders: THREE.Object3D[];
+  flaps: THREE.Object3D[];
+  landingGears: LandingGearBinding[];
+  gearDoors?: GearDoorBinding[];
+  rollingWheels?: RollingWheelBinding[];
+  shieldBubble: THREE.Mesh;
+}
+
+export interface GlbAssetBundle {
+  scenes: Record<string, THREE.Group>;
+  playerCarScene?: THREE.Group;
+  police990Scene?: THREE.Group;
+  directorate040Scene?: THREE.Group;
+  dornier228Scene?: THREE.Group;
+  stats: GlbAssetStats[];
+  loadedKeys: Set<string>;
+  ensureKeys: (keys: string[]) => Promise<GlbAssetStats[]>;
+  getBaseMaterialCache: () => BaseGlbMaterialCache;
+  dispose: () => void;
+}
+
+const GLB_ASSET_MANIFEST: Array<[string, string]> = [
+  // Ground vehicles (free CC0 / open-source 3D models)
+  ['car_gt3', '/models/car_gt3.glb'],
+  ['car_muscle', '/models/car_muscle.glb'],
+  ['car_police', '/models/car_police.glb'],
+  ['car_scout_4x4', '/models/car_scout_4x4.glb'],
+  ['car_ranger_4x4', '/models/car_ranger_4x4.glb'],
+  ['car_truck', '/models/car_truck.glb'],
+  ['car_sedan', '/models/car_sedan.glb'],
+  ['car_suv', '/models/car_suv.glb'],
+  ['car_taxi', '/models/car_taxi.glb'],
+  ['car_pickup', '/models/car_pickup.glb'],
+  ['car_bus', '/models/car_bus.glb'],
+  ['car_hatchback', '/models/car_hatchback.glb'],
+
+  // Flyable Fixed-Wing Airplanes (9)
+  ['regional_turboprop', '/models/regional_turboprop.glb'],
+  ['light_cessna', '/models/light_cessna.glb'],
+  ['twin_piston', '/models/twin_piston.glb'],
+  ['business_jet', '/models/business_jet.glb'],
+  ['fighter_f15', '/models/fighter_f15.glb'],
+  ['fighter_prop', '/models/fighter_prop.glb'],
+  ['cargo_freighter', '/models/cargo_freighter.glb'],
+  ['airliner_a320', '/models/airliner_a320.glb'],
+  ['glider', '/models/glider.glb'],
+
+  // Flyable Helicopters & VTOL Rotorcraft (5)
+  ['heli_light', '/models/heli_light.glb'],
+  ['heli_heavy', '/models/heli_heavy.glb'],
+  ['heli_medevac', '/models/heli_medevac.glb'],
+  ['evtol', '/models/evtol.glb'],
+  ['heavy_drone', '/models/heavy_drone.glb'],
+];
+
+export const AIRCRAFT_GLB_SPECS: Record<
+  AircraftKind,
+  {
+    sceneKey: string;
+    targetMaxSpanOrLen: number;
+    rotY: number;
+    shadowW: number;
+    shadowL: number;
+    pilotPos: [number, number, number];
+    propSpinAxis: 'z' | 'y';
+    jetNozzles?: Array<[number, number, number, number]>;
+  }
+> = {
+  dornier228: {
+    sceneKey: 'regional_turboprop',
+    targetMaxSpanOrLen: 15.8,
+    rotY: Math.PI,
+    shadowW: 11.5,
+    shadowL: 12.5,
+    pilotPos: [0.42, 1.35, -3.9],
+    propSpinAxis: 'z',
+  },
+  cessna: {
+    sceneKey: 'light_cessna',
+    targetMaxSpanOrLen: 10.6,
+    rotY: Math.PI,
+    shadowW: 8.5,
+    shadowL: 8.0,
+    pilotPos: [0.3, 1.25, -0.45],
+    propSpinAxis: 'z',
+  },
+  twinProp: {
+    sceneKey: 'twin_piston',
+    targetMaxSpanOrLen: 12.0,
+    rotY: Math.PI,
+    shadowW: 9.8,
+    shadowL: 9.2,
+    pilotPos: [0.35, 1.3, -0.6],
+    propSpinAxis: 'z',
+  },
+  businessJet: {
+    sceneKey: 'business_jet',
+    targetMaxSpanOrLen: 14.8,
+    rotY: Math.PI,
+    shadowW: 10.5,
+    shadowL: 12.5,
+    pilotPos: [0.35, 1.5, -4.2],
+    propSpinAxis: 'z',
+    jetNozzles: [
+      [-1.28, 2.42, 5.32, 0.32],
+      [1.28, 2.42, 5.32, 0.32],
+    ],
+  },
+  fighterJet: {
+    sceneKey: 'fighter_f15',
+    targetMaxSpanOrLen: 15.2,
+    rotY: Math.PI,
+    shadowW: 10.2,
+    shadowL: 14.0,
+    pilotPos: [0, 1.85, -3.5],
+    propSpinAxis: 'z',
+    jetNozzles: [
+      [-0.48, 0.9, 5.45, 0.36],
+      [0.48, 0.9, 5.45, 0.36],
+    ],
+  },
+  warbird: {
+    sceneKey: 'fighter_prop',
+    targetMaxSpanOrLen: 9.6,
+    rotY: Math.PI,
+    shadowW: 8.2,
+    shadowL: 8.0,
+    pilotPos: [0, 1.45, 0.25],
+    propSpinAxis: 'z',
+  },
+  cargoPlane: {
+    sceneKey: 'cargo_freighter',
+    targetMaxSpanOrLen: 18.6,
+    rotY: Math.PI,
+    shadowW: 14.0,
+    shadowL: 16.5,
+    pilotPos: [0.55, 2.0, -5.8],
+    propSpinAxis: 'z',
+    jetNozzles: [
+      [-3.06, 0.72, -1.15, 0.36],
+      [3.06, 0.72, -1.15, 0.36],
+    ],
+  },
+  airliner: {
+    sceneKey: 'airliner_a320',
+    targetMaxSpanOrLen: 18.4,
+    rotY: Math.PI / 2,
+    shadowW: 14.0,
+    shadowL: 16.5,
+    pilotPos: [0.5, 2.0, -5.6],
+    propSpinAxis: 'z',
+    jetNozzles: [
+      [-2.82, 0.99, 0.56, 0.38],
+      [2.82, 0.99, 0.56, 0.38],
+    ],
+  },
+  glider: {
+    sceneKey: 'glider',
+    targetMaxSpanOrLen: 14.5,
+    rotY: Math.PI,
+    shadowW: 11.5,
+    shadowL: 7.5,
+    pilotPos: [0, 0.9, -1.2],
+    propSpinAxis: 'z',
+  },
+  gazelle: {
+    sceneKey: 'heli_light',
+    targetMaxSpanOrLen: 10.6,
+    rotY: Math.PI,
+    shadowW: 5.5,
+    shadowL: 9.2,
+    pilotPos: [0.35, 1.15, -1.6],
+    propSpinAxis: 'y',
+  },
+  puma: {
+    sceneKey: 'heli_heavy',
+    targetMaxSpanOrLen: 14.8,
+    rotY: Math.PI,
+    shadowW: 7.4,
+    shadowL: 12.6,
+    pilotPos: [0.48, 1.35, -3.4],
+    propSpinAxis: 'y',
+  },
+  medevacHeli: {
+    sceneKey: 'heli_medevac',
+    targetMaxSpanOrLen: 12.2,
+    rotY: Math.PI,
+    shadowW: 6.2,
+    shadowL: 10.8,
+    pilotPos: [0.38, 1.25, -2.0],
+    propSpinAxis: 'y',
+  },
+  evtol: {
+    sceneKey: 'evtol',
+    targetMaxSpanOrLen: 10.4,
+    rotY: Math.PI / 2,
+    shadowW: 7.2,
+    shadowL: 8.6,
+    pilotPos: [0.32, 1.15, -1.1],
+    propSpinAxis: 'y',
+    jetNozzles: [
+      [-2.79, 1.83, 3.68, 0.24],
+      [2.79, 1.83, 3.68, 0.24],
+    ],
+  },
+  heavyDrone: {
+    sceneKey: 'heavy_drone',
+    targetMaxSpanOrLen: 7.2,
+    rotY: Math.PI / 2,
+    shadowW: 5.6,
+    shadowL: 5.6,
+    pilotPos: [0, 0.95, 0],
+    propSpinAxis: 'y',
+  },
+};
+
+interface NormalizedBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  width: number;
+  height: number;
+  length: number;
+  bumperHalfW: number;
+  bumperMinZ: number;
+  bumperMaxZ: number;
+}
+
+function measureScene(scene: THREE.Object3D): { vertices: number; triangles: number } {
+  let vertices = 0;
+  let triangles = 0;
+  scene.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (m.isMesh && m.geometry) {
+      const pos = m.geometry.attributes.position;
+      if (pos) vertices += pos.count;
+      triangles += m.geometry.index ? m.geometry.index.count / 3 : pos ? pos.count / 3 : 0;
+    }
+  });
+  return { vertices, triangles: Math.round(triangles) };
+}
+
+type BaseGlbMaterialCache = {
+  entries: Map<
+    THREE.Material,
+    {
+      standard?: THREE.MeshStandardMaterial;
+      window?: THREE.MeshStandardMaterial;
+      wheel?: THREE.MeshStandardMaterial;
+      aircraft?: THREE.MeshStandardMaterial;
+    }
+  >;
+  all: Set<THREE.Material>;
+};
+
+function createBaseGlbMaterialCache(): BaseGlbMaterialCache {
+  return { entries: new Map(), all: new Set() };
+}
+
+function copyStandardMaterialProps(src: THREE.MeshStandardMaterial, dst: THREE.MeshStandardMaterial): void {
+  dst.name = src.name;
+  dst.color.copy(src.color);
+  dst.map = src.map;
+  dst.normalMap = src.normalMap;
+  dst.normalScale.copy(src.normalScale);
+  dst.roughnessMap = src.roughnessMap;
+  dst.metalnessMap = src.metalnessMap;
+  dst.aoMap = src.aoMap;
+  dst.aoMapIntensity = src.aoMapIntensity;
+  dst.emissive.copy(src.emissive);
+  dst.emissiveMap = src.emissiveMap;
+  dst.emissiveIntensity = src.emissiveIntensity;
+  dst.roughness = src.roughness;
+  dst.metalness = src.metalness;
+  dst.transparent = src.transparent;
+  dst.opacity = src.opacity;
+  dst.alphaTest = src.alphaTest;
+  dst.side = src.side;
+  dst.vertexColors = src.vertexColors;
+  dst.envMapIntensity = src.envMapIntensity;
+}
+
+export interface VehicleWeatherUniforms {
+  uWetness: { value: number };
+  uDirt: { value: number };
+  uDamage: { value: number };
+}
+
+interface VehiclePbrUniforms {
+  uWetness: { value: number };
+  uDirt: { value: number };
+  uDamage: { value: number };
+  uMeshToWrapper: { value: THREE.Matrix4 };
+  uHalfDims: { value: THREE.Vector3 };
+  uPaintTint: { value: THREE.Color };
+  uPaintMode: { value: number };
+  uPaintRough: { value: number };
+}
+
+function attachVehiclePbrAndWeatherShader(
+  mat: THREE.MeshStandardMaterial,
+  uniforms: VehiclePbrUniforms,
+  isPhysical = false,
+): void {
+  mat.customProgramCacheKey = () => (isPhysical ? 'zero40_car_phys_v4' : 'zero40_car_pbr_v4');
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWetness = uniforms.uWetness;
+    shader.uniforms.uDirt = uniforms.uDirt;
+    shader.uniforms.uDamage = uniforms.uDamage;
+    shader.uniforms.uMeshToWrapper = uniforms.uMeshToWrapper;
+    shader.uniforms.uHalfDims = uniforms.uHalfDims;
+    shader.uniforms.uPaintTint = uniforms.uPaintTint;
+    shader.uniforms.uPaintMode = uniforms.uPaintMode;
+    shader.uniforms.uPaintRough = uniforms.uPaintRough;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uDamage;
+uniform mat4 uMeshToWrapper;
+uniform vec3 uHalfDims;
+varying vec3 vVehMeterPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vec3 meterPosV = (uMeshToWrapper * vec4(position, 1.0)).xyz;
+float dmgAmtV = clamp(uDamage, 0.0, 1.0);
+float zStartV = max(0.85, uHalfDims.z * 0.52);
+float zEndV = max(zStartV + 0.35, uHalfDims.z * 0.96);
+float yLowV = max(0.35, uHalfDims.y * 0.45);
+float yHighV = max(yLowV + 0.25, uHalfDims.y * 0.85);
+float endMaskV = smoothstep(zStartV, zEndV, abs(meterPosV.z)) * (1.0 - smoothstep(yLowV, yHighV, meterPosV.y));
+if (dmgAmtV > 0.02 && endMaskV > 0.01) {
+  float waveV = sin(meterPosV.x * 9.5 + meterPosV.z * 6.5);
+  float crushV = (0.045 + 0.032 * waveV) * dmgAmtV * endMaskV;
+  meterPosV.z -= sign(meterPosV.z) * crushV;
+  meterPosV.x -= sign(meterPosV.x) * crushV * 0.45;
+  meterPosV.y += waveV * 0.02 * dmgAmtV * endMaskV;
+  transformed = (inverse(uMeshToWrapper) * vec4(meterPosV, 1.0)).xyz;
+}
+vVehMeterPos = meterPosV;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uWetness;
+uniform float uDirt;
+uniform float uDamage;
+uniform vec3 uHalfDims;
+uniform vec3 uPaintTint;
+uniform float uPaintMode;
+uniform float uPaintRough;
+varying vec3 vVehMeterPos;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+#ifdef USE_COLOR
+vec3 z40Vc = vColor.rgb;
+#else
+vec3 z40Vc = diffuseColor.rgb;
+#endif
+float z40Max = max(z40Vc.r, max(z40Vc.g, z40Vc.b));
+float z40Min = min(z40Vc.r, min(z40Vc.g, z40Vc.b));
+float z40Sat = z40Max - z40Min;
+float z40Matte = step(z40Max, 0.13) * step(z40Sat, 0.055);
+float z40Glass = clamp(
+  step(z40Vc.r * 1.15 + 0.008, z40Vc.b) * step(z40Max, 0.36) * step(0.035, z40Vc.g)
+  + step(z40Max, 0.22) * step(0.055, z40Vc.b) * step(0.045, z40Vc.g),
+  0.0, 1.0
+);
+float z40Light = clamp(
+  step(0.36, z40Vc.r) * step(z40Vc.g, 0.22) * step(z40Vc.b, 0.22)
+  + step(0.55, z40Vc.r) * step(0.32, z40Vc.g) * step(z40Vc.b, 0.18),
+  0.0, 1.0
+);
+float z40TrimOrGlassOrLight = clamp(z40Matte + z40Glass + z40Light, 0.0, 1.0);
+if (uPaintMode > 1.5) {
+  // Directorate 040: selectively repaint olive/green scout body panels crisp tactical white while preserving bumpers/trim/interior/lights
+  float isOlivePanel = step(z40Vc.r + 0.012, z40Vc.g) * step(z40Vc.b + 0.012, z40Vc.g) * step(z40Max, 0.34);
+  if (isOlivePanel > 0.5) {
+    diffuseColor.rgb = vec3(0.92, 0.94, 0.96) * clamp(0.84 + z40Vc.g * 1.15, 0.84, 1.02);
+  }
+} else if (uPaintMode > 0.5 && z40TrimOrGlassOrLight < 0.5) {
+  float shadeLum = clamp(z40Max * 1.26, 0.42, 1.1);
+  diffuseColor.rgb = uPaintTint * shadeLum;
+}
+if (z40TrimOrGlassOrLight < 0.5) {
+  // Automotive metallic paint micro-flake & subtle body crease highlights
+  float flake = fract(sin(dot(floor(vVehMeterPos * 220.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  diffuseColor.rgb *= (0.975 + smoothstep(0.62, 0.98, flake) * 0.065);
+}
+if (z40Glass > 0.5) {
+  diffuseColor.rgb = mix(z40Vc, vec3(0.04, 0.08, 0.12), 0.72);
+}
+float dirtBand = (1.0 - smoothstep(0.16, 0.72, vVehMeterPos.y)) * clamp(uDirt, 0.0, 1.0);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.25, 0.14), dirtBand * 0.58);
+float zScuffStart = max(0.85, uHalfDims.z * 0.55);
+float zScuffEnd = max(zScuffStart + 0.35, uHalfDims.z * 0.96);
+float scuffZone = smoothstep(zScuffStart, zScuffEnd, abs(vVehMeterPos.z)) * (1.0 - smoothstep(0.45, max(0.7, uHalfDims.y * 0.78), vVehMeterPos.y));
+float scuffNoise = fract(sin(dot(floor(vVehMeterPos.xz * 18.0), vec2(12.9898, 78.233))) * 43758.5453);
+float scuffMask = scuffZone * smoothstep(0.35, 0.85, scuffNoise) * clamp(uDamage, 0.0, 1.0);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.14, 0.13), scuffMask * 0.72);
+diffuseColor.rgb *= mix(1.0, 0.78, clamp(uWetness, 0.0, 1.0));`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+#ifdef USE_COLOR
+vec3 z40VcR = vColor.rgb;
+#else
+vec3 z40VcR = diffuseColor.rgb;
+#endif
+float z40MaxR = max(z40VcR.r, max(z40VcR.g, z40VcR.b));
+float z40MinR = min(z40VcR.r, min(z40VcR.g, z40VcR.b));
+float z40MatteR = step(z40MaxR, 0.13) * step(z40MaxR - z40MinR, 0.055);
+float z40GlassR = clamp(
+  step(z40VcR.r * 1.15 + 0.008, z40VcR.b) * step(z40MaxR, 0.36) * step(0.035, z40VcR.g)
+  + step(z40MaxR, 0.22) * step(0.055, z40VcR.b) * step(0.045, z40VcR.g),
+  0.0, 1.0
+);
+float targetRoughR = mix(uPaintRough, 0.74, z40MatteR);
+targetRoughR = mix(targetRoughR, 0.05, z40GlassR);
+roughnessFactor = mix(targetRoughR, 0.10, clamp(uWetness, 0.0, 1.0));
+roughnessFactor = mix(roughnessFactor, 0.92, (1.0 - smoothstep(0.16, 0.72, vVehMeterPos.y)) * clamp(uDirt, 0.0, 1.0) * 0.75);
+float scuffRough = smoothstep(max(0.85, uHalfDims.z * 0.55), max(1.2, uHalfDims.z * 0.96), abs(vVehMeterPos.z)) * clamp(uDamage, 0.0, 1.0);
+roughnessFactor = mix(roughnessFactor, 0.88, scuffRough * 0.65);`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+#ifdef USE_COLOR
+vec3 z40VcM = vColor.rgb;
+#else
+vec3 z40VcM = diffuseColor.rgb;
+#endif
+float z40MaxM = max(z40VcM.r, max(z40VcM.g, z40VcM.b));
+float z40MinM = min(z40VcM.r, min(z40VcM.g, z40VcM.b));
+float z40MatteM = step(z40MaxM, 0.13) * step(z40MaxM - z40MinM, 0.055);
+float z40GlassM = clamp(
+  step(z40VcM.r * 1.15 + 0.008, z40VcM.b) * step(z40MaxM, 0.36) * step(0.035, z40VcM.g)
+  + step(z40MaxM, 0.22) * step(0.055, z40VcM.b) * step(0.045, z40VcM.g),
+  0.0, 1.0
+);
+metalnessFactor = mix(0.42, 0.08, z40MatteM);
+metalnessFactor = mix(metalnessFactor, 0.76, z40GlassM);`,
+      );
+  };
+  mat.needsUpdate = true;
+}
+
+function attachWheelPbrShader(mat: THREE.MeshStandardMaterial): void {
+  mat.customProgramCacheKey = () => 'zero40_wheel_pbr_v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+#ifdef USE_COLOR
+float wMaxR = max(vColor.r, max(vColor.g, vColor.b));
+float isRimR = smoothstep(0.14, 0.28, wMaxR);
+roughnessFactor = mix(0.78, 0.22, isRimR);
+#endif`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+#ifdef USE_COLOR
+float wMaxM = max(vColor.r, max(vColor.g, vColor.b));
+float isRimM = smoothstep(0.14, 0.28, wMaxM);
+metalnessFactor = mix(0.05, 0.84, isRimM);
+#endif`,
+      );
+  };
+  mat.needsUpdate = true;
+}
+
+function attachAircraftPbrShader(mat: THREE.MeshStandardMaterial): void {
+  mat.customProgramCacheKey = () => 'zero40_air_pbr_v2';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vAirObjPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vAirObjPos = position;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vAirObjPos;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+#ifdef USE_COLOR
+vec3 aVc = vColor.rgb;
+float aMax = max(aVc.r, max(aVc.g, aVc.b));
+float aGlass = clamp(
+  step(aVc.r * 1.12 + 0.008, aVc.b) * step(aMax, 0.36) * step(0.03, aVc.g)
+  + step(aMax, 0.22) * step(0.05, aVc.b) * step(0.04, aVc.g),
+  0.0, 1.0
+);
+if (aGlass > 0.5) {
+  diffuseColor.rgb = mix(aVc, vec3(0.04, 0.09, 0.14), 0.65);
+} else {
+  // Subtle aerospace riveted aluminum panel seams & sheet-metal variation
+  vec2 pUv = abs(fract(vAirObjPos.xz * 2.2) - 0.5);
+  float seam = 1.0 - smoothstep(0.47, 0.495, max(pUv.x, pUv.y));
+  float panelHash = fract(sin(dot(floor(vAirObjPos.xz * 2.2), vec2(12.9898, 78.233))) * 43758.5453);
+  diffuseColor.rgb *= (0.93 + seam * 0.07) * (0.96 + panelHash * 0.06);
+}
+#endif`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+#ifdef USE_COLOR
+vec3 aVcR = vColor.rgb;
+float aMaxR = max(aVcR.r, max(aVcR.g, aVcR.b));
+float aGlassR = clamp(
+  step(aVcR.r * 1.12 + 0.008, aVcR.b) * step(aMaxR, 0.36) * step(0.03, aVcR.g)
+  + step(aMaxR, 0.22) * step(0.05, aVcR.b) * step(0.04, aVcR.g),
+  0.0, 1.0
+);
+float aTyreR = step(aMaxR, 0.12) * step(aMaxR - min(aVcR.r, min(aVcR.g, aVcR.b)), 0.04);
+roughnessFactor = mix(0.24, 0.76, aTyreR);
+roughnessFactor = mix(roughnessFactor, 0.05, aGlassR);
+#endif`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+#ifdef USE_COLOR
+vec3 aVcM = vColor.rgb;
+float aMaxM = max(aVcM.r, max(aVcM.g, aVcM.b));
+float aGlassM = clamp(
+  step(aVcM.r * 1.12 + 0.008, aVcM.b) * step(aMaxM, 0.36) * step(0.03, aVcM.g)
+  + step(aMaxM, 0.22) * step(0.05, aVcM.b) * step(0.04, aVcM.g),
+  0.0, 1.0
+);
+float aTyreM = step(aMaxM, 0.12) * step(aMaxM - min(aVcM.r, min(aVcM.g, aVcM.b)), 0.04);
+metalnessFactor = mix(0.52, 0.06, aTyreM);
+metalnessFactor = mix(metalnessFactor, 0.78, aGlassM);
+#endif`,
+      );
+  };
+  mat.needsUpdate = true;
+}
+
+let sharedPlateGeo: THREE.PlaneGeometry | null = null;
+let sharedHousingGeo: THREE.BoxGeometry | null = null;
+let sharedProjectorGeo: THREE.CylinderGeometry | null = null;
+let sharedDrlGeo: THREE.BoxGeometry | null = null;
+let sharedIndicatorGeo: THREE.BoxGeometry | null = null;
+let sharedExhaustGeo: THREE.CylinderGeometry | null = null;
+let sharedNavGeo: THREE.SphereGeometry | null = null;
+let sharedDiscGeo: THREE.CircleGeometry | null = null;
+let sharedJetConeGeo: THREE.ConeGeometry | null = null;
+
+let sharedTrafficPlateMat: THREE.MeshStandardMaterial | null = null;
+let sharedChromeMat: THREE.MeshStandardMaterial | null = null;
+let sharedDarkTrimMat: THREE.MeshStandardMaterial | null = null;
+let sharedAmberIndMat: THREE.MeshStandardMaterial | null = null;
+let sharedReverseLampMat: THREE.MeshStandardMaterial | null = null;
+let sharedRotorBlurTex: THREE.CanvasTexture | null = null;
+
+function getSharedPlateGeo(): THREE.PlaneGeometry {
+  if (!sharedPlateGeo) sharedPlateGeo = new THREE.PlaneGeometry(0.68, 0.19);
+  return sharedPlateGeo;
+}
+
+function getSharedHousingGeo(): THREE.BoxGeometry {
+  if (!sharedHousingGeo) sharedHousingGeo = new THREE.BoxGeometry(0.34, 0.11, 0.05);
+  return sharedHousingGeo;
+}
+
+function getSharedProjectorGeo(): THREE.CylinderGeometry {
+  if (!sharedProjectorGeo) {
+    sharedProjectorGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.056, 10);
+    sharedProjectorGeo.rotateX(Math.PI / 2);
+  }
+  return sharedProjectorGeo;
+}
+
+function getSharedDrlGeo(): THREE.BoxGeometry {
+  if (!sharedDrlGeo) sharedDrlGeo = new THREE.BoxGeometry(0.32, 0.032, 0.058);
+  return sharedDrlGeo;
+}
+
+function getSharedIndicatorGeo(): THREE.BoxGeometry {
+  if (!sharedIndicatorGeo) sharedIndicatorGeo = new THREE.BoxGeometry(0.09, 0.09, 0.055);
+  return sharedIndicatorGeo;
+}
+
+function getSharedExhaustGeo(): THREE.CylinderGeometry {
+  if (!sharedExhaustGeo) {
+    sharedExhaustGeo = new THREE.CylinderGeometry(0.05, 0.056, 0.18, 10);
+    sharedExhaustGeo.rotateX(Math.PI / 2);
+  }
+  return sharedExhaustGeo;
+}
+
+function getSharedNavGeo(): THREE.SphereGeometry {
+  if (!sharedNavGeo) sharedNavGeo = new THREE.SphereGeometry(0.085, 8, 8);
+  return sharedNavGeo;
+}
+
+function getSharedDiscGeo(): THREE.CircleGeometry {
+  if (!sharedDiscGeo) sharedDiscGeo = new THREE.CircleGeometry(1, 24);
+  return sharedDiscGeo;
+}
+
+function getSharedJetConeGeo(): THREE.ConeGeometry {
+  if (!sharedJetConeGeo) {
+    sharedJetConeGeo = new THREE.ConeGeometry(0.24, 1.0, 12, 1, true);
+    sharedJetConeGeo.rotateX(Math.PI / 2);
+    sharedJetConeGeo.translate(0, 0, 0.5);
+  }
+  return sharedJetConeGeo;
+}
+
+function getSharedChromeMat(): THREE.MeshStandardMaterial {
+  if (!sharedChromeMat) {
+    sharedChromeMat = new THREE.MeshStandardMaterial({
+      color: 0xdbe3ec,
+      roughness: 0.18,
+      metalness: 0.9,
+      envMapIntensity: 1.5,
+    });
+    sharedChromeMat.userData.sharedMat = true;
+  }
+  return sharedChromeMat;
+}
+
+function getSharedDarkTrimMat(): THREE.MeshStandardMaterial {
+  if (!sharedDarkTrimMat) {
+    sharedDarkTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x161b22,
+      roughness: 0.58,
+      metalness: 0.25,
+    });
+    sharedDarkTrimMat.userData.sharedMat = true;
+  }
+  return sharedDarkTrimMat;
+}
+
+function getSharedAmberIndMat(): THREE.MeshStandardMaterial {
+  if (!sharedAmberIndMat) {
+    sharedAmberIndMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.45,
+      roughness: 0.2,
+    });
+    sharedAmberIndMat.userData.sharedMat = true;
+  }
+  return sharedAmberIndMat;
+}
+
+function getSharedReverseLampMat(): THREE.MeshStandardMaterial {
+  if (!sharedReverseLampMat) {
+    sharedReverseLampMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      emissive: 0xe2e8f0,
+      emissiveIntensity: 0.3,
+      roughness: 0.16,
+    });
+    sharedReverseLampMat.userData.sharedMat = true;
+  }
+  return sharedReverseLampMat;
+}
+
+function getSharedRotorBlurTex(): THREE.CanvasTexture | null {
+  if (sharedRotorBlurTex) return sharedRotorBlurTex;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const cx = 128;
+    const cy = 128;
+    const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 126);
+    grad.addColorStop(0.0, 'rgba(30, 41, 59, 0.0)');
+    grad.addColorStop(0.18, 'rgba(148, 163, 184, 0.18)');
+    grad.addColorStop(0.55, 'rgba(203, 213, 225, 0.28)');
+    grad.addColorStop(0.84, 'rgba(226, 232, 240, 0.42)');
+    grad.addColorStop(0.95, 'rgba(250, 204, 21, 0.45)');
+    grad.addColorStop(1.0, 'rgba(250, 204, 21, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 126, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle radial swept blade streaks
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.22)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 88, a0, a0 + 0.36);
+      ctx.stroke();
+    }
+  }
+  sharedRotorBlurTex = new THREE.CanvasTexture(c);
+  sharedRotorBlurTex.colorSpace = THREE.SRGBColorSpace;
+  return sharedRotorBlurTex;
+}
+
+function getSharedTrafficPlateMat(): THREE.MeshStandardMaterial {
+  if (!sharedTrafficPlateMat) {
+    let tex: THREE.CanvasTexture | null = null;
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, 256, 64);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(3, 3, 250, 58);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 34px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LL 284 MW', 128, 34);
+      }
+      tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
+    sharedTrafficPlateMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      color: tex ? 0xffffff : 0xf1f5f9,
+      roughness: 0.45,
+    });
+    sharedTrafficPlateMat.userData.sharedMat = true;
+  }
+  return sharedTrafficPlateMat;
+}
+
+function attachVehicleLights(
+  wrapper: THREE.Group,
+  bounds: NormalizedBounds,
+  lightY: number,
+  brakeMat: THREE.MeshStandardMaterial,
+  options?: { dualExhaust?: boolean; trimScale?: number },
+): { headlightMat: THREE.MeshStandardMaterial } {
+  const halfLen = Math.max(1.2, Math.min(bounds.maxZ, bounds.bumperMaxZ));
+  const frontZ = -Math.max(1.2, Math.min(-bounds.minZ, -bounds.bumperMinZ));
+  const halfW = Math.max(0.7, bounds.bumperHalfW);
+
+  const housingGeo = getSharedHousingGeo();
+  const projectorGeo = getSharedProjectorGeo();
+  const drlGeo = getSharedDrlGeo();
+  const indGeo = getSharedIndicatorGeo();
+  const exhaustGeo = getSharedExhaustGeo();
+
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xfffbeb,
+    emissive: 0xfef3c7,
+    emissiveIntensity: 0.9,
+    roughness: 0.12,
+    metalness: 0.25,
+  });
+  headlightMat.userData.sharedMat = false;
+
+  const darkBezelMat = getSharedDarkTrimMat();
+  const chromeMat = getSharedChromeMat();
+  const amberMat = getSharedAmberIndMat();
+  const reverseMat = getSharedReverseLampMat();
+
+  const xOff = Math.max(0.45, halfW * 0.68);
+  const indOff = Math.min(halfW - 0.08, xOff + 0.19);
+  const frontFaceZ = frontZ + 0.025;
+  const rearFaceZ = halfLen - 0.025;
+
+  for (const sign of [-1, 1] as const) {
+    // Headlight dark bezel + dual projector optics + chrome rings + LED DRL strip + amber corner indicator
+    const bezel = new THREE.Mesh(housingGeo, darkBezelMat);
+    bezel.userData.sharedGeo = true;
+    bezel.position.set(sign * xOff, lightY, frontFaceZ);
+
+    const projOuter = new THREE.Mesh(projectorGeo, headlightMat);
+    projOuter.userData.sharedGeo = true;
+    projOuter.position.set(sign * (xOff + 0.06), lightY + 0.015, frontFaceZ - 0.012);
+
+    const projInner = new THREE.Mesh(projectorGeo, headlightMat);
+    projInner.userData.sharedGeo = true;
+    projInner.position.set(sign * (xOff - 0.06), lightY + 0.015, frontFaceZ - 0.012);
+
+    const opticRim = new THREE.Mesh(drlGeo, chromeMat);
+    opticRim.userData.sharedGeo = true;
+    opticRim.position.set(sign * xOff, lightY + 0.052, frontFaceZ - 0.010);
+
+    const drl = new THREE.Mesh(drlGeo, headlightMat);
+    drl.userData.sharedGeo = true;
+    drl.position.set(sign * xOff, lightY - 0.052, frontFaceZ - 0.015);
+
+    const fInd = new THREE.Mesh(indGeo, amberMat);
+    fInd.userData.sharedGeo = true;
+    fInd.position.set(sign * indOff, lightY, frontFaceZ + 0.012);
+
+    // Smoked rear taillight bezel + LED tail bar + reverse lamp + metallic exhaust pipe
+    const rBezel = new THREE.Mesh(housingGeo, darkBezelMat);
+    rBezel.userData.sharedGeo = true;
+    rBezel.scale.set(1.08, 1.15, 0.9);
+    rBezel.position.set(sign * xOff, lightY + 0.06, rearFaceZ - 0.01);
+
+    const rLamp = new THREE.Mesh(housingGeo, brakeMat);
+    rLamp.userData.sharedGeo = true;
+    rLamp.position.set(sign * xOff, lightY + 0.06, rearFaceZ);
+
+    const rRev = new THREE.Mesh(indGeo, reverseMat);
+    rRev.userData.sharedGeo = true;
+    rRev.position.set(sign * Math.max(0.28, xOff - 0.19), lightY + 0.06, rearFaceZ + 0.008);
+
+    wrapper.add(bezel, projOuter, projInner, opticRim, drl, fInd, rBezel, rLamp, rRev);
+
+    if (options?.dualExhaust !== false) {
+      const pipe = new THREE.Mesh(exhaustGeo, chromeMat);
+      pipe.userData.sharedGeo = true;
+      pipe.scale.setScalar(options?.trimScale ?? 1.0);
+      pipe.position.set(sign * Math.max(0.38, halfW * 0.56), 0.25, rearFaceZ + 0.05);
+      wrapper.add(pipe);
+    }
+  }
+
+  wrapper.userData.headlightMat = headlightMat;
+  wrapper.userData.brakeMat = brakeMat;
+  return { headlightMat };
+}
+
+function getHierarchyTag(obj: THREE.Object3D, stopAt: THREE.Object3D): {
+  tag: string;
+  isWheel: boolean;
+  isCaliper: boolean;
+  isGear: boolean;
+  isRotor: boolean;
+} {
+  const parts: string[] = [];
+  let isWheel = false;
+  let isCaliper = false;
+  let isGear = false;
+  let isRotor = false;
+  let cur: THREE.Object3D | null = obj;
+  while (cur && cur !== stopAt) {
+    if (cur.name) {
+      const ln = cur.name.toLowerCase();
+      parts.push(cur.name);
+      if (/^(wheel|tyre|tire)/i.test(ln)) isWheel = true;
+      if (/^(caliper|brake|rotor-disc)/i.test(ln)) isCaliper = true;
+      if (/^(gear|steer-nose)/i.test(ln)) isGear = true;
+      if (/^(prop|rotor|fan|aw101_propellar|aw101_backrotor|tail-fan)/i.test(ln)) isRotor = true;
+    }
+    cur = cur.parent;
+  }
+  return { tag: parts.join(' '), isWheel, isCaliper, isGear, isRotor };
+}
+
+function isExteriorPaintCandidate(
+  hierarchyTag: string,
+  mat: THREE.MeshStandardMaterial,
+  isWheel: boolean,
+  isCaliper: boolean,
+): boolean {
+  if (isWheel || isCaliper) return false;
+  if (mat.map) return false;
+  const tag = `${hierarchyTag} ${mat.name}`;
+  if (/tire|tyre|wheel|rim|rubber|brake|caliper|exhaust|chrome|trim|grille|grill|interior|seat|dash|light|lamp|beacon|headlight|taillight|indicator|chassis|under|glass|window|windscreen|windshield|canopy|cockpit|transparent/i.test(tag)) {
+    return false;
+  }
+  return true;
+}
+
+const MANIFEST_URL_MAP = new Map<string, string>(GLB_ASSET_MANIFEST);
+
+function disposeGroupResources(group: THREE.Object3D, includeShared = false): void {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  group.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh) return;
+    if (m.geometry && (includeShared || !m.userData.sharedGeo)) {
+      geos.add(m.geometry);
+    }
+    if (Array.isArray(m.material)) {
+      for (const mat of m.material) {
+        if (mat && (includeShared || !mat.userData?.sharedMat)) mats.add(mat);
+      }
+    } else if (m.material && (includeShared || !m.material.userData?.sharedMat)) {
+      mats.add(m.material);
+    }
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((mat) => mat.dispose());
+}
+
+function addGlbContactShadow(
+  parent: THREE.Group,
+  tex: THREE.CanvasTexture,
+  w: number,
+  l: number,
+  opacity = 0.62,
+): void {
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+  });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
+  shadow.name = 'glb_contact_shadow';
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.03;
+  parent.add(shadow);
+}
+
+/**
+ * Loads requested 3D .glb assets (or the full manifest if omitted) with Meshopt decompression,
+ * and supports incremental on-demand streaming via bundle.ensureKeys().
+ */
+export async function loadGlbAssetBundle(initialKeys?: string[]): Promise<GlbAssetBundle | null> {
+  if (typeof window === 'undefined') return null;
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+
+  try {
+    const scenes: Record<string, THREE.Group> = {};
+    const stats: GlbAssetStats[] = [];
+    const loadedKeys = new Set<string>();
+    const inFlight = new Map<string, Promise<GlbAssetStats | null>>();
+    const baseMatCache = createBaseGlbMaterialCache();
+
+    const loadSingleKey = (key: string): Promise<GlbAssetStats | null> => {
+      if (loadedKeys.has(key) && scenes[key]) {
+        return Promise.resolve(null);
+      }
+      const existingPromise = inFlight.get(key);
+      if (existingPromise) return existingPromise;
+
+      const url = MANIFEST_URL_MAP.get(key);
+      if (!url) return Promise.resolve(null);
+
+      const p = (async (): Promise<GlbAssetStats | null> => {
+        try {
+          const t0 = performance.now();
+          const gltf = await loader.loadAsync(url);
+          const dt = performance.now() - t0;
+          const m = measureScene(gltf.scene);
+          scenes[key] = gltf.scene;
+          loadedKeys.add(key);
+          const entry: GlbAssetStats = {
+            key,
+            url,
+            loadDecodeMs: Number(dt.toFixed(2)),
+            vertices: m.vertices,
+            triangles: m.triangles,
+          };
+          stats.push(entry);
+          return entry;
+        } catch {
+          return null;
+        } finally {
+          inFlight.delete(key);
+        }
+      })();
+      inFlight.set(key, p);
+      return p;
+    };
+
+    const ensureKeys = async (keys: string[]): Promise<GlbAssetStats[]> => {
+      const unique = Array.from(new Set(keys)).filter((k) => MANIFEST_URL_MAP.has(k));
+      if (unique.length === 0) return [];
+      const results = await Promise.all(unique.map((k) => loadSingleKey(k)));
+      const loaded = results.filter((r): r is GlbAssetStats => r !== null);
+      if (scenes.car_gt3) bundle.playerCarScene = scenes.car_gt3;
+      if (scenes.car_police) bundle.police990Scene = scenes.car_police;
+      if (scenes.car_scout_4x4) bundle.directorate040Scene = scenes.car_scout_4x4;
+      if (scenes.regional_turboprop) bundle.dornier228Scene = scenes.regional_turboprop;
+      return loaded;
+    };
+
+    const bundle: GlbAssetBundle = {
+      scenes,
+      playerCarScene: undefined,
+      police990Scene: undefined,
+      directorate040Scene: undefined,
+      dornier228Scene: undefined,
+      stats,
+      loadedKeys,
+      ensureKeys,
+      getBaseMaterialCache: () => baseMatCache,
+      dispose: () => {
+        Object.values(scenes).forEach((s) => disposeGroupResources(s, true));
+        baseMatCache.all.forEach((mat) => mat.dispose());
+        baseMatCache.all.clear();
+        baseMatCache.entries.clear();
+      },
+    };
+
+    const keysToFetch =
+      initialKeys && initialKeys.length > 0
+        ? initialKeys
+        : GLB_ASSET_MANIFEST.map(([k]) => k);
+    await ensureKeys(keysToFetch);
+
+    if (stats.length === 0) return null;
+    return bundle;
+  } catch {
+    return null;
+  }
+}
+
+function measureNormalizedBounds(inner: THREE.Group): NormalizedBounds {
+  inner.updateMatrixWorld(true);
+  const fullBox = new THREE.Box3().setFromObject(inner);
+  const width = Math.max(0.5, fullBox.max.x - fullBox.min.x);
+  const height = Math.max(0.5, fullBox.max.y - fullBox.min.y);
+  const length = Math.max(0.5, fullBox.max.z - fullBox.min.z);
+
+  let bumperMinX = Infinity;
+  let bumperMaxX = -Infinity;
+  let bumperMinZ = Infinity;
+  let bumperMaxZ = -Infinity;
+  const v = new THREE.Vector3();
+  const minBandY = height * 0.18;
+  const maxBandY = height * 0.62;
+
+  inner.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.attributes?.position) return;
+    const pos = m.geometry.attributes.position;
+    const step = pos.count > 1200 ? 3 : 1;
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      if (v.y >= minBandY && v.y <= maxBandY) {
+        if (v.x < bumperMinX) bumperMinX = v.x;
+        if (v.x > bumperMaxX) bumperMaxX = v.x;
+        if (v.z < bumperMinZ) bumperMinZ = v.z;
+        if (v.z > bumperMaxZ) bumperMaxZ = v.z;
+      }
+    }
+  });
+
+  if (!Number.isFinite(bumperMinX)) {
+    bumperMinX = fullBox.min.x;
+    bumperMaxX = fullBox.max.x;
+    bumperMinZ = fullBox.min.z;
+    bumperMaxZ = fullBox.max.z;
+  }
+
+  return {
+    minX: fullBox.min.x,
+    maxX: fullBox.max.x,
+    minY: fullBox.min.y,
+    maxY: fullBox.max.y,
+    minZ: fullBox.min.z,
+    maxZ: fullBox.max.z,
+    width,
+    height,
+    length,
+    bumperHalfW: Math.max(0.6, (bumperMaxX - bumperMinX) * 0.5),
+    bumperMinZ,
+    bumperMaxZ,
+  };
+}
+
+/**
+ * Normalizes a cloned GLB scene so its nose/front points toward -Z,
+ * its XZ center sits at (0, *, 0), and its lowest vertex sits at y = 0.
+ */
+function buildNormalizedGlbWrapper(
+  source: THREE.Group,
+  options: {
+    rotY?: number;
+    targetMaxHoriz?: number;
+    uniformScale?: number;
+    aspectScale?: [number, number, number];
+    groundOnZero?: boolean;
+    tintHex?: number;
+    paintMode?: number; // 0 = natural, 1 = tintHex, 2 = Directorate 040 white selective
+    paintRoughness?: number;
+    roughnessMap?: THREE.Texture;
+    clearcoat?: number;
+    trackWeather?: boolean;
+    isAircraft?: boolean;
+    matCache?: BaseGlbMaterialCache;
+  },
+): THREE.Group {
+  const clone = source.clone(true);
+  const inner = new THREE.Group();
+  inner.add(clone);
+  const weatherUniforms: VehicleWeatherUniforms | null = options.trackWeather
+    ? { uWetness: { value: 0 }, uDirt: { value: 0 }, uDamage: { value: 0 } }
+    : null;
+
+  if (options.rotY) {
+    clone.rotation.y = options.rotY;
+  }
+
+  inner.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(inner);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+
+  let scale = options.uniformScale ?? 1.0;
+  if (options.targetMaxHoriz && options.targetMaxHoriz > 0) {
+    const maxHoriz = Math.max(size.x, size.z, 0.01);
+    scale = options.targetMaxHoriz / maxHoriz;
+  }
+
+  clone.scale.multiplyScalar(scale);
+  if (options.aspectScale) {
+    clone.scale.x *= options.aspectScale[0];
+    clone.scale.y *= options.aspectScale[1];
+    clone.scale.z *= options.aspectScale[2];
+  }
+  inner.updateMatrixWorld(true);
+
+  const scaledBox = new THREE.Box3().setFromObject(inner);
+  const scaledCenter = new THREE.Vector3();
+  scaledBox.getCenter(scaledCenter);
+
+  clone.position.x -= scaledCenter.x;
+  clone.position.z -= scaledCenter.z;
+  if (options.groundOnZero !== false) {
+    clone.position.y -= scaledBox.min.y;
+  }
+
+  const bounds = measureNormalizedBounds(inner);
+  inner.userData.bounds = bounds;
+  const halfDims = new THREE.Vector3(bounds.width * 0.5, bounds.height, bounds.length * 0.5);
+
+  const sharedWetness = weatherUniforms ? weatherUniforms.uWetness : { value: 0 };
+  const sharedDirt = weatherUniforms ? weatherUniforms.uDirt : { value: 0 };
+  const sharedDamage = weatherUniforms ? weatherUniforms.uDamage : { value: 0 };
+
+  const getCachedBaseStd = (
+    srcMat: THREE.MeshStandardMaterial,
+    kind: 'standard' | 'window' | 'wheel' | 'aircraft',
+  ): THREE.MeshStandardMaterial => {
+    const configure = (dst: THREE.MeshStandardMaterial) => {
+      copyStandardMaterialProps(srcMat, dst);
+      if (kind === 'window') {
+        dst.roughness = 0.05;
+        dst.metalness = 0.75;
+        dst.envMapIntensity = 1.75;
+        if (!dst.map && (!dst.vertexColors || /transparent/i.test(dst.name))) {
+          dst.color.setHex(0x13222e);
+        }
+        if (/transparent/i.test(dst.name)) {
+          dst.transparent = true;
+          dst.opacity = 0.54;
+          dst.depthWrite = false;
+        }
+      } else if (kind === 'wheel') {
+        dst.roughness = 0.55;
+        dst.metalness = 0.25;
+        dst.envMapIntensity = 1.15;
+        if (dst.vertexColors) attachWheelPbrShader(dst);
+      } else if (kind === 'aircraft') {
+        dst.roughness = dst.map ? Math.min(0.34, Math.max(0.22, dst.roughness)) : 0.26;
+        dst.metalness = dst.map ? Math.max(0.32, dst.metalness) : 0.45;
+        dst.envMapIntensity = 1.4;
+        if (dst.vertexColors) attachAircraftPbrShader(dst);
+      } else {
+        if (options.roughnessMap && !dst.map && !dst.roughnessMap) {
+          dst.roughnessMap = options.roughnessMap;
+        }
+        dst.roughness = options.paintRoughness ?? 0.26;
+        dst.metalness = 0.4;
+        dst.envMapIntensity = 1.38;
+      }
+    };
+
+    if (!options.matCache) {
+      const base = new THREE.MeshStandardMaterial();
+      configure(base);
+      return base;
+    }
+
+    let rec = options.matCache.entries.get(srcMat);
+    if (!rec) {
+      rec = {};
+      options.matCache.entries.set(srcMat, rec);
+    }
+    if (!rec[kind]) {
+      const m = new THREE.MeshStandardMaterial();
+      configure(m);
+      m.userData.sharedMat = true;
+      rec[kind] = m;
+      options.matCache.all.add(m);
+    }
+    return rec[kind]!;
+  };
+
+  clone.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.userData.sharedGeo = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    const { tag, isWheel, isCaliper } = getHierarchyTag(mesh, inner);
+    const meshIsWindow = /glass|windscreen|windshield|window|canopy|cockpit/i.test(tag);
+    const meshToWrapper = mesh.matrixWorld.clone();
+
+    const applyMatPolish = (mat: THREE.Material): THREE.Material => {
+      const m = mat as THREE.MeshStandardMaterial;
+      if (!m || !m.isMeshStandardMaterial) return mat;
+
+      const matIsWindow = meshIsWindow || /glass|windscreen|windshield|window|canopy|cockpit|transparent/i.test(m.name);
+      if (matIsWindow) {
+        return getCachedBaseStd(m, 'window');
+      }
+      if (isWheel) {
+        return getCachedBaseStd(m, 'wheel');
+      }
+      if (options.isAircraft) {
+        return getCachedBaseStd(m, 'aircraft');
+      }
+      if (isCaliper) {
+        const calMat = getCachedBaseStd(m, 'standard').clone();
+        calMat.roughness = 0.24;
+        calMat.metalness = 0.68;
+        calMat.userData.sharedMat = false;
+        return calMat;
+      }
+
+      const baseStd = getCachedBaseStd(m, 'standard');
+      const exteriorPaint = isExteriorPaintCandidate(tag, baseStd, isWheel, isCaliper);
+      const paintMode =
+        options.paintMode !== undefined
+          ? options.paintMode
+          : options.tintHex !== undefined
+            ? 1
+            : 0;
+      const needsClearcoat = (options.clearcoat ?? 0) > 0 && exteriorPaint;
+      const needsPbrCarShader = exteriorPaint && baseStd.vertexColors;
+      const needsTint = paintMode > 0 && exteriorPaint;
+
+      if (!needsClearcoat && !needsPbrCarShader && !needsTint && !weatherUniforms) {
+        return baseStd;
+      }
+
+      const paintColor = new THREE.Color(options.tintHex ?? 0xffffff);
+      const carUniforms: VehiclePbrUniforms = {
+        uWetness: sharedWetness,
+        uDirt: sharedDirt,
+        uDamage: sharedDamage,
+        uMeshToWrapper: { value: meshToWrapper },
+        uHalfDims: { value: halfDims },
+        uPaintTint: { value: paintColor },
+        uPaintMode: { value: paintMode },
+        uPaintRough: { value: options.paintRoughness ?? (needsClearcoat ? 0.18 : 0.25) },
+      };
+
+      if (needsClearcoat) {
+        const phys = new THREE.MeshPhysicalMaterial();
+        copyStandardMaterialProps(baseStd, phys);
+        phys.clearcoat = options.clearcoat!;
+        phys.clearcoatRoughness = 0.08;
+        phys.roughness = options.paintRoughness ?? 0.18;
+        phys.metalness = 0.44;
+        phys.envMapIntensity = 1.5;
+        phys.userData.sharedMat = false;
+        if (phys.vertexColors) {
+          attachVehiclePbrAndWeatherShader(phys, carUniforms, true);
+        } else if (options.tintHex !== undefined) {
+          phys.color.setHex(options.tintHex);
+        }
+        return phys;
+      }
+
+      const cloned = baseStd.clone();
+      cloned.userData.sharedMat = false;
+      if (cloned.vertexColors) {
+        attachVehiclePbrAndWeatherShader(cloned, carUniforms, false);
+      } else if (options.tintHex !== undefined && paintMode === 1) {
+        cloned.color.setHex(options.tintHex);
+      }
+      return cloned;
+    };
+
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map(applyMatPolish);
+    } else if (mesh.material) {
+      mesh.material = applyMatPolish(mesh.material);
+    }
+  });
+
+  if (weatherUniforms) {
+    inner.userData.weatherUniforms = weatherUniforms;
+  }
+  inner.name = 'glb_visual';
+  return inner;
+}
+
+function collectPolyforkWheels(root: THREE.Object3D): {
+  wheels: THREE.Mesh[];
+  frontSteerPivots: THREE.Group[];
+} {
+  const wheels: THREE.Mesh[] = [];
+  const frontSteerPivots: THREE.Group[] = [];
+  for (const name of ['steer-fl', 'steer-fr', 'frontSteerPivot_0', 'frontSteerPivot_1']) {
+    const piv = root.getObjectByName(name) as THREE.Group | undefined;
+    if (piv && !frontSteerPivots.includes(piv)) frontSteerPivots.push(piv);
+  }
+  for (const name of ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr', 'wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR']) {
+    const w = root.getObjectByName(name);
+    if (w && !wheels.includes(w as THREE.Mesh)) {
+      w.userData.wheelSpinSign = -1;
+      wheels.push(w as THREE.Mesh);
+    }
+  }
+  return { wheels, frontSteerPivots };
+}
+
+/**
+ * Upgrades the procedural Player Car rig in-place with any chosen 3D GLB car model from public/models/.
+ */
+export function upgradePlayerCarWithGlb(
+  rig: PlayerCarRig,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+  paintHex: number,
+  carModelOrMuscle: PlayerCarId | boolean = 'car_gt3',
+  enableClearcoat = false,
+): boolean {
+  const carId: PlayerCarId =
+    typeof carModelOrMuscle === 'boolean'
+      ? carModelOrMuscle
+        ? 'car_muscle'
+        : 'car_gt3'
+      : carModelOrMuscle;
+  const spec = getPlayerCarSpec(carId);
+  const src = bundle.scenes[carId] ?? bundle.scenes.car_gt3;
+  if (!src) return false;
+
+  const existing = rig.root.getObjectByName('glb_visual');
+  if (existing) {
+    rig.root.remove(existing);
+    disposeGroupResources(existing);
+  }
+
+  for (const child of rig.root.children) {
+    if (
+      child === rig.seatMount ||
+      child === rig.passengerSeatMount ||
+      child === rig.rocketPods ||
+      child === rig.boostFlames[0] ||
+      child === rig.boostFlames[1] ||
+      child.name === 'contact_shadow'
+    ) {
+      continue;
+    }
+    if ((child as THREE.Mesh).isMesh && child.position.y < 0.06 && child.rotation.x < -1) continue;
+    child.visible = false;
+  }
+
+  const aspectScale: [number, number, number] | undefined =
+    carId === 'car_suv'
+      ? [0.84, 0.76, 1.0]
+      : carId === 'car_bus'
+        ? [1.26, 1.04, 1.0]
+        : carId === 'car_truck'
+          ? [0.88, 0.92, 1.0]
+          : undefined;
+
+  const applyTint = carId === 'car_taxi' ? undefined : paintHex;
+  const wrapper = buildNormalizedGlbWrapper(src, {
+    rotY: Math.PI,
+    targetMaxHoriz: spec.targetHorizM,
+    aspectScale,
+    groundOnZero: true,
+    tintHex: applyTint,
+    paintMode: applyTint !== undefined ? 1 : 0,
+    paintRoughness: enableClearcoat ? 0.17 : 0.22,
+    roughnessMap: textures.vehicleRoughness,
+    clearcoat: enableClearcoat ? 0.88 : 0,
+    trackWeather: true,
+    matCache: bundle.getBaseMaterialCache(),
+  });
+
+  const bounds = wrapper.userData.bounds as NormalizedBounds;
+  const isHeavy = carId === 'car_bus' || carId === 'car_truck';
+  const rearPlateZ = Math.min(bounds.maxZ, bounds.bumperMaxZ) + 0.015;
+  const frontPlateZ = -Math.min(-bounds.minZ, -bounds.bumperMinZ) - 0.015;
+
+  const plateMat = new THREE.MeshStandardMaterial({ map: textures.platePlayer, roughness: 0.42 });
+  const plateGeo = getSharedPlateGeo();
+  const rearPlate = new THREE.Mesh(plateGeo, plateMat);
+  rearPlate.userData.sharedGeo = true;
+  rearPlate.position.set(0, isHeavy ? 0.66 : 0.54, rearPlateZ);
+  const frontPlate = new THREE.Mesh(plateGeo, plateMat);
+  frontPlate.userData.sharedGeo = true;
+  frontPlate.rotation.y = Math.PI;
+  frontPlate.position.set(0, isHeavy ? 0.52 : 0.36, frontPlateZ);
+  wrapper.add(rearPlate, frontPlate);
+
+  rig.brakeLights.userData.sharedMat = true;
+  const { headlightMat } = attachVehicleLights(
+    wrapper,
+    bounds,
+    isHeavy ? 0.84 : Math.min(0.74, bounds.height * 0.45),
+    rig.brakeLights,
+    { dualExhaust: carId !== 'car_bus', trimScale: isHeavy ? 1.25 : 1.0 },
+  );
+  rig.root.userData.weatherUniforms = wrapper.userData.weatherUniforms;
+  rig.root.userData.headlightMat = headlightMat;
+
+  rig.root.add(wrapper);
+
+  const { wheels, frontSteerPivots } = collectPolyforkWheels(wrapper);
+  if (wheels.length > 0) {
+    rig.wheels.length = 0;
+    rig.wheels.push(...wheels);
+  }
+  if (frontSteerPivots.length > 0) {
+    rig.frontSteerPivots.length = 0;
+    rig.frontSteerPivots.push(...frontSteerPivots);
+  }
+  return true;
+}
+
+/**
+ * Upgrades the Player Cargo Truck rig in-place with the real free Delivery Truck 3D GLB model.
+ */
+export function upgradeTruckWithGlb(
+  rig: PlayerCarRig,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): boolean {
+  const src = bundle.scenes.car_truck;
+  if (!src) return false;
+
+  const existing = rig.root.getObjectByName('glb_visual');
+  if (existing) {
+    rig.root.remove(existing);
+    disposeGroupResources(existing);
+  }
+  for (const child of rig.root.children) {
+    if (child === rig.seatMount) continue;
+    if ((child as THREE.Mesh).isMesh && child.position.y < 0.06 && child.rotation.x < -1) continue;
+    child.visible = false;
+  }
+
+  const wrapper = buildNormalizedGlbWrapper(src, {
+    rotY: Math.PI,
+    targetMaxHoriz: 6.4,
+    aspectScale: [0.88, 0.92, 1.0],
+    groundOnZero: true,
+    paintMode: 0,
+    paintRoughness: 0.28,
+    roughnessMap: textures.vehicleRoughness,
+    trackWeather: true,
+    matCache: bundle.getBaseMaterialCache(),
+  });
+  const bounds = wrapper.userData.bounds as NormalizedBounds;
+  rig.brakeLights.userData.sharedMat = true;
+  const { headlightMat } = attachVehicleLights(wrapper, bounds, 0.85, rig.brakeLights, {
+    dualExhaust: false,
+    trimScale: 1.25,
+  });
+  rig.root.userData.weatherUniforms = wrapper.userData.weatherUniforms;
+  rig.root.userData.headlightMat = headlightMat;
+  rig.root.add(wrapper);
+
+  const { wheels, frontSteerPivots } = collectPolyforkWheels(wrapper);
+  if (wheels.length > 0) {
+    rig.wheels.length = 0;
+    rig.wheels.push(...wheels);
+  }
+  if (frontSteerPivots.length > 0) {
+    rig.frontSteerPivots.length = 0;
+    rig.frontSteerPivots.push(...frontSteerPivots);
+  }
+  return true;
+}
+
+/**
+ * Upgrades Malawi Police 990 patrol vehicle with real free Police Cruiser GLB + 990 markings & dual blue beacons.
+ */
+export function upgradePolice990WithGlb(
+  rig: PoliceCarRig,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): boolean {
+  const src = bundle.scenes.car_police;
+  if (!src) return false;
+
+  const existing = rig.root.getObjectByName('glb_visual');
+  if (existing) {
+    rig.root.remove(existing);
+    disposeGroupResources(existing);
+  }
+  for (const child of rig.root.children) {
+    if (child === rig.seatMount || child === rig.steeringWheel || child === rig.driverDoorPivot) continue;
+    if ((child as THREE.Mesh).isMesh && child.position.y < 0.06 && child.rotation.x < -1) continue;
+    child.visible = false;
+  }
+
+  const wrapper = buildNormalizedGlbWrapper(src, {
+    rotY: Math.PI,
+    targetMaxHoriz: 4.95,
+    groundOnZero: true,
+    paintMode: 0,
+    paintRoughness: 0.21,
+    roughnessMap: textures.vehicleRoughness,
+    matCache: bundle.getBaseMaterialCache(),
+  });
+
+  const bounds = wrapper.userData.bounds as NormalizedBounds;
+  const sideX = Math.max(0.92, bounds.bumperHalfW + 0.01);
+  const roofY = Math.max(1.5, bounds.maxY - 0.02);
+
+  // Flush Malawi Police 990 livery panels, roof crest, rear plate, and active blue beacons
+  const sideMat = new THREE.MeshStandardMaterial({ map: textures.policeSideLivery, roughness: 0.32 });
+  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.44), sideMat);
+  sideL.rotation.y = -Math.PI / 2;
+  sideL.position.set(-sideX, 0.72, -0.05);
+  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.44), sideMat);
+  sideR.rotation.y = Math.PI / 2;
+  sideR.position.set(sideX, 0.72, -0.05);
+
+  const badgeMat = new THREE.MeshStandardMaterial({
+    map: textures.policeCanopy990,
+    roughness: 0.3,
+    emissive: 0x0f172a,
+    emissiveIntensity: 0.2,
+  });
+  const roof990 = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.62), badgeMat);
+  roof990.rotation.x = -Math.PI / 2;
+  roof990.position.set(0, roofY - 0.01, 0.26);
+
+  const plateMat = new THREE.MeshStandardMaterial({ map: textures.platePolice, roughness: 0.4 });
+  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.2), plateMat);
+  rearPlate.position.set(0, 0.62, bounds.bumperMaxZ + 0.018);
+
+  rig.blueBeaconL.userData.sharedMat = true;
+  rig.blueBeaconR.userData.sharedMat = true;
+  rig.brakeLights.userData.sharedMat = true;
+  const barBase = new THREE.Mesh(
+    new THREE.BoxGeometry(1.22, 0.06, 0.22),
+    getSharedDarkTrimMat(),
+  );
+  barBase.position.set(0, roofY, -0.18);
+  const domeL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.2), rig.blueBeaconL);
+  domeL.position.set(-0.34, roofY + 0.065, -0.18);
+  const domeR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.2), rig.blueBeaconR);
+  domeR.position.set(0.34, roofY + 0.065, -0.18);
+
+  const { headlightMat } = attachVehicleLights(wrapper, bounds, 0.68, rig.brakeLights, { dualExhaust: true });
+  rig.root.userData.headlightMat = headlightMat;
+  wrapper.add(sideL, sideR, roof990, rearPlate, barBase, domeL, domeR);
+  rig.root.add(wrapper);
+
+  const { wheels, frontSteerPivots } = collectPolyforkWheels(wrapper);
+  if (wheels.length > 0) {
+    rig.wheels.length = 0;
+    rig.wheels.push(...wheels);
+  }
+  if (frontSteerPivots.length > 0) {
+    rig.frontSteerPivots.length = 0;
+    rig.frontSteerPivots.push(...frontSteerPivots);
+  }
+  return true;
+}
+
+/**
+ * Upgrades Road Traffic Directorate 040 patrol unit with the real 3D 4x4 SUV GLB (`car_scout_4x4.glb`),
+ * outfitted as a tactical white Land Rover 040 SUV with bonnet/door/roof/spare-wheel 040 crests,
+ * 040 MG 001-003 plates, and dual-tone blue & amber-red LED lightbar + siren speaker.
+ */
+export function upgradeDirectorate040WithGlb(
+  rig: DirectorateCarRig,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+  plate: DirectorateFleetId,
+): boolean {
+  const src = bundle.scenes.car_scout_4x4;
+  if (!src) return false;
+
+  const existing = rig.root.getObjectByName('glb_visual');
+  if (existing) {
+    rig.root.remove(existing);
+    disposeGroupResources(existing);
+  }
+  for (const child of rig.root.children) {
+    if (child === rig.seatMount || child === rig.steeringWheel || child === rig.driverDoorPivot) continue;
+    if ((child as THREE.Mesh).isMesh && child.position.y < 0.06 && child.rotation.x < -1) continue;
+    child.visible = false;
+  }
+
+  // Selective paintMode = 2 turns olive Scout panels crisp tactical white while preserving black bars/lights/glass/interior
+  const wrapper = buildNormalizedGlbWrapper(src, {
+    rotY: Math.PI,
+    targetMaxHoriz: 4.58,
+    groundOnZero: true,
+    paintMode: 2,
+    paintRoughness: 0.22,
+    roughnessMap: textures.vehicleRoughness,
+    matCache: bundle.getBaseMaterialCache(),
+  });
+
+  const bounds = wrapper.userData.bounds as NormalizedBounds;
+  const sideX = Math.max(0.95, bounds.bumperHalfW + 0.015);
+  const roofY = Math.max(1.88, bounds.maxY - 0.02);
+
+  // Side 040 ROAD TRAFFIC battenburg livery panels
+  const sideMat = new THREE.MeshStandardMaterial({
+    map: textures.directorateSideLivery,
+    roughness: 0.3,
+    emissive: 0x0f172a,
+    emissiveIntensity: 0.16,
+  });
+  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 0.52), sideMat);
+  sideL.rotation.y = -Math.PI / 2;
+  sideL.position.set(-sideX, 0.84, 0.02);
+  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 0.52), sideMat);
+  sideR.rotation.y = Math.PI / 2;
+  sideR.position.set(sideX, 0.84, 0.02);
+
+  // Prominent 040 bonnet, roof, and real spare-tire-centered crests
+  const crestMat = new THREE.MeshStandardMaterial({
+    map: textures.directorate040Badge,
+    roughness: 0.26,
+    emissive: 0x1e293b,
+    emissiveIntensity: 0.22,
+  });
+  const bonnet040 = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.8), crestMat);
+  bonnet040.rotation.x = -Math.PI / 2 + 0.04;
+  bonnet040.position.set(0, 1.32, -1.36);
+
+  const roof040 = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.86), crestMat);
+  roof040.rotation.x = -Math.PI / 2;
+  roof040.position.set(0, roofY, 0.5);
+
+  wrapper.updateMatrixWorld(true);
+  const spareObj = wrapper.getObjectByName('spare') ?? wrapper.getObjectByName('spare-wheel');
+  const spareCenter = new THREE.Vector3(0, 1.12, bounds.maxZ - 0.15);
+  let spareRadius = 0.39;
+  if (spareObj) {
+    const sb = new THREE.Box3().setFromObject(spareObj);
+    sb.getCenter(spareCenter);
+    spareRadius = Math.max(0.32, (sb.max.y - sb.min.y) * 0.48);
+    spareCenter.z = sb.max.z + 0.02;
+  }
+  const spareCover = new THREE.Mesh(new THREE.CylinderGeometry(spareRadius, spareRadius, 0.08, 20), crestMat);
+  spareCover.rotation.x = Math.PI / 2;
+  spareCover.position.copy(spareCenter);
+
+  const plateTex =
+    plate === '040 MG 001'
+      ? textures.plate040MG001
+      : plate === '040 MG 002'
+        ? textures.plate040MG002
+        : textures.plate040MG003;
+  const plateMat = new THREE.MeshStandardMaterial({
+    map: plateTex,
+    emissive: 0x3b2e00,
+    emissiveIntensity: 0.3,
+    roughness: 0.34,
+  });
+  const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.23), plateMat);
+  frontPlate.rotation.y = Math.PI;
+  frontPlate.position.set(0, 0.54, bounds.bumperMinZ - 0.02);
+  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.23), plateMat);
+  rearPlate.position.set(0, 0.54, bounds.bumperMaxZ + 0.02);
+
+  // Dual-tone LED Lightbar + Siren Horn Pod bound to rig.blueBeacon & rig.amberBeacon
+  rig.blueBeacon.userData.sharedMat = true;
+  if (rig.amberBeacon) rig.amberBeacon.userData.sharedMat = true;
+  rig.brakeLights.userData.sharedMat = true;
+  const barFrame = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.07, 0.26), getSharedDarkTrimMat());
+  barFrame.position.set(0, roofY + 0.03, -0.22);
+  const beaconL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.23), rig.blueBeacon);
+  beaconL.position.set(-0.37, roofY + 0.1, -0.22);
+  const beaconRMat = rig.amberBeacon ?? rig.blueBeacon;
+  const beaconR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.23), beaconRMat);
+  beaconR.position.set(0.37, roofY + 0.1, -0.22);
+  const sirenHorn = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.21), getSharedChromeMat());
+  sirenHorn.position.set(0, roofY + 0.09, -0.22);
+
+  const { headlightMat } = attachVehicleLights(wrapper, bounds, 0.74, rig.brakeLights, { dualExhaust: true });
+  rig.root.userData.headlightMat = headlightMat;
+  wrapper.add(
+    sideL,
+    sideR,
+    bonnet040,
+    roof040,
+    spareCover,
+    frontPlate,
+    rearPlate,
+    barFrame,
+    beaconL,
+    beaconR,
+    sirenHorn,
+  );
+  rig.root.add(wrapper);
+
+  const { wheels, frontSteerPivots } = collectPolyforkWheels(wrapper);
+  if (wheels.length > 0) {
+    rig.wheels.length = 0;
+    rig.wheels.push(...wheels);
+  }
+  if (frontSteerPivots.length > 0) {
+    rig.frontSteerPivots.length = 0;
+    rig.frontSteerPivots.push(...frontSteerPivots);
+  }
+  return true;
+}
+
+/**
+ * Upgrades civilian TrafficActor vehicles with real free 3D GLB car/SUV/pickup/taxi/bus models.
+ */
+export function upgradeTrafficActorWithGlb(
+  root: THREE.Group,
+  wheels: THREE.Mesh[],
+  trafficKind: string,
+  index: number,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+  tintHex?: number,
+): boolean {
+  let sceneKey = 'car_sedan';
+  let targetLen = 4.6;
+  let hiaceMatolaProportion = false;
+  if (trafficKind === 'minibus') {
+    if (index % 3 === 0) {
+      sceneKey = 'car_bus';
+      targetLen = 8.4;
+    } else {
+      sceneKey = 'car_suv';
+      targetLen = 4.92;
+      hiaceMatolaProportion = true;
+    }
+  } else if (trafficKind === 'truck') {
+    sceneKey = index % 2 === 0 ? 'car_truck' : 'car_pickup';
+    targetLen = sceneKey === 'car_truck' ? 6.1 : 5.3;
+  } else if (trafficKind === 'ev') {
+    sceneKey = index % 2 === 0 ? 'car_hatchback' : 'car_suv';
+    targetLen = 4.35;
+  } else if (trafficKind === 'sedan') {
+    const sedanPool = ['car_sedan', 'car_taxi', 'car_muscle', 'car_hatchback', 'car_ranger_4x4', 'car_scout_4x4'];
+    sceneKey = sedanPool[index % sedanPool.length];
+    targetLen = sceneKey === 'car_ranger_4x4' || sceneKey === 'car_scout_4x4' ? 4.82 : 4.65;
+  } else {
+    return false;
+  }
+
+  const src = bundle.scenes[sceneKey];
+  if (!src) return false;
+
+  const existing = root.getObjectByName('glb_visual');
+  if (existing) {
+    root.remove(existing);
+    disposeGroupResources(existing);
+  }
+  for (const child of root.children) {
+    if ((child as THREE.Mesh).isMesh && child.position.y < 0.06 && child.rotation.x < -1) continue;
+    child.visible = false;
+  }
+
+  const aspectScale: [number, number, number] | undefined = hiaceMatolaProportion
+    ? [0.82, 0.86, 1.02]
+    : sceneKey === 'car_suv'
+      ? [0.84, 0.76, 1.0]
+      : sceneKey === 'car_bus'
+        ? [1.26, 1.04, 1.0]
+        : sceneKey === 'car_truck'
+          ? [0.88, 0.92, 1.0]
+          : undefined;
+
+  const applyTint = sceneKey === 'car_taxi' ? undefined : hiaceMatolaProportion ? 0xf8fafc : tintHex;
+  const wrapper = buildNormalizedGlbWrapper(src, {
+    rotY: Math.PI,
+    targetMaxHoriz: targetLen,
+    aspectScale,
+    groundOnZero: true,
+    tintHex: applyTint,
+    paintMode: sceneKey === 'car_scout_4x4' ? 2 : applyTint !== undefined ? 1 : 0,
+    paintRoughness: 0.25,
+    roughnessMap: textures.vehicleRoughness,
+    matCache: bundle.getBaseMaterialCache(),
+  });
+  const bounds = wrapper.userData.bounds as NormalizedBounds;
+
+  if (hiaceMatolaProportion) {
+    // Blue/emerald Malawian Matola minibus waist stripe wrapped cleanly around the white Hiace body
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: index % 2 === 0 ? 0x1d4ed8 : 0x059669,
+      roughness: 0.38,
+    });
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(bounds.width + 0.035, 0.14, bounds.length * 0.86),
+      stripeMat,
+    );
+    stripe.position.set(0, 0.9, 0.04);
+    wrapper.add(stripe);
+  }
+
+  const rearPlateZ = bounds.bumperMaxZ + 0.015;
+  const frontPlateZ = bounds.bumperMinZ - 0.015;
+  const trPlateGeo = getSharedPlateGeo();
+  const trPlateMat = getSharedTrafficPlateMat();
+  const trRearPlate = new THREE.Mesh(trPlateGeo, trPlateMat);
+  trRearPlate.userData.sharedGeo = true;
+  trRearPlate.position.set(0, sceneKey === 'car_bus' ? 0.68 : 0.54, rearPlateZ);
+  const trFrontPlate = new THREE.Mesh(trPlateGeo, trPlateMat);
+  trFrontPlate.userData.sharedGeo = true;
+  trFrontPlate.rotation.y = Math.PI;
+  trFrontPlate.position.set(0, sceneKey === 'car_bus' ? 0.54 : 0.4, frontPlateZ);
+  wrapper.add(trRearPlate, trFrontPlate);
+
+  const trBrakeMat = new THREE.MeshStandardMaterial({
+    color: 0x991b1b,
+    emissive: 0xef4444,
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
+  });
+  const { headlightMat } = attachVehicleLights(
+    wrapper,
+    bounds,
+    sceneKey === 'car_bus' || sceneKey === 'car_truck' ? 0.8 : Math.min(0.74, bounds.height * 0.45),
+    trBrakeMat,
+    { dualExhaust: sceneKey !== 'car_bus' && trafficKind !== 'ev' },
+  );
+  root.userData.headlightMat = headlightMat;
+  root.userData.brakeMat = trBrakeMat;
+  root.add(wrapper);
+
+  const found = collectPolyforkWheels(wrapper);
+  if (found.wheels.length > 0) {
+    wheels.length = 0;
+    wheels.push(...found.wheels);
+  }
+  return true;
+}
+
+let sharedGearTireMat: THREE.MeshStandardMaterial | null = null;
+let sharedGearStrutMat: THREE.MeshStandardMaterial | null = null;
+
+function getSharedGearTireMat(): THREE.MeshStandardMaterial {
+  if (!sharedGearTireMat) {
+    sharedGearTireMat = new THREE.MeshStandardMaterial({
+      color: 0x181c20,
+      roughness: 0.84,
+      metalness: 0.06,
+    });
+    sharedGearTireMat.userData.sharedMat = true;
+  }
+  return sharedGearTireMat;
+}
+
+function getSharedGearStrutMat(): THREE.MeshStandardMaterial {
+  if (!sharedGearStrutMat) {
+    sharedGearStrutMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.36,
+      metalness: 0.78,
+    });
+    sharedGearStrutMat.userData.sharedMat = true;
+  }
+  return sharedGearStrutMat;
+}
+
+/**
+ * Computes the local rotation axis & exact retract angle so nose folds aft (+Z),
+ * tail folds forward (-Z), and main gear folds INWARD toward fuselage centerline (x=0).
+ */
+function computeGearRetractAxisAndAngle(
+  node: THREE.Object3D,
+  kind: LandingGearBinding['kind'],
+  wrapper: THREE.Object3D,
+): { axis: 'x' | 'z'; retractAngle: number } {
+  wrapper.updateMatrixWorld(true);
+  const wPos = new THREE.Vector3();
+  node.getWorldPosition(wPos);
+  wrapper.worldToLocal(wPos);
+
+  const wQuat = new THREE.Quaternion();
+  wrapper.getWorldQuaternion(wQuat);
+  const wQuatInv = wQuat.clone().invert();
+  const nQuat = new THREE.Quaternion();
+  node.getWorldQuaternion(nQuat);
+  const relQuat = wQuatInv.multiply(nQuat);
+
+  const down = new THREE.Vector3(0, -1, 0);
+  if (kind === 'nose' || kind === 'tail') {
+    const testPos = down.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), 1.42).applyQuaternion(relQuat);
+    const testNeg = down.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), -1.42).applyQuaternion(relQuat);
+    if (kind === 'nose') {
+      return { axis: 'x', retractAngle: testPos.z >= testNeg.z ? 1.42 : -1.42 };
+    }
+    return { axis: 'x', retractAngle: testPos.z <= testNeg.z ? 1.32 : -1.32 };
+  }
+
+  // Main left/right: swing INWARD toward x = 0 in wrapper space
+  const testPosZ = down.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), 1.38).applyQuaternion(relQuat);
+  const testNegZ = down.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), -1.38).applyQuaternion(relQuat);
+  const wantSignX = wPos.x < 0 ? 1 : -1;
+  return {
+    axis: 'z',
+    retractAngle: testPosZ.x * wantSignX >= testNegZ.x * wantSignX ? 1.38 : -1.38,
+  };
+}
+
+function createProceduralWheelMesh(radius: number, width: number, twin: boolean): THREE.Group {
+  const wheelGrp = new THREE.Group();
+  const tireMat = getSharedGearTireMat();
+  const rimMat = getSharedChromeMat();
+  const darkTrimMat = getSharedDarkTrimMat();
+
+  const offsets = twin ? [-(width * 0.68), width * 0.68] : [0];
+  const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 18);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width * 1.03, 14);
+  rimGeo.rotateZ(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, width * 1.08, 10);
+  hubGeo.rotateZ(Math.PI / 2);
+
+  for (const ox of offsets) {
+    const tire = new THREE.Mesh(tireGeo, tireMat);
+    tire.position.x = ox;
+    tire.castShadow = true;
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.x = ox;
+    const hub = new THREE.Mesh(hubGeo, darkTrimMat);
+    hub.position.x = ox;
+    wheelGrp.add(tire, rim, hub);
+  }
+  return wheelGrp;
+}
+
+function buildGearLegAssembly(spec: {
+  name: string;
+  x: number;
+  pivotY: number;
+  z: number;
+  wheelRadius: number;
+  wheelWidth: number;
+  twinWheels?: boolean;
+  hasTaxiLamp?: boolean;
+  doorSide?: 'left' | 'right' | 'center';
+}): { pivot: THREE.Group; wheelGroup: THREE.Group; door: GearDoorBinding | null } {
+  const chromeMat = getSharedChromeMat();
+  const strutMat = getSharedGearStrutMat();
+  const pivot = new THREE.Group();
+  pivot.name = spec.name;
+  pivot.position.set(spec.x, spec.pivotY, spec.z);
+
+  const dropLen = Math.max(0.18, spec.pivotY - spec.wheelRadius);
+  const upperLen = dropLen * 0.6;
+  const lowerLen = dropLen * 0.55;
+  const strutR = Math.max(0.032, spec.wheelRadius * 0.2);
+
+  // Upper hydraulic housing + chrome lower oleo piston + diagonal drag brace
+  const upper = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 1.25, strutR * 1.1, upperLen, 10), strutMat);
+  upper.position.set(0, -upperLen * 0.5, 0);
+  upper.castShadow = true;
+
+  const piston = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.85, strutR * 0.82, lowerLen, 10), chromeMat);
+  piston.position.set(0, -(dropLen - lowerLen * 0.5), 0);
+
+  const brace = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.6, strutR * 0.6, dropLen * 0.68, 8), strutMat);
+  const braceZ = spec.name === 'gear-nose' ? 0.16 : -0.14;
+  brace.position.set(0, -dropLen * 0.34, braceZ * 0.5);
+  brace.rotation.x = Math.atan2(braceZ, dropLen * 0.52);
+
+  // Axle crossbar & torque scissor link
+  const axleW = spec.twinWheels ? spec.wheelWidth * 1.9 : spec.wheelWidth * 1.25;
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.65, strutR * 0.65, axleW, 8), chromeMat);
+  axle.rotation.z = Math.PI / 2;
+  axle.position.set(0, -dropLen, 0);
+
+  const wheelGroup = createProceduralWheelMesh(spec.wheelRadius, spec.wheelWidth, Boolean(spec.twinWheels));
+  wheelGroup.name = `proc-wheel-${spec.name}`;
+  wheelGroup.position.set(0, -dropLen, 0);
+
+  pivot.add(upper, piston, brace, axle, wheelGroup);
+
+  if (spec.hasTaxiLamp) {
+    const lamp = new THREE.Mesh(
+      new THREE.CylinderGeometry(strutR * 1.35, strutR * 1.0, strutR * 1.1, 10),
+      new THREE.MeshStandardMaterial({
+        color: 0xfffbeb,
+        emissive: 0xfef3c7,
+        emissiveIntensity: 1.4,
+      }),
+    );
+    lamp.rotation.x = Math.PI / 2;
+    lamp.position.set(0, -dropLen * 0.48, -strutR * 1.6);
+    pivot.add(lamp);
+  }
+
+  let door: GearDoorBinding | null = null;
+  if (spec.doorSide) {
+    const doorPivot = new THREE.Group();
+    const doorW = Math.max(0.24, spec.wheelRadius * 1.15);
+    const doorL = Math.max(0.42, spec.wheelRadius * 2.5);
+    const signX = spec.doorSide === 'left' ? -1 : 1;
+    doorPivot.position.set(
+      spec.x + (spec.doorSide === 'center' ? -doorW * 0.5 : signX * doorW * 0.45),
+      spec.pivotY - 0.04,
+      spec.z,
+    );
+    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(doorW, 0.045, doorL), strutMat);
+    doorMesh.position.set(spec.doorSide === 'center' ? doorW * 0.5 : -signX * doorW * 0.5, 0, 0);
+    doorPivot.add(doorMesh);
+    // Open downward ~84 deg when gear is down, swing flush (0 rad) when gear retracts
+    const openAngle = spec.doorSide === 'right' ? 1.45 : -1.45;
+    doorPivot.rotation.z = openAngle;
+    door = {
+      node: doorPivot,
+      axis: 'z',
+      openDelta: -openAngle,
+      baseRotX: 0,
+      baseRotZ: openAngle,
+    };
+  }
+
+  return { pivot, wheelGroup, door };
+}
+
+function attachSynthesizedPlaneGear(
+  kind: AircraftKind,
+  wrapper: THREE.Group,
+  anim: ReturnType<typeof discoverAircraftAnimNodes>,
+): void {
+  const childScene = wrapper.children[0];
+  if (!childScene) return;
+
+  // Hide bare floating non-retractable wheels on warbird so hinged strut+wheel assemblies replace them cleanly
+  if (kind === 'warbird') {
+    wrapper.traverse((obj) => {
+      const ln = obj.name.toLowerCase();
+      if (ln === 'wheel-l' || ln === 'wheel-r' || ln === 'wheel-tail') {
+        obj.visible = false;
+      }
+    });
+  }
+
+  const liftByKind: Partial<Record<AircraftKind, number>> = {
+    fighterJet: 0.88,
+    airliner: 1.06,
+    glider: 0.36,
+    warbird: 0.26,
+  };
+  const liftY = liftByKind[kind] ?? 0.72;
+  childScene.position.y += liftY;
+  wrapper.updateMatrixWorld(true);
+
+  type GearLegDef = {
+    kind: LandingGearBinding['kind'];
+    name: string;
+    x: number;
+    pivotY: number;
+    z: number;
+    r: number;
+    w: number;
+    twin?: boolean;
+    lamp?: boolean;
+    doorSide?: 'left' | 'right' | 'center';
+  };
+
+  let legs: GearLegDef[] = [];
+  if (kind === 'fighterJet') {
+    legs = [
+      { kind: 'nose', name: 'gear-nose', x: 0, pivotY: 1.02, z: -4.55, r: 0.23, w: 0.16, lamp: true, doorSide: 'center' },
+      { kind: 'mainL', name: 'gear-main-l', x: -1.36, pivotY: 1.08, z: 0.85, r: 0.32, w: 0.22, doorSide: 'left' },
+      { kind: 'mainR', name: 'gear-main-r', x: 1.36, pivotY: 1.08, z: 0.85, r: 0.32, w: 0.22, doorSide: 'right' },
+    ];
+  } else if (kind === 'airliner') {
+    legs = [
+      { kind: 'nose', name: 'gear-nose', x: 0, pivotY: 1.24, z: -6.35, r: 0.24, w: 0.16, twin: true, lamp: true, doorSide: 'center' },
+      { kind: 'mainL', name: 'gear-main-l', x: -2.05, pivotY: 1.44, z: 0.42, r: 0.38, w: 0.24, twin: true, doorSide: 'left' },
+      { kind: 'mainR', name: 'gear-main-r', x: 2.05, pivotY: 1.44, z: 0.42, r: 0.38, w: 0.24, twin: true, doorSide: 'right' },
+    ];
+  } else if (kind === 'glider') {
+    legs = [
+      { kind: 'nose', name: 'gear-nose', x: 0, pivotY: 0.48, z: -1.68, r: 0.15, w: 0.10, lamp: false, doorSide: 'center' },
+      { kind: 'mainL', name: 'gear-main-l', x: -0.34, pivotY: 0.56, z: -0.15, r: 0.22, w: 0.13, doorSide: 'left' },
+      { kind: 'mainR', name: 'gear-main-r', x: 0.34, pivotY: 0.56, z: -0.15, r: 0.22, w: 0.13, doorSide: 'right' },
+      { kind: 'tail', name: 'gear-tail', x: 0, pivotY: 0.42, z: 2.75, r: 0.10, w: 0.07 },
+    ];
+  } else if (kind === 'warbird') {
+    legs = [
+      { kind: 'mainL', name: 'gear-main-l', x: -1.28, pivotY: 1.14, z: -2.36, r: 0.35, w: 0.18, doorSide: 'left' },
+      { kind: 'mainR', name: 'gear-main-r', x: 1.28, pivotY: 1.14, z: -2.36, r: 0.35, w: 0.18, doorSide: 'right' },
+      { kind: 'tail', name: 'gear-tail', x: 0, pivotY: 0.54, z: 3.38, r: 0.14, w: 0.09 },
+    ];
+  } else {
+    legs = [
+      { kind: 'nose', name: 'gear-nose', x: 0, pivotY: 0.88, z: -3.4, r: 0.22, w: 0.15, lamp: true },
+      { kind: 'mainL', name: 'gear-main-l', x: -1.28, pivotY: 0.96, z: 0.25, r: 0.30, w: 0.18 },
+      { kind: 'mainR', name: 'gear-main-r', x: 1.28, pivotY: 0.96, z: 0.25, r: 0.30, w: 0.18 },
+    ];
+  }
+
+  for (const leg of legs) {
+    const built = buildGearLegAssembly({
+      name: leg.name,
+      x: leg.x,
+      pivotY: leg.pivotY,
+      z: leg.z,
+      wheelRadius: leg.r,
+      wheelWidth: leg.w,
+      twinWheels: leg.twin,
+      hasTaxiLamp: leg.lamp,
+      doorSide: leg.doorSide,
+    });
+    wrapper.add(built.pivot);
+    if (built.door) {
+      wrapper.add(built.door.node);
+      anim.gearDoors.push(built.door);
+    }
+    const { axis, retractAngle } = computeGearRetractAxisAndAngle(built.pivot, leg.kind, wrapper);
+    anim.landingGears.push({
+      node: built.pivot,
+      kind: leg.kind,
+      axis,
+      retractAngle,
+      baseRotX: built.pivot.rotation.x,
+      baseRotZ: built.pivot.rotation.z,
+    });
+    anim.rollingWheels.push({ node: built.wheelGroup, radius: leg.r });
+  }
+}
+
+/**
+ * Discovers animated propellers, turbofans, rotors, control surfaces, and landing gear inside a GLB aircraft hierarchy.
+ */
+function discoverAircraftAnimNodes(root: THREE.Object3D): {
+  propellers: THREE.Object3D[];
+  mainRotors: THREE.Object3D[];
+  tailRotors: THREE.Object3D[];
+  aileronL: THREE.Object3D | null;
+  aileronR: THREE.Object3D | null;
+  elevator: THREE.Object3D | null;
+  rudder: THREE.Object3D | null;
+  aileronsL: THREE.Object3D[];
+  aileronsR: THREE.Object3D[];
+  elevators: THREE.Object3D[];
+  rudders: THREE.Object3D[];
+  flaps: THREE.Object3D[];
+  landingGears: LandingGearBinding[];
+  gearDoors: GearDoorBinding[];
+  rollingWheels: RollingWheelBinding[];
+} {
+  const propellers: THREE.Object3D[] = [];
+  const mainRotors: THREE.Object3D[] = [];
+  const tailRotors: THREE.Object3D[] = [];
+  const aileronsL: THREE.Object3D[] = [];
+  const aileronsR: THREE.Object3D[] = [];
+  const elevators: THREE.Object3D[] = [];
+  const rudders: THREE.Object3D[] = [];
+  const flaps: THREE.Object3D[] = [];
+  const landingGears: LandingGearBinding[] = [];
+  const gearDoors: GearDoorBinding[] = [];
+  const rollingWheels: RollingWheelBinding[] = [];
+
+  // Prefer centered mesh/skin spin nodes where the GLB parent pivot sits off-center
+  const propMeshPrefer: Array<[string, string]> = [
+    ['propeller-mesh', 'propeller'],
+    ['prop-left-skin', 'prop-left'],
+    ['prop-right-skin', 'prop-right'],
+    ['prop-l-mesh', 'prop-l'],
+    ['prop-r-mesh', 'prop-r'],
+    ['fan-l-mesh', 'fan-l'],
+    ['fan-r-mesh', 'fan-r'],
+  ];
+  const rotorMeshPrefer: Array<[string, string, 'main' | 'tail']> = [
+    ['aw101_propellar_aw101-aw101_sha_0', 'aw101_propellar', 'main'],
+    ['aw101_backrotor_aw101-aw101_sha_0', 'aw101_backrotor', 'tail'],
+  ];
+
+  const byLowerName = new Map<string, THREE.Object3D>();
+  root.traverse((obj) => {
+    const n = obj.name.toLowerCase();
+    if (n && !byLowerName.has(n)) byLowerName.set(n, obj);
+  });
+
+  const resolvedPropNames = new Set<string>();
+  for (const [meshName, parentName] of propMeshPrefer) {
+    const node = byLowerName.get(meshName) ?? byLowerName.get(parentName);
+    if (node) {
+      propellers.push(node);
+      resolvedPropNames.add(meshName);
+      resolvedPropNames.add(parentName);
+    }
+  }
+  const resolvedRotorNames = new Set<string>();
+  for (const [meshName, parentName, kind] of rotorMeshPrefer) {
+    const node = byLowerName.get(meshName) ?? byLowerName.get(parentName);
+    if (node) {
+      if (kind === 'main') mainRotors.push(node);
+      else tailRotors.push(node);
+      resolvedRotorNames.add(meshName);
+      resolvedRotorNames.add(parentName);
+    }
+  }
+
+  root.traverse((obj) => {
+    const n = obj.name.toLowerCase();
+    if (!n) return;
+    if (!resolvedPropNames.has(n) && (n === 'propeller' || n === 'prop-left' || n === 'prop-right' || n === 'prop-l' || n === 'prop-r' || n === 'fan-l' || n === 'fan-r')) {
+      propellers.push(obj);
+      return;
+    }
+    if (!resolvedRotorNames.has(n) && (n === 'rotor' || n === 'rotor-main' || n === 'aw101_propellar')) {
+      mainRotors.push(obj);
+      return;
+    }
+    if (!resolvedRotorNames.has(n) && (n === 'rotor-tail' || n === 'tail-fan' || n === 'aw101_backrotor')) {
+      tailRotors.push(obj);
+      return;
+    }
+    // Control surfaces & gear use hinge/pivot parents (skip child mesh geometry)
+    if (n.endsWith('-mesh') || n.endsWith('-skin') || n.endsWith('-pivot') || n.endsWith('-hinge') || n.endsWith('-mount') || n.endsWith('-frame') || n.endsWith('-leg') || n.includes('_sha_')) {
+      return;
+    }
+    if (n === 'aileron-l' || n === 'aileron-left') {
+      aileronsL.push(obj);
+    } else if (n === 'aileron-r' || n === 'aileron-right') {
+      aileronsR.push(obj);
+    } else if (n === 'elevator' || n === 'elevator-l' || n === 'elevator-r') {
+      elevators.push(obj);
+    } else if (n === 'rudder') {
+      rudders.push(obj);
+    } else if (n.startsWith('flap-') && !n.includes('door')) {
+      flaps.push(obj);
+    } else if (n === 'gear-nose' || n === 'gear-main-l' || n === 'gear-main-r') {
+      const gearKind = n === 'gear-nose' ? 'nose' : n === 'gear-main-l' ? 'mainL' : 'mainR';
+      const { axis, retractAngle } = computeGearRetractAxisAndAngle(obj, gearKind, root);
+      landingGears.push({
+        node: obj,
+        kind: gearKind,
+        axis,
+        retractAngle,
+        baseRotX: obj.rotation.x,
+        baseRotZ: obj.rotation.z,
+      });
+    } else if (/^wheel-(nose|main-l|main-r|l|r|left|right)$/.test(n)) {
+      rollingWheels.push({ node: obj, radius: n.includes('nose') ? 0.22 : 0.34 });
+    }
+  });
+
+  return {
+    propellers,
+    mainRotors,
+    tailRotors,
+    aileronL: aileronsL[0] ?? null,
+    aileronR: aileronsR[0] ?? null,
+    elevator: elevators[0] ?? null,
+    rudder: rudders[0] ?? null,
+    aileronsL,
+    aileronsR,
+    elevators,
+    rudders,
+    flaps,
+    landingGears,
+    gearDoors,
+    rollingWheels,
+  };
+}
+
+function attachAircraftLightsAndVfx(
+  kind: AircraftKind,
+  wrapper: THREE.Group,
+  anim: ReturnType<typeof discoverAircraftAnimNodes>,
+): AircraftVfxRig {
+  wrapper.updateMatrixWorld(true);
+  const fullBox = new THREE.Box3().setFromObject(wrapper);
+  const spanW = Math.max(2, fullBox.max.x - fullBox.min.x);
+  const bodyL = Math.max(2, fullBox.max.z - fullBox.min.z);
+  const isHeli = AIRCRAFT_GLB_SPECS[kind].propSpinAxis === 'y';
+
+  // Scan extreme port (-X) and starboard (+X) vertices for exact wingtip nav-light coordinates
+  let portTip = new THREE.Vector3(fullBox.min.x, fullBox.min.y + (fullBox.max.y - fullBox.min.y) * 0.45, 0);
+  let stbdTip = new THREE.Vector3(fullBox.max.x, fullBox.min.y + (fullBox.max.y - fullBox.min.y) * 0.45, 0);
+  let tailTip = new THREE.Vector3(0, fullBox.max.y * 0.72, fullBox.max.z - 0.15);
+  let minVx = Infinity;
+  let maxVx = -Infinity;
+  let maxVz = -Infinity;
+  const vTmp = new THREE.Vector3();
+
+  wrapper.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.attributes?.position) return;
+    // Skip spinning main rotor on helicopters so wingtip/hull lights sit on sponsons/stabilizers, not rotor tips!
+    const ln = m.name.toLowerCase();
+    const { isRotor } = getHierarchyTag(m, wrapper);
+    if (isHeli && (isRotor || ln.includes('propellar'))) return;
+    const pos = m.geometry.attributes.position;
+    const step = pos.count > 1600 ? 4 : 1;
+    for (let i = 0; i < pos.count; i += step) {
+      vTmp.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      if (vTmp.x < minVx) {
+        minVx = vTmp.x;
+        portTip.copy(vTmp);
+      }
+      if (vTmp.x > maxVx) {
+        maxVx = vTmp.x;
+        stbdTip.copy(vTmp);
+      }
+      if (vTmp.z > maxVz) {
+        maxVz = vTmp.z;
+        tailTip.copy(vTmp);
+      }
+    }
+  });
+
+  const navPortMat = new THREE.MeshStandardMaterial({
+    color: 0xff2222,
+    emissive: 0xef4444,
+    emissiveIntensity: 1.8,
+    roughness: 0.15,
+  });
+  const navStbdMat = new THREE.MeshStandardMaterial({
+    color: 0x22ff66,
+    emissive: 0x22c55e,
+    emissiveIntensity: 1.8,
+    roughness: 0.15,
+  });
+  const strobeMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.4,
+    roughness: 0.12,
+  });
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0xff1e1e,
+    emissiveIntensity: 0.4,
+    roughness: 0.15,
+  });
+  const landingMat = new THREE.MeshStandardMaterial({
+    color: 0xfffbeb,
+    emissive: 0xfef08a,
+    emissiveIntensity: 0.25,
+    roughness: 0.12,
+  });
+
+  const navGeo = getSharedNavGeo();
+  const navScale = Math.max(0.65, Math.min(1.45, Math.max(spanW, bodyL) / 13.5));
+
+  const portNav = new THREE.Mesh(navGeo, navPortMat);
+  portNav.userData.sharedGeo = true;
+  portNav.scale.setScalar(navScale);
+  portNav.position.copy(portTip);
+
+  const stbdNav = new THREE.Mesh(navGeo, navStbdMat);
+  stbdNav.userData.sharedGeo = true;
+  stbdNav.scale.setScalar(navScale);
+  stbdNav.position.copy(stbdTip);
+
+  const tailStrobe = new THREE.Mesh(navGeo, strobeMat);
+  tailStrobe.userData.sharedGeo = true;
+  tailStrobe.scale.setScalar(navScale * 0.9);
+  tailStrobe.position.set(0, tailTip.y, tailTip.z);
+
+  const dorsalBeacon = new THREE.Mesh(navGeo, beaconMat);
+  dorsalBeacon.userData.sharedGeo = true;
+  dorsalBeacon.scale.setScalar(navScale * 1.15);
+  dorsalBeacon.position.set(0, isHeli ? fullBox.max.y * 0.56 : fullBox.max.y * 0.72, isHeli ? bodyL * 0.12 : -bodyL * 0.05);
+
+  const landingLamp = new THREE.Mesh(navGeo, landingMat);
+  landingLamp.userData.sharedGeo = true;
+  landingLamp.scale.set(navScale * 1.25, navScale * 0.9, navScale * 0.65);
+  landingLamp.position.set(0, Math.max(0.35, fullBox.max.y * 0.24), fullBox.min.z + 0.18);
+
+  wrapper.add(portNav, stbdNav, tailStrobe, dorsalBeacon, landingLamp);
+
+  // Translucent motion-blur discs bound inside each propeller / rotor so high RPM looks like real spinning blades!
+  const propBlurMats: THREE.MeshBasicMaterial[] = [];
+  const blurTex = getSharedRotorBlurTex();
+  const discGeo = getSharedDiscGeo();
+
+  const attachBlurDisc = (spinNode: THREE.Object3D, axis: 'x' | 'y' | 'z', radiusScale = 0.49) => {
+    const sb = new THREE.Box3().setFromObject(spinNode);
+    const sSize = new THREE.Vector3();
+    const sCenter = new THREE.Vector3();
+    sb.getSize(sSize);
+    sb.getCenter(sCenter);
+    const diameter =
+      axis === 'y'
+        ? Math.max(sSize.x, sSize.z)
+        : axis === 'z'
+          ? Math.max(sSize.x, sSize.y)
+          : Math.max(sSize.y, sSize.z);
+    if (diameter < 0.25) return;
+    const mat = new THREE.MeshBasicMaterial({
+      map: blurTex,
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const disc = new THREE.Mesh(discGeo, mat);
+    disc.userData.sharedGeo = true;
+    disc.scale.setScalar(diameter * radiusScale);
+    if (axis === 'y') disc.rotation.x = -Math.PI / 2;
+    else if (axis === 'x') disc.rotation.y = Math.PI / 2;
+    // Place disc right at spinNode center in spinNode's local space
+    spinNode.worldToLocal(sCenter);
+    disc.position.copy(sCenter);
+    spinNode.add(disc);
+    propBlurMats.push(mat);
+  };
+
+  for (const p of anim.propellers) attachBlurDisc(p, 'z', 0.48);
+  for (const mr of anim.mainRotors) attachBlurDisc(mr, 'y', 0.49);
+  for (const tr of anim.tailRotors) attachBlurDisc(tr, 'x', 0.48);
+
+  // Jet / afterburner exhaust glow cones on turbine & VTOL aircraft
+  const jetGlowMats: THREE.MeshBasicMaterial[] = [];
+  const jetGlowCones: THREE.Mesh[] = [];
+  const nozzleSpecs = AIRCRAFT_GLB_SPECS[kind].jetNozzles;
+  if (nozzleSpecs && nozzleSpecs.length > 0) {
+    const coneGeo = getSharedJetConeGeo();
+    for (const [nx, ny, nz, nr] of nozzleSpecs) {
+      const jMat = new THREE.MeshBasicMaterial({
+        color: kind === 'fighterJet' ? 0xfb923c : kind === 'evtol' ? 0x38bdf8 : 0xfde68a,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const cone = new THREE.Mesh(coneGeo, jMat);
+      cone.userData.sharedGeo = true;
+      cone.position.set(nx, ny, nz);
+      cone.scale.set(nr * 2.1, nr * 2.1, nr * 3.4);
+      cone.visible = false;
+      wrapper.add(cone);
+      jetGlowMats.push(jMat);
+      jetGlowCones.push(cone);
+    }
+  }
+
+  return {
+    navPortMat,
+    navStbdMat,
+    strobeMat,
+    beaconMat,
+    landingMat,
+    propBlurMats,
+    jetGlowMats,
+    jetGlowCones,
+  };
+}
+
+/**
+ * Updates navigation lights, anti-collision beacon, strobe, landing light, rotor blur discs,
+ * jet exhaust plumes, flaps, and landing gear retraction on any aircraft rig.
+ */
+export function updateAircraftVisualState(
+  bodyTilt: THREE.Group,
+  options: {
+    elapsedSec: number;
+    engineProgress: number;
+    throttlePct: number;
+    airspeedMs: number;
+    forwardSpeedMs?: number;
+    grounded: boolean;
+    aglM: number;
+    timeOfDay: string;
+    weather: string;
+    dt: number;
+    gearRetractFraction?: number;
+  },
+): void {
+  const vfx = bodyTilt.userData.aircraftVfx as AircraftVfxRig | undefined;
+  const anim = bodyTilt.userData.aircraftAnim as ReturnType<typeof discoverAircraftAnimNodes> | undefined;
+  const spin = THREE.MathUtils.clamp(options.engineProgress, 0, 1);
+
+  if (vfx) {
+    const lowVis =
+      options.timeOfDay === 'night' ||
+      options.timeOfDay === 'dawn' ||
+      options.weather === 'rain' ||
+      options.weather === 'fog';
+    const navBoost = lowVis ? 2.4 : 1.55;
+    vfx.navPortMat.emissiveIntensity = spin > 0.05 ? navBoost : 0.65;
+    vfx.navStbdMat.emissiveIntensity = spin > 0.05 ? navBoost : 0.65;
+
+    // Anti-collision beacon pulse (~1.2 Hz red sweep) + double-flash tail strobe (~0.85 Hz)
+    const beaconPulse = spin > 0.05 ? Math.pow(Math.max(0, Math.sin(options.elapsedSec * 7.2)), 4) : 0;
+    vfx.beaconMat.emissiveIntensity = 0.2 + beaconPulse * (lowVis ? 3.8 : 2.6);
+
+    const strobePhase = (options.elapsedSec * 1.15) % 1;
+    const strobeFlash =
+      spin > 0.25 && ((strobePhase > 0.04 && strobePhase < 0.09) || (strobePhase > 0.14 && strobePhase < 0.19))
+        ? 1
+        : 0;
+    vfx.strobeMat.emissiveIntensity = strobeFlash ? (lowVis ? 4.2 : 2.8) : 0.25;
+
+    const landingOn = spin > 0.4 && (options.aglM < 45 || options.grounded || lowVis);
+    vfx.landingMat.emissiveIntensity = landingOn ? (lowVis ? 3.2 : 1.9) : 0.2;
+
+    const blurAlpha = spin > 0.25 ? THREE.MathUtils.clamp((spin - 0.25) / 0.75, 0, 1) * 0.5 : 0;
+    for (const bm of vfx.propBlurMats) {
+      bm.opacity = blurAlpha;
+    }
+
+    const tNorm = THREE.MathUtils.clamp(options.throttlePct / 100, 0, 1);
+    const jetActive = spin > 0.45 && tNorm > 0.18;
+    const flicker = 0.88 + Math.sin(options.elapsedSec * 38) * 0.12;
+    for (let i = 0; i < vfx.jetGlowCones.length; i++) {
+      const cone = vfx.jetGlowCones[i];
+      const mat = vfx.jetGlowMats[i];
+      cone.visible = jetActive;
+      if (jetActive && mat) {
+        mat.opacity = THREE.MathUtils.clamp(0.18 + tNorm * 0.65, 0, 0.85) * flicker;
+        cone.scale.z = (0.65 + tNorm * 1.45) * flicker;
+      }
+    }
+  }
+
+  if (anim) {
+    // Approach/takeoff flaps deploy cleanly below ~36 m/s when engine is running
+    const targetFlap = spin > 0.4 && (options.grounded || options.airspeedMs < 36) ? -0.26 : 0;
+    for (const f of anim.flaps) {
+      f.rotation.x = THREE.MathUtils.damp(f.rotation.x, targetFlap, 4.5, options.dt);
+    }
+
+    // Retract tricycle/taildragger landing gear cleanly once safely airborne or when toggled
+    const targetRetract =
+      options.gearRetractFraction !== undefined
+        ? options.gearRetractFraction
+        : !options.grounded && options.aglM > 14
+          ? 1
+          : 0;
+    for (const g of anim.landingGears) {
+      if (g.axis === 'x') {
+        g.node.rotation.x = THREE.MathUtils.damp(
+          g.node.rotation.x,
+          g.baseRotX + targetRetract * g.retractAngle,
+          4.8,
+          options.dt,
+        );
+      } else {
+        g.node.rotation.z = THREE.MathUtils.damp(
+          g.node.rotation.z,
+          g.baseRotZ + targetRetract * g.retractAngle,
+          4.8,
+          options.dt,
+        );
+      }
+    }
+    if (anim.gearDoors) {
+      // Doors close only once gear reaches tucked position (>0.45), open immediately when extending
+      const doorCloseFrac = targetRetract > 0.5 ? 1 : 0;
+      for (const d of anim.gearDoors) {
+        if (d.axis === 'x') {
+          d.node.rotation.x = THREE.MathUtils.damp(d.node.rotation.x, d.baseRotX + doorCloseFrac * d.openDelta, 7.5, options.dt);
+        } else {
+          d.node.rotation.z = THREE.MathUtils.damp(d.node.rotation.z, d.baseRotZ + doorCloseFrac * d.openDelta, 7.5, options.dt);
+        }
+      }
+    }
+    if (anim.rollingWheels && options.grounded && Math.abs(options.forwardSpeedMs ?? 0) > 0.15) {
+      const fwdSpd = options.forwardSpeedMs ?? 0;
+      for (const w of anim.rollingWheels) {
+        w.node.rotation.x -= (fwdSpd * options.dt) / Math.max(0.1, w.radius);
+      }
+    }
+  }
+}
+
+/**
+ * Mounts a real free 3D GLB aircraft/helicopter airframe onto an existing or new aircraft rig.
+ */
+export function upgradeAircraftRigWithGlb(
+  kind: AircraftKind,
+  bodyTilt: THREE.Group,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): {
+  propellers: THREE.Object3D[];
+  mainRotors: THREE.Object3D[];
+  tailRotors: THREE.Object3D[];
+  aileronL: THREE.Object3D | null;
+  aileronR: THREE.Object3D | null;
+  elevator: THREE.Object3D | null;
+  rudder: THREE.Object3D | null;
+  aileronsL: THREE.Object3D[];
+  aileronsR: THREE.Object3D[];
+  elevators: THREE.Object3D[];
+  rudders: THREE.Object3D[];
+  flaps: THREE.Object3D[];
+  landingGears: LandingGearBinding[];
+  gearDoors: GearDoorBinding[];
+  rollingWheels: RollingWheelBinding[];
+} | null {
+  const spec = AIRCRAFT_GLB_SPECS[kind];
+  if (!spec) return null;
+  const src = bundle.scenes[spec.sceneKey];
+  if (!src) return null;
+
+  const existing = bodyTilt.getObjectByName('glb_visual');
+  if (existing) {
+    bodyTilt.remove(existing);
+    disposeGroupResources(existing);
+  }
+
+  for (const child of bodyTilt.children) {
+    if (
+      child.name === 'pilotSeatMount' ||
+      child.name === 'copilotSeatMount' ||
+      child.name === 'shieldBubble' ||
+      child.name === 'glb_contact_shadow'
+    ) {
+      continue;
+    }
+    child.visible = false;
+  }
+
+  const wrapper = buildNormalizedGlbWrapper(src, {
+    rotY: spec.rotY,
+    targetMaxHoriz: spec.targetMaxSpanOrLen,
+    groundOnZero: true,
+    isAircraft: true,
+    roughnessMap: textures.vehicleRoughness,
+    matCache: bundle.getBaseMaterialCache(),
+  });
+  bodyTilt.add(wrapper);
+
+  const anim = discoverAircraftAnimNodes(wrapper);
+  if (spec.propSpinAxis === 'z' && (anim.landingGears.length === 0 || kind === 'warbird')) {
+    attachSynthesizedPlaneGear(kind, wrapper, anim);
+  }
+  const vfx = attachAircraftLightsAndVfx(kind, wrapper, anim);
+  bodyTilt.userData.aircraftAnim = anim;
+  bodyTilt.userData.aircraftVfx = vfx;
+  return anim;
+}
+
+/**
+ * Builds an immediate base rig for any of the 14 flyable aircraft & helicopters
+ * (clean procedural silhouette when headless/loading, then seamlessly upgraded with the real GLB!).
+ */
+export function createBaseAircraftRig(
+  kind: AircraftKind,
+  textures: ProceduralTextureSet,
+): GenericAircraftRig {
+  const spec = AIRCRAFT_GLB_SPECS[kind];
+  const root = new THREE.Group();
+  addGlbContactShadow(root, textures.contactShadow, spec.shadowW, spec.shadowL, 0.56);
+
+  const bodyTilt = new THREE.Group();
+  root.add(bodyTilt);
+
+  const pilotSeatMount = new THREE.Group();
+  pilotSeatMount.name = 'pilotSeatMount';
+  pilotSeatMount.position.set(...spec.pilotPos);
+  bodyTilt.add(pilotSeatMount);
+
+  const copilotSeatMount = new THREE.Group();
+  copilotSeatMount.name = 'copilotSeatMount';
+  copilotSeatMount.position.set(-spec.pilotPos[0], spec.pilotPos[1], spec.pilotPos[2]);
+  bodyTilt.add(copilotSeatMount);
+
+  const shieldBubble = new THREE.Mesh(
+    new THREE.SphereGeometry(Math.max(4.8, spec.targetMaxSpanOrLen * 0.45), 20, 14),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.2,
+      wireframe: true,
+      depthWrite: false,
+    }),
+  );
+  shieldBubble.name = 'shieldBubble';
+  shieldBubble.position.set(0, 1.5, 0);
+  shieldBubble.visible = false;
+  bodyTilt.add(shieldBubble);
+
+  // Clean lightweight placeholder silhouette visible only until async GLB resolves
+  const isHeli = spec.propSpinAxis === 'y';
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color:
+      kind === 'fighterJet'
+        ? 0x64748b
+        : kind === 'medevacHeli'
+          ? 0xf8fafc
+          : kind === 'evtol' || kind === 'heavyDrone'
+            ? 0x0f172a
+            : 0xe2e8f0,
+    roughness: 0.3,
+    metalness: 0.4,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: kind === 'medevacHeli' ? 0xdc2626 : kind === 'evtol' ? 0x38bdf8 : 0xf59e0b,
+    roughness: 0.32,
+    metalness: 0.35,
+  });
+
+  const fuse = new THREE.Mesh(
+    new THREE.CapsuleGeometry(isHeli ? 0.85 : 0.72, spec.targetMaxSpanOrLen * 0.52, 6, 12),
+    bodyMat,
+  );
+  fuse.rotation.x = Math.PI / 2;
+  fuse.position.set(0, isHeli ? 1.35 : 1.55, 0);
+  fuse.castShadow = true;
+  bodyTilt.add(fuse);
+
+  const propellers: THREE.Object3D[] = [];
+  const mainRotors: THREE.Object3D[] = [];
+  const tailRotors: THREE.Object3D[] = [];
+  const landingGears: LandingGearBinding[] = [];
+  const gearDoors: GearDoorBinding[] = [];
+  const rollingWheels: RollingWheelBinding[] = [];
+
+  if (!isHeli) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(spec.targetMaxSpanOrLen * 0.9, 0.16, 1.65), bodyMat);
+    wing.position.set(0, 1.72, 0);
+    wing.castShadow = true;
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.7, 1.2), accentMat);
+    tail.position.set(0, 2.38, spec.targetMaxSpanOrLen * 0.28);
+    bodyTilt.add(wing, tail);
+
+    const gScale = THREE.MathUtils.clamp(spec.targetMaxSpanOrLen / 14, 0.72, 1.3);
+    const noseZ = -spec.targetMaxSpanOrLen * 0.26;
+    const mainX = 1.25 * gScale;
+    const mainZ = 0.25 * gScale;
+    for (const leg of [
+      { kind: 'nose' as const, name: 'gear-nose', x: 0, pivotY: 0.96, z: noseZ, r: 0.22 * gScale, w: 0.14 * gScale, door: 'center' as const },
+      { kind: 'mainL' as const, name: 'gear-main-l', x: -mainX, pivotY: 1.05, z: mainZ, r: 0.30 * gScale, w: 0.18 * gScale, door: 'left' as const },
+      { kind: 'mainR' as const, name: 'gear-main-r', x: mainX, pivotY: 1.05, z: mainZ, r: 0.30 * gScale, w: 0.18 * gScale, door: 'right' as const },
+    ]) {
+      const built = buildGearLegAssembly({
+        name: leg.name,
+        x: leg.x,
+        pivotY: leg.pivotY,
+        z: leg.z,
+        wheelRadius: leg.r,
+        wheelWidth: leg.w,
+        doorSide: leg.door,
+      });
+      bodyTilt.add(built.pivot);
+      if (built.door) {
+        bodyTilt.add(built.door.node);
+        gearDoors.push(built.door);
+      }
+      landingGears.push({
+        node: built.pivot,
+        kind: leg.kind,
+        axis: leg.kind === 'nose' ? 'x' : 'z',
+        retractAngle: leg.kind === 'nose' ? 1.42 : leg.kind === 'mainL' ? 1.38 : -1.38,
+        baseRotX: built.pivot.rotation.x,
+        baseRotZ: built.pivot.rotation.z,
+      });
+      rollingWheels.push({ node: built.wheelGroup, radius: leg.r });
+    }
+  } else {
+    const rotorHub = new THREE.Group();
+    rotorHub.position.set(0, 2.45, 0);
+    const bladeA = new THREE.Mesh(new THREE.BoxGeometry(spec.targetMaxSpanOrLen * 0.82, 0.06, 0.24), accentMat);
+    const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, spec.targetMaxSpanOrLen * 0.82), accentMat);
+    rotorHub.add(bladeA, bladeB);
+    bodyTilt.add(rotorHub);
+    mainRotors.push(rotorHub);
+  }
+
+  const rig: GenericAircraftRig = {
+    kind,
+    root,
+    bodyTilt,
+    pilotSeatMount,
+    copilotSeatMount,
+    propellers,
+    mainRotors,
+    tailRotors,
+    aileronL: null,
+    aileronR: null,
+    elevator: null,
+    rudder: null,
+    aileronsL: [],
+    aileronsR: [],
+    elevators: [],
+    rudders: [],
+    flaps: [],
+    landingGears,
+    gearDoors,
+    rollingWheels,
+    shieldBubble,
+  };
+  bodyTilt.userData.aircraftAnim = rig;
+  return rig;
+}
+
+export function instantiatePlayerCarFromGlb(
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+  paintHex: number,
+): PlayerCarRig {
+  const src = bundle.scenes.car_gt3 || bundle.playerCarScene;
+  const root = new THREE.Group();
+  addGlbContactShadow(root, textures.contactShadow, 2.75, 5.25, 0.62);
+  const rig: PlayerCarRig = {
+    root,
+    wheels: [],
+    frontSteerPivots: [],
+    brakeLights: new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0xff1e1e, emissiveIntensity: 0.65 }),
+    bodyMesh: new THREE.Mesh(),
+    driverDoorPivot: new THREE.Group(),
+    passengerDoorPivot: new THREE.Group(),
+    seatMount: new THREE.Group(),
+    passengerSeatMount: new THREE.Group(),
+    steeringWheel: new THREE.Group(),
+    boostFlames: [new THREE.Mesh(), new THREE.Mesh()],
+    rocketPods: new THREE.Group(),
+  };
+  if (src) upgradePlayerCarWithGlb(rig, bundle, textures, paintHex);
+  return rig;
+}
+
+export function instantiatePolice990FromGlb(
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): PoliceCarRig {
+  const root = new THREE.Group();
+  addGlbContactShadow(root, textures.contactShadow, 2.95, 5.85, 0.64);
+  const rig: PoliceCarRig = {
+    root,
+    wheels: [],
+    frontSteerPivots: [],
+    blueBeaconL: new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1d8cff, emissiveIntensity: 1.4 }),
+    blueBeaconR: new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1d8cff, emissiveIntensity: 1.4 }),
+    driverDoorPivot: new THREE.Group(),
+    seatMount: new THREE.Group(),
+    steeringWheel: new THREE.Group(),
+    brakeLights: new THREE.MeshStandardMaterial({ color: 0xcc1111, emissive: 0xff2222, emissiveIntensity: 1.4 }),
+  };
+  upgradePolice990WithGlb(rig, bundle, textures);
+  return rig;
+}
+
+export function instantiateDirectorate040FromGlb(
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+  plate: DirectorateFleetId,
+): DirectorateCarRig {
+  const root = new THREE.Group();
+  addGlbContactShadow(root, textures.contactShadow, 2.75, 5.25, 0.62);
+  const rig: DirectorateCarRig = {
+    root,
+    wheels: [],
+    frontSteerPivots: [],
+    blueBeacon: new THREE.MeshStandardMaterial({ color: 0x1d8cff, emissive: 0x0ea5e9, emissiveIntensity: 1.5 }),
+    amberBeacon: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xff9800, emissiveIntensity: 1.45 }),
+    plate,
+    driverDoorPivot: new THREE.Group(),
+    seatMount: new THREE.Group(),
+    steeringWheel: new THREE.Group(),
+    brakeLights: new THREE.MeshStandardMaterial({ color: 0xcc1111, emissive: 0xff2222, emissiveIntensity: 1.35 }),
+  };
+  upgradeDirectorate040WithGlb(rig, bundle, textures, plate);
+  return rig;
+}
+
+export function instantiateDornier228FromGlb(
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): DornierRig {
+  const base = createBaseAircraftRig('dornier228', textures);
+  const res = upgradeAircraftRigWithGlb('dornier228', base.bodyTilt, bundle, textures);
+  return {
+    root: base.root,
+    propL: (res?.propellers[0] as THREE.Group) || new THREE.Group(),
+    propR: (res?.propellers[1] as THREE.Group) || new THREE.Group(),
+    bodyTilt: base.bodyTilt,
+    pilotSeatMount: base.pilotSeatMount,
+    copilotSeatMount: base.copilotSeatMount,
+    cabinDoorPivot: new THREE.Group(),
+    aileronL: (res?.aileronL as THREE.Mesh) || new THREE.Mesh(),
+    aileronR: (res?.aileronR as THREE.Mesh) || new THREE.Mesh(),
+    elevator: (res?.elevator as THREE.Mesh) || new THREE.Mesh(),
+    rudder: (res?.rudder as THREE.Mesh) || new THREE.Mesh(),
+    gearGroup: new THREE.Group(),
+    shieldBubble: base.shieldBubble,
+  };
+}
+
+export function upgradeGazelleWithGlb(
+  rig: GazelleRig,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): boolean {
+  const res = upgradeAircraftRigWithGlb('gazelle', rig.bodyTilt, bundle, textures);
+  if (!res) return false;
+  if (res.mainRotors[0]) rig.mainRotor = res.mainRotors[0] as THREE.Group;
+  if (res.tailRotors[0]) rig.tailRotor = res.tailRotors[0] as THREE.Group;
+  return true;
+}
+
+export function upgradePumaWithGlb(
+  rig: PumaRig,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): boolean {
+  const res = upgradeAircraftRigWithGlb('puma', rig.bodyTilt, bundle, textures);
+  if (!res) return false;
+  if (res.mainRotors[0]) rig.mainRotor = res.mainRotors[0] as THREE.Group;
+  if (res.tailRotors[0]) rig.tailRotor = res.tailRotors[0] as THREE.Group;
+  return true;
+}
+
+export function upgradeDornier228WithGlb(
+  rig: DornierRig,
+  bundle: GlbAssetBundle,
+  textures: ProceduralTextureSet,
+): boolean {
+  const res = upgradeAircraftRigWithGlb('dornier228', rig.bodyTilt, bundle, textures);
+  if (!res) return false;
+  if (res.propellers[0]) rig.propL = res.propellers[0] as THREE.Group;
+  if (res.propellers[1]) rig.propR = res.propellers[1] as THREE.Group;
+  if (res.aileronL) rig.aileronL = res.aileronL as THREE.Mesh;
+  if (res.aileronR) rig.aileronR = res.aileronR as THREE.Mesh;
+  if (res.elevator) rig.elevator = res.elevator as THREE.Mesh;
+  if (res.rudder) rig.rudder = res.rudder as THREE.Mesh;
+  return true;
+}

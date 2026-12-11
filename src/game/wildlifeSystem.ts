@@ -1,0 +1,683 @@
+import * as THREE from 'three';
+import { GraphicsPreset } from '../types/game';
+import { eastbankRouteX, getDistrictAt, westernFreightX } from './cityNetwork';
+import {
+  bonusBranchX,
+  getRoadSurfaceAt,
+  groundHeightAt,
+  hillsLoopX,
+  lakeshoreLoopX,
+  roadCenterX,
+} from './worldData';
+
+export type WildlifeSpecies = 'kudu' | 'impala' | 'bushbuck' | 'guineafowl';
+export type WildlifeRegion = 'northernGateway' | 'highlands';
+
+export interface WildlifeSpawnPoint {
+  species: WildlifeSpecies;
+  region: WildlifeRegion;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  scale: number;
+  isMale: boolean;
+}
+
+export interface WildlifeActor {
+  species: WildlifeSpecies;
+  region: WildlifeRegion;
+  root: THREE.Group;
+  headPivot: THREE.Group;
+  tailPivot: THREE.Group | null;
+  x: number;
+  y: number;
+  z: number;
+  baseHeading: number;
+  baseHeadPitch: number;
+  phase: number;
+  grazeCycleSpeed: number;
+  alertBlend: number;
+}
+
+interface WildlifeGeometryBank {
+  geos: THREE.BufferGeometry[];
+  mats: THREE.Material[];
+  kuduTorso: THREE.BufferGeometry;
+  kuduStripe: THREE.BufferGeometry;
+  kuduLeg: THREE.BufferGeometry;
+  kuduHoof: THREE.BufferGeometry;
+  kuduNeck: THREE.BufferGeometry;
+  kuduHead: THREE.BufferGeometry;
+  kuduSnout: THREE.BufferGeometry;
+  kuduEar: THREE.BufferGeometry;
+  kuduTail: THREE.BufferGeometry;
+  kuduHornSpiral: THREE.BufferGeometry;
+  impalaTorso: THREE.BufferGeometry;
+  impalaBelly: THREE.BufferGeometry;
+  impalaLeg: THREE.BufferGeometry;
+  impalaNeck: THREE.BufferGeometry;
+  impalaHead: THREE.BufferGeometry;
+  impalaHornLyre: THREE.BufferGeometry;
+  birdBody: THREE.BufferGeometry;
+  birdWing: THREE.BufferGeometry;
+  birdNeck: THREE.BufferGeometry;
+  birdHead: THREE.BufferGeometry;
+  birdBeak: THREE.BufferGeometry;
+  birdLeg: THREE.BufferGeometry;
+  // Shared PBR materials with varied roughness
+  kuduCoatMat: THREE.MeshStandardMaterial;
+  impalaCoatMat: THREE.MeshStandardMaterial;
+  bushbuckCoatMat: THREE.MeshStandardMaterial;
+  paleBellyMat: THREE.MeshStandardMaterial;
+  hornMat: THREE.MeshStandardMaterial;
+  hoofMat: THREE.MeshStandardMaterial;
+  darkAccentMat: THREE.MeshStandardMaterial;
+  guineaBodyMat: THREE.MeshStandardMaterial;
+  guineaWattleMat: THREE.MeshStandardMaterial;
+}
+
+function createSpiralHornGeometry(): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.08, 0.22, 0.06),
+    new THREE.Vector3(0.2, 0.44, -0.02),
+    new THREE.Vector3(0.14, 0.68, 0.09),
+    new THREE.Vector3(0.26, 0.88, 0.02),
+  ]);
+  return new THREE.TubeGeometry(curve, 14, 0.026, 6, false);
+}
+
+function createLyreHornGeometry(): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.06, 0.16, 0.05),
+    new THREE.Vector3(0.14, 0.34, 0.08),
+    new THREE.Vector3(0.07, 0.49, -0.02),
+  ]);
+  return new THREE.TubeGeometry(curve, 10, 0.02, 5, false);
+}
+
+function buildGeometryBank(): WildlifeGeometryBank {
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const regG = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const regM = <T extends THREE.Material>(m: T): T => {
+    mats.push(m);
+    return m;
+  };
+
+  const kuduTorso = regG(new THREE.CapsuleGeometry(0.27, 0.92, 5, 10));
+  kuduTorso.rotateX(Math.PI / 2);
+
+  const kuduStripe = regG(new THREE.BoxGeometry(0.56, 0.32, 0.035));
+  const kuduLeg = regG(new THREE.CylinderGeometry(0.048, 0.032, 0.78, 6));
+  const kuduHoof = regG(new THREE.CylinderGeometry(0.036, 0.042, 0.08, 6));
+  const kuduNeck = regG(new THREE.CylinderGeometry(0.11, 0.17, 0.62, 7));
+  const kuduHead = regG(new THREE.BoxGeometry(0.2, 0.21, 0.32));
+  const kuduSnout = regG(new THREE.CylinderGeometry(0.055, 0.09, 0.22, 6));
+  kuduSnout.rotateX(Math.PI / 2);
+  const kuduEar = regG(new THREE.ConeGeometry(0.055, 0.2, 5));
+  const kuduTail = regG(new THREE.ConeGeometry(0.055, 0.28, 5));
+  const kuduHornSpiral = regG(createSpiralHornGeometry());
+
+  const impalaTorso = regG(new THREE.CapsuleGeometry(0.21, 0.72, 4, 8));
+  impalaTorso.rotateX(Math.PI / 2);
+  const impalaBelly = regG(new THREE.BoxGeometry(0.32, 0.14, 0.68));
+  const impalaLeg = regG(new THREE.CylinderGeometry(0.036, 0.024, 0.64, 6));
+  const impalaNeck = regG(new THREE.CylinderGeometry(0.085, 0.13, 0.48, 6));
+  const impalaHead = regG(new THREE.BoxGeometry(0.16, 0.17, 0.26));
+  const impalaHornLyre = regG(createLyreHornGeometry());
+
+  const birdBody = regG(new THREE.SphereGeometry(0.18, 8, 7));
+  birdBody.scale(0.85, 0.85, 1.35);
+  const birdWing = regG(new THREE.SphereGeometry(0.12, 6, 5));
+  birdWing.scale(0.45, 0.75, 1.25);
+  const birdNeck = regG(new THREE.CylinderGeometry(0.035, 0.055, 0.2, 6));
+  const birdHead = regG(new THREE.SphereGeometry(0.06, 7, 6));
+  const birdBeak = regG(new THREE.ConeGeometry(0.024, 0.075, 5));
+  birdBeak.rotateX(-Math.PI / 2);
+  const birdLeg = regG(new THREE.CylinderGeometry(0.015, 0.012, 0.22, 5));
+
+  const kuduCoatMat = regM(new THREE.MeshStandardMaterial({ color: 0x7c6f63, roughness: 0.88, metalness: 0.02 }));
+  const impalaCoatMat = regM(new THREE.MeshStandardMaterial({ color: 0xb66e3d, roughness: 0.84, metalness: 0.02 }));
+  const bushbuckCoatMat = regM(new THREE.MeshStandardMaterial({ color: 0x6c4228, roughness: 0.86, metalness: 0.02 }));
+  const paleBellyMat = regM(new THREE.MeshStandardMaterial({ color: 0xebe3d5, roughness: 0.9, metalness: 0.0 }));
+  const hornMat = regM(new THREE.MeshStandardMaterial({ color: 0x2f2822, roughness: 0.34, metalness: 0.14 }));
+  const hoofMat = regM(new THREE.MeshStandardMaterial({ color: 0x1d1a18, roughness: 0.42, metalness: 0.08 }));
+  const darkAccentMat = regM(new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.65, metalness: 0.05 }));
+  const guineaBodyMat = regM(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.82, metalness: 0.06 }));
+  const guineaWattleMat = regM(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55, metalness: 0.04 }));
+
+  return {
+    geos,
+    mats,
+    kuduTorso,
+    kuduStripe,
+    kuduLeg,
+    kuduHoof,
+    kuduNeck,
+    kuduHead,
+    kuduSnout,
+    kuduEar,
+    kuduTail,
+    kuduHornSpiral,
+    impalaTorso,
+    impalaBelly,
+    impalaLeg,
+    impalaNeck,
+    impalaHead,
+    impalaHornLyre,
+    birdBody,
+    birdWing,
+    birdNeck,
+    birdHead,
+    birdBeak,
+    birdLeg,
+    kuduCoatMat,
+    impalaCoatMat,
+    bushbuckCoatMat,
+    paleBellyMat,
+    hornMat,
+    hoofMat,
+    darkAccentMat,
+    guineaBodyMat,
+    guineaWattleMat,
+  };
+}
+
+/**
+ * Validates that a rural wildlife position is off tarmac, outside runways/water/bridges,
+ * and safely positioned on natural savanna/highland terrain near a roadside.
+ */
+export function isValidWildlifeRoadsideSpot(x: number, z: number): boolean {
+  if (x < -220 || x > 134 || z < -595 || z > 60) return false;
+
+  // Keep off all tarmac roads and runways
+  if (getRoadSurfaceAt(x, z) !== 'gravel') return false;
+
+  // Clear Lake Malawi eastern water shoreline
+  if (x > 132) return false;
+
+  // Keep clear of outer Lakeshore driving loop
+  if (z <= 148 && z >= -248 && Math.abs(x - lakeshoreLoopX(z)) < 11.5) return false;
+
+  // Keep clear of main highway shoulders, Blantyre Hills loop, West Rail, Eastbank & Bonus Branch
+  if (Math.abs(x - roadCenterX(z)) < 15.5) return false;
+  if (z <= 165 && z >= -245 && Math.abs(x - hillsLoopX(z)) < 12.5) return false;
+  if (z <= -165 && z >= -340 && Math.abs(x - bonusBranchX(z)) < 12.0) return false;
+  if (z <= 262 && z >= -24 && Math.abs(x - westernFreightX(z)) < 13.0) return false;
+  if (z <= 256 && z >= -24 && Math.abs(x - eastbankRouteX(z)) < 13.0) return false;
+
+  // Keep clear of Chisamba Airstrip runway & apron
+  if (z <= -340 && Math.abs(x) < 62) return false;
+
+  // Keep clear of Lakeshore Destination Runway & Getaway Road
+  if (x >= 58 && x <= 146 && z >= -304 && z <= -84) return false;
+  if (x >= 58 && x <= 88 && z >= -112 && z <= 4) return false;
+
+  // Keep clear of Blantyre Highland Plateau Runway
+  if (x >= -188 && x <= -118 && z >= -240 && z <= 12) return false;
+
+  // Keep clear of Northern Gateway Weighbridge & Solar EV canopy
+  if (z >= 4 && z <= 102 && Math.abs(x) < 34) return false;
+
+  // Ground elevation sanity (no submerged riverbed spawns)
+  const gy = groundHeightAt(x, z);
+  if (gy < -0.08 || gy > 24) return false;
+
+  return true;
+}
+
+interface RoadsideCorridorZone {
+  region: WildlifeRegion;
+  zMin: number;
+  zMax: number;
+  centerFn: (z: number) => number;
+  minOffset: number;
+  maxOffset: number;
+  preferredSpecies: WildlifeSpecies[];
+}
+
+const WILDLIFE_CORRIDORS: RoadsideCorridorZone[] = [
+  // Northern Gateway M1 Rural Motorway shoulders (west & east savanna)
+  {
+    region: 'northernGateway',
+    zMin: -330,
+    zMax: -10,
+    centerFn: roadCenterX,
+    minOffset: 17.5,
+    maxOffset: 38.0,
+    preferredSpecies: ['impala', 'kudu', 'guineafowl'],
+  },
+  // Northern Gateway Eastern Lakeshore Savanna edge
+  {
+    region: 'northernGateway',
+    zMin: -80,
+    zMax: 5,
+    centerFn: lakeshoreLoopX,
+    minOffset: 13.5,
+    maxOffset: 24.0,
+    preferredSpecies: ['impala', 'kudu', 'guineafowl'],
+  },
+  // Southern Highlands Tea Slopes & Chisamba approach roadside
+  {
+    region: 'highlands',
+    zMin: -335,
+    zMax: -245,
+    centerFn: roadCenterX,
+    minOffset: 18.0,
+    maxOffset: 42.0,
+    preferredSpecies: ['kudu', 'bushbuck', 'impala'],
+  },
+  // Chisamba Highlands rural perimeter (clear of runway)
+  {
+    region: 'highlands',
+    zMin: -565,
+    zMax: -365,
+    centerFn: () => 0,
+    minOffset: 66.0,
+    maxOffset: 98.0,
+    preferredSpecies: ['kudu', 'bushbuck', 'impala', 'guineafowl'],
+  },
+  // Blantyre Highlands Ridge road shoulders
+  {
+    region: 'highlands',
+    zMin: -230,
+    zMax: -25,
+    centerFn: hillsLoopX,
+    minOffset: 14.5,
+    maxOffset: 32.0,
+    preferredSpecies: ['bushbuck', 'kudu', 'guineafowl'],
+  },
+];
+
+export function generateWildlifePlacements(
+  targetCount = 24,
+  rng: () => number = Math.random,
+): WildlifeSpawnPoint[] {
+  const points: WildlifeSpawnPoint[] = [];
+  const maxAttempts = targetCount * 16;
+
+  // Ensure both Northern Gateway and Highlands always receive balanced herds
+  let ngCount = 0;
+  let highCount = 0;
+  const minPerRegion = Math.floor(targetCount * 0.38);
+
+  for (let attempt = 0; attempt < maxAttempts && points.length < targetCount; attempt++) {
+    let candidates = WILDLIFE_CORRIDORS;
+    if (ngCount < minPerRegion && highCount >= minPerRegion) {
+      candidates = WILDLIFE_CORRIDORS.filter((c) => c.region === 'northernGateway');
+    } else if (highCount < minPerRegion && ngCount >= minPerRegion) {
+      candidates = WILDLIFE_CORRIDORS.filter((c) => c.region === 'highlands');
+    }
+
+    const zone = candidates[Math.floor(rng() * candidates.length)];
+    const z = zone.zMin + rng() * (zone.zMax - zone.zMin);
+    const side = rng() < 0.5 ? -1 : 1;
+    const offset = zone.minOffset + rng() * (zone.maxOffset - zone.minOffset);
+    const x = zone.centerFn(z) + side * offset;
+
+    if (!isValidWildlifeRoadsideSpot(x, z)) continue;
+    if (zone.region === 'northernGateway' && getDistrictAt(x, z).id !== 'northernGateway') continue;
+
+    // Maintain natural spacing unless forming a small pair
+    const tooClose = points.some((p) => Math.hypot(p.x - x, p.z - z) < 11);
+    if (tooClose) continue;
+
+    const species = zone.preferredSpecies[Math.floor(rng() * zone.preferredSpecies.length)];
+    const roadX = zone.centerFn(z);
+    // Face slightly angled toward/along roadside (looking natural rather than identical angles)
+    const baseFacingRoad = Math.atan2(roadX - x, (rng() - 0.5) * 16);
+    const scaleJitter = 0.88 + rng() * 0.24;
+    const gy = groundHeightAt(x, z);
+
+    points.push({
+      species,
+      region: zone.region,
+      x,
+      y: gy,
+      z,
+      heading: baseFacingRoad + (rng() - 0.5) * 1.1,
+      scale: scaleJitter,
+      isMale: rng() < 0.62,
+    });
+
+    if (zone.region === 'northernGateway') ngCount++;
+    else highCount++;
+
+    // 45% chance to spawn a companion herd member 3.2..6.2m nearby if space permits
+    if (points.length < targetCount && rng() < 0.45) {
+      const compAngle = rng() * Math.PI * 2;
+      const compDist = 3.2 + rng() * 3.0;
+      const cx = x + Math.cos(compAngle) * compDist;
+      const cz = z + Math.sin(compAngle) * compDist;
+      if (
+        isValidWildlifeRoadsideSpot(cx, cz) &&
+        (zone.region !== 'northernGateway' || getDistrictAt(cx, cz).id === 'northernGateway')
+      ) {
+        points.push({
+          species,
+          region: zone.region,
+          x: cx,
+          y: groundHeightAt(cx, cz),
+          z: cz,
+          heading: baseFacingRoad + (rng() - 0.5) * 1.4,
+          scale: species === 'guineafowl' ? 0.9 + rng() * 0.18 : 0.8 + rng() * 0.16,
+          isMale: species === 'guineafowl' ? true : rng() < 0.3,
+        });
+        if (zone.region === 'northernGateway') ngCount++;
+        else highCount++;
+      }
+    }
+  }
+
+  return points;
+}
+
+function buildAntelopeMesh(
+  bank: WildlifeGeometryBank,
+  species: 'kudu' | 'impala' | 'bushbuck',
+  isMale: boolean,
+  castShadow: boolean,
+): { root: THREE.Group; headPivot: THREE.Group; tailPivot: THREE.Group } {
+  const root = new THREE.Group();
+  const isKudu = species === 'kudu';
+  const isBushbuck = species === 'bushbuck';
+  const coatMat = isKudu ? bank.kuduCoatMat : isBushbuck ? bank.bushbuckCoatMat : bank.impalaCoatMat;
+
+  const legHeight = isKudu ? 0.78 : 0.64;
+  const torsoY = legHeight + (isKudu ? 0.14 : 0.1);
+  const legSpreadX = isKudu ? 0.16 : 0.125;
+  const legSpreadZ = isKudu ? 0.42 : 0.34;
+
+  // Primary silhouette: torso + pale underbelly/stripes
+  const torso = new THREE.Mesh(isKudu ? bank.kuduTorso : bank.impalaTorso, coatMat);
+  torso.position.set(0, torsoY, 0);
+  if (isBushbuck) torso.scale.set(0.95, 0.96, 0.88);
+  torso.castShadow = castShadow;
+  root.add(torso);
+
+  if (isKudu) {
+    for (const sz of [-0.22, -0.02, 0.18]) {
+      const stripe = new THREE.Mesh(bank.kuduStripe, bank.paleBellyMat);
+      stripe.position.set(0, torsoY + 0.02, sz);
+      root.add(stripe);
+    }
+  } else {
+    const belly = new THREE.Mesh(bank.impalaBelly, bank.paleBellyMat);
+    belly.position.set(0, torsoY - 0.14, 0);
+    if (isBushbuck) belly.scale.set(0.92, 0.9, 0.85);
+    root.add(belly);
+  }
+
+  // Secondary read: 4 slender legs + hooves
+  const legGeo = isKudu ? bank.kuduLeg : bank.impalaLeg;
+  for (const [lx, lz] of [
+    [-legSpreadX, -legSpreadZ],
+    [legSpreadX, -legSpreadZ],
+    [-legSpreadX, legSpreadZ],
+    [legSpreadX, legSpreadZ],
+  ]) {
+    const leg = new THREE.Mesh(legGeo, coatMat);
+    leg.position.set(lx, legHeight * 0.5 + 0.05, lz);
+    leg.castShadow = castShadow;
+    root.add(leg);
+
+    const hoof = new THREE.Mesh(bank.kuduHoof, bank.hoofMat);
+    hoof.position.set(lx, 0.04, lz);
+    root.add(hoof);
+  }
+
+  // Articulated tail pivot
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, torsoY + 0.06, isKudu ? 0.62 : 0.48);
+  const tailMesh = new THREE.Mesh(bank.kuduTail, isKudu ? bank.paleBellyMat : bank.darkAccentMat);
+  tailMesh.position.set(0, -0.12, 0.04);
+  tailMesh.rotation.x = Math.PI - 0.25;
+  tailPivot.add(tailMesh);
+  root.add(tailPivot);
+
+  // Articulated neck + head + ears + horns pivot
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, torsoY + 0.08, isKudu ? -0.46 : -0.36);
+
+  const neck = new THREE.Mesh(isKudu ? bank.kuduNeck : bank.impalaNeck, coatMat);
+  const neckH = isKudu ? 0.52 : 0.4;
+  neck.position.set(0, neckH * 0.48, -0.12);
+  neck.rotation.x = 0.42;
+  neck.castShadow = castShadow;
+  headPivot.add(neck);
+
+  const headMount = new THREE.Group();
+  headMount.position.set(0, neckH * 0.92, -0.25);
+
+  const cranium = new THREE.Mesh(isKudu ? bank.kuduHead : bank.impalaHead, coatMat);
+  headMount.add(cranium);
+
+  const snout = new THREE.Mesh(bank.kuduSnout, coatMat);
+  snout.position.set(0, -0.04, isKudu ? -0.21 : -0.16);
+  snout.rotation.x = 0.28;
+  if (!isKudu) snout.scale.set(0.8, 0.8, 0.78);
+  headMount.add(snout);
+
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(bank.kuduEar, isKudu ? coatMat : bank.darkAccentMat);
+    ear.position.set(side * (isKudu ? 0.11 : 0.085), 0.14, 0.06);
+    ear.rotation.set(-0.22, 0, -side * 0.48);
+    if (!isKudu) ear.scale.set(0.8, 0.8, 0.8);
+    headMount.add(ear);
+
+    if (isMale) {
+      const hornGeo = isKudu ? bank.kuduHornSpiral : bank.impalaHornLyre;
+      const horn = new THREE.Mesh(hornGeo, bank.hornMat);
+      horn.position.set(side * (isKudu ? 0.045 : 0.035), 0.08, 0.03);
+      if (side < 0) horn.scale.x = -1;
+      horn.rotation.x = isBushbuck ? -0.35 : -0.16;
+      if (isBushbuck) horn.scale.setScalar(0.62);
+      headMount.add(horn);
+    }
+  }
+
+  headPivot.add(headMount);
+  root.add(headPivot);
+  return { root, headPivot, tailPivot };
+}
+
+function buildGuineafowlMesh(
+  bank: WildlifeGeometryBank,
+  castShadow: boolean,
+): { root: THREE.Group; headPivot: THREE.Group; tailPivot: null } {
+  const root = new THREE.Group();
+
+  const body = new THREE.Mesh(bank.birdBody, bank.guineaBodyMat);
+  body.position.set(0, 0.28, 0);
+  body.castShadow = castShadow;
+  root.add(body);
+
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(bank.birdWing, bank.paleBellyMat);
+    wing.position.set(side * 0.13, 0.28, 0.02);
+    root.add(wing);
+
+    const leg = new THREE.Mesh(bank.birdLeg, bank.darkAccentMat);
+    leg.position.set(side * 0.055, 0.11, 0.02);
+    root.add(leg);
+  }
+
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.34, -0.16);
+
+  const neck = new THREE.Mesh(bank.birdNeck, bank.guineaBodyMat);
+  neck.position.set(0, 0.08, -0.02);
+  neck.rotation.x = 0.25;
+  headPivot.add(neck);
+
+  const head = new THREE.Mesh(bank.birdHead, bank.paleBellyMat);
+  head.position.set(0, 0.18, -0.05);
+  headPivot.add(head);
+
+  const wattle = new THREE.Mesh(bank.birdBeak, bank.guineaWattleMat);
+  wattle.position.set(0, 0.16, -0.11);
+  headPivot.add(wattle);
+
+  root.add(headPivot);
+  return { root, headPivot, tailPivot: null };
+}
+
+export class WildlifeSystem {
+  public readonly root = new THREE.Group();
+  private bank: WildlifeGeometryBank;
+  private actors: WildlifeActor[] = [];
+  private isSoftwareGl: boolean;
+  private targetCount: number;
+
+  constructor(scene: THREE.Scene, isSoftwareGl: boolean, targetCount = 24, seedRng?: () => number) {
+    this.isSoftwareGl = isSoftwareGl;
+    this.targetCount = targetCount;
+    this.root.name = 'rural_wildlife_group';
+    this.bank = buildGeometryBank();
+    this.reroll(seedRng);
+    scene.add(this.root);
+  }
+
+  private clearActors(): void {
+    for (const actor of this.actors) {
+      this.root.remove(actor.root);
+    }
+    this.actors.length = 0;
+  }
+
+  public reroll(rng: () => number = Math.random): void {
+    this.clearActors();
+    const spawns = generateWildlifePlacements(this.targetCount, rng);
+    const castShadow = !this.isSoftwareGl;
+
+    spawns.forEach((sp, idx) => {
+      const built =
+        sp.species === 'guineafowl'
+          ? buildGuineafowlMesh(this.bank, castShadow)
+          : buildAntelopeMesh(this.bank, sp.species, sp.isMale, castShadow);
+
+      built.root.position.set(sp.x, sp.y, sp.z);
+      built.root.rotation.y = sp.heading;
+      built.root.scale.setScalar(sp.scale);
+      this.root.add(built.root);
+
+      const baseHeadPitch = sp.species === 'guineafowl' ? 0.18 : 0.28;
+      this.actors.push({
+        species: sp.species,
+        region: sp.region,
+        root: built.root,
+        headPivot: built.headPivot,
+        tailPivot: built.tailPivot,
+        x: sp.x,
+        y: sp.y,
+        z: sp.z,
+        baseHeading: sp.heading,
+        baseHeadPitch,
+        phase: idx * 1.37 + rng() * 2.5,
+        grazeCycleSpeed: sp.species === 'guineafowl' ? 2.4 : 0.65 + rng() * 0.45,
+        alertBlend: 0,
+      });
+    });
+  }
+
+  public update(
+    dt: number,
+    elapsed: number,
+    playerX: number,
+    playerZ: number,
+    preset: GraphicsPreset,
+    hidden = false,
+  ): void {
+    if (hidden) {
+      this.root.visible = false;
+      return;
+    }
+    this.root.visible = true;
+
+    const cullDist = preset === 'low' ? 175 : preset === 'medium' ? 255 : 340;
+    const cullSq = cullDist * cullDist;
+    const safeDt = Math.min(0.1, Math.max(0.001, dt));
+    const dampK = 1 - Math.exp(-4.5 * safeDt);
+
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
+      const dx = a.x - playerX;
+      const dz = a.z - playerZ;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq > cullSq) {
+        a.root.visible = false;
+        continue;
+      }
+      a.root.visible = true;
+
+      // Subtle alert raise when vehicle passes close by on the roadside (purely visual, non-interactive)
+      const isAlert = distSq < 625; // 25m
+      a.alertBlend += ((isAlert ? 1 : 0) - a.alertBlend) * dampK;
+
+      if (a.species === 'guineafowl') {
+        const peck = Math.max(0, Math.sin(elapsed * a.grazeCycleSpeed + a.phase));
+        a.headPivot.rotation.x = -0.15 - peck * 0.55 * (1 - a.alertBlend);
+        a.headPivot.rotation.y = Math.sin(elapsed * 1.4 + a.phase) * 0.25;
+      } else {
+        const grazeWave = Math.sin(elapsed * a.grazeCycleSpeed + a.phase);
+        const grazeDip = grazeWave > 0.25 ? (grazeWave - 0.25) * 0.95 : 0;
+        const alertLift = a.alertBlend * 0.22;
+        a.headPivot.rotation.x = -grazeDip * (1 - a.alertBlend) + alertLift;
+        a.headPivot.rotation.y = Math.sin(elapsed * 0.45 + a.phase) * (0.12 + 0.16 * a.alertBlend);
+        if (a.tailPivot) {
+          a.tailPivot.rotation.z = Math.sin(elapsed * 3.8 + a.phase) * 0.18;
+        }
+      }
+    }
+  }
+
+  public getStatus(): {
+    totalCount: number;
+    visibleCount: number;
+    northernGatewayCount: number;
+    highlandsCount: number;
+    speciesBreakdown: Record<WildlifeSpecies, number>;
+    spawns: Array<{ species: WildlifeSpecies; region: WildlifeRegion; x: number; y: number; z: number }>;
+  } {
+    let visibleCount = 0;
+    let northernGatewayCount = 0;
+    let highlandsCount = 0;
+    const speciesBreakdown: Record<WildlifeSpecies, number> = {
+      kudu: 0,
+      impala: 0,
+      bushbuck: 0,
+      guineafowl: 0,
+    };
+    const spawns: Array<{ species: WildlifeSpecies; region: WildlifeRegion; x: number; y: number; z: number }> = [];
+
+    for (const a of this.actors) {
+      if (a.root.visible) visibleCount++;
+      if (a.region === 'northernGateway') northernGatewayCount++;
+      else highlandsCount++;
+      speciesBreakdown[a.species]++;
+      spawns.push({ species: a.species, region: a.region, x: a.x, y: a.y, z: a.z });
+    }
+
+    return {
+      totalCount: this.actors.length,
+      visibleCount,
+      northernGatewayCount,
+      highlandsCount,
+      speciesBreakdown,
+      spawns,
+    };
+  }
+
+  public dispose(): void {
+    this.clearActors();
+    for (const g of this.bank.geos) g.dispose();
+    for (const m of this.bank.mats) m.dispose();
+  }
+}

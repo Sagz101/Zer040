@@ -1,0 +1,628 @@
+import { getPlayerCarSpec } from './progressionData';
+import type { StaticCollider } from './collisionPhysics';
+import { sweepCircleStaticColliders } from './collisionPhysics';
+
+export type TrafficBodyKind =
+  | 'minibus'
+  | 'truck'
+  | 'bicycle'
+  | 'kabaza'
+  | 'ev'
+  | 'shuttle'
+  | 'sedan'
+  | 'police'
+  | 'directorate'
+  | 'policeHoverBike'
+  | 'directorateHoverBike'
+  | 'playerCar'
+  | 'playerTruck';
+
+export interface VehicleBoxSpec {
+  halfW: number;
+  halfL: number;
+  mass: number;
+}
+
+export const VEHICLE_BOX_SPECS: Record<TrafficBodyKind, VehicleBoxSpec> = {
+  bicycle: { halfW: 0.44, halfL: 0.98, mass: 0.25 },
+  kabaza: { halfW: 0.48, halfL: 1.08, mass: 0.42 },
+  policeHoverBike: { halfW: 0.62, halfL: 1.42, mass: 0.55 },
+  directorateHoverBike: { halfW: 0.64, halfL: 1.45, mass: 0.6 },
+  ev: { halfW: 1.02, halfL: 2.22, mass: 1.0 },
+  sedan: { halfW: 1.04, halfL: 2.35, mass: 1.05 },
+  playerCar: { halfW: 1.06, halfL: 2.42, mass: 1.15 },
+  minibus: { halfW: 1.14, halfL: 2.75, mass: 1.6 },
+  police: { halfW: 1.12, halfL: 2.52, mass: 1.65 },
+  directorate: { halfW: 1.16, halfL: 2.58, mass: 1.9 },
+  shuttle: { halfW: 1.24, halfL: 3.15, mass: 2.4 },
+  truck: { halfW: 1.26, halfL: 3.25, mass: 2.7 },
+  playerTruck: { halfW: 1.28, halfL: 3.3, mass: 2.8 },
+};
+
+export interface PlayerCarCollisionSpec {
+  halfW: number;
+  halfL: number;
+  sweptRadius: number;
+  mass: number;
+  brakeMult: number;
+}
+
+function clampVal(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+export function getPlayerCarCollisionSpec(
+  carId?: string,
+  isHeavyTruck = false,
+  isHoverBike = false,
+): PlayerCarCollisionSpec {
+  if (isHoverBike) {
+    return { halfW: 0.62, halfL: 1.42, sweptRadius: 0.72, mass: 0.58, brakeMult: 1.18 };
+  }
+  if (isHeavyTruck) {
+    return { halfW: 1.28, halfL: 3.3, sweptRadius: 1.45, mass: 2.8, brakeMult: 0.78 };
+  }
+  const spec = getPlayerCarSpec(carId);
+  const halfL = clampVal(spec.targetHorizM * 0.5, 1.9, 4.15);
+  const halfW = clampVal(halfL * 0.44, 0.94, 1.24);
+  const sweptRadius = clampVal(halfW * 1.12, 0.98, 1.48);
+  const mass = Number((halfL * halfW * 0.48).toFixed(2));
+  return {
+    halfW: Number(halfW.toFixed(2)),
+    halfL: Number(halfL.toFixed(2)),
+    sweptRadius: Number(sweptRadius.toFixed(2)),
+    mass,
+    brakeMult: spec.brakeMult ?? 1.0,
+  };
+}
+
+/**
+ * Computes Three.js Y-rotation heading for a vehicle whose nose faces local -Z,
+ * given world velocity or forward step (vx, vz).
+ * Moving pure North (vx=0, vz<0) returns 0; moving pure South (vx=0, vz>0) returns Math.PI.
+ */
+export function headingFromVelocityXZ(vx: number, vz: number): number {
+  if (Math.abs(vx) < 1e-6 && Math.abs(vz) < 1e-6) return 0;
+  return Math.atan2(-vx, -vz);
+}
+
+export function shortestAngleDelta(target: number, current: number): number {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+export interface SolidObbBody {
+  id: string;
+  kind: TrafficBodyKind;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  dir?: 1 | -1;
+  corridor?: string;
+  laneOffset?: number;
+  isStaticObstacle?: boolean;
+  customHalfW?: number;
+  customHalfL?: number;
+}
+
+export interface ObbOverlapResult {
+  collided: boolean;
+  nx: number;
+  nz: number;
+  penetration: number;
+}
+
+const _satResult: ObbOverlapResult = { collided: false, nx: 0, nz: 0, penetration: 0 };
+
+/**
+ * Exact 2D OBB Separating Axis Theorem overlap test in XZ plane.
+ * Returns normalized push vector (nx, nz) pointing from A toward B.
+ */
+export function testVehicleObbOverlap(
+  a: SolidObbBody,
+  b: SolidObbBody,
+  padding = 0.08,
+  out: ObbOverlapResult = _satResult,
+): ObbOverlapResult {
+  const specA = VEHICLE_BOX_SPECS[a.kind];
+  const specB = VEHICLE_BOX_SPECS[b.kind];
+  const hwA = (a.customHalfW ?? specA.halfW) + padding * 0.5;
+  const hlA = (a.customHalfL ?? specA.halfL) + padding * 0.5;
+  const hwB = (b.customHalfW ?? specB.halfW) + padding * 0.5;
+  const hlB = (b.customHalfL ?? specB.halfL) + padding * 0.5;
+
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const maxReach = hlA + hwA + hlB + hwB;
+  if (dx * dx + dz * dz > maxReach * maxReach) {
+    out.collided = false;
+    return out;
+  }
+
+  const sinA = Math.sin(a.heading);
+  const cosA = Math.cos(a.heading);
+  const fxA = -sinA;
+  const fzA = -cosA;
+  const rxA = cosA;
+  const rzA = -sinA;
+
+  const sinB = Math.sin(b.heading);
+  const cosB = Math.cos(b.heading);
+  const fxB = -sinB;
+  const fzB = -cosB;
+  const rxB = cosB;
+  const rzB = -sinB;
+
+  let minPen = Infinity;
+  let bestNx = 1;
+  let bestNz = 0;
+
+  // Test the 4 local face axes: A-forward, A-right, B-forward, B-right
+  const axes0x = fxA, axes0z = fzA;
+  const axes1x = rxA, axes1z = rzA;
+  const axes2x = fxB, axes2z = fzB;
+  const axes3x = rxB, axes3z = rzB;
+
+  for (let i = 0; i < 4; i++) {
+    const ux = i === 0 ? axes0x : i === 1 ? axes1x : i === 2 ? axes2x : axes3x;
+    const uz = i === 0 ? axes0z : i === 1 ? axes1z : i === 2 ? axes2z : axes3z;
+    const centerProj = dx * ux + dz * uz;
+    const absProj = centerProj < 0 ? -centerProj : centerProj;
+
+    const rA =
+      hlA * Math.abs(fxA * ux + fzA * uz) +
+      hwA * Math.abs(rxA * ux + rzA * uz);
+    const rB =
+      hlB * Math.abs(fxB * ux + fzB * uz) +
+      hwB * Math.abs(rxB * ux + rzB * uz);
+
+    const pen = rA + rB - absProj;
+    if (pen <= 0) {
+      out.collided = false;
+      return out;
+    }
+    if (pen < minPen) {
+      minPen = pen;
+      const sign = centerProj >= 0 ? 1 : -1;
+      bestNx = ux * sign;
+      bestNz = uz * sign;
+    }
+  }
+
+  out.collided = true;
+  out.nx = bestNx;
+  out.nz = bestNz;
+  out.penetration = minPen;
+  return out;
+}
+
+export interface LaneObstacleRef {
+  x: number;
+  z: number;
+  radius: number;
+  blocksLane: boolean;
+}
+
+export interface LanePlanInput {
+  selfIndex: number;
+  selfKind: TrafficBodyKind;
+  corridor: string;
+  axis?: 'z' | 'x';
+  x: number;
+  z: number;
+  dir: 1 | -1;
+  laneOffset: number;
+  targetLaneOffset: number;
+  desiredCruiseSpeed: number;
+  currentSpeed: number;
+  laneChangeCooldown: number;
+  multiLaneAllowed: boolean;
+  roadCenterAtZ: number;
+  candidateLanes: number[];
+  vehicles: SolidObbBody[];
+  obstacles: LaneObstacleRef[];
+}
+
+export interface LanePlanResult {
+  targetLaneOffset: number;
+  targetSpeed: number;
+  overtaking: boolean;
+  laneChanged: boolean;
+}
+
+/**
+ * Evaluates traffic vehicles and road obstacles ahead in the current corridor.
+ * Commands smooth lane changes to overtake slower cars or dodge barriers/parked cars,
+ * allows multi-lane side-by-side cruising, and prevents rear-end overlap.
+ */
+export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult {
+  const {
+    selfIndex,
+    selfKind,
+    axis = 'z',
+    x,
+    z,
+    dir,
+    laneOffset,
+    targetLaneOffset,
+    desiredCruiseSpeed,
+    laneChangeCooldown,
+    roadCenterAtZ,
+    candidateLanes,
+    vehicles,
+    obstacles,
+  } = input;
+
+  const selfSpec = VEHICLE_BOX_SPECS[selfKind];
+  const lookAheadDist = selfKind === 'truck' || selfKind === 'shuttle' ? 38 : 32;
+  const isXAxis = axis === 'x';
+
+  const evaluateLane = (candOffset: number) => {
+    const candLatCoord = roadCenterAtZ + candOffset;
+    let minGapAhead = Infinity;
+    let leadSpeed = desiredCruiseSpeed;
+    let blockedByObstacle = false;
+    let oncomingRisk = false;
+    let safeToEnter = true;
+
+    // 1. Check obstacles near candidate lane path
+    for (let i = 0; i < obstacles.length; i++) {
+      const obs = obstacles[i];
+      if (!obs.blocksLane) continue;
+      const ahead = isXAxis ? (obs.x - x) * dir : (obs.z - z) * dir;
+      if (ahead < -4 || ahead > lookAheadDist) continue;
+      const lateral = Math.abs((isXAxis ? obs.z : obs.x) - candLatCoord);
+      if (lateral < selfSpec.halfW + obs.radius + 0.65) {
+        blockedByObstacle = true;
+        if (ahead < minGapAhead) {
+          minGapAhead = ahead;
+          leadSpeed = 0;
+        }
+      }
+    }
+
+    // 2. Check all active vehicles (traffic, patrol cars, player)
+    for (let i = 0; i < vehicles.length; i++) {
+      if (i === selfIndex) continue;
+      const other = vehicles[i];
+      const oSpec = VEHICLE_BOX_SPECS[other.kind];
+      const lateral = Math.abs((isXAxis ? other.z : other.x) - candLatCoord);
+      const safeLat = selfSpec.halfW + oSpec.halfW + 0.55;
+      if (lateral > safeLat) continue;
+
+      const relForward = isXAxis ? (other.x - x) * dir : (other.z - z) * dir; // >0 means in front along travel direction
+      const safeLongBack = -(selfSpec.halfL + oSpec.halfL + 6.5);
+      const safeLongFront = selfSpec.halfL + oSpec.halfL + 11.5;
+
+      // Side-by-side / adjacent gap safety check when entering a new lane
+      if (relForward >= safeLongBack && relForward <= safeLongFront) {
+        safeToEnter = false;
+      }
+
+      // Check oncoming vehicle danger if lane crosses near centerline
+      if (other.dir !== undefined && other.dir !== dir) {
+        if (relForward > -4 && relForward < 52) {
+          oncomingRisk = true;
+          safeToEnter = false;
+        }
+      }
+
+      if (relForward > 0 && relForward < lookAheadDist) {
+        const netGap = relForward - (selfSpec.halfL + oSpec.halfL);
+        if (netGap < minGapAhead) {
+          minGapAhead = netGap;
+          leadSpeed = other.dir !== undefined && other.dir !== dir ? 0 : Math.max(0, other.speed);
+        }
+      }
+    }
+
+    return {
+      candOffset,
+      minGapAhead,
+      leadSpeed,
+      blockedByObstacle,
+      oncomingRisk,
+      safeToEnter,
+    };
+  };
+
+  // Evaluate current lane and target lane
+  const currentEval = evaluateLane(laneOffset);
+  const currentTargetEval =
+    Math.abs(targetLaneOffset - laneOffset) > 0.35 ? evaluateLane(targetLaneOffset) : currentEval;
+
+  const needsPassForObstacle =
+    currentEval.blockedByObstacle && currentEval.minGapAhead < 28;
+  const needsPassForSlowCar =
+    currentEval.minGapAhead < 23 &&
+    currentEval.leadSpeed < desiredCruiseSpeed * 0.9;
+
+  let chosenLane = targetLaneOffset;
+  let laneChanged = false;
+  let overtaking = Math.abs(targetLaneOffset - laneOffset) > 0.45;
+  let activeEval = currentTargetEval;
+
+  if (
+    selfKind !== 'bicycle' &&
+    laneChangeCooldown <= 0 &&
+    (needsPassForObstacle || needsPassForSlowCar || currentTargetEval.blockedByObstacle)
+  ) {
+    let bestCandidate: ReturnType<typeof evaluateLane> | null = null;
+    let bestScore = -Infinity;
+
+    for (let i = 0; i < candidateLanes.length; i++) {
+      const cand = candidateLanes[i];
+      if (Math.abs(cand - laneOffset) < 1.2) continue;
+      const ev = evaluateLane(cand);
+      if (!ev.safeToEnter || ev.oncomingRisk) continue;
+      if (ev.blockedByObstacle && ev.minGapAhead < 24) continue;
+
+      // Prefer lanes with much larger ahead clearance, slight preference for outer passing lanes
+      const clearanceScore = Math.min(40, ev.minGapAhead);
+      const speedScore = ev.leadSpeed * 0.7;
+      const distPenalty = Math.abs(cand - laneOffset) * 0.25;
+      const score = clearanceScore + speedScore - distPenalty;
+
+      if (ev.minGapAhead > currentEval.minGapAhead + 6 && score > bestScore) {
+        bestScore = score;
+        bestCandidate = ev;
+      }
+    }
+
+    if (bestCandidate) {
+      chosenLane = bestCandidate.candOffset;
+      laneChanged = true;
+      overtaking = true;
+      activeEval = bestCandidate;
+    }
+  }
+
+  // Compute safe target speed along chosen lane
+  let targetSpeed = overtaking ? Math.min(28, desiredCruiseSpeed * 1.18) : desiredCruiseSpeed;
+  const stopBuffer = selfSpec.halfL + 1.8;
+
+  if (activeEval.minGapAhead < 6.0) {
+    targetSpeed = 0;
+  } else if (activeEval.minGapAhead < 14.0) {
+    const ratio = Math.max(0, (activeEval.minGapAhead - stopBuffer) / 12.0);
+    targetSpeed = Math.min(targetSpeed, activeEval.leadSpeed * (0.65 + 0.35 * ratio));
+  } else if (activeEval.minGapAhead < 24.0) {
+    targetSpeed = Math.min(targetSpeed, Math.max(activeEval.leadSpeed, desiredCruiseSpeed * 0.55));
+  }
+
+  return {
+    targetLaneOffset: chosenLane,
+    targetSpeed: Math.max(0, targetSpeed),
+    overtaking,
+    laneChanged,
+  };
+}
+
+/**
+ * Resolves pairwise solid OBB overlaps across dynamic vehicles (2 solver passes)
+ * so cars never penetrate or pass through one another.
+ */
+export function resolveSolidVehiclePairs(
+  bodies: SolidObbBody[],
+  iterations = 2,
+  skipPlayerIndex = -1,
+): number {
+  let collisionsResolved = 0;
+  const n = bodies.length;
+  for (let iter = 0; iter < iterations; iter++) {
+    for (let i = 0; i < n; i++) {
+      const a = bodies[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = bodies[j];
+        if (a.isStaticObstacle && b.isStaticObstacle) continue;
+        // Skip player-vs-AI here if player has dedicated swept hit handling, OR include player gently
+        if (i === skipPlayerIndex || j === skipPlayerIndex) continue;
+
+        const res = testVehicleObbOverlap(a, b, 0.14);
+        if (!res.collided) continue;
+        collisionsResolved++;
+
+        const mA = a.isStaticObstacle ? 9999 : VEHICLE_BOX_SPECS[a.kind].mass;
+        const mB = b.isStaticObstacle ? 9999 : VEHICLE_BOX_SPECS[b.kind].mass;
+        const invA = a.isStaticObstacle ? 0 : 1 / mA;
+        const invB = b.isStaticObstacle ? 0 : 1 / mB;
+        const invSum = invA + invB;
+        if (invSum <= 0) continue;
+
+        const push = res.penetration + 0.04;
+        const shareA = invA / invSum;
+        const shareB = invB / invSum;
+        a.x -= res.nx * push * shareA;
+        a.z -= res.nz * push * shareA;
+        b.x += res.nx * push * shareB;
+        b.z += res.nz * push * shareB;
+
+        // Equalize/damp closing speed along shared travel direction on solid contact
+        if (!a.isStaticObstacle && !b.isStaticObstacle && a.dir && b.dir) {
+          const fx = -Math.sin(a.heading);
+          const fz = -Math.cos(a.heading);
+          const sameTravel = fx * (-Math.sin(b.heading)) + fz * (-Math.cos(b.heading)) > 0.7;
+          if (sameTravel) {
+            const aAhead = (a.x - b.x) * fx + (a.z - b.z) * fz > 0;
+            if (aAhead) {
+              b.speed = Math.min(b.speed, Math.max(0, a.speed * 0.92));
+            } else {
+              a.speed = Math.min(a.speed, Math.max(0, b.speed * 0.92));
+            }
+          }
+        }
+      }
+    }
+  }
+  return collisionsResolved;
+}
+
+/**
+ * Resolves positional OBB overlap between the player body and AI vehicles so no car
+ * passes through the player hull, respecting customHalfW/customHalfL on the player.
+ */
+export function resolvePlayerObbPush(
+  bodies: SolidObbBody[],
+  playerIndex: number,
+): { pushX: number; pushZ: number; hitCount: number } {
+  if (playerIndex < 0 || playerIndex >= bodies.length) {
+    return { pushX: 0, pushZ: 0, hitCount: 0 };
+  }
+  const player = bodies[playerIndex];
+  let pushX = 0;
+  let pushZ = 0;
+  let hitCount = 0;
+
+  for (let i = 0; i < bodies.length; i++) {
+    if (i === playerIndex) continue;
+    const other = bodies[i];
+    if (other.isStaticObstacle) continue;
+    const res = testVehicleObbOverlap(player, other, 0.1);
+    if (!res.collided) continue;
+    hitCount++;
+    const push = res.penetration + 0.03;
+    const dx = -res.nx * push * 0.72;
+    const dz = -res.nz * push * 0.72;
+    player.x += dx;
+    player.z += dz;
+    pushX += dx;
+    pushZ += dz;
+    other.x += res.nx * push * 0.28;
+    other.z += res.nz * push * 0.28;
+  }
+
+  return { pushX, pushZ, hitCount };
+}
+
+export interface CorridorWrapOptions {
+  z: number;
+  dir: 1 | -1;
+  minZ: number;
+  maxZ: number;
+  playerZ: number;
+  lockedCorridor: boolean;
+  windowRadius?: number;
+}
+
+export interface CorridorWrapResult {
+  wrapped: boolean;
+  effMinZ: number;
+  effMaxZ: number;
+  baseWrapZ: number;
+}
+
+/**
+ * Determines whether a traffic vehicle truly left its corridor or local player window,
+ * preventing per-frame re-wrapping thrash when a corridor's bounds exceed windowRadius from playerZ.
+ */
+export function computeWrappedCorridorZ(opts: CorridorWrapOptions): CorridorWrapResult {
+  const windowR = opts.windowRadius ?? 220;
+  const clampR = Math.max(100, windowR - 15);
+  const outOfBounds = opts.z < opts.minZ || opts.z > opts.maxZ;
+
+  let effMinZ = opts.minZ;
+  let effMaxZ = opts.maxZ;
+  const clampedMin = Math.max(opts.minZ, opts.playerZ - clampR);
+  const clampedMax = Math.min(opts.maxZ, opts.playerZ + clampR);
+  const overlapsPlayerWindow = clampedMax - clampedMin >= 36;
+  if (!opts.lockedCorridor && overlapsPlayerWindow) {
+    effMinZ = clampedMin;
+    effMaxZ = clampedMax;
+  }
+
+  const outOfPlayerWindow =
+    !opts.lockedCorridor && overlapsPlayerWindow && Math.abs(opts.z - opts.playerZ) > windowR;
+  const wrapped = outOfBounds || outOfPlayerWindow;
+  const baseWrapZ = opts.dir === -1 ? effMaxZ : effMinZ;
+  return { wrapped, effMinZ, effMaxZ, baseWrapZ };
+}
+
+export interface DeterministicGroundKinematicState {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  steerSmoothed: number;
+  hitCount: number;
+}
+
+export interface DeterministicGroundInput {
+  accel: number; // -1..1
+  steer: number; // -1..1
+  brake: boolean;
+  boost: boolean;
+}
+
+/**
+ * Pure fixed-step ground vehicle kinematic stepper for 60 Hz determinism & per-car handling verification.
+ */
+export function stepDeterministicGroundKinematic(
+  state: DeterministicGroundKinematicState,
+  input: DeterministicGroundInput,
+  dt: number,
+  colliders: readonly StaticCollider[],
+  surfaceFn: (x: number, z: number) => 'tarmac' | 'gravel',
+  carId?: string,
+): DeterministicGroundKinematicState {
+  const spec = getPlayerCarSpec(carId);
+  const colSpec = getPlayerCarCollisionSpec(carId, false, false);
+  const surface = surfaceFn(state.x, state.z);
+
+  const maxSpeed = 37 * spec.topSpeedMult * (input.boost ? 1.38 : 1.0);
+  const accelRate = 18.5 * spec.accelMult * (input.boost ? 1.8 : 1.0);
+  const brakeMult = colSpec.brakeMult;
+
+  let speed = state.speed;
+  if (input.brake) {
+    const dampFactor = Math.exp(-7.2 * brakeMult * dt);
+    speed = speed * dampFactor;
+    if (Math.abs(speed) < 0.02) speed = 0;
+  } else if (input.accel > 0) {
+    speed = Math.min(maxSpeed, speed + accelRate * input.accel * dt);
+  } else if (input.accel < 0) {
+    if (speed > 1) {
+      speed = Math.max(0, speed - 25 * brakeMult * dt);
+    } else {
+      speed = Math.max(-10, speed + 12 * input.accel * dt);
+    }
+  } else {
+    speed = speed * Math.exp(-1.8 * dt);
+  }
+
+  const grip = surface === 'gravel' ? spec.gravelGripMult : spec.tarmacGripMult;
+  const steerRate = 2.15 * spec.steerMult * grip * (input.boost ? 0.45 : 1.0);
+  const speedFactor = Math.min(1, Math.abs(speed) / 7);
+  const dirSign = speed >= -0.2 ? 1 : -1;
+  const steerDamp = 1 - Math.exp(-10 * dt);
+  const steerSmoothed = state.steerSmoothed + (input.steer - state.steerSmoothed) * steerDamp;
+  const heading = state.heading + input.steer * steerRate * speedFactor * dirSign * dt;
+
+  const fwdX = -Math.sin(heading);
+  const fwdZ = -Math.cos(heading);
+  const nextX = state.x + fwdX * speed * dt;
+  const nextZ = state.z + fwdZ * speed * dt;
+  const res = sweepCircleStaticColliders(state.x, state.z, nextX, nextZ, colSpec.sweptRadius, colliders);
+
+  let outX = res.x;
+  let outZ = res.z;
+  let hitCount = state.hitCount;
+  if (res.hit) {
+    hitCount++;
+    const intoWall = -(fwdX * res.nx + fwdZ * res.nz);
+    speed = intoWall > 0.6 && Math.abs(speed) * 3.6 > 14 ? 0 : speed * 0.66;
+    outX += res.nx * 0.08;
+    outZ += res.nz * 0.08;
+  }
+
+  return {
+    x: outX,
+    z: outZ,
+    heading,
+    speed,
+    steerSmoothed,
+    hitCount,
+  };
+}

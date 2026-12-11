@@ -1,0 +1,1073 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type CharacterClipName =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'sit'
+  | 'enterExit'
+  | 'talk'
+  | 'handsUp'
+  | 'arrest';
+
+export type CharacterExpression = 'neutral' | 'determined' | 'alert' | 'smile';
+
+export type PedestrianReactionKind =
+  | 'none'
+  | 'headTurn'
+  | 'pauseWatch'
+  | 'yieldSidewalk'
+  | 'startled';
+
+export type CharacterHairStyle = 'shortCrop' | 'braids' | 'afro' | 'headwrap' | 'cap' | 'beret';
+export type CharacterOutfitKind = 'hero' | 'police' | 'directorate' | 'mercy' | 'chitenje' | 'school' | 'work' | 'casual';
+
+export interface CharacterBuildOpts {
+  skinHex: number;
+  shirtHex: number;
+  jacketHex: number;
+  vestHex?: number;
+  pantsHex: number;
+  accentHex: number;
+  capHex: number;
+  badgeHex: number;
+  hairHex?: number;
+  chitenjeHex?: number;
+  hairStyle?: CharacterHairStyle;
+  outfitKind?: CharacterOutfitKind;
+  hasBackpack?: boolean;
+  hasShades?: boolean;
+  reflectiveStripes?: boolean;
+  emissiveAccent?: boolean;
+  isHero?: boolean;
+}
+
+export interface PlayerCharacterRig {
+  root: THREE.Group;
+  hips: THREE.Bone;
+  torso: THREE.Bone;
+  headGroup: THREE.Bone;
+  armLPivot: THREE.Bone;
+  armRPivot: THREE.Bone;
+  legLPivot: THREE.Bone;
+  legRPivot: THREE.Bone;
+  spineBone: THREE.Bone;
+  forearmLBone: THREE.Bone;
+  forearmRBone: THREE.Bone;
+  calfLBone: THREE.Bone;
+  calfRBone: THREE.Bone;
+  skinnedMesh: THREE.SkinnedMesh;
+  skeleton: THREE.Skeleton;
+  mixer: THREE.AnimationMixer;
+  actions: Record<CharacterClipName, THREE.AnimationAction>;
+  activeClipName: CharacterClipName;
+  forcedClip: CharacterClipName | null;
+  lastPhase: number;
+  expression: CharacterExpression;
+  shadowDisc?: THREE.Mesh;
+  expressionMeshes?: {
+    browL: THREE.Mesh;
+    browR: THREE.Mesh;
+    mouth: THREE.Mesh;
+  };
+}
+
+// Bone indices matching the shared 12-bone Skeleton
+const BONE_HIPS = 0;
+const BONE_SPINE = 1;
+const BONE_CHEST = 2;
+const BONE_HEAD = 3;
+const BONE_ARM_L = 4;
+const BONE_FOREARM_L = 5;
+const BONE_ARM_R = 6;
+const BONE_FOREARM_R = 7;
+const BONE_THIGH_L = 8;
+const BONE_CALF_L = 9;
+const BONE_THIGH_R = 10;
+const BONE_CALF_R = 11;
+
+const BONE_NAMES = [
+  'hips',
+  'spine',
+  'chest',
+  'head',
+  'armL',
+  'forearmL',
+  'armR',
+  'forearmR',
+  'thighL',
+  'calfL',
+  'thighR',
+  'calfR',
+] as const;
+
+export const SHARED_SKINNED_CHAR_MAT = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  vertexColors: true,
+  roughness: 0.68,
+  metalness: 0.05,
+});
+
+SHARED_SKINNED_CHAR_MAT.customProgramCacheKey = () => 'char-pbr-realism-v1';
+SHARED_SKINNED_CHAR_MAT.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+attribute vec3 aCharMat;
+varying vec3 vCharMat;
+varying vec3 vCharObjPos;`,
+    )
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+vCharMat = aCharMat;
+vCharObjPos = position;`,
+    );
+
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+varying vec3 vCharMat;
+varying vec3 vCharObjPos;`,
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+if (vCharMat.z > 1.5) {
+  // Authentic Malawian geometric Chitenje wax-print fabric motif
+  float cx = vCharObjPos.x * 26.0 + vCharObjPos.z * 14.0;
+  float cy = vCharObjPos.y * 28.0;
+  float diamond = abs(fract(cx) - 0.5) + abs(fract(cy) - 0.5);
+  float ring = smoothstep(0.32, 0.36, diamond) - smoothstep(0.45, 0.49, diamond);
+  float dotMask = smoothstep(0.18, 0.12, length(vec2(fract(cx) - 0.5, fract(cy) - 0.5)));
+  vec3 goldHighlight = clamp(diffuseColor.rgb * 1.45 + vec3(0.22, 0.14, 0.02), 0.0, 1.0);
+  vec3 deepIndigo = diffuseColor.rgb * 0.62;
+  diffuseColor.rgb = mix(diffuseColor.rgb, deepIndigo, ring * 0.65);
+  diffuseColor.rgb = mix(diffuseColor.rgb, goldHighlight, dotMask * 0.72);
+} else if (vCharMat.z > 0.5) {
+  // Woven twill cotton micro-grain
+  float weave = sin(vCharObjPos.x * 160.0 + vCharObjPos.z * 160.0) * sin(vCharObjPos.y * 160.0);
+  diffuseColor.rgb *= (0.97 + weave * 0.035);
+} else if (vCharMat.x > 0.45 && vCharMat.x < 0.62) {
+  // Warm dermal subsurface wrap glow on skin
+  diffuseColor.rgb += vec3(0.022, 0.008, 0.004);
+}`,
+    )
+    .replace(
+      '#include <roughnessmap_fragment>',
+      `float roughnessFactor = clamp(vCharMat.x, 0.08, 0.96);`,
+    )
+    .replace(
+      '#include <metalnessmap_fragment>',
+      `float metalnessFactor = clamp(vCharMat.y, 0.0, 0.96);`,
+    );
+};
+
+function makeSculptedLathe(points: Array<[number, number]>, segments = 12): THREE.LatheGeometry {
+  const vecs = points.map(([r, y]) => new THREE.Vector2(r, y));
+  const geo = new THREE.LatheGeometry(vecs, segments);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const SHARED_CHAR_SHADOW_GEO = new THREE.CircleGeometry(0.34, 16);
+SHARED_CHAR_SHADOW_GEO.rotateX(-Math.PI / 2);
+const SHARED_CHAR_SHADOW_MAT = new THREE.MeshBasicMaterial({
+  color: 0x090b0f,
+  transparent: true,
+  opacity: 0.34,
+  depthWrite: false,
+});
+
+const HERO_BROW_GEO = new THREE.CapsuleGeometry(0.006, 0.036, 3, 6);
+HERO_BROW_GEO.rotateZ(Math.PI / 2);
+const HERO_MOUTH_GEO = new THREE.CapsuleGeometry(0.007, 0.042, 3, 6);
+HERO_MOUTH_GEO.rotateZ(Math.PI / 2);
+
+// Material classification constants for aCharMat: [roughness, metalness, patternKind]
+type CharMatKind = 'skin' | 'fabric' | 'chitenje' | 'leather' | 'metal' | 'gloss';
+const CHAR_MAT_ATTR: Record<CharMatKind, [number, number, number]> = {
+  skin: [0.54, 0.02, 0],
+  fabric: [0.85, 0.04, 1],
+  chitenje: [0.82, 0.03, 2],
+  leather: [0.28, 0.12, 0],
+  metal: [0.16, 0.88, 0],
+  gloss: [0.10, 0.14, 0],
+};
+
+// Reusable sculpted anatomical geometries (shared across cached skinned builds)
+const PRIM = {
+  pelvis: makeSculptedLathe([[0.001, -0.09], [0.162, -0.07], [0.192, 0.0], [0.175, 0.08], [0.001, 0.09]], 12),
+  belt: new THREE.CylinderGeometry(0.194, 0.194, 0.052, 14),
+  buckle: new THREE.CylinderGeometry(0.032, 0.032, 0.024, 8),
+  waist: makeSculptedLathe([[0.001, -0.11], [0.174, -0.10], [0.165, 0.0], [0.184, 0.10], [0.001, 0.11]], 12),
+  chest: makeSculptedLathe([[0.001, -0.17], [0.176, -0.16], [0.208, -0.02], [0.222, 0.08], [0.188, 0.16], [0.001, 0.17]], 14),
+  shoulders: new THREE.CapsuleGeometry(0.102, 0.30, 5, 12),
+  collar: new THREE.CylinderGeometry(0.086, 0.114, 0.072, 12),
+  chestStripe: new THREE.CylinderGeometry(0.214, 0.198, 0.072, 14),
+  chestBadge: new THREE.CylinderGeometry(0.034, 0.034, 0.022, 10),
+  lapel: new THREE.CapsuleGeometry(0.024, 0.16, 4, 8),
+  pocket: new THREE.BoxGeometry(0.088, 0.095, 0.022),
+  chitenjeSkirt: makeSculptedLathe([[0.001, -0.28], [0.242, -0.26], [0.226, 0.0], [0.198, 0.26], [0.001, 0.28]], 16),
+  chitenjeBand: new THREE.CylinderGeometry(0.212, 0.224, 0.11, 16),
+  sash: new THREE.CapsuleGeometry(0.068, 0.32, 4, 8),
+  pack: new THREE.CapsuleGeometry(0.135, 0.22, 5, 10),
+  strap: new THREE.CapsuleGeometry(0.018, 0.34, 3, 6),
+  radio: new THREE.BoxGeometry(0.048, 0.115, 0.042),
+  antenna: new THREE.CylinderGeometry(0.005, 0.008, 0.13, 6),
+  neck: makeSculptedLathe([[0.001, -0.06], [0.076, -0.055], [0.062, 0.01], [0.064, 0.055], [0.001, 0.06]], 10),
+  cranium: new THREE.SphereGeometry(0.142, 14, 12),
+  jaw: makeSculptedLathe([[0.001, -0.055], [0.058, -0.045], [0.098, 0.0], [0.112, 0.048], [0.001, 0.055]], 12),
+  nose: new THREE.ConeGeometry(0.022, 0.046, 6),
+  sclera: new THREE.SphereGeometry(0.020, 8, 8),
+  eye: new THREE.SphereGeometry(0.014, 8, 8),
+  brow: new THREE.CapsuleGeometry(0.007, 0.036, 3, 6),
+  ear: new THREE.SphereGeometry(0.027, 8, 8),
+  hairCap: new THREE.SphereGeometry(0.150, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.64),
+  afro: new THREE.SphereGeometry(0.184, 14, 12),
+  braidRow: new THREE.CapsuleGeometry(0.020, 0.15, 4, 6),
+  headwrapCrown: makeSculptedLathe([[0.001, -0.07], [0.152, -0.06], [0.166, 0.0], [0.148, 0.06], [0.001, 0.07]], 14),
+  headwrapKnot: new THREE.SphereGeometry(0.066, 10, 8),
+  capCrown: makeSculptedLathe([[0.001, -0.05], [0.144, -0.045], [0.150, 0.02], [0.115, 0.055], [0.001, 0.065]], 14),
+  capBand: new THREE.CylinderGeometry(0.144, 0.144, 0.034, 14),
+  capBadge: new THREE.CylinderGeometry(0.024, 0.024, 0.018, 10),
+  beretCrown: makeSculptedLathe([[0.001, -0.028], [0.154, -0.02], [0.172, 0.014], [0.148, 0.044], [0.001, 0.05]], 14),
+  beretBand: new THREE.CylinderGeometry(0.144, 0.144, 0.026, 14),
+  beretBadge: new THREE.CylinderGeometry(0.020, 0.020, 0.016, 10),
+  vestReflectBand: new THREE.CylinderGeometry(0.218, 0.205, 0.034, 14),
+  vestReflectShoulder: new THREE.CapsuleGeometry(0.016, 0.20, 3, 6),
+  visor: new THREE.CylinderGeometry(0.148, 0.152, 0.018, 12, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
+  shadesLens: new THREE.CapsuleGeometry(0.022, 0.056, 4, 8),
+  shadesBridge: new THREE.CylinderGeometry(0.007, 0.007, 0.045, 6),
+  upperArm: makeSculptedLathe([[0.001, -0.14], [0.048, -0.13], [0.063, 0.01], [0.066, 0.10], [0.001, 0.14]], 10),
+  cuff: new THREE.CylinderGeometry(0.054, 0.050, 0.042, 10),
+  forearm: makeSculptedLathe([[0.001, -0.13], [0.036, -0.12], [0.050, 0.03], [0.052, 0.10], [0.001, 0.13]], 10),
+  hand: new THREE.CapsuleGeometry(0.036, 0.05, 4, 8),
+  thigh: makeSculptedLathe([[0.001, -0.19], [0.068, -0.17], [0.088, 0.02], [0.094, 0.14], [0.001, 0.19]], 10),
+  calf: makeSculptedLathe([[0.001, -0.18], [0.045, -0.16], [0.068, 0.04], [0.066, 0.14], [0.001, 0.18]], 10),
+  bootShaft: makeSculptedLathe([[0.001, -0.07], [0.068, -0.065], [0.062, 0.02], [0.064, 0.07], [0.001, 0.075]], 10),
+  bootSole: new THREE.CapsuleGeometry(0.062, 0.11, 4, 8),
+};
+
+interface SkinnedPartSpec {
+  geo: THREE.BufferGeometry;
+  colorHex: number;
+  matKind?: CharMatKind;
+  pos?: [number, number, number];
+  rot?: [number, number, number];
+  scale?: [number, number, number];
+  boneA: number;
+  weightA: number;
+  boneB?: number;
+  weightB?: number;
+}
+
+const CHAR_SKINNED_GEO_CACHE = new Map<string, THREE.BufferGeometry>();
+
+const _partColor = new THREE.Color();
+const _partMat = new THREE.Matrix4();
+const _partPos = new THREE.Vector3();
+const _partEuler = new THREE.Euler();
+const _partQuat = new THREE.Quaternion();
+const _partScale = new THREE.Vector3();
+
+function buildSkinnedCharGeometry(opts: CharacterBuildOpts): THREE.BufferGeometry {
+  const vestHex = opts.vestHex ?? opts.jacketHex;
+  const hairHex = opts.hairHex ?? 0x161311;
+  const hairStyle: CharacterHairStyle = opts.hairStyle ?? (opts.isHero ? 'cap' : 'shortCrop');
+  const outfitKind: CharacterOutfitKind = opts.outfitKind ?? (opts.isHero ? 'hero' : 'casual');
+  const chitenjeHex = opts.chitenjeHex ?? opts.accentHex;
+  const bootHex = 0x111518;
+  const visorHex = 0x0b121c;
+  const eyeHex = 0x181412;
+
+  const cacheKey = [
+    opts.skinHex,
+    opts.shirtHex,
+    opts.jacketHex,
+    vestHex,
+    opts.pantsHex,
+    opts.accentHex,
+    opts.capHex,
+    opts.badgeHex,
+    hairHex,
+    chitenjeHex,
+    hairStyle,
+    outfitKind,
+    opts.hasBackpack ? 1 : 0,
+    opts.hasShades ? 1 : 0,
+    opts.reflectiveStripes ? 1 : 0,
+    opts.isHero ? 1 : 0,
+  ].join('|');
+
+  const cached = CHAR_SKINNED_GEO_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  // Bind-pose world coordinates match bone world positions:
+  // hips(0,0.86,0), spine(0,1.0,0), chest(0,1.22,0), head(0,1.54,0)
+  // armL(-0.28,1.36,0), forearmL(-0.28,1.10,0)
+  // armR(0.28,1.36,0), forearmR(0.28,1.10,0)
+  // thighL(-0.125,0.86,0), calfL(-0.125,0.48,0)
+  // thighR(0.125,0.86,0), calfR(0.125,0.48,0)
+  const parts: SkinnedPartSpec[] = [];
+
+  // Pelvis & Belt
+  parts.push(
+    { geo: PRIM.pelvis, colorHex: opts.pantsHex, matKind: 'fabric', pos: [0, 0.88, 0], scale: [1.18, 1, 0.74], boneA: BONE_HIPS, weightA: 0.85, boneB: BONE_SPINE, weightB: 0.15 },
+    { geo: PRIM.belt, colorHex: bootHex, matKind: 'leather', pos: [0, 0.94, 0], scale: [1.22, 1, 0.78], boneA: BONE_HIPS, weightA: 0.65, boneB: BONE_SPINE, weightB: 0.35 },
+    { geo: PRIM.buckle, colorHex: opts.badgeHex, matKind: 'metal', pos: [0, 0.94, -0.152], rot: [Math.PI / 2, 0, 0], boneA: BONE_HIPS, weightA: 0.65, boneB: BONE_SPINE, weightB: 0.35 },
+  );
+
+  // Waist & Upper Torso
+  parts.push(
+    { geo: PRIM.waist, colorHex: vestHex, matKind: 'fabric', pos: [0, 1.07, 0], scale: [1.14, 1, 0.72], boneA: BONE_SPINE, weightA: 0.75, boneB: BONE_CHEST, weightB: 0.25 },
+    { geo: PRIM.chest, colorHex: vestHex, matKind: 'fabric', pos: [0, 1.24, 0], scale: [1.18, 1, 0.74], boneA: BONE_CHEST, weightA: 0.85, boneB: BONE_SPINE, weightB: 0.15 },
+    { geo: PRIM.shoulders, colorHex: opts.jacketHex, matKind: 'fabric', pos: [0, 1.36, 0], rot: [0, 0, Math.PI / 2], scale: [0.92, 1, 0.85], boneA: BONE_CHEST, weightA: 1 },
+    { geo: PRIM.collar, colorHex: opts.shirtHex, matKind: 'fabric', pos: [0, 1.42, 0], boneA: BONE_CHEST, weightA: 0.85, boneB: BONE_HEAD, weightB: 0.15 },
+  );
+
+  if (outfitKind === 'hero' || outfitKind === 'police' || outfitKind === 'directorate' || outfitKind === 'mercy') {
+    const isMercyPrint = outfitKind === 'mercy';
+    parts.push(
+      { geo: PRIM.chestStripe, colorHex: opts.accentHex, matKind: isMercyPrint ? 'chitenje' : 'fabric', pos: [0, 1.23, 0], scale: [1.2, 1, 0.76], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.chestBadge, colorHex: opts.badgeHex, matKind: 'metal', pos: [0.11, 1.3, -0.155], rot: [Math.PI / 2, 0, 0], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.lapel, colorHex: opts.accentHex, matKind: isMercyPrint ? 'chitenje' : 'fabric', pos: [-0.075, 1.31, -0.148], rot: [0, 0, 0.22], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.lapel, colorHex: opts.accentHex, matKind: isMercyPrint ? 'chitenje' : 'fabric', pos: [0.075, 1.31, -0.148], rot: [0, 0, -0.22], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.pocket, colorHex: opts.jacketHex, matKind: 'fabric', pos: [-0.11, 1.13, -0.145], boneA: BONE_SPINE, weightA: 0.5, boneB: BONE_CHEST, weightB: 0.5 },
+      { geo: PRIM.pocket, colorHex: opts.jacketHex, matKind: 'fabric', pos: [0.11, 1.13, -0.145], boneA: BONE_SPINE, weightA: 0.5, boneB: BONE_CHEST, weightB: 0.5 },
+    );
+  } else if (outfitKind === 'chitenje') {
+    parts.push(
+      { geo: PRIM.chitenjeSkirt, colorHex: chitenjeHex, matKind: 'chitenje', pos: [0, 0.65, 0], scale: [1.14, 1, 0.88], boneA: BONE_HIPS, weightA: 0.7, boneB: BONE_THIGH_L, weightB: 0.15 },
+      { geo: PRIM.chitenjeBand, colorHex: opts.accentHex, matKind: 'chitenje', pos: [0, 0.88, 0], scale: [1.16, 1, 0.86], boneA: BONE_HIPS, weightA: 0.85, boneB: BONE_SPINE, weightB: 0.15 },
+      { geo: PRIM.sash, colorHex: chitenjeHex, matKind: 'chitenje', pos: [0.11, 1.23, 0], rot: [0, 0, -0.35], boneA: BONE_CHEST, weightA: 0.8, boneB: BONE_SPINE, weightB: 0.2 },
+    );
+  } else if (outfitKind === 'school' || outfitKind === 'work') {
+    parts.push(
+      { geo: PRIM.chestStripe, colorHex: opts.accentHex, matKind: 'fabric', pos: [0, 1.24, 0], scale: [1.2, 1, 0.76], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.pocket, colorHex: opts.shirtHex, matKind: 'fabric', pos: [0.1, 1.27, -0.15], boneA: BONE_CHEST, weightA: 1 },
+    );
+  }
+
+  if (opts.reflectiveStripes || outfitKind === 'work') {
+    const silverReflectHex = 0xf1f5f9;
+    parts.push(
+      { geo: PRIM.vestReflectBand, colorHex: silverReflectHex, matKind: 'gloss', pos: [0, 1.13, 0], scale: [1.15, 1, 0.74], boneA: BONE_SPINE, weightA: 0.7, boneB: BONE_CHEST, weightB: 0.3 },
+      { geo: PRIM.vestReflectBand, colorHex: silverReflectHex, matKind: 'gloss', pos: [0, 1.27, 0], scale: [1.18, 1, 0.76], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.vestReflectShoulder, colorHex: silverReflectHex, matKind: 'gloss', pos: [-0.1, 1.31, -0.135], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.vestReflectShoulder, colorHex: silverReflectHex, matKind: 'gloss', pos: [0.1, 1.31, -0.135], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.vestReflectShoulder, colorHex: silverReflectHex, matKind: 'gloss', pos: [-0.1, 1.31, 0.135], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.vestReflectShoulder, colorHex: silverReflectHex, matKind: 'gloss', pos: [0.1, 1.31, 0.135], boneA: BONE_CHEST, weightA: 1 },
+    );
+  }
+
+  if (opts.hasBackpack) {
+    parts.push(
+      { geo: PRIM.pack, colorHex: 0x6b472b, matKind: 'leather', pos: [0, 1.2, 0.18], scale: [1.1, 1, 0.65], boneA: BONE_CHEST, weightA: 0.75, boneB: BONE_SPINE, weightB: 0.25 },
+      { geo: PRIM.strap, colorHex: bootHex, matKind: 'leather', pos: [-0.12, 1.22, -0.02], boneA: BONE_CHEST, weightA: 0.8, boneB: BONE_SPINE, weightB: 0.2 },
+      { geo: PRIM.strap, colorHex: bootHex, matKind: 'leather', pos: [0.12, 1.22, -0.02], boneA: BONE_CHEST, weightA: 0.8, boneB: BONE_SPINE, weightB: 0.2 },
+    );
+  } else if (opts.isHero) {
+    parts.push(
+      { geo: PRIM.radio, colorHex: bootHex, matKind: 'leather', pos: [-0.18, 1.35, -0.11], boneA: BONE_CHEST, weightA: 1 },
+      { geo: PRIM.antenna, colorHex: opts.badgeHex, matKind: 'metal', pos: [-0.18, 1.45, -0.11], boneA: BONE_CHEST, weightA: 1 },
+    );
+  }
+
+  // Head & Sculpted Facial Features (neck at 1.47, head center at 1.56)
+  parts.push(
+    { geo: PRIM.neck, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.47, 0], boneA: BONE_HEAD, weightA: 0.55, boneB: BONE_CHEST, weightB: 0.45 },
+    { geo: PRIM.cranium, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.56, 0], scale: [0.92, 1.08, 1.0], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.jaw, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.5, -0.02], scale: [0.9, 1, 0.96], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.nose, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.552, -0.142], rot: [-0.24, 0, 0], scale: [0.85, 1.0, 0.95], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.ear, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.135, 1.56, 0.0], scale: [0.55, 1.0, 0.8], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.ear, colorHex: opts.skinHex, matKind: 'skin', pos: [0.135, 1.56, 0.0], scale: [0.55, 1.0, 0.8], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.sclera, colorHex: 0xf4f1ea, matKind: 'gloss', pos: [-0.048, 1.572, -0.128], scale: [1.15, 0.72, 0.6], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.sclera, colorHex: 0xf4f1ea, matKind: 'gloss', pos: [0.048, 1.572, -0.128], scale: [1.15, 0.72, 0.6], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [-0.048, 1.572, -0.136], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [0.048, 1.572, -0.136], boneA: BONE_HEAD, weightA: 1 },
+  );
+  if (!opts.isHero) {
+    parts.push(
+      { geo: PRIM.brow, colorHex: hairHex, matKind: 'fabric', pos: [-0.048, 1.594, -0.132], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.brow, colorHex: hairHex, matKind: 'fabric', pos: [0.048, 1.594, -0.132], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+    );
+  }
+
+  // Hair / Headwear diversity
+  if (hairStyle === 'cap') {
+    parts.push(
+      { geo: PRIM.capCrown, colorHex: opts.capHex, matKind: 'fabric', pos: [0, 1.65, 0], scale: [0.95, 1, 1.05], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.capBand, colorHex: opts.accentHex, matKind: 'fabric', pos: [0, 1.6, 0], scale: [0.96, 1, 1.06], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.capBadge, colorHex: opts.badgeHex, matKind: 'metal', pos: [0, 1.64, -0.15], rot: [Math.PI / 2, 0, 0], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.visor, colorHex: visorHex, matKind: 'gloss', pos: [0, 1.588, -0.07], rot: [0.14, Math.PI, 0], boneA: BONE_HEAD, weightA: 1 },
+    );
+  } else if (hairStyle === 'beret') {
+    parts.push(
+      { geo: PRIM.beretBand, colorHex: 0x0b1220, matKind: 'leather', pos: [0, 1.616, 0.005], scale: [0.96, 1, 1.05], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.beretCrown, colorHex: opts.capHex, matKind: 'fabric', pos: [0.022, 1.654, 0.006], rot: [0.08, 0, -0.22], scale: [1.02, 1, 1.06], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.beretBadge, colorHex: opts.badgeHex, matKind: 'metal', pos: [-0.048, 1.646, -0.145], rot: [Math.PI / 2, 0, 0], boneA: BONE_HEAD, weightA: 1 },
+    );
+  } else if (hairStyle === 'headwrap') {
+    parts.push(
+      { geo: PRIM.headwrapCrown, colorHex: opts.capHex, matKind: 'chitenje', pos: [0, 1.64, 0.01], scale: [0.97, 1, 1.04], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.capBand, colorHex: chitenjeHex, matKind: 'chitenje', pos: [0, 1.6, 0], scale: [1.0, 1, 1.07], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.headwrapKnot, colorHex: opts.capHex, matKind: 'chitenje', pos: [0.06, 1.69, -0.06], boneA: BONE_HEAD, weightA: 1 },
+    );
+  } else if (hairStyle === 'afro') {
+    parts.push(
+      { geo: PRIM.afro, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.62, 0.02], scale: [1.0, 0.96, 1.04], boneA: BONE_HEAD, weightA: 1 },
+    );
+  } else if (hairStyle === 'braids') {
+    parts.push(
+      { geo: PRIM.hairCap, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.58, 0.01], scale: [0.96, 1.02, 1.02], boneA: BONE_HEAD, weightA: 1 },
+    );
+    for (let i = -2; i <= 2; i++) {
+      parts.push({
+        geo: PRIM.braidRow,
+        colorHex: hairHex,
+        matKind: 'fabric',
+        pos: [i * 0.045, 1.52, 0.135 - Math.abs(i) * 0.02],
+        rot: [0.18, 0, i * 0.06],
+        boneA: BONE_HEAD,
+        weightA: 0.85,
+        boneB: BONE_CHEST,
+        weightB: 0.15,
+      });
+    }
+  } else {
+    parts.push(
+      { geo: PRIM.hairCap, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.58, 0.005], scale: [0.95, 1.02, 1.02], boneA: BONE_HEAD, weightA: 1 },
+    );
+  }
+
+  if (opts.hasShades) {
+    parts.push(
+      { geo: PRIM.shadesLens, colorHex: visorHex, matKind: 'gloss', pos: [-0.056, 1.570, -0.140], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.shadesLens, colorHex: visorHex, matKind: 'gloss', pos: [0.056, 1.570, -0.140], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.shadesBridge, colorHex: 0x94a3b8, matKind: 'metal', pos: [0, 1.572, -0.145], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+    );
+  }
+
+  // Left & Right Arms (articulated shoulder -> elbow -> forearm -> hand)
+  const handHex = opts.hasBackpack ? bootHex : opts.skinHex;
+  const handMatKind: CharMatKind = opts.hasBackpack ? 'leather' : 'skin';
+  const sleeveHex = outfitKind === 'chitenje' ? opts.shirtHex : opts.jacketHex;
+  const forearmHex = outfitKind === 'work' || outfitKind === 'chitenje' || outfitKind === 'casual' ? opts.skinHex : opts.shirtHex;
+  const forearmMatKind: CharMatKind = outfitKind === 'work' || outfitKind === 'chitenje' || outfitKind === 'casual' ? 'skin' : 'fabric';
+
+  for (const side of ['L', 'R'] as const) {
+    const sx = side === 'L' ? -0.28 : 0.28;
+    const boneUpper = side === 'L' ? BONE_ARM_L : BONE_ARM_R;
+    const boneFore = side === 'L' ? BONE_FOREARM_L : BONE_FOREARM_R;
+    parts.push(
+      { geo: PRIM.upperArm, colorHex: sleeveHex, matKind: 'fabric', pos: [sx, 1.24, 0], boneA: boneUpper, weightA: 0.88, boneB: BONE_CHEST, weightB: 0.12 },
+      { geo: PRIM.cuff, colorHex: opts.accentHex, matKind: 'fabric', pos: [sx, 1.12, -0.01], boneA: boneUpper, weightA: 0.5, boneB: boneFore, weightB: 0.5 },
+      { geo: PRIM.forearm, colorHex: forearmHex, matKind: forearmMatKind, pos: [sx, 1.02, -0.02], boneA: boneFore, weightA: 0.9, boneB: boneUpper, weightB: 0.1 },
+      { geo: PRIM.hand, colorHex: handHex, matKind: handMatKind, pos: [sx, 0.87, -0.025], scale: [0.85, 1.05, 0.9], boneA: boneFore, weightA: 1 },
+    );
+  }
+
+  // Left & Right Legs (articulated hip -> thigh -> knee -> calf -> boot)
+  for (const side of ['L', 'R'] as const) {
+    const sx = side === 'L' ? -0.125 : 0.125;
+    const boneThigh = side === 'L' ? BONE_THIGH_L : BONE_THIGH_R;
+    const boneCalf = side === 'L' ? BONE_CALF_L : BONE_CALF_R;
+    parts.push(
+      { geo: PRIM.thigh, colorHex: opts.pantsHex, matKind: 'fabric', pos: [sx, 0.66, 0], boneA: boneThigh, weightA: 0.9, boneB: BONE_HIPS, weightB: 0.1 },
+      { geo: PRIM.calf, colorHex: opts.pantsHex, matKind: 'fabric', pos: [sx, 0.34, 0], boneA: boneCalf, weightA: 0.88, boneB: boneThigh, weightB: 0.12 },
+      { geo: PRIM.bootShaft, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.15, 0], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.bootSole, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.06, -0.04], rot: [Math.PI / 2, 0, 0], scale: [1.05, 1, 0.72], boneA: boneCalf, weightA: 1 },
+    );
+  }
+
+  const prepared: THREE.BufferGeometry[] = [];
+  for (const part of parts) {
+    const base = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+    _partPos.set(part.pos?.[0] ?? 0, part.pos?.[1] ?? 0, part.pos?.[2] ?? 0);
+    _partEuler.set(part.rot?.[0] ?? 0, part.rot?.[1] ?? 0, part.rot?.[2] ?? 0);
+    _partQuat.setFromEuler(_partEuler);
+    _partScale.set(part.scale?.[0] ?? 1, part.scale?.[1] ?? 1, part.scale?.[2] ?? 1);
+    _partMat.compose(_partPos, _partQuat, _partScale);
+    base.applyMatrix4(_partMat);
+
+    if (!base.attributes.normal) base.computeVertexNormals();
+    for (const attrName of Object.keys(base.attributes)) {
+      if (attrName !== 'position' && attrName !== 'normal') {
+        base.deleteAttribute(attrName);
+      }
+    }
+
+    const vertCount = base.attributes.position.count;
+    const colors = new Float32Array(vertCount * 3);
+    const charMats = new Float32Array(vertCount * 3);
+    const skinIdx = new Uint16Array(vertCount * 4);
+    const skinWts = new Float32Array(vertCount * 4);
+    _partColor.setHex(part.colorHex);
+    const [rVal, mVal, pVal] = CHAR_MAT_ATTR[part.matKind ?? 'fabric'];
+    const bA = part.boneA;
+    const wA = part.weightA;
+    const bB = part.boneB ?? 0;
+    const wB = part.weightB ?? 0;
+    for (let i = 0; i < vertCount; i++) {
+      colors[i * 3] = _partColor.r;
+      colors[i * 3 + 1] = _partColor.g;
+      colors[i * 3 + 2] = _partColor.b;
+      charMats[i * 3] = rVal;
+      charMats[i * 3 + 1] = mVal;
+      charMats[i * 3 + 2] = pVal;
+      skinIdx[i * 4] = bA;
+      skinIdx[i * 4 + 1] = bB;
+      skinWts[i * 4] = wA;
+      skinWts[i * 4 + 1] = wB;
+    }
+    base.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    base.setAttribute('aCharMat', new THREE.Float32BufferAttribute(charMats, 3));
+    base.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIdx, 4));
+    base.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWts, 4));
+    prepared.push(base);
+  }
+
+  const merged = mergeGeometries(prepared, false) ?? new THREE.BoxGeometry(0.2, 1.6, 0.2);
+  for (const p of prepared) p.dispose();
+  CHAR_SKINNED_GEO_CACHE.set(cacheKey, merged);
+  return merged;
+}
+
+function makeQuatTrack(
+  boneName: string,
+  times: number[],
+  eulers: Array<[number, number, number]>,
+): THREE.QuaternionKeyframeTrack {
+  const values: number[] = [];
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  for (const [rx, ry, rz] of eulers) {
+    e.set(rx, ry, rz, 'XYZ');
+    q.setFromEuler(e);
+    values.push(q.x, q.y, q.z, q.w);
+  }
+  return new THREE.QuaternionKeyframeTrack(`${boneName}.quaternion`, times, values);
+}
+
+let CACHED_CHAR_CLIPS: Record<CharacterClipName, THREE.AnimationClip> | null = null;
+
+export function getSharedCharacterClips(): Record<CharacterClipName, THREE.AnimationClip> {
+  if (CACHED_CHAR_CLIPS) return CACHED_CHAR_CLIPS;
+
+  // 1. IDLE (2.4s loop)
+  const idle = new THREE.AnimationClip('idle', 2.4, [
+    new THREE.VectorKeyframeTrack('hips.position', [0, 1.2, 2.4], [0, 0.86, 0, 0, 0.87, 0, 0, 0.86, 0]),
+    makeQuatTrack('chest', [0, 1.2, 2.4], [[0, 0, 0], [0.02, 0.03, 0], [0, 0, 0]]),
+    makeQuatTrack('armL', [0, 1.2, 2.4], [[0.03, 0, 0.06], [-0.03, 0, 0.07], [0.03, 0, 0.06]]),
+    makeQuatTrack('armR', [0, 1.2, 2.4], [[-0.03, 0, -0.06], [0.03, 0, -0.07], [-0.03, 0, -0.06]]),
+    makeQuatTrack('forearmL', [0, 2.4], [[-0.12, 0, 0], [-0.12, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 2.4], [[-0.12, 0, 0], [-0.12, 0, 0]]),
+  ]);
+
+  // 2. WALK (1.0s loop)
+  const walk = new THREE.AnimationClip('walk', 1.0, [
+    new THREE.VectorKeyframeTrack(
+      'hips.position',
+      [0, 0.25, 0.5, 0.75, 1.0],
+      [0, 0.85, 0, 0, 0.89, 0, 0, 0.85, 0, 0, 0.89, 0, 0, 0.85, 0],
+    ),
+    makeQuatTrack('spine', [0, 0.25, 0.5, 0.75, 1.0], [[0.03, -0.05, 0], [0.04, 0, 0], [0.03, 0.05, 0], [0.04, 0, 0], [0.03, -0.05, 0]]),
+    makeQuatTrack('thighL', [0, 0.25, 0.5, 0.75, 1.0], [[0, 0, 0], [0.54, 0, 0], [0, 0, 0], [-0.54, 0, 0], [0, 0, 0]]),
+    makeQuatTrack('thighR', [0, 0.25, 0.5, 0.75, 1.0], [[0, 0, 0], [-0.54, 0, 0], [0, 0, 0], [0.54, 0, 0], [0, 0, 0]]),
+    makeQuatTrack('calfL', [0, 0.25, 0.5, 0.75, 1.0], [[0.08, 0, 0], [0.04, 0, 0], [0.46, 0, 0], [0.24, 0, 0], [0.08, 0, 0]]),
+    makeQuatTrack('calfR', [0, 0.25, 0.5, 0.75, 1.0], [[0.46, 0, 0], [0.24, 0, 0], [0.08, 0, 0], [0.04, 0, 0], [0.46, 0, 0]]),
+    makeQuatTrack('armL', [0, 0.25, 0.5, 0.75, 1.0], [[0, 0, 0.06], [-0.46, 0, 0.06], [0, 0, 0.06], [0.46, 0, 0.06], [0, 0, 0.06]]),
+    makeQuatTrack('armR', [0, 0.25, 0.5, 0.75, 1.0], [[0, 0, -0.06], [0.46, 0, -0.06], [0, 0, -0.06], [-0.46, 0, -0.06], [0, 0, -0.06]]),
+    makeQuatTrack('forearmL', [0, 0.5, 1.0], [[-0.28, 0, 0], [-0.18, 0, 0], [-0.28, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 0.5, 1.0], [[-0.18, 0, 0], [-0.28, 0, 0], [-0.18, 0, 0]]),
+  ]);
+
+  // 3. RUN (0.68s loop)
+  const run = new THREE.AnimationClip('run', 0.68, [
+    new THREE.VectorKeyframeTrack(
+      'hips.position',
+      [0, 0.17, 0.34, 0.51, 0.68],
+      [0, 0.84, 0, 0, 0.92, 0, 0, 0.84, 0, 0, 0.92, 0, 0, 0.84, 0],
+    ),
+    makeQuatTrack('spine', [0, 0.34, 0.68], [[0.14, -0.08, 0], [0.14, 0.08, 0], [0.14, -0.08, 0]]),
+    makeQuatTrack('thighL', [0, 0.17, 0.34, 0.51, 0.68], [[0, 0, 0], [0.85, 0, 0], [0, 0, 0], [-0.82, 0, 0], [0, 0, 0]]),
+    makeQuatTrack('thighR', [0, 0.17, 0.34, 0.51, 0.68], [[0, 0, 0], [-0.82, 0, 0], [0, 0, 0], [0.85, 0, 0], [0, 0, 0]]),
+    makeQuatTrack('calfL', [0, 0.17, 0.34, 0.51, 0.68], [[0.2, 0, 0], [0.08, 0, 0], [0.82, 0, 0], [0.45, 0, 0], [0.2, 0, 0]]),
+    makeQuatTrack('calfR', [0, 0.17, 0.34, 0.51, 0.68], [[0.82, 0, 0], [0.45, 0, 0], [0.2, 0, 0], [0.08, 0, 0], [0.82, 0, 0]]),
+    makeQuatTrack('armL', [0, 0.17, 0.34, 0.51, 0.68], [[0, 0, 0.08], [-0.84, 0, 0.08], [0, 0, 0.08], [0.76, 0, 0.08], [0, 0, 0.08]]),
+    makeQuatTrack('armR', [0, 0.17, 0.34, 0.51, 0.68], [[0, 0, -0.08], [0.76, 0, -0.08], [0, 0, -0.08], [-0.84, 0, -0.08], [0, 0, -0.08]]),
+    makeQuatTrack('forearmL', [0, 0.68], [[-0.95, 0, 0], [-0.95, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 0.68], [[-0.95, 0, 0], [-0.95, 0, 0]]),
+  ]);
+
+  // 4. SIT & DRIVE (1.0s loop)
+  const sit = new THREE.AnimationClip('sit', 1.0, [
+    new THREE.VectorKeyframeTrack('hips.position', [0, 1.0], [0, 0.28, 0, 0, 0.28, 0]),
+    makeQuatTrack('spine', [0, 1.0], [[0.06, 0, 0], [0.06, 0, 0]]),
+    makeQuatTrack('thighL', [0, 1.0], [[-1.42, 0, 0], [-1.42, 0, 0]]),
+    makeQuatTrack('thighR', [0, 1.0], [[-1.42, 0, 0], [-1.42, 0, 0]]),
+    makeQuatTrack('calfL', [0, 1.0], [[1.18, 0, 0], [1.18, 0, 0]]),
+    makeQuatTrack('calfR', [0, 1.0], [[1.18, 0, 0], [1.18, 0, 0]]),
+    makeQuatTrack('armL', [0, 1.0], [[-0.96, 0, 0.16], [-0.96, 0, 0.16]]),
+    makeQuatTrack('armR', [0, 1.0], [[-0.96, 0, -0.16], [-0.96, 0, -0.16]]),
+    makeQuatTrack('forearmL', [0, 1.0], [[-0.42, 0, 0], [-0.42, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 1.0], [[-0.42, 0, 0], [-0.42, 0, 0]]),
+  ]);
+
+  // 5. ENTER / EXIT CAR (0.9s)
+  const enterExit = new THREE.AnimationClip('enterExit', 0.9, [
+    new THREE.VectorKeyframeTrack('hips.position', [0, 0.45, 0.9], [0, 0.86, 0, 0, 0.56, 0, 0, 0.28, 0]),
+    makeQuatTrack('spine', [0, 0.45, 0.9], [[0.04, 0, 0], [0.22, -0.25, 0], [0.06, 0, 0]]),
+    makeQuatTrack('thighL', [0, 0.45, 0.9], [[0, 0, 0], [-0.95, 0, 0.15], [-1.42, 0, 0]]),
+    makeQuatTrack('thighR', [0, 0.45, 0.9], [[0, 0, 0], [-0.65, 0, 0], [-1.42, 0, 0]]),
+    makeQuatTrack('calfL', [0, 0.45, 0.9], [[0.1, 0, 0], [0.85, 0, 0], [1.18, 0, 0]]),
+    makeQuatTrack('calfR', [0, 0.45, 0.9], [[0.1, 0, 0], [0.55, 0, 0], [1.18, 0, 0]]),
+  ]);
+
+  // 6. TALK GESTURE (2.2s loop for Story dialogue)
+  const talk = new THREE.AnimationClip('talk', 2.2, [
+    new THREE.VectorKeyframeTrack('hips.position', [0, 1.1, 2.2], [0, 0.86, 0, 0, 0.87, 0, 0, 0.86, 0]),
+    makeQuatTrack('chest', [0, 0.55, 1.1, 1.65, 2.2], [[0, 0, 0], [0.04, 0.08, 0], [0.02, -0.05, 0], [0.04, 0.06, 0], [0, 0, 0]]),
+    makeQuatTrack('head', [0, 0.55, 1.1, 1.65, 2.2], [[0, 0, 0], [-0.07, 0.08, 0], [0.05, -0.06, 0], [-0.04, 0.04, 0], [0, 0, 0]]),
+    makeQuatTrack('armL', [0, 0.6, 1.2, 1.8, 2.2], [[-0.2, 0, 0.08], [-0.55, 0.12, 0.18], [-0.25, 0, 0.1], [-0.45, 0.08, 0.14], [-0.2, 0, 0.08]]),
+    makeQuatTrack('armR', [0, 0.6, 1.2, 1.8, 2.2], [[-0.28, 0, -0.08], [-0.42, -0.1, -0.14], [-0.68, -0.18, -0.22], [-0.32, 0, -0.1], [-0.28, 0, -0.08]]),
+    makeQuatTrack('forearmL', [0, 0.6, 1.2, 2.2], [[-0.65, 0, 0], [-0.95, 0, 0], [-0.55, 0, 0], [-0.65, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 0.6, 1.2, 2.2], [[-0.7, 0, 0], [-0.55, 0, 0], [-1.05, 0, 0], [-0.7, 0, 0]]),
+  ]);
+
+  // 7. HANDS UP (surrender / startled)
+  const handsUp = new THREE.AnimationClip('handsUp', 1.4, [
+    new THREE.VectorKeyframeTrack('hips.position', [0, 0.7, 1.4], [0, 0.86, 0, 0, 0.87, 0, 0, 0.86, 0]),
+    makeQuatTrack('armL', [0, 0.7, 1.4], [[-2.45, 0, 0.35], [-2.55, 0, 0.38], [-2.45, 0, 0.35]]),
+    makeQuatTrack('armR', [0, 0.7, 1.4], [[-2.45, 0, -0.35], [-2.55, 0, -0.38], [-2.45, 0, -0.35]]),
+    makeQuatTrack('forearmL', [0, 1.4], [[-0.35, 0, 0], [-0.35, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 1.4], [[-0.35, 0, 0], [-0.35, 0, 0]]),
+  ]);
+
+  // 8. ARREST / LAW ENFORCEMENT STANCE (1.8s loop)
+  const arrest = new THREE.AnimationClip('arrest', 1.8, [
+    new THREE.VectorKeyframeTrack('hips.position', [0, 0.9, 1.8], [0, 0.84, 0, 0, 0.85, 0, 0, 0.84, 0]),
+    makeQuatTrack('spine', [0, 1.8], [[0.06, -0.18, 0], [0.06, -0.18, 0]]),
+    makeQuatTrack('thighL', [0, 1.8], [[-0.22, 0, 0.08], [-0.22, 0, 0.08]]),
+    makeQuatTrack('thighR', [0, 1.8], [[0.18, 0, -0.08], [0.18, 0, -0.08]]),
+    makeQuatTrack('armL', [0, 0.9, 1.8], [[-0.78, 0.14, 0.16], [-0.84, 0.14, 0.16], [-0.78, 0.14, 0.16]]),
+    makeQuatTrack('armR', [0, 0.9, 1.8], [[-0.58, -0.22, -0.12], [-0.66, -0.22, -0.12], [-0.58, -0.22, -0.12]]),
+    makeQuatTrack('forearmL', [0, 1.8], [[-0.88, 0, 0], [-0.88, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 1.8], [[-1.08, 0, 0], [-1.08, 0, 0]]),
+  ]);
+
+  CACHED_CHAR_CLIPS = {
+    idle,
+    walk,
+    run,
+    sit,
+    enterExit,
+    talk,
+    handsUp,
+    arrest,
+  };
+  return CACHED_CHAR_CLIPS;
+}
+
+function buildCharacterSkeleton(): {
+  bones: THREE.Bone[];
+  hips: THREE.Bone;
+  spine: THREE.Bone;
+  chest: THREE.Bone;
+  head: THREE.Bone;
+  armL: THREE.Bone;
+  forearmL: THREE.Bone;
+  armR: THREE.Bone;
+  forearmR: THREE.Bone;
+  thighL: THREE.Bone;
+  calfL: THREE.Bone;
+  thighR: THREE.Bone;
+  calfR: THREE.Bone;
+} {
+  const hips = new THREE.Bone();
+  hips.name = BONE_NAMES[BONE_HIPS];
+  hips.position.set(0, 0.86, 0);
+
+  const spine = new THREE.Bone();
+  spine.name = BONE_NAMES[BONE_SPINE];
+  spine.position.set(0, 0.14, 0);
+  hips.add(spine);
+
+  const chest = new THREE.Bone();
+  chest.name = BONE_NAMES[BONE_CHEST];
+  chest.position.set(0, 0.22, 0);
+  spine.add(chest);
+
+  const head = new THREE.Bone();
+  head.name = BONE_NAMES[BONE_HEAD];
+  head.position.set(0, 0.32, 0);
+  chest.add(head);
+
+  const armL = new THREE.Bone();
+  armL.name = BONE_NAMES[BONE_ARM_L];
+  armL.position.set(-0.28, 0.14, 0);
+  chest.add(armL);
+
+  const forearmL = new THREE.Bone();
+  forearmL.name = BONE_NAMES[BONE_FOREARM_L];
+  forearmL.position.set(0, -0.26, 0);
+  armL.add(forearmL);
+
+  const armR = new THREE.Bone();
+  armR.name = BONE_NAMES[BONE_ARM_R];
+  armR.position.set(0.28, 0.14, 0);
+  chest.add(armR);
+
+  const forearmR = new THREE.Bone();
+  forearmR.name = BONE_NAMES[BONE_FOREARM_R];
+  forearmR.position.set(0, -0.26, 0);
+  armR.add(forearmR);
+
+  const thighL = new THREE.Bone();
+  thighL.name = BONE_NAMES[BONE_THIGH_L];
+  thighL.position.set(-0.125, 0, 0);
+  hips.add(thighL);
+
+  const calfL = new THREE.Bone();
+  calfL.name = BONE_NAMES[BONE_CALF_L];
+  calfL.position.set(0, -0.38, 0);
+  thighL.add(calfL);
+
+  const thighR = new THREE.Bone();
+  thighR.name = BONE_NAMES[BONE_THIGH_R];
+  thighR.position.set(0.125, 0, 0);
+  hips.add(thighR);
+
+  const calfR = new THREE.Bone();
+  calfR.name = BONE_NAMES[BONE_CALF_R];
+  calfR.position.set(0, -0.38, 0);
+  thighR.add(calfR);
+
+  const bones = [
+    hips,
+    spine,
+    chest,
+    head,
+    armL,
+    forearmL,
+    armR,
+    forearmR,
+    thighL,
+    calfL,
+    thighR,
+    calfR,
+  ];
+  return {
+    bones,
+    hips,
+    spine,
+    chest,
+    head,
+    armL,
+    forearmL,
+    armR,
+    forearmR,
+    thighL,
+    calfL,
+    thighR,
+    calfR,
+  };
+}
+
+export function buildAnatomicalCharacterRig(opts: CharacterBuildOpts): PlayerCharacterRig {
+  const root = new THREE.Group();
+  const geo = buildSkinnedCharGeometry(opts);
+  const skelParts = buildCharacterSkeleton();
+
+  const skinnedMesh = new THREE.SkinnedMesh(geo, SHARED_SKINNED_CHAR_MAT);
+  skinnedMesh.userData.sharedGeo = true;
+  skinnedMesh.castShadow = true;
+  skinnedMesh.frustumCulled = true;
+  skinnedMesh.add(skelParts.hips);
+  const skeleton = new THREE.Skeleton(skelParts.bones);
+  skinnedMesh.bind(skeleton);
+  root.add(skinnedMesh);
+
+  const shadowDisc = new THREE.Mesh(SHARED_CHAR_SHADOW_GEO, SHARED_CHAR_SHADOW_MAT);
+  shadowDisc.userData.sharedGeo = true;
+  shadowDisc.userData.sharedMat = true;
+  shadowDisc.position.y = 0.018;
+  root.add(shadowDisc);
+
+  let expressionMeshes: PlayerCharacterRig['expressionMeshes'];
+  if (opts.isHero) {
+    const browMat = new THREE.MeshStandardMaterial({
+      color: opts.hairHex ?? 0x161311,
+      roughness: 0.72,
+    });
+    const mouthMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2019,
+      roughness: 0.58,
+    });
+    const browL = new THREE.Mesh(HERO_BROW_GEO, browMat);
+    browL.userData.sharedGeo = true;
+    browL.position.set(-0.048, 0.056, -0.135);
+    const browR = new THREE.Mesh(HERO_BROW_GEO, browMat);
+    browR.userData.sharedGeo = true;
+    browR.position.set(0.048, 0.056, -0.135);
+    const mouth = new THREE.Mesh(HERO_MOUTH_GEO, mouthMat);
+    mouth.userData.sharedGeo = true;
+    mouth.position.set(0, -0.036, -0.132);
+    skelParts.head.add(browL, browR, mouth);
+    expressionMeshes = { browL, browR, mouth };
+  }
+
+  const mixer = new THREE.AnimationMixer(root);
+  const clips = getSharedCharacterClips();
+  const actions: Record<CharacterClipName, THREE.AnimationAction> = {
+    idle: mixer.clipAction(clips.idle),
+    walk: mixer.clipAction(clips.walk),
+    run: mixer.clipAction(clips.run),
+    sit: mixer.clipAction(clips.sit),
+    enterExit: mixer.clipAction(clips.enterExit),
+    talk: mixer.clipAction(clips.talk),
+    handsUp: mixer.clipAction(clips.handsUp),
+    arrest: mixer.clipAction(clips.arrest),
+  };
+  actions.idle.play();
+
+  root.userData.charBuildOpts = { ...opts };
+
+  const rig: PlayerCharacterRig = {
+    root,
+    hips: skelParts.hips,
+    torso: skelParts.chest,
+    headGroup: skelParts.head,
+    armLPivot: skelParts.armL,
+    armRPivot: skelParts.armR,
+    legLPivot: skelParts.thighL,
+    legRPivot: skelParts.thighR,
+    spineBone: skelParts.spine,
+    forearmLBone: skelParts.forearmL,
+    forearmRBone: skelParts.forearmR,
+    calfLBone: skelParts.calfL,
+    calfRBone: skelParts.calfR,
+    skinnedMesh,
+    skeleton,
+    mixer,
+    actions,
+    activeClipName: 'idle',
+    forcedClip: null,
+    lastPhase: 0,
+    expression: 'neutral',
+    shadowDisc,
+    expressionMeshes,
+  };
+  root.userData.charRig = rig;
+  return rig;
+}
+
+export function playCharacterClip(
+  rig: PlayerCharacterRig,
+  clip: CharacterClipName | null,
+  fadeSec = 0.16,
+): void {
+  rig.forcedClip = clip;
+  const target = clip ?? 'idle';
+  if (rig.activeClipName !== target) {
+    const prevAction = rig.actions[rig.activeClipName];
+    const nextAction = rig.actions[target];
+    nextAction.reset().play();
+    prevAction.crossFadeTo(nextAction, fadeSec, false);
+    rig.activeClipName = target;
+  }
+}
+
+export function setCharacterExpression(
+  rig: PlayerCharacterRig,
+  expr: CharacterExpression,
+): void {
+  rig.expression = expr;
+  if (!rig.expressionMeshes) return;
+  const { browL, browR, mouth } = rig.expressionMeshes;
+  if (expr === 'determined') {
+    browL.position.y = 0.052;
+    browR.position.y = 0.052;
+    browL.rotation.z = -0.22;
+    browR.rotation.z = 0.22;
+    mouth.scale.set(0.95, 0.9, 1);
+    mouth.position.y = -0.036;
+  } else if (expr === 'alert') {
+    browL.position.y = 0.066;
+    browR.position.y = 0.066;
+    browL.rotation.z = 0.14;
+    browR.rotation.z = -0.14;
+    mouth.scale.set(0.75, 1.65, 1);
+    mouth.position.y = -0.038;
+  } else if (expr === 'smile') {
+    browL.position.y = 0.06;
+    browR.position.y = 0.06;
+    browL.rotation.z = 0.08;
+    browR.rotation.z = -0.08;
+    mouth.scale.set(1.22, 1.1, 1);
+    mouth.position.y = -0.033;
+  } else {
+    browL.position.y = 0.056;
+    browR.position.y = 0.056;
+    browL.rotation.z = 0;
+    browR.rotation.z = 0;
+    mouth.scale.set(1, 1, 1);
+    mouth.position.y = -0.036;
+  }
+}
+
+export function swapSkinnedCharacterOutfit(
+  charRig: PlayerCharacterRig,
+  updatedOpts: CharacterBuildOpts,
+): void {
+  const newGeo = buildSkinnedCharGeometry(updatedOpts);
+  charRig.skinnedMesh.geometry = newGeo;
+  charRig.root.userData.charBuildOpts = { ...updatedOpts };
+}
+
+export function posePlayerCharacter(
+  rig: PlayerCharacterRig,
+  pose: 'stand' | 'walk' | 'sit',
+  phase: number,
+  steerInput = 0,
+  sprinting = false,
+  headLookYaw = 0,
+  reactionKind: PedestrianReactionKind = 'none',
+  dtOverride?: number,
+): void {
+  if (rig.shadowDisc) {
+    rig.shadowDisc.visible = pose !== 'sit';
+  }
+
+  const targetClip: CharacterClipName =
+    rig.forcedClip ??
+    (pose === 'sit'
+      ? 'sit'
+      : pose === 'walk'
+        ? sprinting
+          ? 'run'
+          : 'walk'
+        : reactionKind === 'startled'
+          ? 'handsUp'
+          : 'idle');
+
+  if (rig.activeClipName !== targetClip) {
+    const prevAction = rig.actions[rig.activeClipName];
+    const nextAction = rig.actions[targetClip];
+    nextAction.reset().play();
+    prevAction.crossFadeTo(nextAction, 0.16, false);
+    rig.activeClipName = targetClip;
+  }
+
+  let dt = dtOverride;
+  if (dt === undefined) {
+    const deltaPhase = Math.abs(phase - rig.lastPhase);
+    dt = deltaPhase > 0.0001 && deltaPhase < 2.5 ? deltaPhase * 0.16 : 0.016;
+  }
+  rig.lastPhase = phase;
+  rig.mixer.update(Math.max(0.001, Math.min(0.08, dt)));
+
+  if (rig.forcedClip) {
+    if (Math.abs(headLookYaw) > 0.01) {
+      rig.headGroup.rotation.y = Math.max(-1.05, Math.min(1.05, headLookYaw));
+    }
+    return;
+  }
+
+  if (pose === 'sit') {
+    rig.armLPivot.rotation.z = 0.16 + steerInput * 0.08;
+    rig.armRPivot.rotation.z = -0.16 + steerInput * 0.08;
+    rig.headGroup.rotation.y = steerInput * 0.24;
+    return;
+  }
+
+  const clampedHeadYaw = Math.max(-1.05, Math.min(1.05, headLookYaw));
+
+  if (pose === 'walk') {
+    if (reactionKind !== 'none' || Math.abs(clampedHeadYaw) > 0.01) {
+      rig.headGroup.rotation.y = clampedHeadYaw;
+      rig.headGroup.rotation.x = reactionKind === 'startled' ? 0.06 : -0.04;
+    } else {
+      rig.headGroup.rotation.y = Math.sin(phase * 0.5) * 0.05;
+    }
+    return;
+  }
+
+  // Stand reactions overlaid cleanly onto idle clip
+  if (reactionKind === 'startled') {
+    rig.spineBone.rotation.y = clampedHeadYaw * 0.36;
+    rig.torso.rotation.x = -0.08;
+    rig.headGroup.rotation.x = 0.08;
+    rig.headGroup.rotation.y = clampedHeadYaw;
+  } else if (reactionKind === 'yieldSidewalk') {
+    rig.spineBone.rotation.y = clampedHeadYaw * 0.34;
+    rig.armLPivot.rotation.x = -0.08;
+    rig.armRPivot.rotation.x = -0.52;
+    rig.forearmRBone.rotation.x = -0.45;
+    rig.armRPivot.rotation.z = -0.16;
+    rig.headGroup.rotation.x = -0.06;
+    rig.headGroup.rotation.y = clampedHeadYaw;
+  } else if (reactionKind === 'pauseWatch') {
+    rig.spineBone.rotation.y = clampedHeadYaw * 0.28;
+    rig.armRPivot.rotation.x = -0.22;
+    rig.forearmRBone.rotation.x = -0.35;
+    rig.headGroup.rotation.x = -0.05;
+    rig.headGroup.rotation.y = clampedHeadYaw;
+  } else if (reactionKind === 'headTurn' || Math.abs(clampedHeadYaw) > 0.01) {
+    rig.headGroup.rotation.x = -0.04;
+    rig.headGroup.rotation.y = clampedHeadYaw;
+  } else {
+    rig.headGroup.rotation.y = Math.sin(phase * 0.4) * 0.12;
+  }
+}
+
+export interface PedestrianDiversityPreset {
+  skinHex: number;
+  hairHex: number;
+  hairStyle: CharacterHairStyle;
+  outfitKind: CharacterOutfitKind;
+  pantsHex: number;
+  accentHex: number;
+  capHex: number;
+  chitenjeHex: number;
+}
+
+const SKIN_TONES = [0x4a2c1d, 0x5d3926, 0x6e432c, 0x3b2114, 0x7a4b32];
+const CHITENJE_PRINTS = [0xd94e28, 0x0f766e, 0xeab308, 0x9333ea, 0x1d4ed8, 0xbe123c];
+
+export function getPedestrianDiversityPreset(variantIndex: number, baseShirtHex: number): PedestrianDiversityPreset {
+  const skinHex = SKIN_TONES[variantIndex % SKIN_TONES.length];
+  const styles: CharacterHairStyle[] = ['shortCrop', 'braids', 'afro', 'headwrap', 'shortCrop', 'braids'];
+  const outfits: CharacterOutfitKind[] = ['chitenje', 'casual', 'work', 'school', 'chitenje', 'work'];
+  const hairStyle = styles[variantIndex % styles.length];
+  const outfitKind = outfits[Math.floor(variantIndex / 2) % outfits.length];
+  const chitenjeHex = CHITENJE_PRINTS[variantIndex % CHITENJE_PRINTS.length];
+  const pantsHex =
+    outfitKind === 'school'
+      ? 0x1e3a5f
+      : outfitKind === 'work'
+        ? 0x334155
+        : outfitKind === 'chitenje'
+          ? chitenjeHex
+          : 0x222933;
+  const accentHex =
+    outfitKind === 'work'
+      ? 0xd9f932
+      : outfitKind === 'school'
+        ? 0xf8fafc
+        : chitenjeHex;
+  return {
+    skinHex,
+    hairHex: 0x151210,
+    hairStyle,
+    outfitKind,
+    pantsHex,
+    accentHex,
+    capHex: hairStyle === 'headwrap' ? chitenjeHex : baseShirtHex,
+    chitenjeHex,
+  };
+}
