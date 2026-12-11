@@ -207,3 +207,86 @@ export function addWarehouseFacadeDetail(parent: THREE.Group, warehouses: Wareho
   add(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), safetyMat, bollardMatrices);
   add(new THREE.BoxGeometry(1, 1, 1), lampMat, lampMatrices);
 }
+
+
+export interface ApartmentFacadeSpec {
+  x: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+}
+
+/** Fine mullions, balcony edge bands and discreet rooftop plant for the Eastbank residences. */
+export function addEastbankFacadeDetail(parent: THREE.Group, apartments: ApartmentFacadeSpec[]): void {
+  const mullionMat = new THREE.MeshStandardMaterial({
+    color: 0x315465,
+    roughness: 0.32,
+    metalness: 0.64,
+  });
+  const balconyMat = new THREE.MeshStandardMaterial({
+    color: 0xd8d2c5,
+    roughness: 0.62,
+    metalness: 0.12,
+  });
+  const plantMat = new THREE.MeshStandardMaterial({
+    color: 0x46545d,
+    roughness: 0.58,
+    metalness: 0.48,
+  });
+  const mullions: THREE.Matrix4[] = [];
+  const transoms: THREE.Matrix4[] = [];
+  const balconyEdges: THREE.Matrix4[] = [];
+  const roofPlant: THREE.Matrix4[] = [];
+  const dummy = new THREE.Object3D();
+
+  const push = (target: THREE.Matrix4[], x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    target.push(dummy.matrix.clone());
+  };
+
+  for (const apt of apartments) {
+    const { x, z, width, height, depth } = apt;
+    const front = depth * 0.37;
+    const side = width * 0.48;
+    const columns = Math.max(2, Math.floor(width / 3.2));
+    for (let i = 0; i <= columns; i++) {
+      const px = x - width * 0.43 + (width * 0.86 * i) / columns;
+      for (const face of [-1, 1]) {
+        push(mullions, px, height * 0.58, z + face * front, 0.105, height * 0.62, 0.16);
+      }
+    }
+    for (const floor of [0.34, 0.68]) {
+      for (const face of [-1, 1]) {
+        push(transoms, x, height * floor, z + face * front, width * 0.92, 0.12, 0.2);
+        push(transoms, x + face * side, height * floor, z, 0.2, 0.12, depth * 0.82);
+      }
+    }
+
+    // A restrained balcony fascia on the street-facing elevation, with slim end returns.
+    push(balconyEdges, x, height * 0.46, z + depth * 0.43, width + 0.65, 0.2, 0.42);
+    for (const face of [-1, 1]) {
+      push(balconyEdges, x + face * (width / 2 + 0.2), height * 0.46, z + depth * 0.2, 0.18, 0.2, depth * 0.48);
+    }
+    for (const offset of [-width * 0.22, width * 0.22]) {
+      push(roofPlant, x + offset, height + 0.72, z, 1.7, 1.15, 1.35);
+    }
+  }
+
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[]) => {
+    if (!matrices.length) return;
+    const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+    matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  };
+  add(new THREE.BoxGeometry(1, 1, 1), mullionMat, mullions);
+  add(new THREE.BoxGeometry(1, 1, 1), mullionMat, transoms);
+  add(new THREE.BoxGeometry(1, 1, 1), balconyMat, balconyEdges);
+  add(new THREE.BoxGeometry(1, 1, 1), plantMat, roofPlant);
+}
