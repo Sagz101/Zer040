@@ -105,6 +105,10 @@ const GLB_ASSET_MANIFEST: Array<[string, string]> = [
   ['car_pickup', '/models/car_pickup.glb'],
   ['car_bus', '/models/car_bus.glb'],
   ['car_hatchback', '/models/car_hatchback.glb'],
+  ['police_990', '/models/police_990.glb'],
+  ['directorate_040', '/models/directorate_040.glb'],
+  ['dornier_228', '/models/dornier_228.glb'],
+  ['lilongwe_landmarks', '/models/lilongwe_landmarks.glb'],
 
   // Flyable Fixed-Wing Airplanes (9)
   ['regional_turboprop', '/models/regional_turboprop.glb'],
@@ -139,7 +143,7 @@ export const AIRCRAFT_GLB_SPECS: Record<
   }
 > = {
   dornier228: {
-    sceneKey: 'regional_turboprop',
+    sceneKey: 'dornier_228',
     targetMaxSpanOrLen: 15.8,
     rotY: Math.PI,
     shadowW: 11.5,
@@ -1063,7 +1067,7 @@ export async function loadGlbAssetBundle(initialKeys?: string[]): Promise<GlbAss
       if (scenes.car_gt3) bundle.playerCarScene = scenes.car_gt3;
       if (scenes.car_police) bundle.police990Scene = scenes.car_police;
       if (scenes.car_scout_4x4) bundle.directorate040Scene = scenes.car_scout_4x4;
-      if (scenes.regional_turboprop) bundle.dornier228Scene = scenes.regional_turboprop;
+      if (scenes.dornier_228 || scenes.regional_turboprop) bundle.dornier228Scene = scenes.dornier_228 || scenes.regional_turboprop;
       return loaded;
     };
 
@@ -1573,7 +1577,7 @@ export function upgradePolice990WithGlb(
   bundle: GlbAssetBundle,
   textures: ProceduralTextureSet,
 ): boolean {
-  const src = bundle.scenes.car_police;
+  const src = bundle.scenes.police_990 || bundle.scenes.car_police;
   if (!src) return false;
 
   const existing = rig.root.getObjectByName('glb_visual');
@@ -1665,7 +1669,7 @@ export function upgradeDirectorate040WithGlb(
   textures: ProceduralTextureSet,
   plate: DirectorateFleetId,
 ): boolean {
-  const src = bundle.scenes.car_scout_4x4;
+  const src = bundle.scenes.directorate_040 || bundle.scenes.car_scout_4x4;
   if (!src) return false;
 
   const existing = rig.root.getObjectByName('glb_visual');
