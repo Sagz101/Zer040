@@ -175,6 +175,7 @@ export function PauseGameOverModal({
                 <div className="text-right">
                   <span className="font-display text-3xl font-bold text-amber-300">{debrief.grade}</span>
                   <p className="text-[10px] font-mono-tabular text-stone-400">{debrief.score}/100</p>
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-amber-200">{debrief.award === 'none' ? (language === 'en' ? 'No medal' : 'Palibe mendulo') : debrief.award}</p>
                 </div>
               </div>
               <div className="mt-3 space-y-2">
