@@ -47,3 +47,14 @@ Before merging, manually inspect:
 7. Desktop and mobile performance, including low graphics/software fallback.
 
 A further art-production phase should replace selected high-visibility procedural hero assets with optimized custom GLB models and authored PBR texture sets. This pass improves procedural assets but does not claim that all models have been replaced by studio-grade bespoke assets.
+
+
+## Hero asset production phase
+
+- The GLB build step now generates a named Lilongwe landmark pack containing the Civic Tower, Ministry complex, Chisamba hangar and Eastbank waterfront terminal. Geometry is merged by material within each landmark to keep static-scene draw calls bounded.
+- The build step also emits dedicated Malawi Police 990, Directorate 040 and Dornier 228 hero models already authored in the GLB generator. The runtime prefers these named assets and retains existing generic GLBs as safe fallbacks.
+- Landmark GLBs are attached to the matching streamed city sectors after the base city has been built; existing city footprints, colliders and mission triggers remain unchanged.
+- The existing expression controls now apply to non-hero characters as well as the player character, so brow and mouth animation can be used across NPCs.
+- GLB generation runs before both development and production builds, placing generated files in Vite's public asset directory without checking generated binaries into source control.
+
+A passing build verifies asset generation, loader contracts and TypeScript compatibility; it does not replace visual review of placement, model scale, glass appearance or cockpit/gear alignment.
