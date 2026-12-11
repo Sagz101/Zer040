@@ -980,22 +980,82 @@ async function startServer() {
 
       if (type === 'reportOutcome') {
         if (room.phase !== 'playing') return;
-        const status = msg.status === 'victory' ? 'victory' : 'failed';
+        if (msg.status !== 'victory' && msg.status !== 'failed') return;
+        const status = msg.status;
+        const validStages: EscapeStage[] = [
+          'market', 'highway', 'airstripCar', 'onFoot', 'takeoff', 'airborne',
+          'landedOnFoot', 'getawayDrive', 'completed',
+        ];
+        if (!validStages.includes(msg.stageReached as EscapeStage)) return;
+        const stageReached = msg.stageReached as EscapeStage;
+        const validReasons: GameOverReason[] = [
+          'captured', 'enemyHit', 'runwayOvershoot', 'crash', 'pedestrian', 'wrecked',
+          'majorCrash', 'aircraftDown', 'convoyFailed', 'suspectEscaped',
+          'directorateMisidentified', 'stoppedClean', 'silenced',
+        ];
+        const reason = validReasons.includes(msg.reason as GameOverReason)
+          ? (msg.reason as GameOverReason)
+          : undefined;
+
+        // Only the active pilot may close a co-op escape. In PvP, the reporting
+        // role must agree with the claimed winner; the first valid result is final.
+        if (room.mode === 'coopEscape' && player.slot !== room.driverPilotSlot) return;
+        if (room.mode === 'onlinePursuit') {
+          const isDriver = player.role === 'driver';
+          if (!isDriver && player.role !== 'police' && player.role !== 'directorate') return;
+          const expectedWinner = status === 'victory'
+            ? (isDriver ? 'driver' : 'law')
+            : (isDriver ? 'law' : 'driver');
+          if (msg.winnerFaction !== undefined && msg.winnerFaction !== expectedWinner) return;
+        }
+        if (room.mode === 'coopConvoy' && player.role !== 'cargoLeader') return;
+
         const winnerFaction =
           msg.winnerFaction === 'law' || msg.winnerFaction === 'driver'
             ? (msg.winnerFaction as 'driver' | 'law')
             : status === 'victory'
               ? 'driver'
               : 'law';
-        const reason = msg.reason as GameOverReason | undefined;
-        const stageReached = (msg.stageReached as EscapeStage) || 'airborne';
-        const distanceM = Number(msg.distanceM ?? 0);
-        const enemyHits = Number(msg.enemyHits ?? room.sharedAircraft.enemyAirHitCount);
-        const landingSpeedKmh = msg.landingSpeedKmh !== undefined ? Number(msg.landingSpeedKmh) : undefined;
-        const driverRingScore = msg.driverRingScore !== undefined ? Number(msg.driverRingScore) : undefined;
-        const driverUniqueRings = msg.driverUniqueRings !== undefined ? Number(msg.driverUniqueRings) : undefined;
-        const captureMethod = msg.captureMethod ? String(msg.captureMethod) : undefined;
-        const summary = msg.summary as AirEscapeSummary | undefined;
+        const distanceM = boundedNumber(msg.distanceM, 0, 0, 1_000_000);
+        const enemyHits = boundedInteger(msg.enemyHits, room.sharedAircraft.enemyAirHitCount, 0, 10_000);
+        const landingSpeedKmh = msg.landingSpeedKmh !== undefined
+          ? boundedNumber(msg.landingSpeedKmh, 0, 0, 500)
+          : undefined;
+        const driverRingScore = msg.driverRingScore !== undefined
+          ? boundedInteger(msg.driverRingScore, 0, 0, 1_000_000)
+          : undefined;
+        const driverUniqueRings = msg.driverUniqueRings !== undefined
+          ? boundedInteger(msg.driverUniqueRings, 0, 0, 10_000)
+          : undefined;
+        const captureMethod = msg.captureMethod ? String(msg.captureMethod).replace(/[\\x00-\\x1f\\x7f]/g, '').slice(0, 64) : undefined;
+        let summary: AirEscapeSummary | undefined;
+        if (msg.summary && typeof msg.summary === 'object' && !Array.isArray(msg.summary)) {
+          const rawSummary = msg.summary as Record<string, unknown>;
+          summary = {
+            ...(rawSummary as unknown as AirEscapeSummary),
+            baseReward: boundedInteger(rawSummary.baseReward, 0, 0, 150_000),
+            cleanLandingBonus: boundedInteger(rawSummary.cleanLandingBonus, 0, 0, 150_000),
+            lowDamageBonus: boundedInteger(rawSummary.lowDamageBonus, 0, 0, 150_000),
+            zeroHitFlightBonus: rawSummary.zeroHitFlightBonus === undefined ? undefined : boundedInteger(rawSummary.zeroHitFlightBonus, 0, 0, 150_000),
+            controlledTouchdownBonus: rawSummary.controlledTouchdownBonus === undefined ? undefined : boundedInteger(rawSummary.controlledTouchdownBonus, 0, 0, 150_000),
+            collisionFreeGetawayBonus: rawSummary.collisionFreeGetawayBonus === undefined ? undefined : boundedInteger(rawSummary.collisionFreeGetawayBonus, 0, 0, 150_000),
+            repeatCapFactor: boundedNumber(rawSummary.repeatCapFactor, 0, 0, 1),
+            totalCashReward: boundedInteger(rawSummary.totalCashReward, 0, 0, 150_000),
+            damageTaken: boundedNumber(rawSummary.damageTaken, 0, 0, 100),
+            touchdownSpeedKmh: rawSummary.touchdownSpeedKmh === undefined ? undefined : boundedNumber(rawSummary.touchdownSpeedKmh, 0, 0, 500),
+            getawayCollisions: rawSummary.getawayCollisions === undefined ? undefined : boundedInteger(rawSummary.getawayCollisions, 0, 0, 10_000),
+            runTimeSec: rawSummary.runTimeSec === undefined ? undefined : boundedNumber(rawSummary.runTimeSec, 0, 0, 86_400),
+            styleScore: rawSummary.styleScore === undefined ? undefined : boundedInteger(rawSummary.styleScore, 0, 0, 1_000_000),
+            styleCashBonus: rawSummary.styleCashBonus === undefined ? undefined : boundedInteger(rawSummary.styleCashBonus, 0, 0, 150_000),
+            nearMissCount: rawSummary.nearMissCount === undefined ? undefined : boundedInteger(rawSummary.nearMissCount, 0, 0, 10_000),
+            pursuitsTriggeredCount: rawSummary.pursuitsTriggeredCount === undefined ? undefined : boundedInteger(rawSummary.pursuitsTriggeredCount, 0, 0, 10_000),
+            notoriety: rawSummary.notoriety === undefined ? undefined : boundedNumber(rawSummary.notoriety, 0, 0, 100),
+            kachingweTrust: rawSummary.kachingweTrust === undefined ? undefined : boundedNumber(rawSummary.kachingweTrust, 0, -100, 100),
+            joeTrust: rawSummary.joeTrust === undefined ? undefined : boundedNumber(rawSummary.joeTrust, 0, -100, 100),
+            runId: room.runId,
+            rewardAlreadyClaimed: false,
+          };
+        }
         finalizeOutcome(room, {
           status,
           winnerFaction,
