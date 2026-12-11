@@ -11,6 +11,7 @@ This change set hardens the existing engine and multiplayer boundaries without r
 - Aircraft state recovery resets a corrupted rigid-body state to a stationary grounded state rather than propagating NaN values through rendering and mission logic.
 - Invalid altitude and wind inputs use safe defaults.
 - Existing vehicle/aircraft profiles, force coefficients, handling tuning, and mission-specific physics remain unchanged.
+- Multiplayer sync and outcome callbacks are isolated from transient callback/socket exceptions so a failed network send does not abort the local simulation frame.
 
 ### Save and progression integrity
 - Save version remains **2**; no persistent schema migration is required.
