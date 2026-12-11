@@ -626,7 +626,22 @@ export function buildLilongwe2063City(
       roof.position.set(hx, hh + 0.24, hz);
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(hw + 0.25, 0.55, hd + 0.25), concreteMat);
       plinth.position.set(hx, 0.275, hz);
-      sg.add(box, roof, plinth);
+
+      // Pitched corrugated roof planes, ridge cap and rain gutters replace the flat slab silhouette.
+      const roofSlopeL = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.62, 0.18, hd + 1.0), terracottaMat);
+      roofSlopeL.position.set(hx - hw * 0.24, hh + 0.48, hz);
+      roofSlopeL.rotation.z = 0.32;
+      const roofSlopeR = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.62, 0.18, hd + 1.0), terracottaMat);
+      roofSlopeR.position.set(hx + hw * 0.24, hh + 0.48, hz);
+      roofSlopeR.rotation.z = -0.32;
+      const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, hd + 1.05, 8), steelMat);
+      ridgeCap.rotation.x = Math.PI / 2;
+      ridgeCap.position.set(hx, hh + 0.91, hz);
+      const gutterL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, hd + 1.1), steelMat);
+      gutterL.position.set(hx - hw * 0.51, hh + 0.32, hz);
+      const gutterR = gutterL.clone();
+      gutterR.position.x = hx + hw * 0.51;
+      sg.add(box, roof, plinth, roofSlopeL, roofSlopeR, ridgeCap, gutterL, gutterR);
 
       // Street-facing windows, sills and timber entrance doors break up the former blank box façades.
       const facadeZ = hz + hd / 2 + 0.075;
