@@ -62,3 +62,13 @@ A passing build verifies asset generation, loader contracts and TypeScript compa
 - Tree canopies, shrubs and grass use a lightweight instanced vertex-wind shader driven by the game clock; foliage remains instanced and does not introduce individual scene objects per leaf or blade.
 - Police/Directorate uniforms gain bone-attached tailoring accents, while the existing expression system is enabled across hero and non-hero rigs.
 - Aircraft GLB upgrades add restrained cockpit seating/instrument detail and rotor hub assemblies; the dedicated Dornier model includes its flight-deck furniture and landing gear.
+
+## Blender hero-asset production pass
+
+The build now has a Blender-authored GLB source pipeline for the highest-visibility prototypes:
+
+- `scripts/buildHeroAssets.py` builds the Malawi Police 990 double-cab 4x4, Directorate 040 traffic SUV, SA 341 Gazelle helicopter and the Lilongwe landmark set. The vehicle assets include bevelled body panels, PBR fleet materials, glazing, wheel/hub assemblies, fleet identity and lighting details. The Gazelle includes cockpit furniture, instrument displays, skids, main rotor and tail rotor pivots. The Civic Tower uses a stepped podium/shaft, curtain-wall glazing, structural fins, floor bands and rooftop plant.
+- `scripts/buildHeroAssets.mjs` invokes Blender in background mode. If Blender is unavailable on a developer workstation, the existing Three.js-generated GLBs remain as a fallback; set `BLENDER_BIN` to use a non-default Blender executable.
+- CI installs Blender and runs the authored asset pipeline before the TypeScript check and production build. Generated GLBs are build artifacts rather than committed binaries, keeping the source repository reviewable.
+
+These are bespoke, source-controlled Blender models with authored material assignments, not externally commissioned or hand-sculpted studio assets. They still require in-game art review for scale, livery placement, transparency, rotor clearance and silhouette fidelity before being treated as final production art.
