@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   AIRCRAFT_PROFILES,
+  airDensityRatio,
   createInitialFlightState,
   stepRigidBodyFlight,
   type FlightControlInput,
@@ -122,6 +123,31 @@ import { computeDriverEscapePlan, resolveEscapeActionCue } from '../src/game/esc
   const flightB = runFlight();
   assert.deepEqual(flightA, flightB, '60 Hz Dornier 228 flight step must be bit-for-bit deterministic');
   assert.ok(flightA.y > 1.5 && !flightA.grounded, 'Dornier 228 should rotate and climb after takeoff roll');
+
+  // Invalid frame deltas must be no-ops, and corrupted rigid-body values must
+  // recover to a finite grounded state rather than propagating NaN.
+  const guardedState = createInitialFlightState(3, 1.5, -20, 0.2);
+  const beforeInvalidStep = { ...guardedState };
+  const guardedInput: FlightControlInput = {
+    engineRunning: true, pitchInput: 0, rollInput: 0, yawInput: 0,
+    throttleDelta: 0, collectiveDelta: 0, manualThrottlePct: 0,
+    manualCollectivePct: null, wheelBrakeHeld: false, yawAssist: true,
+    hoverAssist: true, landingAssist: false, damageHandlingFactor: 1,
+  };
+  const guardedEnv = { groundY: 1.5, timeSec: 0, weather: 'clear' as const };
+  stepRigidBodyFlight(guardedState, AIRCRAFT_PROFILES.dornier228, guardedInput, guardedEnv, Number.NaN);
+  assert.deepEqual(guardedState, beforeInvalidStep, 'NaN dt must not mutate aircraft state');
+  stepRigidBodyFlight(guardedState, AIRCRAFT_PROFILES.dornier228, guardedInput, guardedEnv, -0.1);
+  assert.deepEqual(guardedState, beforeInvalidStep, 'Negative dt must not mutate aircraft state');
+
+  const damagedState = createInitialFlightState(Number.NaN, 40, -12, 0);
+  stepRigidBodyFlight(damagedState, AIRCRAFT_PROFILES.dornier228, guardedInput, guardedEnv, 1 / 60);
+  assert.ok(
+    [damagedState.x, damagedState.y, damagedState.z, damagedState.vx, damagedState.vy, damagedState.vz].every(Number.isFinite),
+    'Corrupted aircraft state must recover to finite values',
+  );
+  assert.equal(damagedState.grounded, true, 'Corrupted aircraft state must recover in a grounded state');
+  assert.equal(airDensityRatio(Number.NaN), 1, 'Invalid altitude must use sea-level density');
 }
 
 // 2. Per-car collision sizing & braking divergence
