@@ -1,4 +1,4 @@
-import type { PlayerRole, RunResultDetails } from '../types/game';
+import type { AirEscapeSummary, PlayerRole, RunResultDetails } from '../types/game';
 
 export interface MissionDebriefCategory {
   id: 'outcome' | 'vehicle' | 'compliance' | 'tactics' | 'civilianSafety';
@@ -72,4 +72,20 @@ export function evaluateMissionDebrief(details: RunResultDetails): MissionDebrie
         ? 'Ntchito yatha, koma pali zofooka zomwe ziyenera kukonzedwa.'
         : 'Zotsatira sizikukwanira. Unikani mmene ntchito yayendetsedwera musanayambenso.';
   return { score, grade, award, categories, summaryEn, summaryNy };
+}
+
+/** Convert a successful air escape into the same comparable operational score. */
+export function evaluateAirEscapeDebrief(summary: AirEscapeSummary): MissionDebrief {
+  return evaluateMissionDebrief({
+    reason: 'suspectEscaped',
+    stageReached: 'completed',
+    distanceM: 0,
+    enemyHits: summary.enemyHits ?? 0,
+    vehicleConditionPct: summary.vehicleConditionPct ?? 100 - clamp(summary.damageTaken, 0, 100),
+    vehicleComponents: summary.vehicleComponents,
+    offenceCount: summary.offenceCount ?? 0,
+    winnerFaction: 'driver',
+    playerRole: 'driver',
+    nearMissCount: summary.nearMissCount,
+  });
 }
