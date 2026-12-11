@@ -324,6 +324,32 @@ import {
 const _weatherBaseColor = new THREE.Color();
 const _weatherEventColor = new THREE.Color();
 
+function attachInstancedFoliageWind(material: THREE.MeshStandardMaterial, timeUniform: { value: number }): void {
+  const previousCompile = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    previousCompile.call(material, shader, renderer);
+    shader.uniforms.uZero40WindTime = timeUniform;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      '#include <common>\nuniform float uZero40WindTime;',
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+#ifdef USE_INSTANCING
+      vec3 z40WindAnchor = (instanceMatrix * vec4(position, 1.0)).xyz;
+#else
+      vec3 z40WindAnchor = position;
+#endif
+      float z40WindWeight = clamp(position.y * 0.32, 0.0, 1.0);
+      float z40Gust = sin(uZero40WindTime * 1.35 + z40WindAnchor.x * 0.045 + z40WindAnchor.z * 0.035);
+      transformed.x += z40Gust * 0.075 * z40WindWeight;
+      transformed.z += cos(uZero40WindTime * 1.1 + z40WindAnchor.x * 0.025) * 0.035 * z40WindWeight;`,
+    );
+  };
+  material.customProgramCacheKey = () => 'zero40-instanced-foliage-wind-v1';
+}
+
 export interface EngineCallbacks {
   onTelemetry: (snapshot: TelemetrySnapshot) => void;
   onRadio: (msg: RadioMessage) => void;
@@ -622,6 +648,7 @@ export class MalawiEngine {
   private weatherController = new DynamicWeatherController();
   private lastAppliedWeatherMods: WeatherVisualModifiers = this.weatherController.getVisualModifiers('clear', 'day', false);
   private weatherVfxAccum = 0;
+  private foliageWindTime = { value: 0 };
   private wildlifeSystem: WildlifeSystem | null = null;
 
   private frameId = 0;
@@ -2226,23 +2253,29 @@ export class MalawiEngine {
     const jacarandaSpots = treePositions.filter((t) => t.kind === 0);
     const mangoSpots = treePositions.filter((t) => t.kind === 2);
 
+    const msasaCanopyMat = new THREE.MeshStandardMaterial({ color: 0x557a34, roughness: 0.85 });
+    attachInstancedFoliageWind(msasaCanopyMat, this.foliageWindTime);
     const msasaCanopies = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(3.4, 1.45, 1.35, 9).translate(0, 4.15, 0),
-      new THREE.MeshStandardMaterial({ color: 0x557a34, roughness: 0.85 }),
+      msasaCanopyMat,
       Math.max(1, msasaSpots.length),
     );
     msasaCanopies.castShadow = !this.isSoftwareGl;
 
+    const jacarandaCanopyMat = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.78 });
+    attachInstancedFoliageWind(jacarandaCanopyMat, this.foliageWindTime);
     const jacarandaCanopies = new THREE.InstancedMesh(
       new THREE.DodecahedronGeometry(2.75, 1).scale(1.18, 0.68, 1.18).translate(0, 4.35, 0),
-      new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.78 }),
+      jacarandaCanopyMat,
       Math.max(1, jacarandaSpots.length),
     );
     jacarandaCanopies.castShadow = !this.isSoftwareGl;
 
+    const mangoCanopyMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.84 });
+    attachInstancedFoliageWind(mangoCanopyMat, this.foliageWindTime);
     const mangoCanopies = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(2.55, 1).scale(1.05, 0.92, 1.05).translate(0, 4.05, 0),
-      new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.84 }),
+      mangoCanopyMat,
       Math.max(1, mangoSpots.length),
     );
     mangoCanopies.castShadow = !this.isSoftwareGl;
@@ -2309,9 +2342,11 @@ export class MalawiEngine {
         understoreySpots.push({ x, y: groundHeightAt(x, z), z, scale: 0.62 + ((idx * 3 + shrub * 5) % 8) * 0.055 });
       }
     });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0x47743a, roughness: 0.92 });
+    attachInstancedFoliageWind(shrubMat, this.foliageWindTime);
     const shrubMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(0.72, 1).scale(1.0, 0.72, 1.0),
-      new THREE.MeshStandardMaterial({ color: 0x47743a, roughness: 0.92 }),
+      shrubMat,
       understoreySpots.length,
     );
     shrubMesh.castShadow = false;
@@ -2332,9 +2367,11 @@ export class MalawiEngine {
 
     const grassGeo = new THREE.ConeGeometry(0.095, 0.62, 5);
     grassGeo.translate(0, 0.31, 0);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x78934a, roughness: 0.96 });
+    attachInstancedFoliageWind(grassMat, this.foliageWindTime);
     const grassMesh = new THREE.InstancedMesh(
       grassGeo,
-      new THREE.MeshStandardMaterial({ color: 0x78934a, roughness: 0.96 }),
+      grassMat,
       understoreySpots.length * 2,
     );
     grassMesh.castShadow = false;
@@ -8515,6 +8552,7 @@ export class MalawiEngine {
 
     // Drop huge jumps caused by backgrounding/tab sleep without teleporting entities
     const frameDt = rawDt > 0.25 ? FIXED_STEP : Math.min(Math.max(rawDt, 0.001), MAX_FRAME_DT);
+    this.foliageWindTime.value = this.elapsed + frameDt;
 
     if (this.running && !this.titleOrbit && !this.showcaseActive) {
       this.pollGamepadPauseButton();
