@@ -169,8 +169,8 @@ export function PauseGameOverModal({
             <section className="mt-4 rounded-xl border border-amber-400/25 bg-[#101b20] p-3 text-left" data-testid="mission-debrief">
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-stone-400">Operational debrief</p>
-                  <p className="mt-1 text-xs text-stone-200">Mission performance</p>
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-stone-400">{language === 'en' ? 'Operational debrief' : 'Chidule cha ntchito'}</p>
+                  <p className="mt-1 text-xs text-stone-200">{language === 'en' ? 'Mission performance' : 'Mmene ntchito yayendera'}</p>
                 </div>
                 <div className="text-right">
                   <span className="font-display text-3xl font-bold text-amber-300">{debrief.grade}</span>
