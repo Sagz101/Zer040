@@ -46,7 +46,7 @@ Before merging, manually inspect:
 6. Vehicle and aircraft paint/glass in daylight, dusk, night and rain.
 7. Desktop and mobile performance, including low graphics/software fallback.
 
-A further art-production phase should replace selected high-visibility procedural hero assets with optimized custom GLB models and authored PBR texture sets. This pass improves procedural assets but does not claim that all models have been replaced by studio-grade bespoke assets.
+The generated landmark GLBs and dedicated Malawi fleet/Dornier models are authored in the project's Three.js asset pipeline, but remain prototype-quality geometry rather than studio-grade Blender assets. A later art-production phase should replace the highest-visibility prototypes with professionally modelled GLBs and authored PBR texture sets.
 
 
 ## Hero asset production phase
