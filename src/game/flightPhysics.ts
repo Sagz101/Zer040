@@ -783,8 +783,14 @@ export function stepRigidBodyFlight(
 
   // Recover a corrupted rigid-body state to a stationary ground state rather
   // than allowing a single non-finite value to poison the render/mission loop.
-  const requiredStateValues = [state.x, state.y, state.z, state.vx, state.vy, state.vz, state.heading];
-  if (!requiredStateValues.every(Number.isFinite) || !Number.isFinite(env.groundY)) {
+  const requiredStateValues = [
+    state.x, state.y, state.z, state.vx, state.vy, state.vz, state.heading,
+    state.pitch, state.roll, state.pitchRate, state.rollRate, state.yawRate,
+    state.pitchTrimRad, state.throttlePct, state.collectivePct, state.gearCompression,
+    state.cargoLoadKg, state.airspeedMs, state.forwardSpeedMs, state.verticalSpeedMs,
+    state.hoverDriftMs, state.stallRatio, state.windSpeedMs, state.lastTouchdownSinkMs,
+  ];
+  if (!requiredStateValues.every(Number.isFinite) || !Number.isFinite(env.groundY) || !Number.isFinite(env.timeSec)) {
     state.x = Number.isFinite(state.x) ? state.x : 0;
     state.y = Number.isFinite(env.groundY) ? env.groundY : 0;
     state.z = Number.isFinite(state.z) ? state.z : 0;
@@ -797,6 +803,13 @@ export function stepRigidBodyFlight(
     state.pitchRate = 0;
     state.rollRate = 0;
     state.yawRate = 0;
+    state.pitchTrimRad = 0;
+    state.throttlePct = 0;
+    state.collectivePct = 0;
+    state.gearCompression = 0;
+    state.cargoLoadKg = 0;
+    state.windSpeedMs = 0;
+    state.lastTouchdownSinkMs = 0;
     state.grounded = true;
     state.airspeedMs = 0;
     state.forwardSpeedMs = 0;
@@ -807,6 +820,18 @@ export function stepRigidBodyFlight(
     state.descentRateWarning = false;
     return;
   }
+
+  input = {
+    ...input,
+    pitchInput: clamp(input.pitchInput, -1, 1),
+    rollInput: clamp(input.rollInput, -1, 1),
+    yawInput: clamp(input.yawInput, -1, 1),
+    throttleDelta: clamp(input.throttleDelta, -1, 1),
+    collectiveDelta: clamp(input.collectiveDelta, -1, 1),
+    manualThrottlePct: input.manualThrottlePct === null ? null : clamp(input.manualThrottlePct, 0, 100),
+    manualCollectivePct: input.manualCollectivePct === null ? null : clamp(input.manualCollectivePct, 0, 100),
+    damageHandlingFactor: clamp(input.damageHandlingFactor, 0.45, 1),
+  };
 
   const totalMass = profile.emptyMassKg + clamp(state.cargoLoadKg, 0, profile.maxCargoKg);
   const weightN = totalMass * profile.gravityMs2;
