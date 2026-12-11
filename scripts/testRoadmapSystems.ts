@@ -16,6 +16,6 @@ const previous={x:0,y:0,z:0,heading:0,speed:20,steer:0,health:100};
 assert.equal(validatePlayerMotion({x:1,z:0},previous).accepted,true);
 assert.equal(validatePlayerMotion({x:100,z:0},previous).accepted,false);
 assert.equal(validatePlayerMotion({x:Number.NaN},previous).accepted,false);
-assert.equal(validateOutcomeAuthority('police','victory','law'),true);assert.equal(validateOutcomeAuthority('driver','victory','law'),false);
+assert.equal(validateOutcomeAuthority('police','victory','law'),true);assert.equal(validateOutcomeAuthority('driver','victory','law'),false);assert.equal(validateOutcomeAuthority('driverPilot','failed','law'),true);
 assert.equal(computeServerReward('victory','coopEscape'),60000);assert.equal(computeServerReward('failed','coopEscape'),0);
 console.log('[OK] Roadmap systems and multiplayer validation rules verified');
