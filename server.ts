@@ -26,10 +26,36 @@ const GRACE_PERIOD_MS = 30_000;
 interface SocketMeta {
   playerId: string;
   roomCode: string | null;
+  messageWindowStartedAt: number;
+  messageCount: number;
 }
 
 interface InternalRoom extends CoopRoomState {
   sockets: Map<string, WebSocket>;
+  authTokens: Map<string, string>;
+}
+
+const MAX_WS_MESSAGE_BYTES = 32 * 1024;
+const MAX_MESSAGES_PER_SECOND = 45;
+
+function boundedNumber(raw: unknown, fallback: number, min: number, max: number): number {
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+}
+
+function isValidSessionToken(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^[a-f0-9]{64}$/.test(raw);
+}
+
+function createPlayerCredentials(): { playerId: string; sessionToken: string } {
+  return { playerId: crypto.randomUUID(), sessionToken: crypto.randomBytes(32).toString('hex') };
+}
+
+function sessionTokenMatches(expected: string | undefined, received: unknown): boolean {
+  if (!expected || !isValidSessionToken(received)) return false;
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(received, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 const rooms = new Map<string, InternalRoom>();
@@ -378,7 +404,7 @@ async function startServer() {
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_WS_MESSAGE_BYTES });
 
   const broadcastPublicRooms = () => {
     const payload = JSON.stringify({ type: 'publicRooms', rooms: getPublicRoomSummaries() });
@@ -391,22 +417,32 @@ async function startServer() {
   };
 
   wss.on('connection', (ws) => {
-    socketMeta.set(ws, { playerId: '', roomCode: null });
+    socketMeta.set(ws, { playerId: '', roomCode: null, messageWindowStartedAt: Date.now(), messageCount: 0 });
 
     ws.on('message', (raw) => {
+      const meta = socketMeta.get(ws);
+      if (!meta) return;
+      const now = Date.now();
+      if (now - meta.messageWindowStartedAt >= 1000) {
+        meta.messageWindowStartedAt = now;
+        meta.messageCount = 0;
+      }
+      meta.messageCount += 1;
+      if (meta.messageCount > MAX_MESSAGES_PER_SECOND) {
+        ws.close(1008, 'Message rate limit exceeded');
+        return;
+      }
+
       let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(String(raw));
+        const parsed: unknown = JSON.parse(String(raw));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+        msg = parsed as Record<string, unknown>;
       } catch {
         return;
       }
 
       const type = String(msg.type || '');
-      const playerId = String(msg.playerId || '');
-      if (!playerId) return;
-
-      const meta = socketMeta.get(ws)!;
-      meta.playerId = playerId;
 
       if (type === 'listRooms') {
         sendTo(ws, { type: 'publicRooms', rooms: getPublicRoomSummaries() });
@@ -414,6 +450,9 @@ async function startServer() {
       }
 
       if (type === 'createRoom') {
+        if (meta.playerId) return;
+        const credentials = createPlayerCredentials();
+        const playerId = credentials.playerId;
         const rawMode = String(msg.mode || 'coopEscape');
         const mode: CoopRoomState['mode'] =
           rawMode === 'coopConvoy'
@@ -478,15 +517,18 @@ async function startServer() {
           outcome: null,
           updatedAt: Date.now(),
           sockets: new Map([[playerId, ws]]),
+          authTokens: new Map([[playerId, credentials.sessionToken]]),
         };
         rooms.set(code, room);
+        meta.playerId = playerId;
         meta.roomCode = code;
-        sendTo(ws, { type: 'joined', slot: 1, room: serializeRoom(room) });
+        sendTo(ws, { type: 'joined', playerId, sessionToken: credentials.sessionToken, slot: 1, room: serializeRoom(room) });
         if (isPublic) broadcastPublicRooms();
         return;
       }
 
       if (type === 'joinRoom' || type === 'rejoinRoom') {
+        if (meta.playerId) return;
         const code = sanitizeRoomCode(msg.code);
         const name = sanitizeCallsign(msg.name, 'Player');
         if (!code) {
@@ -499,16 +541,28 @@ async function startServer() {
           return;
         }
 
-        const existing = room.players.find((p) => p.playerId === playerId);
-        if (existing) {
+        if (type === 'rejoinRoom') {
+          const requestedId = typeof msg.playerId === 'string' ? msg.playerId : '';
+          const existing = room.players.find((p) => p.playerId === requestedId);
+          const storedToken = room.authTokens.get(requestedId);
+          if (!existing || !sessionTokenMatches(storedToken, msg.sessionToken)) {
+            sendTo(ws, { type: 'error', message: 'This multiplayer session has expired. Rejoin using a new room invitation.' });
+            return;
+          }
+          const credentials = createPlayerCredentials();
+          room.authTokens.set(requestedId, credentials.sessionToken);
           existing.connected = true;
           existing.graceExpiresAt = null;
-          room.sockets.set(playerId, ws);
+          room.sockets.set(requestedId, ws);
+          meta.playerId = requestedId;
           meta.roomCode = code;
-          sendTo(ws, { type: 'joined', slot: existing.slot, room: serializeRoom(room) });
+          sendTo(ws, { type: 'joined', playerId: requestedId, sessionToken: credentials.sessionToken, slot: existing.slot, room: serializeRoom(room) });
           broadcastRoom(room, 'roomState');
           return;
         }
+
+        const credentials = createPlayerCredentials();
+        const playerId = credentials.playerId;
 
         const maxPlayers = room.mode === 'onlinePursuit' ? 3 : 2;
         if (room.players.length >= maxPlayers) {
@@ -523,13 +577,16 @@ async function startServer() {
             });
             return;
           }
+          room.authTokens.delete(expired.playerId);
           expired.playerId = playerId;
           expired.name = sanitizeCallsign(name, `Player ${expired.slot}`);
           expired.connected = true;
           expired.graceExpiresAt = null;
           room.sockets.set(playerId, ws);
+          room.authTokens.set(playerId, credentials.sessionToken);
+          meta.playerId = playerId;
           meta.roomCode = code;
-          sendTo(ws, { type: 'joined', slot: expired.slot, room: serializeRoom(room) });
+          sendTo(ws, { type: 'joined', playerId, sessionToken: credentials.sessionToken, slot: expired.slot, room: serializeRoom(room) });
           broadcastRoom(room, 'roomState');
           return;
         }
@@ -551,16 +608,21 @@ async function startServer() {
         const joinedPlayer = makeDefaultPlayer(nextSlot, playerId, name, room.mode, forcedRole);
         room.players.push(joinedPlayer);
         room.sockets.set(playerId, ws);
+        room.authTokens.set(playerId, credentials.sessionToken);
+        meta.playerId = playerId;
         meta.roomCode = code;
-        sendTo(ws, { type: 'joined', slot: nextSlot, room: serializeRoom(room) });
+        sendTo(ws, { type: 'joined', playerId, sessionToken: credentials.sessionToken, slot: nextSlot, room: serializeRoom(room) });
         broadcastRoom(room, 'roomState');
         if (room.isPublic) broadcastPublicRooms();
         return;
       }
 
-      const code = String(msg.code || meta.roomCode || '').toUpperCase();
-      const room = rooms.get(code);
-      if (!room) return;
+      // A WebSocket is bound to one server-issued player identity. Ignore client-supplied
+      // playerId/code fields after admission and reject superseded reconnect sockets.
+      const playerId = meta.playerId;
+      if (!playerId || !meta.roomCode) return;
+      const room = rooms.get(meta.roomCode);
+      if (!room || room.sockets.get(playerId) !== ws) return;
       const player = room.players.find((p) => p.playerId === playerId);
       if (!player) return;
 
@@ -689,6 +751,8 @@ async function startServer() {
 
       if (type === 'leaveRoom') {
         room.sockets.delete(playerId);
+        room.authTokens.delete(playerId);
+        meta.playerId = '';
         meta.roomCode = null;
         if (room.phase === 'lobby') {
           room.players = room.players.filter((p) => p.playerId !== playerId);
@@ -973,7 +1037,8 @@ async function startServer() {
       const room = rooms.get(meta.roomCode);
       if (!room) return;
       const currentSock = room.sockets.get(meta.playerId);
-      if (currentSock === ws) room.sockets.delete(meta.playerId);
+      if (currentSock !== ws) return;
+      room.sockets.delete(meta.playerId);
 
       const player = room.players.find((p) => p.playerId === meta.playerId);
       if (!player) return;
