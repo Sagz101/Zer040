@@ -85,10 +85,11 @@ function sanitizeRoomCode(raw: unknown): string | null {
 function generateCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
-  for (let i = 0; i < 5; i++) {
-    out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return rooms.has(out) ? generateCode() : out;
+  do {
+    out = '';
+    for (let i = 0; i < 5; i++) out += alphabet[crypto.randomInt(alphabet.length)];
+  } while (rooms.has(out));
+  return out;
 }
 
 function defaultRoleForSlot(
@@ -459,6 +460,10 @@ async function startServer() {
 
       if (type === 'createRoom') {
         if (meta.playerId) return;
+        if (rooms.size >= 250) {
+          sendTo(ws, { type: 'error', message: 'Room capacity reached. Please try again shortly.' });
+          return;
+        }
         const credentials = createPlayerCredentials();
         const playerId = credentials.playerId;
         const rawMode = String(msg.mode || 'coopEscape');
