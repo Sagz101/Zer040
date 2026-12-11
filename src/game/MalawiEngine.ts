@@ -2298,6 +2298,64 @@ export class MalawiEngine {
     mangoCanopies.computeBoundingSphere();
     this.scene.add(trunks, msasaCanopies, jacarandaCanopies, mangoCanopies);
 
+    // Low understorey adds depth to roadside verges without increasing per-object draw calls.
+    const understoreySpots: Array<{ x: number; y: number; z: number; scale: number }> = [];
+    treePositions.forEach((tree, idx) => {
+      for (let shrub = 0; shrub < 3; shrub++) {
+        const angle = idx * 1.71 + shrub * 2.094;
+        const radius = 2.2 + ((idx + shrub * 7) % 9) * 0.18;
+        const x = tree.x + Math.cos(angle) * radius;
+        const z = tree.z + Math.sin(angle) * radius;
+        understoreySpots.push({ x, y: groundHeightAt(x, z), z, scale: 0.62 + ((idx * 3 + shrub * 5) % 8) * 0.055 });
+      }
+    });
+    const shrubMesh = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(0.72, 1).scale(1.0, 0.72, 1.0),
+      new THREE.MeshStandardMaterial({ color: 0x47743a, roughness: 0.92 }),
+      understoreySpots.length,
+    );
+    shrubMesh.castShadow = false;
+    shrubMesh.receiveShadow = false;
+    understoreySpots.forEach((spot, i) => {
+      _dummy.position.set(spot.x, spot.y + 0.42 * spot.scale, spot.z);
+      _dummy.rotation.set(0, i * 0.73, 0);
+      _dummy.scale.setScalar(spot.scale);
+      _dummy.updateMatrix();
+      shrubMesh.setMatrixAt(i, _dummy.matrix);
+      _color.setHSL(0.27 + (i % 5) * 0.012, 0.42, 0.25 + (i % 4) * 0.025);
+      shrubMesh.setColorAt(i, _color);
+    });
+    shrubMesh.instanceMatrix.needsUpdate = true;
+    if (shrubMesh.instanceColor) shrubMesh.instanceColor.needsUpdate = true;
+    shrubMesh.computeBoundingSphere();
+    this.scene.add(shrubMesh);
+
+    const grassGeo = new THREE.ConeGeometry(0.095, 0.62, 5);
+    grassGeo.translate(0, 0.31, 0);
+    const grassMesh = new THREE.InstancedMesh(
+      grassGeo,
+      new THREE.MeshStandardMaterial({ color: 0x78934a, roughness: 0.96 }),
+      understoreySpots.length * 2,
+    );
+    grassMesh.castShadow = false;
+    grassMesh.receiveShadow = false;
+    understoreySpots.forEach((spot, i) => {
+      for (let blade = 0; blade < 2; blade++) {
+        const index = i * 2 + blade;
+        _dummy.position.set(spot.x + (blade ? 0.22 : -0.18), spot.y, spot.z + (blade ? -0.16 : 0.2));
+        _dummy.rotation.set(0, i * 0.91 + blade * 1.3, blade ? 0.12 : -0.08);
+        _dummy.scale.setScalar(0.72 + (i % 4) * 0.08);
+        _dummy.updateMatrix();
+        grassMesh.setMatrixAt(index, _dummy.matrix);
+        _color.setHSL(0.23 + (i % 6) * 0.01, 0.38, 0.34 + (i % 4) * 0.035);
+        grassMesh.setColorAt(index, _color);
+      }
+    });
+    grassMesh.instanceMatrix.needsUpdate = true;
+    if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+    grassMesh.computeBoundingSphere();
+    this.scene.add(grassMesh);
+
     // 10B. Instanced Roadside Street Furniture (Power Poles, Waste Bins & Telecom Kiosks)
     const propSpots: Array<{ x: number; y: number; z: number; side: number }> = [];
     for (let pz = 395; pz >= -210; pz -= 36) {
