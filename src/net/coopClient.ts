@@ -193,6 +193,9 @@ export class CoopClient {
     this.lastRoom = null;
     try {
       sessionStorage.removeItem(SESSION_ROOM_KEY);
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      sessionStorage.removeItem(SESSION_PID_KEY);
+      this.sessionToken = null;
     } catch {
       // ignore
     }
