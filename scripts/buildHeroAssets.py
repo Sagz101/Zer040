@@ -22,7 +22,6 @@ def mat(name, color, metallic=0.0, roughness=0.5, alpha=1.0, emission=None):
     bs.inputs["Roughness"].default_value = roughness
     if alpha < 1:
         m.blend_method = "BLEND"
-        m.use_screen_refraction = True
         bs.inputs["Alpha"].default_value = alpha
     if emission:
         bs.inputs["Emission Color"].default_value = (*emission, 1)
@@ -280,14 +279,14 @@ def make_landmarks():
     cube("Ministry glass entrance",(0,-8.1,2.6),(8,0.25,4.8),ARCHGLASS,0.04,ministry)
     for side in (-1,1):
         cube("Ministry wing",(side*17,0,2.4),(8,13,4.8),CONCRETE,0.14,ministry)
-    hangar=bpy.data.objects.new("chisamba_hangar",None); bpy.data.objects.link(hangar); hangar.parent=root
+    hangar=bpy.data.objects.new("chisamba_hangar",None); bpy.context.collection.objects.link(hangar); hangar.parent=root
     cube("Hangar apron",(0,0,0.12),(40,32,0.24),ROOF,0.05,hangar)
     cube("Hangar shell",(0,0,6),(30,20,12),LIMESTONE,0.16,hangar)
     cube("Hangar roof",(0,0,12.2),(31,21,0.5),ROOF,0.12,hangar)
     cube("Hangar sliding doors",(0,-10.15,5.4),(18,0.18,10.4),ARCHMETAL,0.05,hangar)
     for x in range(-8,9,2):
         cube("Hangar door rib",(x,-10.27,5.4),(0.08,0.06,10.1),ALLOY,0.01,hangar)
-    terminal=bpy.data.objects.new("waterfront_terminal",None); bpy.data.objects.link(terminal); terminal.parent=root
+    terminal=bpy.data.objects.new("waterfront_terminal",None); bpy.context.collection.objects.link(terminal); terminal.parent=root
     cube("Terminal podium",(0,0,0.65),(32,20,1.3),CONCRETE,0.12,terminal)
     cube("Terminal glass hall",(0,0,4.5),(28,16,7.4),ARCHGLASS,0.12,terminal)
     cube("Terminal roof canopy",(0,0,8.5),(32,19,0.6),ROOF,0.12,terminal)
@@ -299,7 +298,7 @@ def export_asset(name, builder):
     clear_scene()
     root=builder()
     bpy.ops.object.select_all(action="DESELECT")
-    root.select_set(True)
+    bpy.ops.object.select_all(action='SELECT')
     bpy.context.view_layer.objects.active=root
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT,name+".glb"), export_format="GLB", use_selection=True, export_apply=True)
     print("Exported Blender hero asset:",name)
