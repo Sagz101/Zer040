@@ -599,6 +599,15 @@ function buildDornier228Glb() {
   noseCone.position.set(0, 1.28, -5.45);
   bodyTilt.add(fuselage, stripe, cockpitDeck, cockpitGlass, cockpitRoof, noseCone);
 
+
+  const pilotSeatMount = new THREE.Group();
+  pilotSeatMount.name = 'pilotSeatMount';
+  pilotSeatMount.position.set(0.32, 1.25, -4.25);
+  const copilotSeatMount = new THREE.Group();
+  copilotSeatMount.name = 'copilotSeatMount';
+  copilotSeatMount.position.set(-0.32, 1.25, -4.25);
+  bodyTilt.add(pilotSeatMount, copilotSeatMount);
+
   // Two-seat flight deck: upholstered seats, instrument coaming, avionics stack and dual control yokes.
   const seatMat = new THREE.MeshStandardMaterial({ name: 'dornier_seat_fabric', color: 0x26333a, roughness: 0.88 });
   const panelMat = new THREE.MeshStandardMaterial({ name: 'dornier_instrument_panel', color: 0x151d23, roughness: 0.72, metalness: 0.18 });
@@ -632,13 +641,6 @@ function buildDornier228Glb() {
     bodyTilt.add(yoke);
   }
 
-  const pilotSeatMount = new THREE.Group();
-  pilotSeatMount.name = 'pilotSeatMount';
-  pilotSeatMount.position.set(0.32, 1.25, -4.25);
-  const copilotSeatMount = new THREE.Group();
-  copilotSeatMount.name = 'copilotSeatMount';
-  copilotSeatMount.position.set(-0.32, 1.25, -4.25);
-  bodyTilt.add(pilotSeatMount, copilotSeatMount);
 
   const cabinDoorPivot = new THREE.Group();
   cabinDoorPivot.name = 'cabinDoorPivot';
