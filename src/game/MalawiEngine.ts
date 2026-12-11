@@ -3582,7 +3582,7 @@ export class MalawiEngine {
   }
 
   private applyLoadedAircraftGlbs(bundle: GlbAssetBundle): void {
-    if (bundle.scenes.regional_turboprop) {
+    if (bundle.scenes.dornier_228 || bundle.scenes.regional_turboprop) {
       upgradeDornier228WithGlb(this.dornierRig, bundle, this.textures);
     }
     if (bundle.scenes.heli_light) {
@@ -3610,6 +3610,33 @@ export class MalawiEngine {
         rig.flaps = anim.flaps;
         rig.landingGears = anim.landingGears;
       }
+    }
+  }
+
+
+  private attachLandmarkGlbs(bundle: GlbAssetBundle): void {
+    const source = bundle.scenes.lilongwe_landmarks;
+    if (!source || !this.cityWorld) return;
+    const placements: Array<{ name: string; sector: CitySectorId; x: number; z: number; heading?: number }> = [
+      { name: 'civic_tower', sector: 'capitalCentre', x: -44, z: 210 },
+      { name: 'ministry_complex', sector: 'capitalCentre', x: -62, z: 260, heading: Math.PI },
+      { name: 'chisamba_hangar', sector: 'airstripConnector', x: -42, z: -455 },
+      { name: 'waterfront_terminal', sector: 'eastbank', x: 126, z: -72, heading: Math.PI },
+    ];
+    for (const placement of placements) {
+      const modelSource = source.getObjectByName(placement.name);
+      if (!modelSource) continue;
+      const model = modelSource.clone(true);
+      model.name = 'glb_landmark_' + placement.name;
+      model.position.set(placement.x, 0, placement.z);
+      model.rotation.y = placement.heading ?? 0;
+      model.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = !this.isSoftwareGl;
+        mesh.receiveShadow = true;
+      });
+      this.cityWorld.getSector(placement.sector).add(model);
     }
   }
 
@@ -3682,6 +3709,10 @@ export class MalawiEngine {
       'car_pickup',
       'car_muscle',
       'car_ranger_4x4',
+      'police_990',
+      'directorate_040',
+      'dornier_228',
+      'lilongwe_landmarks',
     ]);
     if (this.gameMode === 'career' && this.careerLevel >= 4) {
       starterKeys.add('regional_turboprop');
@@ -3698,6 +3729,7 @@ export class MalawiEngine {
 
     this.upgradeAllTrafficAndPoliceWithBundle(bundle);
     this.applyLoadedAircraftGlbs(bundle);
+    this.attachLandmarkGlbs(bundle);
   }
 
   public setGraphicsPreset(preset: GraphicsPreset): void {
