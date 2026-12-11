@@ -89,6 +89,23 @@ import { computeDriverEscapePlan, resolveEscapeActionCue } from '../src/game/esc
   const suvB = runGround('car_suv');
   assert.deepEqual(suvA, suvB, '60 Hz ground kinematic step must be bit-for-bit deterministic for car_suv');
 
+  const parkedState: DeterministicGroundKinematicState = {
+    x: 2, z: 350, heading: 0.1, speed: 0, steerSmoothed: 0, hitCount: 0,
+  };
+  const invalidDtResult = stepDeterministicGroundKinematic(
+    parkedState, { accel: 1, steer: 0, brake: false, boost: false },
+    Number.NaN, [], surfaceFn, 'car_gt3',
+  );
+  assert.deepEqual(invalidDtResult, parkedState, 'Invalid ground frame delta must be a no-op');
+  const guardedGroundResult = stepDeterministicGroundKinematic(
+    parkedState, { accel: Number.NaN, steer: Number.NaN, brake: false, boost: false },
+    dt, [], surfaceFn, 'car_gt3',
+  );
+  assert.ok(
+    [guardedGroundResult.x, guardedGroundResult.z, guardedGroundResult.heading, guardedGroundResult.speed, guardedGroundResult.steerSmoothed].every(Number.isFinite),
+    'Non-finite ground controls must not corrupt vehicle state',
+  );
+
   const runFlight = () => {
     const state = createInitialFlightState(0, 1.5, -450, 0);
     const profile = AIRCRAFT_PROFILES.dornier228;
