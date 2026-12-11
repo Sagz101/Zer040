@@ -719,7 +719,8 @@ export function createInitialFlightState(x = 0, y = 0, z = 0, heading = 0): Flig
  * Exponential standard-atmosphere density ratio (1.0 at sea level, ~0.95 at 450m, ~0.88 at 1100m).
  */
 export function airDensityRatio(altitudeM: number): number {
-  return Math.exp(-Math.max(0, altitudeM) / 8500);
+  const safeAltitude = Number.isFinite(altitudeM) ? Math.max(0, altitudeM) : 0;
+  return Math.exp(-safeAltitude / 8500);
 }
 
 /**
@@ -779,6 +780,34 @@ export function stepRigidBodyFlight(
   // integration to corrupt every downstream aircraft state value.
   if (!Number.isFinite(dt) || dt <= 0) return;
   const safeDt = Math.min(dt, 0.05);
+
+  // Recover a corrupted rigid-body state to a stationary ground state rather
+  // than allowing a single non-finite value to poison the render/mission loop.
+  const requiredStateValues = [state.x, state.y, state.z, state.vx, state.vy, state.vz, state.heading];
+  if (!requiredStateValues.every(Number.isFinite) || !Number.isFinite(env.groundY)) {
+    state.x = Number.isFinite(state.x) ? state.x : 0;
+    state.y = Number.isFinite(env.groundY) ? env.groundY : 0;
+    state.z = Number.isFinite(state.z) ? state.z : 0;
+    state.vx = 0;
+    state.vy = 0;
+    state.vz = 0;
+    state.heading = Number.isFinite(state.heading) ? state.heading : 0;
+    state.pitch = 0;
+    state.roll = 0;
+    state.pitchRate = 0;
+    state.rollRate = 0;
+    state.yawRate = 0;
+    state.grounded = true;
+    state.airspeedMs = 0;
+    state.forwardSpeedMs = 0;
+    state.verticalSpeedMs = 0;
+    state.hoverDriftMs = 0;
+    state.stallRatio = 0;
+    state.stallWarning = false;
+    state.descentRateWarning = false;
+    return;
+  }
+
   const totalMass = profile.emptyMassKg + clamp(state.cargoLoadKg, 0, profile.maxCargoKg);
   const weightN = totalMass * profile.gravityMs2;
   const rho = airDensityRatio(state.y);
