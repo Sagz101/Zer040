@@ -814,6 +814,39 @@ export function buildAnatomicalCharacterRig(opts: CharacterBuildOpts): PlayerCha
   skinnedMesh.bind(skeleton);
   root.add(skinnedMesh);
 
+  // Uniform tailoring details are attached to animated bones, so cuffs and shoulder tabs follow movement.
+  if (opts.outfitKind === 'police' || opts.outfitKind === 'directorate') {
+    const trimMat = new THREE.MeshStandardMaterial({ color: opts.accentHex, roughness: 0.62, metalness: 0.12 });
+    const badgeMat = new THREE.MeshStandardMaterial({ color: opts.badgeHex, roughness: 0.34, metalness: 0.52 });
+    const shoulderGeo = new THREE.BoxGeometry(0.13, 0.026, 0.09);
+    const pocketGeo = new THREE.BoxGeometry(0.09, 0.12, 0.035);
+    const pouchGeo = new THREE.BoxGeometry(0.095, 0.12, 0.085);
+    const cuffGeo = new THREE.CylinderGeometry(0.071, 0.071, 0.045, 10);
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(shoulderGeo, trimMat);
+      shoulder.position.set(side * 0.16, 0.14, -0.005);
+      shoulder.userData.sharedGeo = true;
+      skelParts.chest.add(shoulder);
+      const pocket = new THREE.Mesh(pocketGeo, trimMat);
+      pocket.position.set(side * 0.115, -0.065, -0.19);
+      pocket.userData.sharedGeo = true;
+      skelParts.chest.add(pocket);
+      const pouch = new THREE.Mesh(pouchGeo, trimMat);
+      pouch.position.set(side * 0.17, -0.015, 0.035);
+      pouch.userData.sharedGeo = true;
+      skelParts.hips.add(pouch);
+      const cuff = new THREE.Mesh(cuffGeo, badgeMat);
+      cuff.position.set(0, -0.2, 0);
+      cuff.userData.sharedGeo = true;
+      if (side < 0) skelParts.forearmL.add(cuff);
+      else skelParts.forearmR.add(cuff);
+    }
+    const chestBadge = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.025), badgeMat);
+    chestBadge.position.set(0.13, 0.035, -0.19);
+    chestBadge.userData.sharedGeo = true;
+    skelParts.chest.add(chestBadge);
+  }
+
   const shadowDisc = new THREE.Mesh(SHARED_CHAR_SHADOW_GEO, SHARED_CHAR_SHADOW_MAT);
   shadowDisc.userData.sharedGeo = true;
   shadowDisc.userData.sharedMat = true;
