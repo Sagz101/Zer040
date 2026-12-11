@@ -181,7 +181,7 @@ export function PauseGameOverModal({
                 {debrief.categories.map((category) => (
                   <div key={category.id}>
                     <div className="mb-1 flex justify-between text-[10px] text-stone-300">
-                      <span>{category.label}</span>
+                      <span>{language === 'en' ? category.labelEn : category.labelNy}</span>
                       <span className="font-mono-tabular">{category.score}/{category.maxScore}</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
@@ -190,7 +190,7 @@ export function PauseGameOverModal({
                   </div>
                 ))}
               </div>
-              <p className="mt-3 text-[10px] leading-relaxed text-stone-400">{debrief.summary}</p>
+              <p className="mt-3 text-[10px] leading-relaxed text-stone-400">{language === 'en' ? debrief.summaryEn : debrief.summaryNy}</p>
             </section>
           )}
 
