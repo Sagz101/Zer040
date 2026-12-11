@@ -58,3 +58,7 @@ A further art-production phase should replace selected high-visibility procedura
 - GLB generation runs before both development and production builds, placing generated files in Vite's public asset directory without checking generated binaries into source control.
 
 A passing build verifies asset generation, loader contracts and TypeScript compatibility; it does not replace visual review of placement, model scale, glass appearance or cockpit/gear alignment.
+
+- Tree canopies, shrubs and grass use a lightweight instanced vertex-wind shader driven by the game clock; foliage remains instanced and does not introduce individual scene objects per leaf or blade.
+- Police/Directorate uniforms gain bone-attached tailoring accents, while the existing expression system is enabled across hero and non-hero rigs.
+- Aircraft GLB upgrades add restrained cockpit seating/instrument detail and rotor hub assemblies; the dedicated Dornier model includes its flight-deck furniture and landing gear.
