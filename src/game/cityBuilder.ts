@@ -578,6 +578,22 @@ export function buildLilongwe2063City(
       roughness: 0.7,
     });
 
+    const houseWindowFrameMat = new THREE.MeshStandardMaterial({
+      color: 0xf1e8d8,
+      roughness: 0.72,
+    });
+    const houseWindowGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x17394a,
+      roughness: 0.16,
+      metalness: 0.48,
+      emissive: 0x071c2b,
+      emissiveIntensity: 0.16,
+    });
+    const houseDoorMat = new THREE.MeshStandardMaterial({
+      color: 0x563923,
+      roughness: 0.78,
+    });
+
     const houses: Array<[number, number, number, number, number]> = [
       [-38, 434, 11, 4.2, 8],
       [-22, 436, 11, 4.0, 8],
@@ -610,6 +626,25 @@ export function buildLilongwe2063City(
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(hw + 0.25, 0.55, hd + 0.25), concreteMat);
       plinth.position.set(hx, 0.275, hz);
       sg.add(box, roof, plinth);
+
+      // Street-facing windows, sills and timber entrance doors break up the former blank box façades.
+      const facadeZ = hz + hd / 2 + 0.075;
+      for (const side of [-1, 1]) {
+        const wx = hx + side * hw * 0.245;
+        const wy = Math.min(hh - 1.15, Math.max(1.8, hh * 0.56));
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.96, 0.13), houseWindowFrameMat);
+        frame.position.set(wx, wy, facadeZ);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.69, 0.075), houseWindowGlassMat);
+        pane.position.set(wx, wy + 0.015, facadeZ + 0.085);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.12, 0.22), houseWindowFrameMat);
+        sill.position.set(wx, wy - 0.53, facadeZ + 0.045);
+        sg.add(frame, pane, sill);
+      }
+      const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(0.98, 2.05, 0.15), houseDoorMat);
+      frontDoor.position.set(hx, 1.08, facadeZ + 0.04);
+      const doorLintel = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.16, 0.22), houseWindowFrameMat);
+      doorLintel.position.set(hx, 2.16, facadeZ + 0.045);
+      sg.add(frontDoor, doorLintel);
 
       // Local compound detail: rooftop water tank, satellite dish & compound yard wall
       if (Math.abs(hx) > 30) {
