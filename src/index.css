@@ -124,7 +124,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   background: rgba(3, 8, 12, .88);
   backdrop-filter: blur(12px);
 }
-[data-ui-screen="garage"] > div:nth-child(2) {
+[data-ui-screen="garage"] > div {
   border-color: rgba(242,181,68,.24);
   border-radius: 20px;
   background:
@@ -163,8 +163,8 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 @media (max-width: 640px) {
   [data-ui-screen="title-home"] { background-image: linear-gradient(90deg, rgba(5,11,15,.84), rgba(5,11,15,.24)), linear-gradient(0deg, rgba(5,11,15,.78), transparent 75%); }
   [data-ui-screen="garage"] { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
-  [data-ui-screen="garage"] > div:nth-child(2) { max-height: 96vh; border-radius: 15px; }
-  [data-ui-screen="garage"] > div:nth-child(2) > div:nth-child(2) { padding: 12px; }
+  [data-ui-screen="garage"] > div { max-height: 96vh; border-radius: 15px; }
+  [data-ui-screen="garage"] > div > div:nth-child(2) { padding: 12px; }
   [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] { border-radius: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
