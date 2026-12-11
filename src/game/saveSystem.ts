@@ -642,10 +642,11 @@ export function loadSaveFromStorage(): { save: Zero40SaveV2; recovered: boolean 
 export function persistSaveToStorage(save: Zero40SaveV2): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(SAVE_KEY_V2, JSON.stringify(save));
+    const safeSave = sanitizeLoadedSave(save);
+    localStorage.setItem(SAVE_KEY_V2, JSON.stringify(safeSave));
     // Mirror legacy keys cleanly so existing quick scripts remain compatible
-    localStorage.setItem(LEGACY_PROGRESS_KEY, JSON.stringify(save.progress));
-    localStorage.setItem(LEGACY_ASSISTS_KEY, JSON.stringify(save.assists));
+    localStorage.setItem(LEGACY_PROGRESS_KEY, JSON.stringify(safeSave.progress));
+    localStorage.setItem(LEGACY_ASSISTS_KEY, JSON.stringify(safeSave.assists));
   } catch {
     // Ignore storage quota errors cleanly
   }
@@ -675,9 +676,15 @@ export function advanceAchievement(
   const def = ACHIEVEMENTS.find((a) => a.id === achievementId);
   if (!def) return { save, newlyUnlocked: [], rewardCash: 0 };
 
-  const cur = save.achievements[achievementId] || { progress: 0, unlocked: false };
+  if (!Number.isFinite(value)) return { save, newlyUnlocked: [], rewardCash: 0 };
+  const stored = save.achievements[achievementId] || { progress: 0, unlocked: false };
+  const cur = {
+    ...stored,
+    progress: finiteRange(stored.progress, 0, 0, def.target),
+  };
+  const safeValue = finiteRange(value, 0, 0, 1_000_000_000);
   const nextVal =
-    mode === 'increment' ? cur.progress + value : Math.max(cur.progress, value);
+    mode === 'increment' ? cur.progress + safeValue : Math.max(cur.progress, safeValue);
   const clamped = Math.min(def.target, Math.max(0, nextVal));
   const nowUnlocked = cur.unlocked || clamped >= def.target;
   const justUnlocked = !cur.unlocked && nowUnlocked;
