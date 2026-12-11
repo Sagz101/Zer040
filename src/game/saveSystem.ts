@@ -16,6 +16,7 @@ import {
 } from '../types/game';
 import {
   ACHIEVEMENTS,
+  COLLECTIBLES,
   DEFAULT_COSMETICS,
   DEFAULT_UPGRADES,
   PLAYER_CARS,
@@ -245,10 +246,10 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
     ...DEFAULT_COSMETICS,
     carModel: selectedCar,
     lawVehicleChoice: cosmeticsRaw.lawVehicleChoice === 'hoverBike' ? 'hoverBike' : 'car',
-    livery: validLiveries.includes(String(cosmeticsRaw.livery)) ? cosmeticsRaw.livery as CosmeticLoadout['livery'] : DEFAULT_COSMETICS.livery,
-    plateStyle: validPlates.includes(String(cosmeticsRaw.plateStyle)) ? cosmeticsRaw.plateStyle as CosmeticLoadout['plateStyle'] : DEFAULT_COSMETICS.plateStyle,
-    outfit: validOutfits.includes(String(cosmeticsRaw.outfit)) ? cosmeticsRaw.outfit as CosmeticLoadout['outfit'] : DEFAULT_COSMETICS.outfit,
-    boostFx: validBoosts.includes(String(cosmeticsRaw.boostFx)) ? cosmeticsRaw.boostFx as CosmeticLoadout['boostFx'] : DEFAULT_COSMETICS.boostFx,
+    livery: validLiveries.some((id) => id === cosmeticsRaw.livery) ? cosmeticsRaw.livery as CosmeticLoadout['livery'] : DEFAULT_COSMETICS.livery,
+    plateStyle: validPlates.some((id) => id === cosmeticsRaw.plateStyle) ? cosmeticsRaw.plateStyle as CosmeticLoadout['plateStyle'] : DEFAULT_COSMETICS.plateStyle,
+    outfit: validOutfits.some((id) => id === cosmeticsRaw.outfit) ? cosmeticsRaw.outfit as CosmeticLoadout['outfit'] : DEFAULT_COSMETICS.outfit,
+    boostFx: validBoosts.some((id) => id === cosmeticsRaw.boostFx) ? cosmeticsRaw.boostFx as CosmeticLoadout['boostFx'] : DEFAULT_COSMETICS.boostFx,
     unlockedLiveries: filterIds(cosmeticsRaw.unlockedLiveries, validLiveries, DEFAULT_COSMETICS.unlockedLiveries),
     unlockedPlates: filterIds(cosmeticsRaw.unlockedPlates, validPlates, DEFAULT_COSMETICS.unlockedPlates),
     unlockedOutfits: filterIds(cosmeticsRaw.unlockedOutfits, validOutfits, DEFAULT_COSMETICS.unlockedOutfits),
@@ -280,7 +281,7 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
       key,
       finiteRange(statsRaw[key], DEFAULT_STATS[key as keyof LifetimeStats], 0, 1_000_000_000),
     ]),
-  ) as LifetimeStats;
+  ) as unknown as LifetimeStats;
 
   const levelMedals = { ...base.levelMedals };
   const medalsRaw = recordOf(input.levelMedals);
@@ -377,7 +378,7 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
     ...input,
     version: SAVE_VERSION,
     progress,
-    assists: Object.fromEntries(Object.keys(DEFAULT_ASSISTS).map((key) => [key, recordOf(input.assists)[key] === true])) as AssistSettings,
+    assists: Object.fromEntries(Object.keys(DEFAULT_ASSISTS).map((key) => [key, recordOf(input.assists)[key] === true])) as unknown as AssistSettings,
     accessibility: {
       ...DEFAULT_ACCESSIBILITY,
       ...input.accessibility,
