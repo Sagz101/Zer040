@@ -3,7 +3,7 @@ import math
 import os
 from mathutils import Vector
 
-OUT = os.path.join(os.getcwd(), "public", "models")
+OUT = os.path.join(os.getcwd(), "public", "models", "blender-authored")
 os.makedirs(OUT, exist_ok=True)
 
 def clear_scene():
