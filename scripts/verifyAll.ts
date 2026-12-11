@@ -13,6 +13,7 @@ import { RADIO_TRACKS, resolveDynamicRadioTrack } from '../src/game/radioData';
 import {
   advanceAchievement,
   CORRUPT_BACKUP_KEY,
+  DEFAULT_PROGRESS,
   createDefaultSaveV2,
   LEGACY_ASSISTS_KEY,
   LEGACY_CLAIMED_KEY,
@@ -300,7 +301,36 @@ function testSaveMigrationAndRecovery(): void {
   assert.equal(dynMig.save.dynamicRadio, true);
   assert.equal(dynMig.save.radioTrack, 'marimba_market');
 
-  // 4. MidRunCheckpoint flightStart & postLandingStop migration preservation
+  // 4. Schema sanitization clamps untrusted numeric values and drops invalid IDs.
+  const hostileSave = migrateRawSave(
+    JSON.stringify({
+      version: SAVE_VERSION,
+      progress: { cash: -500, completedLevels: { 1: 'yes', 2: true } },
+      upgrades: { speed: 99, grip: -4, stealth: 2.7, tyreCompound: 'rocketFuel' },
+      cosmetics: { carModel: 'not_a_car', unlockedCars: ['not_a_car', 'car_suv'] },
+      stats: { totalDistanceKm: 'NaN', topSpeedKmh: 9999999999999 },
+      collectibles: ['pc_market', 'not_a_collectible'],
+      achievements: { ach_ch1_clear: { progress: 999, unlocked: false } },
+      notoriety: 999,
+    }),
+    null, null, null,
+  );
+  assert.equal(hostileSave.recoveredFromCorruption, false);
+  assert.equal(hostileSave.save.progress.cash, DEFAULT_PROGRESS.cash);
+  assert.equal(hostileSave.save.progress.completedLevels?.[1], false);
+  assert.equal(hostileSave.save.progress.completedLevels?.[2], true);
+  assert.equal(hostileSave.save.upgrades.speed, 5);
+  assert.equal(hostileSave.save.upgrades.grip, 0);
+  assert.equal(hostileSave.save.upgrades.stealth, 3);
+  assert.equal(hostileSave.save.upgrades.tyreCompound, 'allSeason');
+  assert.deepEqual(hostileSave.save.cosmetics.unlockedCars, ['car_gt3', 'car_hatchback', 'car_suv']);
+  assert.deepEqual(hostileSave.save.collectibles, ['pc_market']);
+  assert.equal(hostileSave.save.achievements.ach_ch1_clear.progress, 1);
+  assert.equal(hostileSave.save.achievements.ach_ch1_clear.unlocked, true);
+  assert.equal(hostileSave.save.notoriety, 100);
+  assert.equal(hostileSave.save.stats.totalDistanceKm, 0);
+
+  // 5. MidRunCheckpoint flightStart & postLandingStop migration preservation
   const baseV2 = createDefaultSaveV2();
   const cpPayload = {
     ...baseV2,
