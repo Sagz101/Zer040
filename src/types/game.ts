@@ -448,7 +448,7 @@ export interface DailyChallengeRecord {
   bestTimeSec: number | null;
 }
 
-export interface RunResultDetails {
+export interface VehicleComponentHealth {\n  body: number;\n  engine: number;\n  tyres: number;\n  brakes: number;\n  suspension: number;\n  lights: number;\n}\n\nexport interface RunResultDetails {
   reason: GameOverReason;
   stageReached: EscapeStage;
   distanceM: number;
@@ -955,7 +955,7 @@ export interface FineResolution {
   paidAt: string;
 }
 
-export interface AirEscapeSummary {
+export interface AirEscapeSummary {\n  vehicleConditionPct?: number;\n  vehicleComponents?: VehicleComponentHealth;\n  enemyHits?: number;\n  offenceCount?: number;
   baseReward: number;
   cleanLandingBonus: number;
   lowDamageBonus: number;
