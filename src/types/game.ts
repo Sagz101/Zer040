@@ -970,10 +970,6 @@ export interface AirEscapeSummary {
   vehicleComponents?: VehicleComponentHealth;
   enemyHits?: number;
   offenceCount?: number;
-  vehicleConditionPct?: number;
-  vehicleComponents?: VehicleComponentHealth;
-  enemyHits?: number;
-  offenceCount?: number;
   baseReward: number;
   cleanLandingBonus: number;
   lowDamageBonus: number;
