@@ -572,22 +572,15 @@ export function createPlayerCar(
   const root = new THREE.Group();
   addContactShadow(root, textures.contactShadow, 2.75, 5.25, 0.62);
 
-  const paintMat = enableClearcoat
-    ? new THREE.MeshPhysicalMaterial({
-        color: paintHex,
-        roughnessMap: textures.vehicleRoughness,
-        roughness: 0.24,
-        metalness: 0.4,
-        clearcoat: 0.92,
-        clearcoatRoughness: 0.1,
-      })
-    : new THREE.MeshStandardMaterial({
-        color: paintHex,
-        roughnessMap: textures.vehicleRoughness,
-        roughness: 0.24,
-        metalness: 0.42,
-        envMapIntensity: 1.15,
-      });
+  const paintMat = new THREE.MeshPhysicalMaterial({
+    color: paintHex,
+    roughnessMap: textures.vehicleRoughness,
+    roughness: 0.24,
+    metalness: 0.38,
+    clearcoat: enableClearcoat ? 0.94 : 0.62,
+    clearcoatRoughness: enableClearcoat ? 0.09 : 0.16,
+    envMapIntensity: 1.25,
+  });
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0x1a1e22,
     roughness: 0.78,
@@ -1022,7 +1015,14 @@ export function createCargoTruckPlayer(textures: ProceduralTextureSet): PlayerCa
   const root = new THREE.Group();
   addContactShadow(root, textures.contactShadow, 3.1, 7.2);
 
-  const cabMat = new THREE.MeshStandardMaterial({ color: 0x1e5631, roughness: 0.26, metalness: 0.28, envMapIntensity: 1.15 });
+  const cabMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1e5631,
+    roughness: 0.26,
+    metalness: 0.26,
+    clearcoat: 0.68,
+    clearcoatRoughness: 0.15,
+    envMapIntensity: 1.24,
+  });
   const bedMat = new THREE.MeshStandardMaterial({ color: 0xc29b61, roughness: 0.78 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x181c20, roughness: 0.75, metalness: 0.2 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd4dbe2, roughness: 0.2, metalness: 0.88 });
@@ -1205,12 +1205,14 @@ export function createPoliceCar(textures: ProceduralTextureSet): PoliceCarRig {
   const root = new THREE.Group();
   addContactShadow(root, textures.contactShadow, 2.95, 5.85, 0.64);
 
-  const whiteMat = new THREE.MeshStandardMaterial({
+  const whiteMat = new THREE.MeshPhysicalMaterial({
     color: 0xf4f5f7,
     roughnessMap: textures.vehicleRoughness,
     roughness: 0.22,
     metalness: 0.16,
-    envMapIntensity: 1.2,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.13,
+    envMapIntensity: 1.28,
   });
   const blackMat = new THREE.MeshStandardMaterial({
     color: 0x16191d,
