@@ -18,6 +18,9 @@ export function validatePlayerMotion(raw:Record<string,unknown>,previous:PlayerM
 }
 export function validateOutcomeAuthority(role:string,status:string,winner:string):boolean{
  if(status!=='victory'&&status!=='failed')return false;
+ const knownRole=['driver','police','directorate','driverPilot','navigatorCopilot','cargoLeader','scoutEscort'].includes(role);
+ if(!knownRole)return false;
+ if(status==='failed')return true;
  if(winner!=='driver'&&winner!=='law')return false;
  if(winner==='law')return role==='police'||role==='directorate';
  return role==='driver'||role==='driverPilot'||role==='cargoLeader';
