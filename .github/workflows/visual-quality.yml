@@ -22,5 +22,7 @@ jobs:
         run: bun install
       - name: TypeScript check
         run: bun run lint
+      - name: Gameplay regression tests
+        run: bun run test
       - name: Production build
         run: bun run build
