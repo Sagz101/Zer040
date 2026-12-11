@@ -821,7 +821,7 @@ export function buildAnatomicalCharacterRig(opts: CharacterBuildOpts): PlayerCha
   root.add(shadowDisc);
 
   let expressionMeshes: PlayerCharacterRig['expressionMeshes'];
-  if (opts.isHero) {
+  {
     const browMat = new THREE.MeshStandardMaterial({
       color: opts.hairHex ?? 0x161311,
       roughness: 0.72,
