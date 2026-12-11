@@ -453,6 +453,8 @@ export interface RunResultDetails {
   stageReached: EscapeStage;
   distanceM: number;
   enemyHits: number;
+  vehicleConditionPct?: number;
+  offenceCount?: number;
   landingSpeedKmh?: number;
   bothArrived?: boolean;
   cargoSurvivedPct?: number;
