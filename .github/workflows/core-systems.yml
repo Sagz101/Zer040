@@ -1,0 +1,37 @@
+name: ZERO40 Core Systems
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "feat/zero40-core-systems-hardening"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: TypeScript, simulation and progression checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Run core regression tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
