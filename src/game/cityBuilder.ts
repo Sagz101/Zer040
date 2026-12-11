@@ -27,6 +27,7 @@ import {
 } from './worldData';
 import { CapitalVendorStats, populateCapitalVendors } from './capitalVendors';
 import { addLilongweRoadVisuals } from './roadVisuals';
+import { addCapitalOfficeFacadeDetail } from './architectureVisuals';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -798,6 +799,11 @@ export function buildLilongwe2063City(
         label: 'capital-office',
       });
     }
+
+    addCapitalOfficeFacadeDetail(
+      cc,
+      offices.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
+    );
 
     // Autonomous Shuttle Bay Shelters along Capital & Gateway
     for (const stop of SHUTTLE_STOPS) {
