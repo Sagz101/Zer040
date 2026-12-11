@@ -567,43 +567,49 @@ export function stepDeterministicGroundKinematic(
   surfaceFn: (x: number, z: number) => 'tarmac' | 'gravel',
   carId?: string,
 ): DeterministicGroundKinematicState {
+  if (!Number.isFinite(safeDt) || safeDt <= 0) return { ...state };
+  const safeDt = Math.min(safeDt, 0.05);
+  const safeAccel = Number.isFinite(safeAccel) ? Math.max(-1, Math.min(1, safeAccel)) : 0;
+  const safeSteer = Number.isFinite(safeSteer) ? Math.max(-1, Math.min(1, safeSteer)) : 0;
+  const safeBoost = safeBoost === true;
+  const safeBrake = safeBrake === true;
   const spec = getPlayerCarSpec(carId);
   const colSpec = getPlayerCarCollisionSpec(carId, false, false);
   const surface = surfaceFn(state.x, state.z);
 
-  const maxSpeed = 37 * spec.topSpeedMult * (input.boost ? 1.38 : 1.0);
-  const accelRate = 18.5 * spec.accelMult * (input.boost ? 1.8 : 1.0);
+  const maxSpeed = 37 * spec.topSpeedMult * (safeBoost ? 1.38 : 1.0);
+  const accelRate = 18.5 * spec.accelMult * (safeBoost ? 1.8 : 1.0);
   const brakeMult = colSpec.brakeMult;
 
   let speed = state.speed;
-  if (input.brake) {
-    const dampFactor = Math.exp(-7.2 * brakeMult * dt);
+  if (safeBrake) {
+    const dampFactor = Math.exp(-7.2 * brakeMult * safeDt);
     speed = speed * dampFactor;
     if (Math.abs(speed) < 0.02) speed = 0;
-  } else if (input.accel > 0) {
-    speed = Math.min(maxSpeed, speed + accelRate * input.accel * dt);
-  } else if (input.accel < 0) {
+  } else if (safeAccel > 0) {
+    speed = Math.min(maxSpeed, speed + accelRate * safeAccel * safeDt);
+  } else if (safeAccel < 0) {
     if (speed > 1) {
-      speed = Math.max(0, speed - 25 * brakeMult * dt);
+      speed = Math.max(0, speed - 25 * brakeMult * safeDt);
     } else {
-      speed = Math.max(-10, speed + 12 * input.accel * dt);
+      speed = Math.max(-10, speed + 12 * safeAccel * safeDt);
     }
   } else {
-    speed = speed * Math.exp(-1.8 * dt);
+    speed = speed * Math.exp(-1.8 * safeDt);
   }
 
   const grip = surface === 'gravel' ? spec.gravelGripMult : spec.tarmacGripMult;
-  const steerRate = 2.15 * spec.steerMult * grip * (input.boost ? 0.45 : 1.0);
+  const steerRate = 2.15 * spec.steerMult * grip * (safeBoost ? 0.45 : 1.0);
   const speedFactor = Math.min(1, Math.abs(speed) / 7);
   const dirSign = speed >= -0.2 ? 1 : -1;
-  const steerDamp = 1 - Math.exp(-10 * dt);
-  const steerSmoothed = state.steerSmoothed + (input.steer - state.steerSmoothed) * steerDamp;
-  const heading = state.heading + input.steer * steerRate * speedFactor * dirSign * dt;
+  const steerDamp = 1 - Math.exp(-10 * safeDt);
+  const steerSmoothed = state.steerSmoothed + (safeSteer - state.steerSmoothed) * steerDamp;
+  const heading = state.heading + safeSteer * steerRate * speedFactor * dirSign * safeDt;
 
   const fwdX = -Math.sin(heading);
   const fwdZ = -Math.cos(heading);
-  const nextX = state.x + fwdX * speed * dt;
-  const nextZ = state.z + fwdZ * speed * dt;
+  const nextX = state.x + fwdX * speed * safeDt;
+  const nextZ = state.z + fwdZ * speed * safeDt;
   const res = sweepCircleStaticColliders(state.x, state.z, nextX, nextZ, colSpec.sweptRadius, colliders);
 
   let outX = res.x;
