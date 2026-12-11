@@ -2663,6 +2663,79 @@ export function updateAircraftVisualState(
 /**
  * Mounts a real free 3D GLB aircraft/helicopter airframe onto an existing or new aircraft rig.
  */
+
+function attachAircraftCockpitAndRotorDetails(
+  kind: AircraftKind,
+  wrapper: THREE.Group,
+  anim: ReturnType<typeof discoverAircraftAnimNodes>,
+): void {
+  const isCrewedAircraft = kind === 'dornier228' || kind === 'gazelle' || kind === 'puma' || kind === 'medevacHeli';
+  if (isCrewedAircraft) {
+    wrapper.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(wrapper);
+    const width = Math.max(1.1, bounds.max.x - bounds.min.x);
+    const height = Math.max(1.0, bounds.max.y - bounds.min.y);
+    const length = Math.max(2.0, bounds.max.z - bounds.min.z);
+    const cockpitZ = bounds.min.z + length * 0.17;
+    const cockpitY = bounds.min.y + height * 0.58;
+    const detail = new THREE.Group();
+    detail.name = 'aircraft_cockpit_detail_kit';
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x26343b, roughness: 0.86 });
+    const panelMat = new THREE.MeshStandardMaterial({ color: 0x141d24, roughness: 0.72, metalness: 0.16 });
+    const displayMat = new THREE.MeshStandardMaterial({
+      color: 0x17434a,
+      emissive: 0x0b6570,
+      emissiveIntensity: 0.48,
+      roughness: 0.28,
+    });
+    const seatWidth = Math.min(0.42, width * 0.18);
+    for (const side of [-1, 1]) {
+      const seat = new THREE.Group();
+      seat.position.set(side * width * 0.13, cockpitY - height * 0.23, cockpitZ + length * 0.08);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(seatWidth, 0.12, 0.42), seatMat);
+      base.position.y = -0.12;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(seatWidth, 0.5, 0.13), seatMat);
+      back.position.set(0, 0.16, 0.14);
+      seat.add(base, back);
+      detail.add(seat);
+    }
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(width * 0.58, 1.55), Math.max(0.14, height * 0.12), 0.14),
+      panelMat,
+    );
+    panel.position.set(0, cockpitY + height * 0.03, cockpitZ - length * 0.015);
+    panel.rotation.x = -0.16;
+    detail.add(panel);
+    for (const x of [-1, -0.33, 0.33, 1]) {
+      const display = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.025), displayMat);
+      display.position.set(x * width * 0.12, panel.position.y + 0.015, panel.position.z - 0.08);
+      detail.add(display);
+    }
+    wrapper.add(detail);
+  }
+
+  const rotorMetal = new THREE.MeshStandardMaterial({ color: 0x53616a, roughness: 0.32, metalness: 0.78 });
+  for (const rotor of anim.mainRotors) {
+    if (!(rotor instanceof THREE.Group)) continue;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.24, 12), rotorMetal);
+    hub.name = 'hero_main_rotor_hub';
+    hub.position.y = 0.04;
+    hub.castShadow = true;
+    rotor.add(hub);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), rotorMetal);
+    cap.name = 'hero_main_rotor_cap';
+    cap.position.y = 0.16;
+    rotor.add(cap);
+  }
+  for (const rotor of anim.tailRotors) {
+    if (!(rotor instanceof THREE.Group)) continue;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.16, 10), rotorMetal);
+    hub.name = 'hero_tail_rotor_hub';
+    hub.rotation.x = Math.PI / 2;
+    rotor.add(hub);
+  }
+}
+
 export function upgradeAircraftRigWithGlb(
   kind: AircraftKind,
   bodyTilt: THREE.Group,
@@ -2719,6 +2792,7 @@ export function upgradeAircraftRigWithGlb(
   bodyTilt.add(wrapper);
 
   const anim = discoverAircraftAnimNodes(wrapper);
+  attachAircraftCockpitAndRotorDetails(kind, wrapper, anim);
   if (spec.propSpinAxis === 'z' && (anim.landingGears.length === 0 || kind === 'warbird')) {
     attachSynthesizedPlaneGear(kind, wrapper, anim);
   }
