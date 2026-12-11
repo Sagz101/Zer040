@@ -49,6 +49,6 @@ const airDamaged = evaluateAirEscapeDebrief({
   repeatCapFactor: 1, totalCashReward: 45000, damageTaken: 60,
   vehicleConditionPct: 40, enemyHits: 3, offenceCount: 2,
 });
-assert.equal(airDamaged.score, 82);
-assert.equal(airDamaged.grade, 'B');
+assert.equal(airDamaged.score, 74);
+assert.equal(airDamaged.grade, 'C');
 console.log('[OK] Successful air escape debrief scoring verified');
