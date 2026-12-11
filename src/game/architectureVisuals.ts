@@ -134,3 +134,76 @@ export function addCapitalOfficeFacadeDetail(parent: THREE.Group, offices: Offic
   add(new THREE.BoxGeometry(1, 1, 1), finMat, fins);
   add(new THREE.BoxGeometry(1, 1, 1), roofMat, roofUnits);
 }
+
+
+export interface WarehouseFacadeSpec {
+  x: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+}
+
+/** Adds loading-bay shutters, dock bumpers, safety bollards and wall lights to freight halls. */
+export function addWarehouseFacadeDetail(parent: THREE.Group, warehouses: WarehouseFacadeSpec[]): void {
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x34424d, roughness: 0.55, metalness: 0.58 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x9ba7ae, roughness: 0.48, metalness: 0.62 });
+  const slatMat = new THREE.MeshStandardMaterial({ color: 0x596873, roughness: 0.56, metalness: 0.5 });
+  const safetyMat = new THREE.MeshStandardMaterial({ color: 0xe3a321, roughness: 0.58, metalness: 0.18 });
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: 0xffedc2,
+    emissive: 0xffc66b,
+    emissiveIntensity: 1.4,
+    roughness: 0.3,
+  });
+  const frameMatrices: THREE.Matrix4[] = [];
+  const shutterMatrices: THREE.Matrix4[] = [];
+  const slatMatrices: THREE.Matrix4[] = [];
+  const bumperMatrices: THREE.Matrix4[] = [];
+  const bollardMatrices: THREE.Matrix4[] = [];
+  const lampMatrices: THREE.Matrix4[] = [];
+  const dummy = new THREE.Object3D();
+
+  const push = (target: THREE.Matrix4[], x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    target.push(dummy.matrix.clone());
+  };
+
+  for (const hall of warehouses) {
+    const bays = Math.max(2, Math.min(4, Math.floor(hall.width / 4.2)));
+    const frontZ = hall.z + hall.depth / 2 + 0.12;
+    for (let bay = 0; bay < bays; bay++) {
+      const x = hall.x - ((bays - 1) * 3.8) / 2 + bay * 3.8;
+      const doorY = Math.min(3.7, hall.height * 0.42);
+      push(frameMatrices, x, doorY, frontZ, 3.25, 3.95, 0.24);
+      push(shutterMatrices, x, doorY, frontZ + 0.14, 2.88, 3.58, 0.12);
+      for (let slat = 0; slat < 9; slat++) {
+        push(slatMatrices, x, doorY - 1.55 + slat * 0.38, frontZ + 0.22, 2.82, 0.045, 0.035);
+      }
+      push(bumperMatrices, x, 0.22, frontZ + 0.65, 3.3, 0.28, 1.05);
+      for (const side of [-1, 1]) {
+        push(bollardMatrices, x + side * 1.78, 0.48, frontZ + 0.34, 0.18, 0.96, 0.18);
+      }
+      push(lampMatrices, x, doorY + 2.45, frontZ + 0.18, 0.55, 0.22, 0.12);
+    }
+  }
+
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[]) => {
+    if (!matrices.length) return;
+    const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+    matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  };
+  add(new THREE.BoxGeometry(1, 1, 1), frameMat, frameMatrices);
+  add(new THREE.BoxGeometry(1, 1, 1), shutterMat, shutterMatrices);
+  add(new THREE.BoxGeometry(1, 1, 1), slatMat, slatMatrices);
+  add(new THREE.BoxGeometry(1, 1, 1), frameMat, bumperMatrices);
+  add(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), safetyMat, bollardMatrices);
+  add(new THREE.BoxGeometry(1, 1, 1), lampMat, lampMatrices);
+}
