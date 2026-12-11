@@ -103,14 +103,14 @@ def text_obj(body, loc, size, material, parent, side=1):
     return o
 
 def wheel(parent, x, y, z, radius=0.43, width=0.25):
-    cyl("All-terrain tyre", (x,y,z), radius, width, RUBBER, "Y", parent, 32)
+    cyl("All-terrain tyre", (x,y,z), radius, width, RUBBER, "X", parent, 32)
     for side in (-1,1):
         xx=x+side*(width/2+0.012)
-        cyl("Machined alloy rim", (xx,y,z), radius*0.63, 0.026, ALLOY, "Y", parent, 24)
-        cyl("Hub cap", (xx+side*0.018,y,z), radius*0.23, 0.03, BLACK, "Y", parent, 16)
+        cyl("Machined alloy rim", (xx,y,z), radius*0.63, 0.026, ALLOY, "X", parent, 24)
+        cyl("Hub cap", (xx+side*0.018,y,z), radius*0.23, 0.03, BLACK, "X", parent, 16)
         for n in range(8):
             a=2*math.pi*n/8
-            cyl("Wheel lug", (xx+side*0.035,y+math.cos(a)*radius*0.42,z+math.sin(a)*radius*0.42), radius*0.045, 0.025, ALLOY, "Y", parent, 8)
+            cyl("Wheel lug", (xx+side*0.035,y+math.cos(a)*radius*0.42,z+math.sin(a)*radius*0.42), radius*0.045, 0.025, ALLOY, "X", parent, 8)
 
 def make_pickup():
     root=bpy.data.objects.new("Malawi Police 990 | hero double cab 4x4",None); bpy.context.collection.objects.link(root)
