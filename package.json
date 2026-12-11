@@ -9,7 +9,10 @@
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts",
+    "test:phase4-5": "tsx scripts/testPhase4And5.ts",
+    "test:all": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyLilongwe2063.ts && tsx scripts/verifyUiRedesign.ts && tsx scripts/testPhase4And5.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
