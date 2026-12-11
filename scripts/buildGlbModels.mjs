@@ -3,7 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Polyfill FileReader for GLTFExporter binary export in Node.js
 if (typeof globalThis.FileReader === 'undefined') {
@@ -683,6 +683,115 @@ function buildMarketBuildingsGlb() {
   return root;
 }
 
+/** Authored, material-merged Lilongwe 2063 landmark GLB pack. */
+function buildLilongweLandmarksGlb() {
+  const root = new THREE.Group();
+  root.name = 'lilongwe_landmarks_root';
+  const mats = {
+    concrete: new THREE.MeshStandardMaterial({ name: 'landmark_concrete', color: 0xb9b2a5, roughness: 0.86 }),
+    limestone: new THREE.MeshStandardMaterial({ name: 'landmark_limestone', color: 0xd8d0c0, roughness: 0.78 }),
+    glass: new THREE.MeshPhysicalMaterial({ name: 'landmark_blue_glass', color: 0x527f91, roughness: 0.16, metalness: 0.38, clearcoat: 0.9, clearcoatRoughness: 0.1 }),
+    greenGlass: new THREE.MeshPhysicalMaterial({ name: 'landmark_green_glass', color: 0x2f7967, roughness: 0.18, metalness: 0.34, clearcoat: 0.82 }),
+    metal: new THREE.MeshStandardMaterial({ name: 'landmark_dark_metal', color: 0x26343b, roughness: 0.42, metalness: 0.68 }),
+    bronze: new THREE.MeshStandardMaterial({ name: 'landmark_bronze', color: 0x9a7042, roughness: 0.38, metalness: 0.58 }),
+    roof: new THREE.MeshStandardMaterial({ name: 'landmark_roof_membrane', color: 0x38464b, roughness: 0.68, metalness: 0.24 }),
+    apron: new THREE.MeshStandardMaterial({ name: 'hangar_apron', color: 0x3b4143, roughness: 0.94 }),
+    marking: new THREE.MeshStandardMaterial({ name: 'apron_marking', color: 0xe9e6dc, roughness: 0.8 }),
+  };
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const makeBuilding = (name, buildParts) => {
+    const group = new THREE.Group();
+    group.name = name;
+    const buckets = new Map();
+    const addBox = (material, x, y, z, sx, sy, sz, rz = 0) => {
+      const geometry = unitBox.clone();
+      const matrix = new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)),
+        new THREE.Vector3(sx, sy, sz),
+      );
+      geometry.applyMatrix4(matrix);
+      if (!buckets.has(material)) buckets.set(material, []);
+      buckets.get(material).push(geometry);
+    };
+    buildParts(addBox);
+    for (const [material, geometries] of buckets) {
+      const merged = mergeGeometries(geometries, false);
+      geometries.forEach((geometry) => geometry.dispose());
+      if (!merged) continue;
+      merged.computeVertexNormals();
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  };
+
+  const civicTower = makeBuilding('civic_tower', (b) => {
+    b(mats.limestone, 0, 1, 0, 27, 2, 23);
+    b(mats.concrete, 0, 19, 0, 20, 34, 17);
+    b(mats.metal, 0, 37, 0, 21, 1, 18);
+    b(mats.roof, 0, 38, 0, 18, 0.5, 15);
+    for (const y of [7, 15, 23, 31]) {
+      for (const z of [-8.62, 8.62]) b(mats.glass, 0, y, z, 16, 2.55, 0.12);
+      for (const x of [-10.12, 10.12]) b(mats.glass, x, y, 0, 0.12, 2.55, 13);
+    }
+    for (const x of [-9, -6, -3, 0, 3, 6, 9]) {
+      b(mats.metal, x, 19, -8.78, 0.22, 34, 0.18);
+      b(mats.metal, x, 19, 8.78, 0.22, 34, 0.18);
+    }
+    for (const y of [3, 11, 19, 27, 35]) {
+      b(mats.bronze, 0, y, -8.78, 20.5, 0.18, 0.22);
+      b(mats.bronze, 0, y, 8.78, 20.5, 0.18, 0.22);
+    }
+    b(mats.metal, 0, 40, 0, 2, 4, 2);
+    b(mats.bronze, 0, 43, 0, 0.32, 2.4, 0.32);
+    b(mats.limestone, 0, 2.2, -12.1, 12, 1.8, 1.2);
+  });
+  const ministry = makeBuilding('ministry_complex', (b) => {
+    b(mats.limestone, 0, 0.6, 0, 38, 1.2, 30);
+    b(mats.concrete, -11, 7, 0, 15, 12, 25);
+    b(mats.concrete, 11, 7, 0, 15, 12, 25);
+    b(mats.glass, 0, 7, -1, 8, 12, 24);
+    b(mats.roof, 0, 13.2, 0, 39, 0.8, 31);
+    b(mats.metal, 0, 2.5, -15.2, 30, 0.5, 0.35);
+    for (const x of [-13, -7, 7, 13]) b(mats.limestone, x, 4.7, -12.8, 0.7, 8.8, 0.7);
+    for (const y of [3.2, 7, 10.8]) {
+      for (const x of [-11, 11]) {
+        b(mats.greenGlass, x, y, -12.66, 10.8, 2.1, 0.12);
+        b(mats.greenGlass, x, y, 12.66, 10.8, 0.12);
+      }
+    }
+    b(mats.metal, 0, 1.9, -15.5, 8, 3.6, 0.3);
+    b(mats.bronze, 0, 14.1, 0, 5, 0.4, 4);
+    for (const x of [-2.6, 0, 2.6]) b(mats.metal, x, 17, 0, 0.12, 5.5, 0.12);
+    b(mats.limestone, 0, 2.2, 15.6, 18, 0.45, 1.0);
+  });
+  const hangar = makeBuilding('chisamba_hangar', (b) => {
+    b(mats.apron, 0, 0.12, 0, 48, 0.24, 44);
+    b(mats.concrete, 0, 7, 0, 34, 14, 27);
+    b(mats.roof, 0, 14.5, 0, 36, 1, 29);
+    b(mats.metal, 0, 6.7, -13.7, 22, 12.5, 0.5);
+    for (const x of [-16, -8, 0, 8, 16]) b(mats.metal, x, 15.25, 0, 0.22, 1.5, 29);
+    for (const x of [-9, -6, -3, 0, 3, 6, 9]) b(mats.glass, x, 6.7, -14, 2.45, 10.4, 0.1);
+    for (const x of [-12, 12]) b(mats.bronze, x, 7, -14, 0.35, 14, 0.35);
+    for (const x of [-14, -7, 0, 7, 14]) b(mats.marking, x, 0.26, -21, 0.18, 0.03, 8);
+    b(mats.metal, 0, 1.4, 14, 28, 0.6, 0.4);
+  });
+  const waterfront = makeBuilding('waterfront_terminal', (b) => {
+    b(mats.limestone, 0, 0.5, 0, 34, 1, 24);
+    b(mats.concrete, 0, 5.1, 0, 30, 9, 18);
+    b(mats.greenGlass, 0, 5, -9.15, 26, 7.4, 0.16);
+    b(mats.greenGlass, 0, 5, 9.15, 26, 7.4, 0.16);
+    b(mats.roof, 0, 10, 0, 38, 0.8, 26, -0.035);
+    b(mats.bronze, 0, 9.35, -12, 36, 0.18, 0.35);
+    for (const x of [-13, -8, -3, 3, 8, 13]) b(mats.metal, x, 5, 0, 0.22, 8.6, 18);
+  });
+  root.add(civicTower, ministry, hangar, waterfront);
+  return root;
+}
+
 function measureObjectStats(obj) {
   let vertices = 0;
   let triangles = 0;
@@ -752,6 +861,7 @@ results.push(await exportGlb('police_990', buildPolice990Glb));
 results.push(await exportGlb('directorate_040', buildDirectorate040Glb));
 results.push(await exportGlb('dornier_228', buildDornier228Glb));
 results.push(await exportGlb('market_buildings', buildMarketBuildingsGlb));
+results.push(await exportGlb('lilongwe_landmarks', buildLilongweLandmarksGlb));
 
 const totalBytes = results.reduce((s, r) => s + r.bytes, 0);
 const totalGzip = results.reduce((s, r) => s + r.gzipBytes, 0);
