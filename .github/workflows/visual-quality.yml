@@ -17,7 +17,7 @@ jobs:
       - name: Install Blender for authored GLB assets
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
       - name: Install dependencies
         run: bun install
       - name: TypeScript check
