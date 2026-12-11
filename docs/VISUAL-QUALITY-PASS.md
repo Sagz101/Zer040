@@ -1,0 +1,49 @@
+# ZERO40 visual quality pass
+
+This branch extends the original interface and presentation work with a second, geometry-focused pass across the Lilongwe 2063 environment, vehicles, aircraft and characters.
+
+## Environment and architecture
+
+- Instanced road markings, double amber centre lines, edge lines, zebra crossings and capital-centre streetlights along the M1 corridor.
+- Southgate homes gain pitched corrugated roof planes, ridge caps, gutters, framed windows, sills and timber entrance doors.
+- Capital-centre office blocks gain instanced curtain-wall glazing, mullions, transoms, floor bands, structural fins and rooftop mechanical plant.
+- West Rail warehouses gain instanced loading-bay frames, roller shutters, shutter slats, dock bumpers, safety bollards and loading lights.
+- Eastbank residences gain finer glazing mullions, balcony fascia and rooftop plant detail.
+
+The added architectural and road elements are decorative. Existing building footprints, static colliders, road collision geometry, navigation, missions and world streaming remain unchanged.
+
+## Vehicles and aircraft
+
+- Player vehicle paint now uses clear-coated physical materials across the normal and high-quality graphics paths.
+- Police and player truck paint gain clearcoat and improved environment response.
+- Player car, police vehicle, Gazelle, Puma and Dornier 228 glazing use clear-coated physical materials with reduced metallic response.
+- Aircraft exterior paint uses clear-coated physical materials for more convincing highlights.
+
+No vehicle or aircraft force coefficients, handling profiles, collision shapes, controls or animation callbacks were changed.
+
+## Characters
+
+- The shared skinned character geometry now includes more resolved eye detail: irises, pupils and small catchlights.
+- Added subtle nostril and lip geometry to non-hero character variants.
+- Existing shared skinned geometry cache, character material shader, bone layout, animation clips, outfits and pedestrian diversity remain in place.
+
+## Performance approach
+
+- Repeated architectural and warehouse elements use THREE.InstancedMesh to avoid one draw call per window, mullion, shutter slat or bollard.
+- New facade passes do not add per-object update loops.
+- Existing low-quality/software rendering fallback remains unchanged.
+
+## Validation and remaining work
+
+GitHub Actions runs dependency installation, TypeScript checking and the production build for this branch. A passing build confirms code-level compatibility, not visual correctness.
+
+Before merging, manually inspect:
+1. Southgate roof ridge/eave alignment and window placement.
+2. Office and Eastbank facade detail at near and far camera distances.
+3. Warehouse dock doors and bollards for clipping or overlap.
+4. Road marking alignment on bends, junctions and intersections.
+5. Character eye/lip details at normal gameplay camera distance.
+6. Vehicle and aircraft paint/glass in daylight, dusk, night and rain.
+7. Desktop and mobile performance, including low graphics/software fallback.
+
+A further art-production phase should replace selected high-visibility procedural hero assets with optimized custom GLB models and authored PBR texture sets. This pass improves procedural assets but does not claim that all models have been replaced by studio-grade bespoke assets.
