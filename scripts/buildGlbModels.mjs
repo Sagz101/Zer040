@@ -337,6 +337,37 @@ function buildPolice990Glb() {
   windshield.rotation.x = 0.34;
   root.add(frontBonnet, bedBody, cabFloor, cabRoof, canopy, canopyBand, windshield);
 
+  // Glazed double-cab side windows, mirrors, door hardware and a deeper front grille.
+  for (const side of [-1, 1]) {
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.52, 1.18), glassMat);
+    sideGlass.position.set(side * 0.99, 1.52, -0.26);
+    root.add(sideGlass);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.24), blackMat);
+    mirror.position.set(side * 1.12, 1.55, -0.78);
+    root.add(mirror);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.13, 1.38), blackMat);
+    step.position.set(side * 1.06, 0.48, 0.25);
+    root.add(step);
+    for (const z of [-0.25, 0.82]) {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.055, 0.18), rimMat);
+      handle.position.set(side * 1.035, 1.02, z);
+      root.add(handle);
+    }
+  }
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.34, 0.08), blackMat);
+  grille.position.set(0, 0.9, -2.57);
+  root.add(grille);
+  for (let i = 0; i < 5; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.025, 0.035), rimMat);
+    bar.position.set(0, 0.78 + i * 0.06, -2.62);
+    root.add(bar);
+  }
+  for (const side of [-1, 1]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.08), glassMat);
+    lamp.position.set(side * 0.78, 1.05, -2.5);
+    root.add(lamp);
+  }
+
   // Heavy 4x4 bullbar & side steps
   const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.32, 0.3), blackMat);
   frontBumper.position.set(0, 0.58, -2.52);
@@ -359,7 +390,7 @@ function buildPolice990Glb() {
   podL.position.set(-0.38, 2.04, -0.45);
   const podR = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.16, 0.26), blueBeaconR);
   podR.position.set(0.38, 2.04, -0.45);
-  root.add(barBase, podL, podR);
+  // Animated blue beacon domes are attached by the runtime rig so their flash state stays synchronised.
 
   const seatMount = new THREE.Group();
   seatMount.name = 'seatMount';
@@ -466,6 +497,29 @@ function buildDirectorate040Glb() {
   trunkBand.position.set(0, 0.84, 2.24);
   root.add(frontClip, rearClip, lowerFloor, roof, windshield, lipSpoiler, hoodStripe, trunkBand);
 
+  // Sedan side glazing, flush handles, mirror housings and a layered front fascia.
+  for (const side of [-1, 1]) {
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.42, 1.24), glassMat);
+    sideGlass.position.set(side * 0.94, 1.23, 0.22);
+    root.add(sideGlass);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.2), blackMat);
+    mirror.position.set(side * 1.04, 1.28, -0.62);
+    root.add(mirror);
+    for (const z of [-0.15, 0.72]) {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.15), rimMat);
+      handle.position.set(side * 0.96, 0.95, z);
+      root.add(handle);
+    }
+  }
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.22, 0.08), blackMat);
+  grille.position.set(0, 0.7, -2.36);
+  root.add(grille);
+  for (const side of [-1, 1]) {
+    const headlamp = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.07), glassMat);
+    headlamp.position.set(side * 0.67, 0.78, -2.34);
+    root.add(headlamp);
+  }
+
   // Slim low-profile blue lightbar + distinct ANPR camera gantry pod
   const blueBeacon = new THREE.MeshStandardMaterial({ name: 'blueBeacon', color: 0x1d8cff, emissive: 0x0ea5e9, emissiveIntensity: 1.5 });
   const lowBar = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 0.2), blueBeacon);
@@ -544,6 +598,39 @@ function buildDornier228Glb() {
   noseCone.rotation.x = -Math.PI / 2;
   noseCone.position.set(0, 1.28, -5.45);
   bodyTilt.add(fuselage, stripe, cockpitDeck, cockpitGlass, cockpitRoof, noseCone);
+
+  // Two-seat flight deck: upholstered seats, instrument coaming, avionics stack and dual control yokes.
+  const seatMat = new THREE.MeshStandardMaterial({ name: 'dornier_seat_fabric', color: 0x26333a, roughness: 0.88 });
+  const panelMat = new THREE.MeshStandardMaterial({ name: 'dornier_instrument_panel', color: 0x151d23, roughness: 0.72, metalness: 0.18 });
+  const displayMat = new THREE.MeshStandardMaterial({ name: 'dornier_avionics_display', color: 0x173b43, emissive: 0x0b6670, emissiveIntensity: 0.55, roughness: 0.28 });
+  for (const mount of [pilotSeatMount, copilotSeatMount]) {
+    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.44), seatMat);
+    seatBase.position.set(0, -0.22, 0.22);
+    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.14), seatMat);
+    seatBack.position.set(0, 0.08, 0.42);
+    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.18, 0.16), seatMat);
+    headrest.position.set(0, 0.43, 0.43);
+    mount.add(seatBase, seatBack, headrest);
+  }
+  const instrumentPanel = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.42, 0.18), panelMat);
+  instrumentPanel.position.set(0, 1.67, -3.63);
+  instrumentPanel.rotation.x = -0.18;
+  bodyTilt.add(instrumentPanel);
+  for (const x of [-0.46, -0.15, 0.15, 0.46]) {
+    const display = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.025), displayMat);
+    display.position.set(x, 1.72, -3.73);
+    bodyTilt.add(display);
+  }
+  for (const x of [-0.32, 0.32]) {
+    const yoke = new THREE.Group();
+    yoke.position.set(x, 1.5, -3.92);
+    const grip = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.018, 6, 14), darkMat);
+    grip.rotation.x = Math.PI / 2;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.24, 7), darkMat);
+    stem.position.y = -0.13;
+    yoke.add(grip, stem);
+    bodyTilt.add(yoke);
+  }
 
   const pilotSeatMount = new THREE.Group();
   pilotSeatMount.name = 'pilotSeatMount';
