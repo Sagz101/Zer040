@@ -27,7 +27,7 @@ This change set hardens the existing engine and multiplayer boundaries without r
 - WebSocket messages have a 32 KiB payload limit and a 45-message-per-second per-connection limit.
 - Vehicle, aircraft, getaway-car, and player state values are bounded; booleans and action enums are validated.
 - Invite codes use cryptographic randomness; concurrent room creation is capped.
-- Outcome reports are role-checked in Online Pursuit, limited to the active pilot in Co-op Escape, and sanitized before finalization. Co-op Escape victory additionally requires the completed stage and an active getaway vehicle. Convoy victory is derived from server-observed arrival flags.
+- Outcome reports are role-checked in Online Pursuit, limited to the active pilot in Co-op Escape, and sanitized before finalization. Co-op Escape victory additionally requires the completed stage and an active getaway vehicle. Convoy arrival is accepted only when the reported player coordinates and speed meet the Chisamba Airstrip arrival envelope; victory is derived from both validated arrival flags.
 
 ## Important remaining trust boundary
 
