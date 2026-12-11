@@ -8464,6 +8464,7 @@ export class MalawiEngine {
       winnerFaction: this.playerRole === 'driver' ? 'law' : 'driver',
       playerRole: this.playerRole,
       vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
       offenceCount: this.offences.length,
       directorateScore: this.playerRole === 'directorate' ? this.directorateScore : undefined,
       styleScore: styleFinal.styleScore,
