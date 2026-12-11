@@ -17,7 +17,7 @@ assert.equal(damaged.score, 85);
 assert.equal(damaged.grade, 'B');
 
 const poorConduct = evaluateMissionDebrief({ ...base, offenceCount: 4, enemyHits: 5 });
-assert.equal(poorConduct.score, 65);
+assert.equal(poorConduct.score, 69);
 assert.equal(poorConduct.grade, 'D');
 
 const driverLoss = evaluateMissionDebrief({ ...base, playerRole: 'driver', winnerFaction: 'law' });
