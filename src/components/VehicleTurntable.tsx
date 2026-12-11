@@ -138,6 +138,12 @@ export function VehicleTurntable({
     carRig.root.scale.setScalar(scaleFactor);
     carRig.root.rotation.y = yawRef.current;
     applyCarCosmetics(carRig, livery, boostFx, plateStyle);
+    carRig.root.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+      }
+    });
     scene.add(carRig.root);
     rigRef.current = carRig;
     setWebglReady(true);
