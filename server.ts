@@ -43,6 +43,14 @@ function boundedNumber(raw: unknown, fallback: number, min: number, max: number)
   return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 }
 
+function boundedInteger(raw: unknown, fallback: number, min: number, max: number): number {
+  return Math.round(boundedNumber(raw, fallback, min, max));
+}
+
+function strictBoolean(raw: unknown, fallback: boolean): boolean {
+  return typeof raw === 'boolean' ? raw : fallback;
+}
+
 function isValidSessionToken(raw: unknown): raw is string {
   return typeof raw === 'string' && /^[a-f0-9]{64}$/.test(raw);
 }
@@ -791,33 +799,33 @@ async function startServer() {
           if (msg.sharedCar && typeof msg.sharedCar === 'object') {
             const c = msg.sharedCar as Record<string, unknown>;
             room.sharedCar = {
-              x: Number(c.x ?? room.sharedCar.x),
-              y: Number(c.y ?? room.sharedCar.y),
-              z: Number(c.z ?? room.sharedCar.z),
-              heading: Number(c.heading ?? room.sharedCar.heading),
-              speed: Number(c.speed ?? room.sharedCar.speed),
-              steer: Number(c.steer ?? 0),
-              boostCharge: Number(c.boostCharge ?? room.sharedCar.boostCharge),
-              boosting: Boolean(c.boosting),
-              health: Number(c.health ?? room.sharedCar.health),
+              x: boundedNumber(c.x, room.sharedCar.x, -10000, 10000),
+              y: boundedNumber(c.y, room.sharedCar.y, -100, 5000),
+              z: boundedNumber(c.z, room.sharedCar.z, -10000, 10000),
+              heading: boundedNumber(c.heading, room.sharedCar.heading, -Math.PI * 100, Math.PI * 100),
+              speed: boundedNumber(c.speed, room.sharedCar.speed, 0, 250),
+              steer: boundedNumber(c.steer, room.sharedCar.steer, -1, 1),
+              boostCharge: boundedNumber(c.boostCharge, room.sharedCar.boostCharge, 0, 100),
+              boosting: strictBoolean(c.boosting, room.sharedCar.boosting),
+              health: boundedNumber(c.health, room.sharedCar.health, 0, 100),
             };
           }
           if (msg.sharedAircraft && typeof msg.sharedAircraft === 'object') {
             const a = msg.sharedAircraft as Record<string, unknown>;
             room.sharedAircraft = {
-              x: Number(a.x ?? room.sharedAircraft.x),
-              y: Number(a.y ?? room.sharedAircraft.y),
-              z: Number(a.z ?? room.sharedAircraft.z),
-              heading: Number(a.heading ?? room.sharedAircraft.heading),
-              speed: Number(a.speed ?? room.sharedAircraft.speed),
-              pitch: Number(a.pitch ?? 0),
-              roll: Number(a.roll ?? 0),
-              health: Number(a.health ?? room.sharedAircraft.health),
-              airborne: Boolean(a.airborne),
-              tookAirFireHit: Boolean(a.tookAirFireHit) || room.sharedAircraft.tookAirFireHit,
+              x: boundedNumber(a.x, room.sharedAircraft.x, -10000, 10000),
+              y: boundedNumber(a.y, room.sharedAircraft.y, -100, 5000),
+              z: boundedNumber(a.z, room.sharedAircraft.z, -10000, 10000),
+              heading: boundedNumber(a.heading, room.sharedAircraft.heading, -Math.PI * 100, Math.PI * 100),
+              speed: boundedNumber(a.speed, room.sharedAircraft.speed, 0, 500),
+              pitch: boundedNumber(a.pitch, room.sharedAircraft.pitch, -Math.PI, Math.PI),
+              roll: boundedNumber(a.roll, room.sharedAircraft.roll, -Math.PI, Math.PI),
+              health: boundedNumber(a.health, room.sharedAircraft.health, 0, 100),
+              airborne: strictBoolean(a.airborne, room.sharedAircraft.airborne),
+              tookAirFireHit: strictBoolean(a.tookAirFireHit, false) || room.sharedAircraft.tookAirFireHit,
               enemyAirHitCount: Math.max(
                 room.sharedAircraft.enemyAirHitCount,
-                Number(a.enemyAirHitCount ?? 0),
+                boundedInteger(a.enemyAirHitCount, room.sharedAircraft.enemyAirHitCount, 0, 1000),
               ),
             };
           }
@@ -827,44 +835,44 @@ async function startServer() {
           if (msg.getawayCar && typeof msg.getawayCar === 'object') {
             const g = msg.getawayCar as Record<string, unknown>;
             room.getawayCar = {
-              x: Number(g.x ?? room.getawayCar?.x ?? 74),
-              y: Number(g.y ?? room.getawayCar?.y ?? 0.1),
-              z: Number(g.z ?? room.getawayCar?.z ?? -120),
-              heading: Number(g.heading ?? room.getawayCar?.heading ?? Math.PI),
-              speed: Number(g.speed ?? 0),
-              steer: Number(g.steer ?? 0),
-              health: Number(g.health ?? 100),
-              active: Boolean(g.active),
+              x: boundedNumber(g.x, room.getawayCar?.x ?? 74, -10000, 10000),
+              y: boundedNumber(g.y, room.getawayCar?.y ?? 0.1, -100, 5000),
+              z: boundedNumber(g.z, room.getawayCar?.z ?? -120, -10000, 10000),
+              heading: boundedNumber(g.heading, room.getawayCar?.heading ?? Math.PI, -Math.PI * 100, Math.PI * 100),
+              speed: boundedNumber(g.speed, room.getawayCar?.speed ?? 0, 0, 250),
+              steer: boundedNumber(g.steer, room.getawayCar?.steer ?? 0, -1, 1),
+              health: boundedNumber(g.health, room.getawayCar?.health ?? 100, 0, 100),
+              active: strictBoolean(g.active, room.getawayCar?.active ?? false),
             };
           }
         }
 
         if (msg.playerState && typeof msg.playerState === 'object') {
           const ps = msg.playerState as Record<string, unknown>;
-          player.vehicleMode = (ps.vehicleMode as CoopPlayerState['vehicleMode']) || player.vehicleMode;
-          player.boardedDornier = Boolean(ps.boardedDornier);
-          if (ps.inGetawayCar !== undefined) player.inGetawayCar = Boolean(ps.inGetawayCar);
-          player.x = Number(ps.x ?? player.x);
-          player.y = Number(ps.y ?? player.y);
-          player.z = Number(ps.z ?? player.z);
-          player.heading = Number(ps.heading ?? player.heading);
-          player.speed = Number(ps.speed ?? 0);
-          player.steer = Number(ps.steer ?? 0);
-          player.sprinting = Boolean(ps.sprinting);
-          player.doorOpen = Boolean(ps.doorOpen);
-          player.health = Number(ps.health ?? player.health);
-          player.cargoIntegrity = Number(ps.cargoIntegrity ?? player.cargoIntegrity);
-          player.arrivedConvoy = Boolean(ps.arrivedConvoy);
-          player.ringsEarned = Number(ps.ringsEarned ?? player.ringsEarned ?? 0);
-          if (ps.stamina !== undefined) player.stamina = Number(ps.stamina);
-          if (ps.onFootGait !== undefined) player.onFootGait = ps.onFootGait as OnFootGait;
-          if (ps.vehicleDisabled !== undefined) player.vehicleDisabled = Boolean(ps.vehicleDisabled);
-          if (ps.plateConfirmed !== undefined) player.plateConfirmed = Boolean(ps.plateConfirmed);
-          if (ps.handoffSent !== undefined) player.handoffSent = Boolean(ps.handoffSent);
-          if (ps.attemptingCapture !== undefined) player.attemptingCapture = Boolean(ps.attemptingCapture);
-          if (ps.captureProgress !== undefined) player.captureProgress = Number(ps.captureProgress);
+          if (['onFoot', 'car', 'truck', 'dornier228', 'cessna', 'twinProp', 'businessJet', 'fighterJet', 'warbird', 'cargoPlane', 'airliner', 'glider', 'gazelle', 'puma', 'medevacHeli', 'evtol', 'heavyDrone'].includes(String(ps.vehicleMode))) player.vehicleMode = ps.vehicleMode as CoopPlayerState['vehicleMode'];
+          player.boardedDornier = strictBoolean(ps.boardedDornier, player.boardedDornier);
+          if (ps.inGetawayCar !== undefined) player.inGetawayCar = strictBoolean(ps.inGetawayCar, player.inGetawayCar ?? false);
+          player.x = boundedNumber(ps.x, player.x, -10000, 10000);
+          player.y = boundedNumber(ps.y, player.y, -100, 5000);
+          player.z = boundedNumber(ps.z, player.z, -10000, 10000);
+          player.heading = boundedNumber(ps.heading, player.heading, -Math.PI * 100, Math.PI * 100);
+          player.speed = boundedNumber(ps.speed, player.speed, 0, 250);
+          player.steer = boundedNumber(ps.steer, player.steer, -1, 1);
+          player.sprinting = strictBoolean(ps.sprinting, player.sprinting);
+          player.doorOpen = strictBoolean(ps.doorOpen, player.doorOpen);
+          player.health = boundedNumber(ps.health, player.health, 0, 100);
+          player.cargoIntegrity = boundedNumber(ps.cargoIntegrity, player.cargoIntegrity, 0, 100);
+          player.arrivedConvoy = strictBoolean(ps.arrivedConvoy, player.arrivedConvoy);
+          player.ringsEarned = boundedInteger(ps.ringsEarned, player.ringsEarned ?? 0, 0, 10000);
+          if (ps.stamina !== undefined) player.stamina = boundedNumber(ps.stamina, player.stamina, 0, 100);
+          if (ps.onFootGait === 'walk' || ps.onFootGait === 'run' || ps.onFootGait === 'sprint') player.onFootGait = ps.onFootGait as OnFootGait;
+          if (ps.vehicleDisabled !== undefined) player.vehicleDisabled = strictBoolean(ps.vehicleDisabled, player.vehicleDisabled);
+          if (ps.plateConfirmed !== undefined) player.plateConfirmed = strictBoolean(ps.plateConfirmed, player.plateConfirmed);
+          if (ps.handoffSent !== undefined) player.handoffSent = strictBoolean(ps.handoffSent, player.handoffSent);
+          if (ps.attemptingCapture !== undefined) player.attemptingCapture = strictBoolean(ps.attemptingCapture, player.attemptingCapture);
+          if (ps.captureProgress !== undefined) player.captureProgress = boundedNumber(ps.captureProgress, player.captureProgress, 0, 1);
           if (ps.directorateFleetId !== undefined) {
-            player.directorateFleetId = ps.directorateFleetId as DirectorateFleetId;
+            if (ps.directorateFleetId === '040 MG 001' || ps.directorateFleetId === '040 MG 002' || ps.directorateFleetId === '040 MG 003') player.directorateFleetId = ps.directorateFleetId as DirectorateFleetId;
           }
 
           // In Convoy Contracts, check if all active players arrived cleanly at Chisamba Airstrip
