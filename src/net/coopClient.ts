@@ -358,8 +358,14 @@ export class CoopClient {
   }
 
   private send(data: Record<string, unknown>): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    try {
       this.ws.send(JSON.stringify(this.sessionToken ? { ...data, sessionToken: this.sessionToken } : data));
+    } catch (error) {
+      // A transient socket failure must not escape through a gameplay callback
+      // and interrupt the local simulation frame.
+      this.events.onError('Multiplayer update could not be sent. Reconnecting…');
+      console.warn('[ZERO40] Multiplayer send failed.', error);
     }
   }
 }
