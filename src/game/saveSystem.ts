@@ -231,10 +231,10 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
   };
 
   const cosmeticsRaw = recordOf(input.cosmetics);
-  const validLiveries = ['zero40_teal', 'minibus_stripe', 'rally_ochre', 'police_990', 'directorate_stealth'];
-  const validPlates = ['standard_ll', 'rally_yellow', 'diplomatic_cream', 'custom_zero40'];
-  const validOutfits = ['courier_jacket', 'mercy_overalls', 'chisamba_flight'];
-  const validBoosts = ['amber_flame', 'cyan_plasma', 'red_earth_sparks'];
+  const validLiveries: CosmeticLoadout['unlockedLiveries'] = ['zero40_teal', 'minibus_stripe', 'rally_ochre', 'police_990', 'directorate_stealth'];
+  const validPlates: CosmeticLoadout['unlockedPlates'] = ['standard_ll', 'rally_yellow', 'diplomatic_cream', 'custom_zero40'];
+  const validOutfits: CosmeticLoadout['unlockedOutfits'] = ['courier_jacket', 'mercy_overalls', 'chisamba_flight'];
+  const validBoosts: CosmeticLoadout['unlockedBoostFx'] = ['amber_flame', 'cyan_plasma', 'red_earth_sparks'];
   const validCars = PLAYER_CARS.map((car) => car.id);
   const filterIds = <T extends string>(value: unknown, valid: readonly T[], fallback: readonly T[]): T[] =>
     Array.isArray(value) ? Array.from(new Set(value.filter((id): id is T => typeof id === 'string' && valid.includes(id as T)))) : [...fallback];
@@ -291,7 +291,7 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
       : 'none';
     levelMedals[level] = {
       medal,
-      bestTimeSec: item.bestTimeSec === null ? null : finiteRange(item.bestTimeSec, 0, 0, 86_400),
+      bestTimeSec: item.bestTimeSec === null || item.bestTimeSec === undefined ? null : finiteRange(item.bestTimeSec, 0, 0, 86_400),
       bestScore: finiteWhole(item.bestScore, 0, 0, 1_000_000_000),
       hardCompleted: item.hardCompleted === true,
     };
@@ -304,6 +304,56 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
     const choice = storyChoicesRaw[level];
     if (validChoices.includes(String(choice))) storyChoices[level] = choice as StoryChoiceId;
   }
+
+  const sanitizeChallenge = (value: unknown): DailyChallengeRecord | null => {
+    if (value === null || value === undefined) return null;
+    const item = recordOf(value);
+    if (typeof item.dateKey !== 'string' || typeof item.challengeId !== 'string') return null;
+    return {
+      dateKey: item.dateKey.slice(0, 16),
+      challengeId: item.challengeId.slice(0, 80),
+      completed: item.completed === true,
+      bestTimeSec: item.bestTimeSec === null || item.bestTimeSec === undefined
+        ? null
+        : finiteRange(item.bestTimeSec, 0, 0, 86_400),
+    };
+  };
+
+  const checkpointRaw = recordOf(input.midRunCheckpoint);
+  const checkpointLevel = finiteWhole(checkpointRaw.level, 1, 1, 5) as CareerLevelId;
+  const checkpointKind = ['route', 'flightStart', 'postLandingStop'].includes(String(checkpointRaw.checkpointKind))
+    ? checkpointRaw.checkpointKind as MidRunCheckpoint['checkpointKind']
+    : 'route';
+  const checkpointChoicesRaw = recordOf(checkpointRaw.storyChoices);
+  const checkpointChoices: MidRunCheckpoint['storyChoices'] = {};
+  for (const level of [1, 2, 3, 4, 5] as CareerLevelId[]) {
+    const choice = checkpointChoicesRaw[level];
+    if (validChoices.includes(String(choice))) checkpointChoices[level] = choice as StoryChoiceId;
+  }
+  const midRunCheckpoint: MidRunCheckpoint | null = input.midRunCheckpoint && typeof input.midRunCheckpoint === 'object'
+    ? {
+        ...(input.midRunCheckpoint as MidRunCheckpoint),
+        level: checkpointLevel,
+        hardMode: checkpointRaw.hardMode === true,
+        labelEn: typeof checkpointRaw.labelEn === 'string' ? checkpointRaw.labelEn.slice(0, 100) : '',
+        labelNy: typeof checkpointRaw.labelNy === 'string' ? checkpointRaw.labelNy.slice(0, 100) : '',
+        x: finiteRange(checkpointRaw.x, 0, -10000, 10000),
+        y: finiteRange(checkpointRaw.y, 0, -100, 5000),
+        z: finiteRange(checkpointRaw.z, 0, -10000, 10000),
+        heading: finiteRange(checkpointRaw.heading, 0, -Math.PI * 100, Math.PI * 100),
+        cashAtSave: finiteWhole(checkpointRaw.cashAtSave, 0, 0, 1_000_000_000),
+        ringPoints: finiteWhole(checkpointRaw.ringPoints, 0, 0, 1_000_000_000),
+        health: checkpointRaw.health === undefined ? undefined : finiteRange(checkpointRaw.health, 100, 0, 100),
+        elapsedSec: checkpointRaw.elapsedSec === undefined ? undefined : finiteRange(checkpointRaw.elapsedSec, 0, 0, 86_400),
+        uniqueRings: Array.isArray(checkpointRaw.uniqueRings)
+          ? checkpointRaw.uniqueRings.filter((id): id is string => typeof id === 'string' && id.length <= 100).slice(0, 500)
+          : [],
+        storyChoices: checkpointChoices,
+        savedAt: finiteRange(checkpointRaw.savedAt, 0, 0, 9_999_999_999_999),
+        checkpointKind,
+        selectedLandingSite: checkpointRaw.selectedLandingSite === 'highland' ? 'highland' : 'lakeside',
+      }
+    : null;
 
   const ghostRaw = recordOf(input.personalBestGhosts);
   const personalBestGhosts: Zero40SaveV2['personalBestGhosts'] = {};
@@ -349,13 +399,18 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
     ) as Zero40SaveV2['levelNoPursuitCleared'],
     storyChoices,
     endingsEarned: Array.isArray(input.endingsEarned)
-      ? Array.from(new Set(input.endingsEarned.filter((ending) => ['cleanEscape', 'narrowEscape', 'theOpenRoad'].includes(String(ending)))))
+      ? Array.from(new Set(input.endingsEarned.filter((ending): ending is CampaignEndingId =>
+          ['cleanEscape', 'narrowEscape', 'theOpenRoad'].includes(String(ending)),
+        )))
       : [],
     stats,
     claimedRunIds: Array.isArray(input.claimedRunIds)
       ? input.claimedRunIds.filter((id): id is string => typeof id === 'string' && id.length <= 128).slice(-40)
       : [],
     personalBestGhosts,
+    dailyChallenge: sanitizeChallenge(input.dailyChallenge),
+    weeklyChallenge: sanitizeChallenge(input.weeklyChallenge),
+    midRunCheckpoint,
     offlineLeaderboard: Array.isArray(input.offlineLeaderboard)
       ? input.offlineLeaderboard.slice(0, 20).filter((entry) => {
           const item = recordOf(entry);
