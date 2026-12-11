@@ -529,7 +529,8 @@ function buildDirectorate040Glb() {
   const anprLens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 10), yellowMat);
   anprLens.rotation.x = Math.PI / 2;
   anprLens.position.set(0.11, 1.62, -0.33);
-  root.add(lowBar, anprPod, anprLens);
+  // The runtime rig adds animated blue/amber beacon elements; retain only the ANPR camera hardware.
+  root.add(anprPod, anprLens);
 
   const seatMount = new THREE.Group();
   seatMount.name = 'seatMount';
