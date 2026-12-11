@@ -872,7 +872,16 @@ async function startServer() {
           player.doorOpen = strictBoolean(ps.doorOpen, player.doorOpen);
           player.health = boundedNumber(ps.health, player.health, 0, 100);
           player.cargoIntegrity = boundedNumber(ps.cargoIntegrity, player.cargoIntegrity, 0, 100);
-          player.arrivedConvoy = strictBoolean(ps.arrivedConvoy, player.arrivedConvoy);
+          const arrivalRequested = strictBoolean(ps.arrivedConvoy, player.arrivedConvoy);
+          if (
+            room.mode === 'coopConvoy' &&
+            arrivalRequested &&
+            player.z <= -430 &&
+            Math.abs(player.x) < 55 &&
+            Math.abs(player.speed) < 15
+          ) {
+            player.arrivedConvoy = true;
+          }
           player.ringsEarned = boundedInteger(ps.ringsEarned, player.ringsEarned ?? 0, 0, 10000);
           if (ps.stamina !== undefined) player.stamina = boundedNumber(ps.stamina, player.stamina, 0, 100);
           if (ps.onFootGait === 'walk' || ps.onFootGait === 'run' || ps.onFootGait === 'sprint') player.onFootGait = ps.onFootGait as OnFootGait;
