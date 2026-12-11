@@ -27,7 +27,7 @@ import {
 } from './worldData';
 import { CapitalVendorStats, populateCapitalVendors } from './capitalVendors';
 import { addLilongweRoadVisuals } from './roadVisuals';
-import { addCapitalOfficeFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
+import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -1231,6 +1231,11 @@ export function buildLilongwe2063City(
         label: 'eastbank-apt',
       });
     });
+
+    addEastbankFacadeDetail(
+      eb,
+      apts.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
+    );
 
     // Riverside Garden Lawn Strip (non-blocking)
     const garden = new THREE.Mesh(new THREE.BoxGeometry(12, 0.14, 95), gardenMat);
