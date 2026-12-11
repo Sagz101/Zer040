@@ -10,8 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "predev": "node scripts/buildGlbModels.mjs",
-    "prebuild": "node scripts/buildGlbModels.mjs"
+    "predev": "node scripts/buildGlbModels.mjs && node scripts/buildHeroAssets.mjs",
+    "prebuild": "node scripts/buildGlbModels.mjs && node scripts/buildHeroAssets.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
