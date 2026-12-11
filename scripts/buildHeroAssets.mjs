@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const executable = process.env.BLENDER_BIN || 'blender';
@@ -17,4 +19,18 @@ if (result.error?.code === 'ENOENT') {
 if (result.error) throw result.error;
 if (result.status !== 0) {
   throw new Error(`Blender hero asset build failed with exit code ${result.status}`);
+}
+
+const generatedDir = path.resolve('public/models/blender-authored');
+const outputDir = path.resolve('public/models');
+const expected = ['police_990.glb', 'directorate_040.glb', 'heli_light.glb', 'lilongwe_landmarks.glb'];
+for (const filename of expected) {
+  const source = path.join(generatedDir, filename);
+  if (!fs.existsSync(source)) throw new Error('Blender did not export required hero asset: ' + filename);
+  const bytes = fs.readFileSync(source);
+  if (bytes.length < 1024 || bytes.toString('ascii', 0, 4) !== 'glTF') {
+    throw new Error('Blender exported an invalid or incomplete GLB: ' + filename);
+  }
+  fs.copyFileSync(source, path.join(outputDir, filename));
+  console.log('[ZERO40] Installed Blender hero asset: ' + filename + ' (' + Math.round(bytes.length / 1024) + ' KB)');
 }
