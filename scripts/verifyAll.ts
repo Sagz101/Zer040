@@ -20,6 +20,7 @@ import {
   LEGACY_PROGRESS_KEY,
   loadSaveFromStorage,
   migrateRawSave,
+  persistSaveToStorage,
   resetSaveInStorage,
   SAVE_KEY_V2,
   SAVE_VERSION,
@@ -329,6 +330,16 @@ function testSaveMigrationAndRecovery(): void {
   assert.equal(hostileSave.save.achievements.ach_ch1_clear.unlocked, true);
   assert.equal(hostileSave.save.notoriety, 100);
   assert.equal(hostileSave.save.stats.totalDistanceKm, 0);
+
+  const defaultSave = createDefaultSaveV2();
+  const ignoredNaNProgress = advanceAchievement(defaultSave, 'ach_ch1_clear', Number.NaN);
+  assert.strictEqual(ignoredNaNProgress.save, defaultSave, 'Non-finite achievement progress must be ignored');
+  const unsafeWrite = {
+    ...defaultSave,
+    upgrades: { ...defaultSave.upgrades, speed: 99 },
+  };
+  persistSaveToStorage(unsafeWrite);
+  assert.equal(loadSaveFromStorage().save.upgrades.speed, 5, 'Persistence must sanitize progression values before writing');
 
   // 5. MidRunCheckpoint flightStart & postLandingStop migration preservation
   const baseV2 = createDefaultSaveV2();
