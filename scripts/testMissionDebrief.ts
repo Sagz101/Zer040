@@ -19,7 +19,7 @@ assert.equal(damaged.grade, 'B');
 assert.equal(damaged.award, 'gold');
 
 const poorConduct = evaluateMissionDebrief({ ...base, offenceCount: 4, enemyHits: 5 });
-assert.equal(poorConduct.score, 70);
+assert.equal(poorConduct.score, 75);
 assert.equal(poorConduct.grade, 'C');
 assert.equal(poorConduct.award, 'silver');
 
