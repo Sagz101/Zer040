@@ -714,6 +714,7 @@ async function startServer() {
       }
 
       if (type === 'toggleReady') {
+        if (room.phase !== 'lobby') return;
         player.ready = !player.ready;
         broadcastRoom(room, 'roomState');
         return;
@@ -925,7 +926,13 @@ async function startServer() {
       }
 
       if (type === 'quickChat') {
-        const key = String(msg.key || 'takeRoute') as QuickChatKey;
+        const validKeys: QuickChatKey[] = [
+          'takeRoute', 'waitForMe', 'readyToBoard', 'runwayInSight', 'incomingFire',
+          'useBoost', 'takeBonusBranch', 'obstacleAhead', 'plateVerified',
+          'suspectSpotted', 'pullOverNow', 'handoffReady',
+        ];
+        if (!validKeys.includes(msg.key as QuickChatKey)) return;
+        const key = msg.key as QuickChatKey;
         room.chat.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           senderSlot: player.slot,
@@ -939,7 +946,12 @@ async function startServer() {
       }
 
       if (type === 'mapPing') {
-        const kind = (msg.kind as MapPing['kind']) || 'route';
+        const validKinds: MapPing['kind'][] = [
+          'route', 'ringRoute', 'hazard', 'aircraft', 'runway', 'dispatch',
+          'plateConfirm', 'lastKnown',
+        ];
+        if (!validKinds.includes(msg.kind as MapPing['kind'])) return;
+        const kind = msg.kind as MapPing['kind'];
         const visibility: MapPing['visibility'] =
           room.mode === 'onlinePursuit'
             ? kind === 'dispatch' || kind === 'plateConfirm' || kind === 'lastKnown' || player.role !== 'driver'
@@ -949,8 +961,8 @@ async function startServer() {
         room.pings = room.pings.filter((pg) => Date.now() - pg.createdAt < 20_000);
         room.pings.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          x: Number(msg.x ?? 0),
-          z: Number(msg.z ?? 0),
+          x: boundedNumber(msg.x, 0, -10000, 10000),
+          z: boundedNumber(msg.z, 0, -10000, 10000),
           senderSlot: player.slot,
           senderName: player.name,
           kind,
@@ -963,11 +975,12 @@ async function startServer() {
       }
 
       if (type === 'hazardCallout') {
-        const kind = (msg.kind as CoopRoomState['lastHazardCallout'] extends infer T
-          ? T extends { kind: infer K }
-            ? K
-            : never
-          : never) || 'roadblock';
+        const validHazards = [
+          'roadblock', 'patrol990', 'directorate040', 'airFire', 'runwayAligned',
+          'potholeGravel', 'barrierParked', 'plateConfirmed', 'pullOverOrder',
+        ] as const;
+        if (!validHazards.includes(msg.kind as typeof validHazards[number])) return;
+        const kind = msg.kind as typeof validHazards[number];
         room.lastHazardCallout = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           senderSlot: player.slot,
@@ -1016,6 +1029,11 @@ async function startServer() {
             : status === 'victory'
               ? 'driver'
               : 'law';
+        if (
+          room.mode === 'coopEscape' &&
+          status === 'victory' &&
+          (stageReached !== 'completed' || !room.getawayCar?.active)
+        ) return;
         const distanceM = boundedNumber(msg.distanceM, 0, 0, 1_000_000);
         const enemyHits = boundedInteger(msg.enemyHits, room.sharedAircraft.enemyAirHitCount, 0, 10_000);
         const landingSpeedKmh = msg.landingSpeedKmh !== undefined
