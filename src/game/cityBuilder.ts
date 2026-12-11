@@ -27,7 +27,7 @@ import {
 } from './worldData';
 import { CapitalVendorStats, populateCapitalVendors } from './capitalVendors';
 import { addLilongweRoadVisuals } from './roadVisuals';
-import { addCapitalOfficeFacadeDetail } from './architectureVisuals';
+import { addCapitalOfficeFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -1029,6 +1029,11 @@ export function buildLilongwe2063City(
         label: 'west-rail-warehouse',
       });
     }
+
+    addWarehouseFacadeDetail(
+      wr,
+      warehouseSpecs.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
+    );
   }
 
   // E. EASTBANK: Curved White Stucco Villas, Cantilevered Cedar-Soffit Residences & Waterfront Promenades
