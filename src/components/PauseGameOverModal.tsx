@@ -9,6 +9,7 @@ import {
 } from '../types/game';
 import { CAMPAIGN_CHAPTERS } from '../game/storyData';
 import { TRANSLATIONS } from '../i18n/translations';
+import { evaluateMissionDebrief } from '../game/missionDebrief';
 import {
   AlertOctagon,
   Award,
@@ -147,6 +148,7 @@ export function PauseGameOverModal({
   const desc = mode === 'paused' ? '' : failCopy.desc;
   const chId = telemetry?.careerLevel ?? currentChapter;
   const chap = CAMPAIGN_CHAPTERS[chId];
+  const debrief = mode === 'gameOver' && details ? evaluateMissionDebrief(details) : null;
 
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060a0d]/85 p-4 pointer-events-auto safe-area-hud">
@@ -162,6 +164,35 @@ export function PauseGameOverModal({
 
           <h2 className="font-display text-2xl font-bold text-white tracking-wide">{title}</h2>
           {desc && <p className="mt-2 text-xs text-stone-300 leading-relaxed">{desc}</p>}
+
+          {debrief && (
+            <section className="mt-4 rounded-xl border border-amber-400/25 bg-[#101b20] p-3 text-left" data-testid="mission-debrief">
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-stone-400">Operational debrief</p>
+                  <p className="mt-1 text-xs text-stone-200">Mission performance</p>
+                </div>
+                <div className="text-right">
+                  <span className="font-display text-3xl font-bold text-amber-300">{debrief.grade}</span>
+                  <p className="text-[10px] font-mono-tabular text-stone-400">{debrief.score}/100</p>
+                </div>
+              </div>
+              <div className="mt-3 space-y-2">
+                {debrief.categories.map((category) => (
+                  <div key={category.id}>
+                    <div className="mb-1 flex justify-between text-[10px] text-stone-300">
+                      <span>{category.label}</span>
+                      <span className="font-mono-tabular">{category.score}/{category.maxScore}</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full rounded-full bg-amber-400" style={{ width: (category.score / category.maxScore * 100) + '%' }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-[10px] leading-relaxed text-stone-400">{debrief.summary}</p>
+            </section>
+          )}
 
           {mode === 'paused' && (
             <>
