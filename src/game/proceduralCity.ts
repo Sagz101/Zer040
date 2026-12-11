@@ -121,7 +121,19 @@ export function isOutsideAirfieldsAndLake(x: number, z: number, margin = 18): bo
  * Generates an expanded Lilongwe road network across the ~1320m x 1700m open world,
  * combining structured outer orbital expressways + seeded random avenues, diagonals & streets.
  */
+export interface DroppedRoadSegment {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  reason: string;
+}
+
+/** Segments rejected by the most recent generateProceduralRoadNetwork() call (empty when the network is complete). */
+export const droppedProceduralSegments: DroppedRoadSegment[] = [];
+
 export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegment[] {
+  droppedProceduralSegments.length = 0;
   const rng = createSeededRng(seed);
   const roads: ProceduralRoadSegment[] = [];
   let segIdx = 0;
@@ -141,10 +153,21 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
       const u = s / steps;
       const sx = x1 + (x2 - x1) * u;
       const sz = z1 + (z2 - z1) * u;
-      if (sz < -342 && sz > -635 && Math.abs(sx) < 82) return;
-      if (sx > 212 && sz < 212) return;
-      if (sx >= 96 && sx <= 148 && sz >= -285 && sz <= -105) return; // Lakeshore runway
-      if (sx >= -172 && sx <= -126 && sz >= -230 && sz <= -10) return; // Highland runway
+      const blockedBy =
+        sz < -342 && sz > -635 && Math.abs(sx) < 82
+          ? 'Chisamba runway'
+          : sx > 212 && sz < 212
+            ? 'Lake Malawi'
+            : sx >= 96 && sx <= 148 && sz >= -285 && sz <= -105
+              ? 'Lakeshore runway'
+              : sx >= -172 && sx <= -126 && sz >= -230 && sz <= -10
+                ? 'Highland runway'
+                : null;
+      if (blockedBy) {
+        // Never drop a road silently: a missing segment leaves its neighbours as dead-end stubs.
+        droppedProceduralSegments.push({ x1, z1, x2, z2, reason: blockedBy });
+        return;
+      }
     }
     roads.push(makeSegment(`proc_road_${segIdx++}`, x1, z1, x2, z2, halfWidth, tier, kind));
   };
@@ -364,19 +387,20 @@ export function generateProceduralBuildings(
     stepX: number;
     stepZ: number;
     archetypeWeights: [number, number, number, number]; // [sky, mid, ware, urban]
+    budget: number; // max buildings for this zone so no district is starved by a global cap
   }> = [
-    // West Metropolis Downtown & Financial Row
-    { name: 'westMetro', minX: -570, maxX: -140, minZ: 25, maxZ: 485, stepX: 24, stepZ: 24, archetypeWeights: [0.22, 0.42, 0.16, 0.2] },
-    // West Industrial & Highlands Foothills
-    { name: 'westNorth', minX: -555, maxX: -145, minZ: -740, maxZ: 20, stepX: 28, stepZ: 28, archetypeWeights: [0.06, 0.26, 0.44, 0.24] },
-    // Southgate Expanded Urban Grid
-    { name: 'southUrban', minX: -505, maxX: 505, minZ: 440, maxZ: 745, stepX: 24, stepZ: 24, archetypeWeights: [0.12, 0.34, 0.12, 0.42] },
-    // East Capital High-Rise & Waterfront Commercial Quarter (south of Lake Malawi)
-    { name: 'eastCapital', minX: 130, maxX: 505, minZ: 268, maxZ: 435, stepX: 24, stepZ: 24, archetypeWeights: [0.34, 0.42, 0.04, 0.2] },
-    // Northern Gateway & Chisamba Outer Town (safely outside runway corridor)
-    { name: 'northTown', minX: -275, maxX: 200, minZ: -820, maxZ: -110, stepX: 26, stepZ: 26, archetypeWeights: [0.08, 0.28, 0.4, 0.24] },
     // Inner-city infill pockets (Old Town, Capital flanks, Eastbank backblocks)
-    { name: 'innerInfill', minX: -95, maxX: 195, minZ: 50, maxZ: 412, stepX: 22, stepZ: 22, archetypeWeights: [0.24, 0.44, 0.06, 0.26] },
+    { name: 'innerInfill', minX: -95, maxX: 195, minZ: 50, maxZ: 412, stepX: 22, stepZ: 22, archetypeWeights: [0.24, 0.44, 0.06, 0.26], budget: 110 },
+    // West Metropolis Downtown & Financial Row
+    { name: 'westMetro', minX: -570, maxX: -140, minZ: 25, maxZ: 485, stepX: 24, stepZ: 24, archetypeWeights: [0.22, 0.42, 0.16, 0.2], budget: 80 },
+    // West Industrial & Highlands Foothills
+    { name: 'westNorth', minX: -555, maxX: -145, minZ: -740, maxZ: 20, stepX: 28, stepZ: 28, archetypeWeights: [0.06, 0.26, 0.44, 0.24], budget: 55 },
+    // Southgate Expanded Urban Grid
+    { name: 'southUrban', minX: -505, maxX: 505, minZ: 440, maxZ: 745, stepX: 24, stepZ: 24, archetypeWeights: [0.12, 0.34, 0.12, 0.42], budget: 80 },
+    // East Capital High-Rise & Waterfront Commercial Quarter (south of Lake Malawi)
+    { name: 'eastCapital', minX: 130, maxX: 505, minZ: 268, maxZ: 435, stepX: 15, stepZ: 15, archetypeWeights: [0.34, 0.42, 0.04, 0.2], budget: 60 },
+    // Northern Gateway & Chisamba Outer Town (safely outside runway corridor)
+    { name: 'northTown', minX: -275, maxX: 200, minZ: -820, maxZ: -110, stepX: 26, stepZ: 26, archetypeWeights: [0.08, 0.28, 0.4, 0.24], budget: 55 },
   ];
 
   // Note: Ensure cross-connectors stay clear even if not explicitly checked (isTarmacAt covers CROSS_CONNECTORS)
@@ -391,9 +415,10 @@ export function generateProceduralBuildings(
 
   let bIdx = 0;
   for (const zSpec of zones) {
+    let zoneCount = 0;
     for (let gx = zSpec.minX; gx <= zSpec.maxX; gx += zSpec.stepX) {
       for (let gz = zSpec.minZ; gz <= zSpec.maxZ; gz += zSpec.stepZ) {
-        if (buildings.length >= 440) break;
+        if (zoneCount >= zSpec.budget) break;
         if (rng() < 0.14) continue; // organic green parks / open courtyard gaps between blocks
 
         const cx = gx + (rng() - 0.5) * (zSpec.stepX * 0.36);
@@ -474,10 +499,10 @@ export function generateProceduralBuildings(
           colorHex,
           trimHex,
         });
+        zoneCount++;
       }
-      if (buildings.length >= 440) break;
+      if (zoneCount >= zSpec.budget) break;
     }
-    if (buildings.length >= 440) break;
   }
 
   return buildings;
