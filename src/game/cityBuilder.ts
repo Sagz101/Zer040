@@ -26,6 +26,7 @@ import {
   roadCenterX,
 } from './worldData';
 import { CapitalVendorStats, populateCapitalVendors } from './capitalVendors';
+import { addLilongweRoadVisuals } from './roadVisuals';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -414,6 +415,9 @@ export function buildLilongwe2063City(
     mesh.receiveShadow = true;
     infrastructureGroup.add(mesh);
   }
+
+  // High-visibility road markings, zebra crossings and capital-centre streetlights.
+  addLilongweRoadVisuals(infrastructureGroup);
 
   // Lilongwe River & Lingadzi Tributary Water Ribbons
   const riverMesh = new THREE.Mesh(
