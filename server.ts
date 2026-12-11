@@ -702,6 +702,10 @@ async function startServer() {
               : 'coopEscape';
         room.mode = nextMode;
         if (nextMode !== 'onlinePursuit' && room.players.length > 2) {
+          for (const removed of room.players.slice(2)) {
+            room.sockets.delete(removed.playerId);
+            room.authTokens.delete(removed.playerId);
+          }
           room.players = room.players.slice(0, 2);
         }
         for (const p of room.players) {
@@ -1019,9 +1023,9 @@ async function startServer() {
           const expectedWinner = status === 'victory'
             ? (isDriver ? 'driver' : 'law')
             : (isDriver ? 'law' : 'driver');
-          if (msg.winnerFaction !== undefined && msg.winnerFaction !== expectedWinner) return;
+          if (msg.winnerFaction !== expectedWinner) return;
         }
-        if (room.mode === 'coopConvoy' && player.role !== 'cargoLeader') return;
+        if (room.mode === 'coopConvoy' && (player.role !== 'cargoLeader' || status === 'victory')) return;
 
         const winnerFaction =
           msg.winnerFaction === 'law' || msg.winnerFaction === 'driver'
@@ -1130,6 +1134,7 @@ async function startServer() {
       if (!player) return;
 
       if (room.phase === 'lobby') {
+        room.authTokens.delete(meta.playerId);
         room.players = room.players.filter((p) => p.playerId !== meta.playerId);
         if (room.players.length === 0) {
           rooms.delete(room.code);
