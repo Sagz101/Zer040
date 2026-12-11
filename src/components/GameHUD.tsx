@@ -1643,7 +1643,7 @@ export function GameHUD({
   };
 
   return (
-    <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between safe-area-hud select-none">
+    <div data-ui-screen="game-hud" className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between safe-area-hud select-none">
       {/* TOP BAR (<= 15% vertical height, center runway & road completely clear) */}
       <div className="relative flex items-start justify-between gap-1.5 sm:gap-2">
         {/* UPPER-LEFT: Compact Minimap + Left-Edge Escape/Awareness Chips + Role Actions + Instruments + Co-op */}
