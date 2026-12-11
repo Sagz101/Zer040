@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase]
   push:
-    branches: [feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief]
+    branches: [feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief, feat/zero40-gameplay-intelligence]
 
 jobs:
   visual-build:
