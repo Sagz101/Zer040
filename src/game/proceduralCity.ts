@@ -446,11 +446,6 @@ export function generateProceduralBuildings(
   void westernFreightX;
   void eastbankRouteX;
 
-  const skyColors = [0x1e293b, 0x0f172a, 0x263445, 0x1a2737];
-  const midColors = [0x334155, 0x475569, 0x64748b, 0x3f4e5d, 0x52525b];
-  const wareColors = [0x475569, 0x57534e, 0x3b4252, 0x6b7280];
-  const urbanColors = [0xd6d3d1, 0xcbd5e1, 0xd9a773, 0xc97b53, 0xe2e8f0];
-
   let bIdx = 0;
   for (const zSpec of zones) {
     let zoneCount = 0;
@@ -479,7 +474,7 @@ export function generateProceduralBuildings(
                 ? 10 + rng() * 5
                 : 8 + rng() * 4) * districtProfile.footprintScale;
         const depth =
-          archetype === 'skyscraper'
+          (archetype === 'skyscraper'
             ? 11 + rng() * 5
             : archetype === 'warehouse'
               ? 14 + rng() * 6
@@ -487,7 +482,7 @@ export function generateProceduralBuildings(
                 ? 10 + rng() * 5
                 : 8 + rng() * 4) * districtProfile.footprintScale;
         const height =
-          archetype === 'skyscraper'
+          (archetype === 'skyscraper'
             ? 24 + rng() * 34
             : archetype === 'midrise'
               ? 10 + rng() * 11
