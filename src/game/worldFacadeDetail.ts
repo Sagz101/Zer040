@@ -17,12 +17,6 @@ export function addProceduralWorldFacadeDetail(
     clearcoat: 0.8,
     clearcoatRoughness: 0.14,
   });
-  const darkGlass = new THREE.MeshPhysicalMaterial({
-    color: 0x263d4b,
-    roughness: 0.24,
-    metalness: 0.36,
-    clearcoat: 0.65,
-  });
   const frame = new THREE.MeshStandardMaterial({ color: 0xb8b2a5, roughness: 0.68, metalness: 0.12 });
   const sill = new THREE.MeshStandardMaterial({ color: 0x5a6267, roughness: 0.62, metalness: 0.34 });
   const roof = new THREE.MeshStandardMaterial({ color: 0x343b40, roughness: 0.78, metalness: 0.18 });
@@ -77,7 +71,11 @@ export function addProceduralWorldFacadeDetail(
         for (const side of [-1, 1]) {
           const z = side * frontZ;
           push(panes, building, x, y, z, windowW, windowH, 0.065);
-          push(frames, building, x, y, z + side * 0.045, windowW + 0.12, windowH + 0.12, 0.055);
+          const frameZ = z + side * 0.065;
+          push(frames, building, x, y + windowH * 0.5, frameZ, windowW + 0.12, 0.065, 0.07);
+          push(frames, building, x, y - windowH * 0.5, frameZ, windowW + 0.12, 0.065, 0.07);
+          push(frames, building, x - windowW * 0.5, y, frameZ, 0.065, windowH, 0.07);
+          push(frames, building, x + windowW * 0.5, y, frameZ, 0.065, windowH, 0.07);
           push(sills, building, x, y - windowH * 0.56, z + side * 0.085, windowW + 0.18, 0.075, 0.12);
         }
       }
@@ -86,7 +84,11 @@ export function addProceduralWorldFacadeDetail(
         for (const side of [-1, 1]) {
           const x = side * sideX;
           push(panes, building, x, y, z, windowW, windowH, 0.065, Math.PI / 2);
-          push(frames, building, x + side * 0.045, y, z, windowW + 0.12, windowH + 0.12, 0.055, Math.PI / 2);
+          const frameX = x + side * 0.065;
+          push(frames, building, frameX, y + windowH * 0.5, z, windowW + 0.12, 0.065, 0.07, Math.PI / 2);
+          push(frames, building, frameX, y - windowH * 0.5, z, windowW + 0.12, 0.065, 0.07, Math.PI / 2);
+          push(frames, building, frameX, y, z - windowW * 0.5, 0.065, windowH, 0.07, Math.PI / 2);
+          push(frames, building, frameX, y, z + windowW * 0.5, 0.065, windowH, 0.07, Math.PI / 2);
           push(sills, building, x + side * 0.085, y - windowH * 0.56, z, windowW + 0.18, 0.075, 0.12, Math.PI / 2);
         }
       }
