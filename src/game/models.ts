@@ -3279,6 +3279,7 @@ export function createKabazaMoto(): THREE.Group {
 
 export function createPedestrian(shirtColor: number, variantIndex = 0): THREE.Group {
   const preset = getPedestrianDiversityPreset(variantIndex, shirtColor);
+  const index = Math.abs(Math.trunc(variantIndex));
   const rig = buildAnatomicalCharacterRig({
     skinHex: preset.skinHex,
     hairHex: preset.hairHex,
@@ -3291,9 +3292,15 @@ export function createPedestrian(shirtColor: number, variantIndex = 0): THREE.Gr
     capHex: preset.capHex,
     chitenjeHex: preset.chitenjeHex,
     badgeHex: 0xfacc15,
+    hasBackpack: index % 9 === 4,
+    hasShades: index % 13 === 7,
     emissiveAccent: false,
   });
+  // Small deterministic height variation prevents the crowd reading as repeated clones.
+  const stature = preset.outfitKind === 'school' ? 0.92 : [0.97, 1.0, 1.03, 0.99, 1.01][index % 5];
+  rig.root.scale.set(stature, stature, stature);
   rig.root.userData.charRig = rig;
+  rig.root.userData.pedestrianVariant = index;
   return rig.root;
 }
 
