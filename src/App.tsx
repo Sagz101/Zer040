@@ -2019,7 +2019,7 @@ export default function App() {
         <Police990Operations
           telemetry={telemetry}
           language={language}
-          onDispatch={(operationTitle) => engineRef.current?.dispatchPoliceOperation(operationTitle)}
+          onDispatch={(operationTitle, objective) => engineRef.current?.dispatchPoliceOperation(operationTitle, objective)}
           onVerifyPlate={() => {
             if (telemetry.scanTargetIsSuspect && telemetry.scanProgressPct >= 35) {
               engineRef.current?.confirmScanPlate();
