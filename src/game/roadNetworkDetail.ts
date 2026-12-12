@@ -114,7 +114,29 @@ function addDirectionalSign(parent: THREE.Group, x: number, z: number, yaw: numb
   const sign = new THREE.Group();
   sign.name = `road-sign-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const postMat = new THREE.MeshStandardMaterial({ color: 0x66727a, metalness: 0.72, roughness: 0.42 });
-  const boardMat = new THREE.MeshStandardMaterial({ color: 0x14533d, roughness: 0.68, metalness: 0.08 });
+  const signCanvas = document.createElement('canvas');
+  signCanvas.width = 1024;
+  signCanvas.height = 300;
+  const context = signCanvas.getContext('2d');
+  if (context) {
+    context.fillStyle = '#14533d';
+    context.fillRect(0, 0, signCanvas.width, signCanvas.height);
+    context.strokeStyle = '#f4f1e8';
+    context.lineWidth = 14;
+    context.strokeRect(10, 10, signCanvas.width - 20, signCanvas.height - 20);
+    context.fillStyle = '#ffffff';
+    context.font = 'bold 92px Arial';
+    context.textAlign = 'center';
+    context.fillText(title, 500, 126, 900);
+    context.font = 'bold 52px Arial';
+    context.fillText(subtitle, 500, 218, 900);
+    context.textAlign = 'right';
+    context.font = 'bold 110px Arial';
+    context.fillText('→', 950, 190);
+  }
+  const signTexture = new THREE.CanvasTexture(signCanvas);
+  signTexture.colorSpace = THREE.SRGBColorSpace;
+  const boardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: signTexture, roughness: 0.68, metalness: 0.08 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xe9eee7, roughness: 0.72 });
   for (const offset of [-3.3, 3.3]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 5.6, 0.18), postMat);
@@ -127,15 +149,10 @@ function addDirectionalSign(parent: THREE.Group, x: number, z: number, yaw: numb
   const upper = new THREE.Mesh(new THREE.BoxGeometry(7.7, 0.09, 0.04), trimMat);
   upper.position.set(0, 5.98, 0.15);
   sign.add(upper);
-  // Typography-like bars remain legible at driving distance without a costly text texture.
-  const titleBar = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.16, 0.06), trimMat);
-  titleBar.position.set(-0.15, 5.38, 0.16);
-  const subtitleBar = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 0.06), trimMat);
-  subtitleBar.position.set(-0.8, 4.88, 0.16);
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.0, 3), trimMat);
   arrow.rotation.z = -Math.PI / 2;
   arrow.position.set(2.75, 4.95, 0.18);
-  sign.add(titleBar, subtitleBar, arrow);
+  sign.add(arrow);
   sign.position.set(x, 0, z);
   sign.rotation.y = yaw;
   parent.add(sign);
