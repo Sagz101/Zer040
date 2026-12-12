@@ -3788,7 +3788,7 @@ export function createBuilding(
     dummy.rotation.set(0, rotY, 0);
     dummy.updateMatrix();
     frameMesh.setMatrixAt(instance, dummy.matrix);
-    dummy.position.set(x, y, z + (Math.abs(rotY) < 0.01 ? 0.043 : 0));
+    dummy.position.set(x + Math.sin(rotY) * 0.043, y, z + Math.cos(rotY) * 0.043);
     dummy.updateMatrix();
     glassMesh.setMatrixAt(instance, dummy.matrix);
     dummy.position.set(x, y - windowH / 2 - 0.075, z);
