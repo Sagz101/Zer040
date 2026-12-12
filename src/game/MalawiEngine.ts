@@ -14644,6 +14644,36 @@ export class MalawiEngine {
           );
         }
 
+        if (canTriggerPedNearMiss) {
+          const contactDist = Math.hypot(this.playerX - p.x, this.playerZ - p.z);
+          if (contactDist < 1.35 && Math.abs(this.playerSpeed) > 1.0 && p.stepAsideTimer <= 0) {
+            const impactSpeed = Math.abs(this.playerSpeed);
+            const awayX = contactDist > 0.001 ? (p.x - this.playerX) / contactDist : Math.sin(this.playerHeading);
+            const awayZ = contactDist > 0.001 ? (p.z - this.playerZ) / contactDist : Math.cos(this.playerHeading);
+            p.x += awayX * 1.15;
+            p.z += awayZ * 1.15;
+            p.stepAsideTimer = 4.5;
+            p.reactionKind = 'startled';
+            p.reactionTimer = 1.8;
+            p.reactionCooldown = 5.0;
+            p.mesh.position.set(p.x, this.marketPavementFloorY(p.x, p.z), p.z);
+            this.playerSpeed = 0;
+            this.boosting = false;
+            this.applyDamage(Math.min(24, Math.round(impactSpeed * 2.2)));
+            this.breakCombo();
+            this.cleanBonusMultiplier = 1.0;
+            soundEngine.playImpact('hard');
+            this.vibrate(85);
+            if (this.playerRole === 'driver') {
+              this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Pedestrian collision');
+              this.triggerPolicePursuit(
+                'Pedestrian collision! Stop and yield to road users. Malawi Police 990 alerted!',
+                'Ngozi ndi woyenda pansi! Imani ndi kupereka njira. Apolisi 990 achenjezedwa!',
+              );
+            }
+          }
+        }
+
         if (ag.nearMissTriggered && canTriggerPedNearMiss) {
           this.ringPoints = Math.max(0, this.ringPoints - 150);
           this.breakCombo();
@@ -14743,6 +14773,27 @@ export class MalawiEngine {
         p.reactionKind = cwHasFocus ? 'headTurn' : 'none';
       }
       p.mesh.position.set(p.x, 0, p.z);
+
+      // Crosswalk users are physical road users. If an AI car reaches one, the
+      // vehicle brakes and the pedestrian recoils instead of both passing through.
+      for (const traffic of this.trafficActors) {
+        if (!traffic.active || traffic.curSpeed < 1.0) continue;
+        const contact = Math.hypot(traffic.x - p.x, traffic.z - p.z);
+        const contactRadius = VEHICLE_BOX_SPECS[traffic.kind].halfW + 0.62;
+        if (contact >= contactRadius) continue;
+        const awayX = contact > 0.001 ? (p.x - traffic.x) / contact : Math.sin(traffic.heading);
+        const awayZ = contact > 0.001 ? (p.z - traffic.z) / contact : Math.cos(traffic.heading);
+        traffic.curSpeed = 0;
+        traffic.stunTimer = Math.max(traffic.stunTimer, 1.0);
+        p.x += awayX * 1.1;
+        p.z += awayZ * 1.1;
+        p.stepAsideTimer = 4.5;
+        p.reactionKind = 'startled';
+        p.reactionTimer = 1.8;
+        p.reactionCooldown = 5.0;
+        p.mesh.position.set(p.x, 0, p.z);
+        break;
+      }
 
       const pedRig = p.mesh.userData.charRig as PlayerCharacterRig | undefined;
       if (pedRig) {
