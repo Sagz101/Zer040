@@ -580,14 +580,28 @@ let CACHED_CHAR_CLIPS: Record<CharacterClipName, THREE.AnimationClip> | null = n
 export function getSharedCharacterClips(): Record<CharacterClipName, THREE.AnimationClip> {
   if (CACHED_CHAR_CLIPS) return CACHED_CHAR_CLIPS;
 
-  // 1. IDLE (2.4s loop)
-  const idle = new THREE.AnimationClip('idle', 2.4, [
-    new THREE.VectorKeyframeTrack('hips.position', [0, 1.2, 2.4], [0, 0.86, 0, 0, 0.87, 0, 0, 0.86, 0]),
-    makeQuatTrack('chest', [0, 1.2, 2.4], [[0, 0, 0], [0.02, 0.03, 0], [0, 0, 0]]),
-    makeQuatTrack('armL', [0, 1.2, 2.4], [[0.03, 0, 0.06], [-0.03, 0, 0.07], [0.03, 0, 0.06]]),
-    makeQuatTrack('armR', [0, 1.2, 2.4], [[-0.03, 0, -0.06], [0.03, 0, -0.07], [-0.03, 0, -0.06]]),
-    makeQuatTrack('forearmL', [0, 2.4], [[-0.12, 0, 0], [-0.12, 0, 0]]),
-    makeQuatTrack('forearmR', [0, 2.4], [[-0.12, 0, 0], [-0.12, 0, 0]]),
+  // 1. IDLE (2.8s loop): subtle breathing, weight shift and natural head movement.
+  const idle = new THREE.AnimationClip('idle', 2.8, [
+    new THREE.VectorKeyframeTrack('hips.position', [0, 0.7, 1.4, 2.1, 2.8], [
+      0, 0.86, 0, 0, 0.872, 0, 0, 0.86, 0, 0, 0.868, 0, 0, 0.86, 0,
+    ]),
+    makeQuatTrack('spine', [0, 0.7, 1.4, 2.1, 2.8], [
+      [0, 0, 0], [0.012, -0.018, 0], [0, 0.012, 0], [0.01, 0.018, 0], [0, 0, 0],
+    ]),
+    makeQuatTrack('chest', [0, 0.7, 1.4, 2.1, 2.8], [
+      [0, 0, 0], [0.018, 0.022, 0], [0, -0.012, 0], [0.012, -0.018, 0], [0, 0, 0],
+    ]),
+    makeQuatTrack('head', [0, 0.7, 1.4, 2.1, 2.8], [
+      [0, 0, 0], [-0.018, 0.025, 0], [0.012, -0.02, 0], [-0.012, 0.018, 0], [0, 0, 0],
+    ]),
+    makeQuatTrack('armL', [0, 0.7, 1.4, 2.1, 2.8], [
+      [0.03, 0, 0.06], [-0.012, 0.015, 0.07], [-0.03, 0, 0.06], [0.008, -0.012, 0.07], [0.03, 0, 0.06],
+    ]),
+    makeQuatTrack('armR', [0, 0.7, 1.4, 2.1, 2.8], [
+      [-0.03, 0, -0.06], [0.012, -0.015, -0.07], [0.03, 0, -0.06], [-0.008, 0.012, -0.07], [-0.03, 0, -0.06],
+    ]),
+    makeQuatTrack('forearmL', [0, 1.4, 2.8], [[-0.12, 0, 0], [-0.16, 0, 0], [-0.12, 0, 0]]),
+    makeQuatTrack('forearmR', [0, 1.4, 2.8], [[-0.12, 0, 0], [-0.16, 0, 0], [-0.12, 0, 0]]),
   ]);
 
   // 2. WALK (1.0s loop)
@@ -597,7 +611,9 @@ export function getSharedCharacterClips(): Record<CharacterClipName, THREE.Anima
       [0, 0.25, 0.5, 0.75, 1.0],
       [0, 0.85, 0, 0, 0.89, 0, 0, 0.85, 0, 0, 0.89, 0, 0, 0.85, 0],
     ),
-    makeQuatTrack('spine', [0, 0.25, 0.5, 0.75, 1.0], [[0.03, -0.05, 0], [0.04, 0, 0], [0.03, 0.05, 0], [0.04, 0, 0], [0.03, -0.05, 0]]),
+    makeQuatTrack('spine', [0, 0.25, 0.5, 0.75, 1.0], [[0.035, -0.06, 0], [0.045, -0.015, 0], [0.035, 0.06, 0], [0.045, 0.015, 0], [0.035, -0.06, 0]]),
+    makeQuatTrack('chest', [0, 0.25, 0.5, 0.75, 1.0], [[0.015, -0.025, 0], [0.02, 0, 0], [0.015, 0.025, 0], [0.02, 0, 0], [0.015, -0.025, 0]]),
+    makeQuatTrack('head', [0, 0.25, 0.5, 0.75, 1.0], [[0, -0.025, 0], [0.012, 0, 0], [0, 0.025, 0], [-0.012, 0, 0], [0, -0.025, 0]]),
     makeQuatTrack('thighL', [0, 0.25, 0.5, 0.75, 1.0], [[0, 0, 0], [0.54, 0, 0], [0, 0, 0], [-0.54, 0, 0], [0, 0, 0]]),
     makeQuatTrack('thighR', [0, 0.25, 0.5, 0.75, 1.0], [[0, 0, 0], [-0.54, 0, 0], [0, 0, 0], [0.54, 0, 0], [0, 0, 0]]),
     makeQuatTrack('calfL', [0, 0.25, 0.5, 0.75, 1.0], [[0.08, 0, 0], [0.04, 0, 0], [0.46, 0, 0], [0.24, 0, 0], [0.08, 0, 0]]),
@@ -615,7 +631,9 @@ export function getSharedCharacterClips(): Record<CharacterClipName, THREE.Anima
       [0, 0.17, 0.34, 0.51, 0.68],
       [0, 0.84, 0, 0, 0.92, 0, 0, 0.84, 0, 0, 0.92, 0, 0, 0.84, 0],
     ),
-    makeQuatTrack('spine', [0, 0.34, 0.68], [[0.14, -0.08, 0], [0.14, 0.08, 0], [0.14, -0.08, 0]]),
+    makeQuatTrack('spine', [0, 0.17, 0.34, 0.51, 0.68], [[0.16, -0.09, 0], [0.17, -0.02, 0], [0.16, 0.09, 0], [0.17, 0.02, 0], [0.16, -0.09, 0]]),
+    makeQuatTrack('chest', [0, 0.17, 0.34, 0.51, 0.68], [[0.06, -0.035, 0], [0.07, 0, 0], [0.06, 0.035, 0], [0.07, 0, 0], [0.06, -0.035, 0]]),
+    makeQuatTrack('head', [0, 0.17, 0.34, 0.51, 0.68], [[0.08, -0.025, 0], [0.07, 0, 0], [0.08, 0.025, 0], [0.07, 0, 0], [0.08, -0.025, 0]]),
     makeQuatTrack('thighL', [0, 0.17, 0.34, 0.51, 0.68], [[0, 0, 0], [0.85, 0, 0], [0, 0, 0], [-0.82, 0, 0], [0, 0, 0]]),
     makeQuatTrack('thighR', [0, 0.17, 0.34, 0.51, 0.68], [[0, 0, 0], [-0.82, 0, 0], [0, 0, 0], [0.85, 0, 0], [0, 0, 0]]),
     makeQuatTrack('calfL', [0, 0.17, 0.34, 0.51, 0.68], [[0.2, 0, 0], [0.08, 0, 0], [0.82, 0, 0], [0.45, 0, 0], [0.2, 0, 0]]),
@@ -1086,24 +1104,37 @@ export interface PedestrianDiversityPreset {
   chitenjeHex: number;
 }
 
-const SKIN_TONES = [0x4a2c1d, 0x5d3926, 0x6e432c, 0x3b2114, 0x7a4b32];
-const CHITENJE_PRINTS = [0xd94e28, 0x0f766e, 0xeab308, 0x9333ea, 0x1d4ed8, 0xbe123c];
+const SKIN_TONES = [0x3b2114, 0x4a2c1d, 0x54301f, 0x5d3926, 0x67402a, 0x6e432c, 0x75472e, 0x805137];
+const HAIR_TONES = [0x100d0b, 0x1b1410, 0x2a1c16, 0x35231b];
+const CHITENJE_PRINTS = [0xd94e28, 0x0f766e, 0xeab308, 0x9333ea, 0x1d4ed8, 0xbe123c, 0x15803d, 0xc0842d];
 
 export function getPedestrianDiversityPreset(variantIndex: number, baseShirtHex: number): PedestrianDiversityPreset {
-  const skinHex = SKIN_TONES[variantIndex % SKIN_TONES.length];
-  const styles: CharacterHairStyle[] = ['shortCrop', 'braids', 'afro', 'headwrap', 'shortCrop', 'braids'];
-  const outfits: CharacterOutfitKind[] = ['chitenje', 'casual', 'work', 'school', 'chitenje', 'work'];
-  const hairStyle = styles[variantIndex % styles.length];
-  const outfitKind = outfits[Math.floor(variantIndex / 2) % outfits.length];
-  const chitenjeHex = CHITENJE_PRINTS[variantIndex % CHITENJE_PRINTS.length];
+  const index = Math.abs(Math.trunc(variantIndex));
+  const skinHex = SKIN_TONES[index % SKIN_TONES.length];
+  const styles: CharacterHairStyle[] = [
+    'shortCrop', 'braids', 'afro', 'headwrap', 'shortCrop', 'braids',
+    'afro', 'shortCrop', 'headwrap', 'braids', 'shortCrop', 'afro',
+  ];
+  // A broader but recognisably local mix of everyday clothing, school uniforms,
+  // workwear and chitenje garments, with deterministic colour variation.
+  const outfits: CharacterOutfitKind[] = [
+    'casual', 'chitenje', 'work', 'school', 'casual', 'work',
+    'chitenje', 'casual', 'school', 'work', 'chitenje', 'casual',
+  ];
+  const hairStyle = styles[index % styles.length];
+  const outfitKind = outfits[Math.floor(index / 2) % outfits.length];
+  const chitenjeHex = CHITENJE_PRINTS[index % CHITENJE_PRINTS.length];
+  const schoolTrousers = [0x1e3a5f, 0x243b53, 0x26354a][index % 3];
+  const workTrousers = [0x334155, 0x3f4852, 0x45413a][index % 3];
+  const casualTrousers = [0x222933, 0x343b46, 0x51463c, 0x293a35][index % 4];
   const pantsHex =
     outfitKind === 'school'
-      ? 0x1e3a5f
+      ? schoolTrousers
       : outfitKind === 'work'
-        ? 0x334155
+        ? workTrousers
         : outfitKind === 'chitenje'
           ? chitenjeHex
-          : 0x222933;
+          : casualTrousers;
   const accentHex =
     outfitKind === 'work'
       ? 0xd9f932
@@ -1112,7 +1143,7 @@ export function getPedestrianDiversityPreset(variantIndex: number, baseShirtHex:
         : chitenjeHex;
   return {
     skinHex,
-    hairHex: 0x151210,
+    hairHex: HAIR_TONES[Math.floor(index / 3) % HAIR_TONES.length],
     hairStyle,
     outfitKind,
     pantsHex,

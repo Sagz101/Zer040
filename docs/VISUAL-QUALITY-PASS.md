@@ -113,3 +113,13 @@ The follow-on street-scene pass replaces the single centred lamp head with an in
 - The existing procedural sky/PMREM reflection probe, ACES tone mapping, weather blending, shadow-map quality governor and new instanced streetlight assemblies remain in place.
 
 Automated checks validate code and build compatibility. Browser review is still required to judge exposure, shadow direction, reflective materials and streetlight intensity on real hardware across all three lighting states.
+
+
+## Pedestrian and character realism pass
+
+- Expanded the deterministic civilian appearance set with eight skin-tone values, four dark hair shades, a wider Chitenje print palette and more combinations of everyday clothing, school uniforms and workwear.
+- Pedestrian rigs now receive occasional backpacks and sunglasses, plus restrained height variation (including shorter school-age silhouettes) so the streamed crowd does not read as a row of identical clones.
+- Idle animation now includes subtle breathing/weight shifts, head movement and small arm/forearm motion. Walk and run clips add secondary chest and head motion to complement the existing articulated limb cycles and reaction poses.
+- The existing skinned-mesh geometry cache and shared animation clips remain in use; deterministic variant selection avoids per-frame randomness and keeps the pedestrian pool reproducible.
+
+Automated checks cover type safety and build compatibility. In-game review is still required to inspect clothing/accessory clipping, body proportions and animation blending at normal gameplay camera distance.
