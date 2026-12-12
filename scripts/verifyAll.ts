@@ -45,6 +45,31 @@ import {
 import { CareerLevelId } from '../src/types/game';
 import { isFlipSidesUnlocked } from '../src/game/roleProgression';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
+import { shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from '../src/game/landingGuidance';
+
+function testLandingGuidance(): void {
+  assert.equal(shouldGoAroundFixedWing({
+    distanceM: 70, altitudeAglM: 35, speedKmh: 168, descentRateMs: -3,
+    crossTrackM: 0, runwayHalfWidthM: 18, gearDown: true,
+  }), true, 'unstable high-speed final must request go-around');
+  assert.equal(shouldGoAroundFixedWing({
+    distanceM: 60, altitudeAglM: 20, speedKmh: 92, descentRateMs: -2,
+    crossTrackM: 0, runwayHalfWidthM: 18, gearDown: false,
+  }), true, 'late landing gear must request go-around');
+  assert.equal(shouldGoAroundFixedWing({
+    distanceM: 500, altitudeAglM: 120, speedKmh: 180, descentRateMs: -12,
+    crossTrackM: 60, runwayHalfWidthM: 18, gearDown: false,
+  }), false, 'approach warnings must not trigger outside the approach envelope');
+  assert.equal(shouldAbortHelicopterLanding({
+    distanceM: 55, altitudeAglM: 12, descentRateMs: -4.2, hoverDriftMs: 1,
+  }), true, 'excessive helicopter sink near touchdown must abort');
+  assert.equal(shouldAbortHelicopterLanding({
+    distanceM: 55, altitudeAglM: 12, descentRateMs: -1.2, hoverDriftMs: 6.1,
+  }), true, 'excessive helicopter drift near touchdown must abort');
+  assert.equal(shouldAbortHelicopterLanding({
+    distanceM: 220, altitudeAglM: 40, descentRateMs: -8, hoverDriftMs: 9,
+  }), false, 'helicopter abort guidance must be limited to the landing envelope');
+}
 
 function installMemoryLocalStorage() {
   const store = new Map<string, string>();
@@ -475,6 +500,7 @@ function testWorldHazardsAndChallenges(): void {
 }
 
 testPoliceCareerOperations();
+testLandingGuidance();
 testLawEnforcementRoleUnlock();
 testStoryAndEndings();
 testProgressionDataAndAchievements();

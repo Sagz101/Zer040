@@ -144,6 +144,7 @@ import {
   VEHICLE_BOX_SPECS,
 } from './trafficSimulation';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
+import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
 import { buildAnprOverlayPayload, CH1_LOCATIONS, evaluateCh1Beat } from './ch1Mission';
 import {
@@ -849,6 +850,7 @@ export class MalawiEngine {
 
   // Police & Directorate role scoring/actions
   private policePullOverSent = false;
+  private policeObjectiveTarget: { x: number; z: number; title: string } | null = null;
   private policeCollisions = 0;
   private localCaptureProgress = 0;
   private captureAttempting = false;
@@ -921,7 +923,10 @@ export class MalawiEngine {
   private lastCalloutIdSeen = '';
 
   private trafficLightRig!: TrafficLightRig;
+  private crossTrafficLightRig!: TrafficLightRig;
   private lightState: 'green' | 'amber' | 'red' = 'green';
+  private crossLightState: 'green' | 'amber' | 'red' = 'red';
+  private landingWarningActive = false;
   private lightTimer = 0;
   private redLightCrossCooldown = 0;
   private speedCameraCooldown = 0;
@@ -1759,6 +1764,11 @@ export class MalawiEngine {
     this.trafficLightRig = createTrafficLight();
     this.trafficLightRig.root.position.set(0, 0, LANDMARKS.townCrossroadsZ);
     oldTownSec.add(this.trafficLightRig.root);
+    // A second, perpendicular signal head serves the east-west approaches.
+    this.crossTrafficLightRig = createTrafficLight();
+    this.crossTrafficLightRig.root.position.set(-6.5, 0, LANDMARKS.townCrossroadsZ + 1.5);
+    this.crossTrafficLightRig.root.rotation.y = Math.PI / 2;
+    oldTownSec.add(this.crossTrafficLightRig.root);
 
     const sign50 = createSpeedSign(this.textures.sign50);
     sign50.position.set(-10.5, 0, 355); // Left-hand roadside!
@@ -5529,6 +5539,7 @@ export class MalawiEngine {
     }
     this.wasOnDestinationRunway = false;
     this.goAroundRecommended = false;
+    this.landingWarningActive = false;
     soundEngine.playChime('radio');
     this.emitRadio(
       'Flight Deck',
@@ -6524,6 +6535,7 @@ export class MalawiEngine {
     this.disabledCarHull.root.visible = false;
 
     this.policePullOverSent = false;
+    this.policeObjectiveTarget = null;
     this.policeCollisions = 0;
     this.localCaptureProgress = 0;
     this.captureAttempting = false;
@@ -7297,6 +7309,29 @@ export class MalawiEngine {
       };
     }
     return null;
+  }
+
+  public dispatchPoliceOperation(operationTitle: string, objective?: { x: number; z: number }): void {
+    if (this.playerRole !== 'police' || this.paused) return;
+    const suspect = this.getSuspectWorldState();
+    this.policeObjectiveTarget = {
+      x: objective?.x ?? suspect?.x ?? this.playerX,
+      z: objective?.z ?? suspect?.z ?? this.playerZ,
+      title: operationTitle.slice(0, 72),
+    };
+    const safeTitle = operationTitle.slice(0, 72);
+    this.emitRadio(
+      'MPS 990 Dispatch',
+      `Unit 990 dispatched: ${safeTitle}. Follow the objective marker and maintain safe road speed.`,
+      `Apolisi 990 atumizidwa: ${safeTitle}. Tsatirani chizindikiro cha ntchito ndipo yendetsani mosamala.`,
+      'info',
+    );
+    this.emitTelemetry();
+  }
+
+  public clearPoliceObjective(): void {
+    this.policeObjectiveTarget = null;
+    this.emitTelemetry();
   }
 
   public triggerPolicePullOver(): boolean {
@@ -9945,24 +9980,33 @@ export class MalawiEngine {
   }
 
   private updateTrafficLight(dt: number): void {
+    // Protected two-axis cycle with an all-red clearance interval between phases.
     this.lightTimer += dt;
-    const cycle = this.lightTimer % 22;
+    const cycle = this.lightTimer % 28;
     if (cycle < 11) {
       this.lightState = 'green';
-      this.trafficLightRig.greenMat.emissiveIntensity = 2.4;
-      this.trafficLightRig.amberMat.emissiveIntensity = 0;
-      this.trafficLightRig.redMat.emissiveIntensity = 0;
-    } else if (cycle < 13.5) {
+      this.crossLightState = 'red';
+    } else if (cycle < 13) {
       this.lightState = 'amber';
-      this.trafficLightRig.greenMat.emissiveIntensity = 0;
-      this.trafficLightRig.amberMat.emissiveIntensity = 2.4;
-      this.trafficLightRig.redMat.emissiveIntensity = 0;
+      this.crossLightState = 'red';
+    } else if (cycle < 15) {
+      this.lightState = 'red';
+      this.crossLightState = 'red';
+    } else if (cycle < 26) {
+      this.lightState = 'red';
+      this.crossLightState = 'green';
     } else {
       this.lightState = 'red';
-      this.trafficLightRig.greenMat.emissiveIntensity = 0;
-      this.trafficLightRig.amberMat.emissiveIntensity = 0;
-      this.trafficLightRig.redMat.emissiveIntensity = 2.6;
+      this.crossLightState = 'amber';
     }
+
+    const applyAspect = (rig: TrafficLightRig, state: 'green' | 'amber' | 'red') => {
+      rig.greenMat.emissiveIntensity = state === 'green' ? 2.8 : 0;
+      rig.amberMat.emissiveIntensity = state === 'amber' ? 2.8 : 0;
+      rig.redMat.emissiveIntensity = state === 'red' ? 2.8 : 0;
+    };
+    applyAspect(this.trafficLightRig, this.lightState);
+    applyAspect(this.crossTrafficLightRig, this.crossLightState);
   }
 
   private stepGroundPhysics(dt: number): void {
@@ -11181,13 +11225,27 @@ export class MalawiEngine {
         this.approachGateGroup.visible =
           isDornier && engineRunning && fs.y > groundY + 4 && distToNearestSite < 550;
       }
-      this.goAroundRecommended =
-        isDornier &&
-        engineRunning &&
-        !fs.grounded &&
-        this.activeAirMission === 'escapeLanding' &&
-        distToNearestSite < 155 &&
-        (speedKmh > 136 || (agl > 22 && distToNearestSite < 72) || fs.verticalSpeedMs < -8.0);
+      const landingCheck = isFixedWing && engineRunning && !fs.grounded
+        ? shouldGoAroundFixedWing({
+            distanceM: distToNearestSite,
+            altitudeAglM: agl,
+            speedKmh,
+            descentRateMs: fs.verticalSpeedMs,
+            crossTrackM: fs.x - nearestSite.x,
+            runwayHalfWidthM: nearestSite.halfW,
+            gearDown: this.gearDown,
+          })
+        : false;
+      this.goAroundRecommended = engineRunning && !fs.grounded && (
+        landingCheck ||
+        (isDornier && this.activeAirMission === 'escapeLanding' &&
+          distToNearestSite < 155 && (speedKmh > 136 || (agl > 22 && distToNearestSite < 72) || fs.verticalSpeedMs < -8.0))
+      );
+      if (this.goAroundRecommended && !this.landingWarningActive) {
+        this.emitRadio('Flight Safety', getLandingProcedureCue(true, true, distToNearestSite, agl),
+          'Flight Safety: Yambiraninso ndege kuti mukonze njira yotera.', 'warning');
+      }
+      this.landingWarningActive = this.goAroundRecommended;
 
       const surfaceRoll = rollInput;
       const surfacePitch = pitchInput + fs.pitchTrimRad * 1.4;
@@ -11264,7 +11322,19 @@ export class MalawiEngine {
       this.startMilitaryPursuit();
     }
 
-    this.goAroundRecommended = false;
+    const heliDistance = Math.min(distLakeside, distHighland);
+    const heliApproach = engineRunning && !fs.grounded && shouldAbortHelicopterLanding({
+      distanceM: heliDistance,
+      altitudeAglM: Math.max(0, fs.y - groundY),
+      descentRateMs: fs.verticalSpeedMs,
+      hoverDriftMs: fs.hoverDriftMs,
+    });
+    this.goAroundRecommended = heliApproach;
+    if (heliApproach && !this.landingWarningActive) {
+      this.emitRadio('Flight Safety', getLandingProcedureCue(false, true, heliDistance, Math.max(0, fs.y - groundY)),
+        'Flight Safety: Kwezani collective ndipo muchepetse kuyendayenda.', 'warning');
+    }
+    this.landingWarningActive = heliApproach;
 
     if (kind === 'gazelle') {
       this.gazellePos = { ...savedPos };
@@ -14104,15 +14174,18 @@ export class MalawiEngine {
       const alongNow = isXAxis ? t.x : t.z;
       const centerNowLat = this.corridorCenterX(tCorridor, alongNow);
 
-      // Signalized junctions (N-S core avenues)
+      // Both signalised approaches obey their own rendered aspect; amber is a stop phase.
       let approachingRed = false;
-      if (!isXAxis && this.lightState === 'red') {
+      const approachSignalState = isXAxis ? this.crossLightState : this.lightState;
+      if (approachSignalState !== 'green') {
         for (const sig of CITY_SIGNAL_JUNCTIONS) {
-          if (Math.abs(t.x - sig.x) > 16) continue;
-          if (
-            (t.dir === -1 && t.z > sig.z + 6 && t.z < sig.z + 24) ||
-            (t.dir === 1 && t.z < sig.z - 6 && t.z > sig.z - 24)
-          ) {
+          if (Math.abs(t.x - sig.x) > 16 && Math.abs(t.z - sig.z) > 16) continue;
+          const along = isXAxis ? t.x : t.z;
+          const junctionAlong = isXAxis ? sig.x : sig.z;
+          const approaching = t.dir === -1
+            ? along > junctionAlong + 6 && along < junctionAlong + 26
+            : along < junctionAlong - 6 && along > junctionAlong - 26;
+          if (approaching) {
             approachingRed = true;
             break;
           }
@@ -14931,6 +15004,9 @@ export class MalawiEngine {
     const sus = this.playerRole !== 'driver' ? this.getSuspectWorldState() : null;
     if (sus) {
       blips.push({ x: sus.x, z: sus.z, kind: 'suspect', label: WANTED_PLATE });
+    }
+    if (this.playerRole === 'police' && this.policeObjectiveTarget) {
+      blips.push({ x: this.policeObjectiveTarget.x, z: this.policeObjectiveTarget.z, kind: 'checkpoint', label: '990' });
     }
     if (this.playerRole === 'directorate') {
       for (const ds of this.decoySedans) {
