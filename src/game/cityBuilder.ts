@@ -33,6 +33,7 @@ import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFaca
 import { addProceduralWorldFacadeDetail } from './worldFacadeDetail';
 import { addDistrictSignatureArchitecture } from './districtSignatureArchitecture';
 import { addLilongweDistrictLandscape } from './districtLandscape';
+import { addLilongweStreetLife } from './streetLife';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -1553,6 +1554,8 @@ export function buildLilongwe2063City(
   infrastructureGroup.add(procCityGroup.group);
   addProceduralWorldFacadeDetail(procCityGroup.group, procBuildings);
   addDistrictSignatureArchitecture(procCityGroup.group, procBuildings);
+  // Pedestrian-scale furniture gives shopfronts a lived-in streetscape without changing collision or traffic.
+  addLilongweStreetLife(procCityGroup.group, procBuildings);
   // Instanced tree canopy and green-space pockets; placement excludes roads, water, runways, rail and structures.
   addLilongweDistrictLandscape(procCityGroup.group, procBuildings, staticColliders, getActiveProceduralSeed());
   populateOuterDistrictVendors(infrastructureGroup, staticColliders);
