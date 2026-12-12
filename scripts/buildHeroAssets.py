@@ -229,6 +229,27 @@ def make_directorate():
     cube("Rear spoiler",(0,1.9,1.62),(1.65,0.14,0.08),NAVY,0.025,root)
     return root
 
+def airfoil_blade(name, length, root_chord, tip_chord, thickness, material, parent):
+    # Lightweight two-station airfoil mesh, with a swept tip and rounded leading edge.
+    verts=[]; faces=[]
+    stations=[(0.22,root_chord,0.0),(length,tip_chord,0.16)]
+    profile=[(-0.50,0.0),(-0.25,0.46),(0.0,0.62),(0.25,0.46),(0.50,0.0),(0.25,-0.28),(0.0,-0.36),(-0.25,-0.28)]
+    ring=len(profile)
+    for radial,chord,sweep in stations:
+        for cx,cz in profile:
+            verts.append((sweep+cx*chord,radial,cz*thickness))
+    for i in range(ring):
+        j=(i+1)%ring
+        faces.append((i,j,ring+j,ring+i))
+    faces.append(tuple(range(ring)))
+    faces.append(tuple(range(ring,ring*2)))
+    mesh=bpy.data.meshes.new(name+" airfoil")
+    mesh.from_pydata(verts,[],faces); mesh.materials.append(material); mesh.update()
+    obj=bpy.data.objects.new(name,mesh); bpy.context.collection.objects.link(obj)
+    obj.parent=parent
+    for poly in mesh.polygons: poly.use_smooth=True
+    return obj
+
 def make_gazelle():
     root=bpy.data.objects.new("SA 341 Gazelle | Malawi Police helicopter",None); bpy.context.collection.objects.link(root)
     # Main fuselage, aerodynamic nose and tapering tail boom
@@ -263,16 +284,27 @@ def make_gazelle():
     main=bpy.data.objects.new("rotor-main",None); bpy.context.collection.objects.link(main); main.parent=root; main.location=(0,0.05,2.48)
     cyl("Main rotor mast",(0,0,0.24),0.095,0.48,DARK,"Z",main)
     cyl("Main rotor hub",(0,0,0.5),0.22,0.14,ALLOY,"Z",main)
-    for angle in (0,math.pi/2,math.pi,3*math.pi/2):
-        blade=cube("Main rotor blade",(0,0,0.65),(0.19,5.4,0.055),DARK,0.025,main)
+    # Three swept, tapered composite blades match the Gazelle's distinctive rotor head.
+    for index in range(3):
+        angle=index*math.pi*2/3
+        blade=airfoil_blade("Main rotor blade",2.72,0.31,0.13,0.075,DARK,main)
         blade.rotation_euler[2]=angle
-        uv("Rotor blade tip",(0,2.65,0.65),(0.11,0.18,0.045),YELLOW,main,16,8)
-    # Tail rotor pivot; plane of rotation faces sideways
-    tail=bpy.data.objects.new("rotor-tail",None); bpy.context.collection.objects.link(tail); tail.parent=root; tail.location=(0.0,5.3,2.12)
-    cyl("Tail rotor hub",(0,0,0),0.11,0.24,ALLOY,"X",tail)
-    for angle in (0,math.pi/2,math.pi,3*math.pi/2):
-        blade=cube("Tail rotor blade",(0,0,0),(0.06,0.1,0.88),DARK,0.02,tail)
+        uv("Rotor blade tip",(0,2.67,0.65),(0.075,0.12,0.035),YELLOW,main,16,8)
+        grip=cube("Main rotor blade grip",(0,0.34,0.66),(0.34,0.26,0.12),ALLOY,0.035,main)
+        grip.rotation_euler[2]=angle
+    # Fenestron-style enclosed tail fan, with eleven narrow blades and a protective duct.
+    tail=bpy.data.objects.new("rotor-tail",None); bpy.data.objects.new
+    bpy.context.collection.objects.link(tail); tail.parent=root; tail.location=(0.0,5.3,2.12)
+    cyl("Fenestron rotor hub",(0,0,0),0.12,0.28,ALLOY,"X",tail)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.78,minor_radius=0.065,major_segments=40,minor_segments=10,location=(0,0,0))
+    duct=bpy.context.object; duct.name="Fenestron protective duct"; duct.rotation_euler[1]=math.pi/2; finish(duct,HELIBLUE,0.012); duct.parent=tail
+    for index in range(11):
+        angle=index*math.pi*2/11
+        blade=airfoil_blade("Tail rotor blade",0.69,0.15,0.075,0.045,DARK,tail)
         blade.rotation_euler[0]=angle
+    for angle in (0,math.pi*2/3,math.pi*4/3):
+        vane=cube("Fenestron stator vane",(0,0,0.52),(0.07,0.42,0.08),ALLOY,0.012,tail)
+        vane.rotation_euler[0]=angle
     # Interior visible through cabin glass
     cube("Flight deck instrument panel",(0,-1.28,1.55),(1.18,0.16,0.3),BLACK,0.04,root)
     for x in (-0.38,-0.12,0.12,0.38):
