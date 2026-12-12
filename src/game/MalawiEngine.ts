@@ -921,7 +921,9 @@ export class MalawiEngine {
   private lastCalloutIdSeen = '';
 
   private trafficLightRig!: TrafficLightRig;
+  private crossTrafficLightRig!: TrafficLightRig;
   private lightState: 'green' | 'amber' | 'red' = 'green';
+  private crossLightState: 'green' | 'amber' | 'red' = 'red';
   private lightTimer = 0;
   private redLightCrossCooldown = 0;
   private speedCameraCooldown = 0;
@@ -1759,6 +1761,11 @@ export class MalawiEngine {
     this.trafficLightRig = createTrafficLight();
     this.trafficLightRig.root.position.set(0, 0, LANDMARKS.townCrossroadsZ);
     oldTownSec.add(this.trafficLightRig.root);
+    // A second, perpendicular signal head serves the east-west approaches.
+    this.crossTrafficLightRig = createTrafficLight();
+    this.crossTrafficLightRig.root.position.set(-6.5, 0, LANDMARKS.townCrossroadsZ + 1.5);
+    this.crossTrafficLightRig.root.rotation.y = Math.PI / 2;
+    oldTownSec.add(this.crossTrafficLightRig.root);
 
     const sign50 = createSpeedSign(this.textures.sign50);
     sign50.position.set(-10.5, 0, 355); // Left-hand roadside!
@@ -9945,24 +9952,33 @@ export class MalawiEngine {
   }
 
   private updateTrafficLight(dt: number): void {
+    // Protected two-axis cycle with an all-red clearance interval between phases.
     this.lightTimer += dt;
-    const cycle = this.lightTimer % 22;
+    const cycle = this.lightTimer % 28;
     if (cycle < 11) {
       this.lightState = 'green';
-      this.trafficLightRig.greenMat.emissiveIntensity = 2.4;
-      this.trafficLightRig.amberMat.emissiveIntensity = 0;
-      this.trafficLightRig.redMat.emissiveIntensity = 0;
-    } else if (cycle < 13.5) {
+      this.crossLightState = 'red';
+    } else if (cycle < 13) {
       this.lightState = 'amber';
-      this.trafficLightRig.greenMat.emissiveIntensity = 0;
-      this.trafficLightRig.amberMat.emissiveIntensity = 2.4;
-      this.trafficLightRig.redMat.emissiveIntensity = 0;
+      this.crossLightState = 'red';
+    } else if (cycle < 15) {
+      this.lightState = 'red';
+      this.crossLightState = 'red';
+    } else if (cycle < 26) {
+      this.lightState = 'red';
+      this.crossLightState = 'green';
     } else {
       this.lightState = 'red';
-      this.trafficLightRig.greenMat.emissiveIntensity = 0;
-      this.trafficLightRig.amberMat.emissiveIntensity = 0;
-      this.trafficLightRig.redMat.emissiveIntensity = 2.6;
+      this.crossLightState = 'amber';
     }
+
+    const applyAspect = (rig: TrafficLightRig, state: 'green' | 'amber' | 'red') => {
+      rig.greenMat.emissiveIntensity = state === 'green' ? 2.8 : 0;
+      rig.amberMat.emissiveIntensity = state === 'amber' ? 2.8 : 0;
+      rig.redMat.emissiveIntensity = state === 'red' ? 2.8 : 0;
+    };
+    applyAspect(this.trafficLightRig, this.lightState);
+    applyAspect(this.crossTrafficLightRig, this.crossLightState);
   }
 
   private stepGroundPhysics(dt: number): void {
@@ -14104,15 +14120,18 @@ export class MalawiEngine {
       const alongNow = isXAxis ? t.x : t.z;
       const centerNowLat = this.corridorCenterX(tCorridor, alongNow);
 
-      // Signalized junctions (N-S core avenues)
+      // Both signalised approaches obey their own rendered aspect; amber is a stop phase.
       let approachingRed = false;
-      if (!isXAxis && this.lightState === 'red') {
+      const approachSignalState = isXAxis ? this.crossLightState : this.lightState;
+      if (approachSignalState !== 'green') {
         for (const sig of CITY_SIGNAL_JUNCTIONS) {
-          if (Math.abs(t.x - sig.x) > 16) continue;
-          if (
-            (t.dir === -1 && t.z > sig.z + 6 && t.z < sig.z + 24) ||
-            (t.dir === 1 && t.z < sig.z - 6 && t.z > sig.z - 24)
-          ) {
+          if (Math.abs(t.x - sig.x) > 16 && Math.abs(t.z - sig.z) > 16) continue;
+          const along = isXAxis ? t.x : t.z;
+          const junctionAlong = isXAxis ? sig.x : sig.z;
+          const approaching = t.dir === -1
+            ? along > junctionAlong + 6 && along < junctionAlong + 26
+            : along < junctionAlong - 6 && along > junctionAlong - 26;
+          if (approaching) {
             approachingRed = true;
             break;
           }
