@@ -2320,7 +2320,7 @@ export function GameHUD({
                 className={`${
                   minimalHud
                     ? 'flex items-center gap-1.5 px-2.5 min-h-[44px] min-w-[44px] bg-[#0c1317]/65 hover:bg-[#17252d]/90 text-amber-200 border-amber-400/40'
-                    : 'hidden sm:flex items-center justify-center min-w-[44px] min-h-[44px] bg-[#0c1317]/72 hover:bg-[#17252d] text-stone-300 border-white/15'
+                    : 'flex items-center justify-center min-w-[44px] min-h-[44px] bg-[#0c1317]/72 hover:bg-[#17252d] text-stone-300 border-white/15'
                 } rounded-xl border backdrop-blur-sm shadow-lg cursor-pointer touch-btn transition-opacity`}
               >
                 {minimalHud ? <Eye className="w-4 h-4 shrink-0" /> : <EyeOff className="w-4 h-4 shrink-0" />}
