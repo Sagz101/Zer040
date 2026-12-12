@@ -129,6 +129,80 @@ export function addLilongweRoadVisuals(parent: THREE.Group): void {
     zebraBars,
   );
 
+  // Junction control markings: stop bars and directional arrows make intersections
+  // legible from the driving camera and visually communicate lane discipline.
+  const stopLineMat = new THREE.MeshStandardMaterial({ color: 0xf1eee4, roughness: 0.78 });
+  const arrowMat = new THREE.MeshStandardMaterial({
+    color: 0xe5e2d8,
+    roughness: 0.82,
+    metalness: 0.01,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const stopBars: InstanceTransform[] = [];
+  const turnArrows: InstanceTransform[] = [];
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(-0.42, -0.92);
+  arrowShape.lineTo(0.42, -0.92);
+  arrowShape.lineTo(0.42, 0.12);
+  arrowShape.lineTo(0.82, 0.12);
+  arrowShape.lineTo(0, 1.12);
+  arrowShape.lineTo(-0.82, 0.12);
+  arrowShape.lineTo(-0.42, 0.12);
+  arrowShape.closePath();
+  const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+  arrowGeo.rotateX(-Math.PI / 2);
+  for (const z of [190, 148, 88, 28, -42, -118, -208]) {
+    const angle = roadTangentAngle(z);
+    const cx = roadCenterX(z);
+    for (const direction of [-1, 1]) {
+      const approachZ = z + direction * 8.2;
+      stopBars.push({
+        x: cx,
+        y: 0.098,
+        z: approachZ,
+        yaw: angle,
+        scaleX: 21.4,
+        scaleY: 1,
+        scaleZ: 1,
+      });
+      for (const laneOffset of [-4.1, 4.1]) {
+        turnArrows.push({
+          x: cx + Math.cos(angle) * laneOffset,
+          y: 0.101,
+          z: approachZ + direction * 2.7,
+          yaw: angle + (direction > 0 ? Math.PI : 0),
+        });
+      }
+    }
+  }
+  addInstanced(roadFurniture, new THREE.BoxGeometry(1, 0.028, 0.46), stopLineMat, stopBars);
+  addInstanced(roadFurniture, arrowGeo, arrowMat, turnArrows);
+
+  // Raised reflective lane studs improve road readability at night and in rain.
+  const studMat = new THREE.MeshStandardMaterial({
+    color: 0xf8e8b0,
+    emissive: 0x7a6332,
+    emissiveIntensity: 0.28,
+    roughness: 0.28,
+    metalness: 0.42,
+  });
+  const studs: InstanceTransform[] = [];
+  for (let z = 232; z >= -326; z -= 8) {
+    const angle = roadTangentAngle(z);
+    const cx = roadCenterX(z);
+    for (const offset of [-10.9, -0.22, 0.22, 10.9]) {
+      studs.push({
+        x: cx + Math.cos(angle) * offset,
+        y: 0.105,
+        z: z - Math.sin(angle) * offset,
+        yaw: angle,
+      });
+    }
+  }
+  addInstanced(roadFurniture, new THREE.SphereGeometry(0.075, 6, 5), studMat, studs);
+
   // Capital-centre streetlights: shared geometry/material keeps draw-call growth low.
   const poleMat = new THREE.MeshStandardMaterial({
     color: 0x303a42,
