@@ -111,6 +111,12 @@ def wheel(parent, x, y, z, radius=0.43, width=0.25):
         for n in range(8):
             a=2*math.pi*n/8
             cyl("Wheel lug", (xx+side*0.035,y+math.cos(a)*radius*0.42,z+math.sin(a)*radius*0.42), radius*0.045, 0.025, ALLOY, "X", parent, 8)
+    # Raised all-terrain shoulder blocks and circumferential tread, visible at road level.
+    for n in range(24):
+        a=2*math.pi*n/24
+        for band in (-1,0,1):
+            tread=cube("All-terrain tyre tread",(x+band*width*0.28,y+math.cos(a)*(radius+0.008),z+math.sin(a)*(radius+0.008)),(width*0.23,0.075,0.045),RUBBER,0.012,parent)
+            tread.rotation_euler[0]=a
 
 def make_pickup():
     root=bpy.data.objects.new("Malawi Police 990 | hero double cab 4x4",None); bpy.context.collection.objects.link(root)
@@ -150,6 +156,21 @@ def make_pickup():
     cube("Emergency lightbar base",(0,-0.55,2.14),(1.18,0.18,0.08),BLACK,0.035,root)
     for side in (-1,1):
         uv("Blue LED beacon",(side*0.42,-0.55,2.25),(0.2,0.12,0.13),LED,root)
+    red_led=mat("Police emergency red LED",(0.82,0.018,0.012),0.05,0.18,emission=(1.0,0.012,0.004))
+    cube("Emergency lightbar clear lens",(0,-0.55,2.22),(1.42,0.2,0.11),GLASS,0.035,root)
+    for side in (-1,1):
+        uv("Red emergency beacon",(side*0.22,-0.55,2.25),(0.13,0.11,0.105),red_led,root)
+    curve("Roof radio aerial",[(0.72,0.25,2.08),(0.78,0.28,2.52)],0.018,BLACK,root)
+    cube("Roof rack front rail",(0,0.32,2.12),(1.28,0.055,0.06),ALLOY,0.02,root)
+    cube("Roof rack rear rail",(0,0.94,2.12),(1.28,0.055,0.06),ALLOY,0.02,root)
+    # Sculpted bonnet creases, tow points, mud flaps and rear recovery hardware.
+    for side in (-1,1):
+        curve("Bonnet character crease",[(side*0.22,-2.18,1.32),(side*0.34,-1.72,1.34),(side*0.48,-1.28,1.31)],0.018,ALLOY,root)
+        cube("Front recovery point",(side*0.62,-2.48,0.58),(0.18,0.12,0.12),YELLOW,0.025,root)
+        cube("Rear mud flap",(side*0.82,2.18,0.42),(0.34,0.08,0.46),BLACK,0.025,root)
+        cube("Rear parking sensor",(side*0.55,2.31,0.66),(0.07,0.025,0.07),ALLOY,0.02,root)
+    cube("Rear step bumper",(0,2.36,0.62),(2.08,0.28,0.2),BLACK,0.055,root)
+    cube("Rear tow hitch",(0,2.53,0.43),(0.18,0.28,0.12),ALLOY,0.025,root)
     # wheel arches and 4x4 running gear
     for y in (-1.45,1.48):
         for side in (-1,1):
@@ -218,6 +239,13 @@ def make_gazelle():
     cube("Vertical tail fin",(0,5.15,2.35),(0.13,0.5,0.9),HELIWHITE,0.035,root)
     cube("Tailplane",(0,4.65,1.92),(2.0,0.38,0.09),HELIWHITE,0.025,root)
     # Landing skids on cross-tubes
+    # Antenna, pitot probes, landing/search lights and rotor warning stripes.
+    for side in (-1,1):
+        curve("Fuselage aerial",[(side*0.38,0.65,2.34),(side*0.42,0.88,2.78)],0.018,DARK,root)
+        curve("Forward pitot probe",[(side*0.48,-2.15,1.68),(side*0.72,-2.42,1.68)],0.014,ALLOY,root)
+    searchlight=mat("Helicopter searchlight lens",(0.9,0.82,0.58),0.1,0.16,emission=(1.0,0.78,0.42))
+    uv("Nose searchlight",(0,-2.42,1.26),(0.17,0.12,0.13),searchlight,root,20,12)
+    cube("Tail warning stripe",(0,4.95,2.32),(0.18,0.28,0.58),HELIBLUE,0.025,root)
     for side in (-1,1):
         curve("Landing skid",[(side*0.82,-1.35,0.54),(side*0.82,-0.9,0.42),(side*0.82,1.5,0.42),(side*0.82,1.9,0.54)],0.055,DARK,root)
         curve("Skid support",[(side*0.55,-0.72,0.88),(side*0.82,-0.55,0.45)],0.045,DARK,root)
@@ -263,6 +291,14 @@ def make_landmarks():
         cube("Tower vertical bronze fin",(side*8.8,0,7.8),(0.28,14.2,12),ARCHMETAL,0.04,tower)
     for z in (3.2,5.5,7.8,10.1,12.4):
         cube("Tower floor band",(0,0,z),(18.4,14.3,0.18),LIMESTONE,0.025,tower)
+    # Side elevations receive their own recessed glazing rhythm and structural fins.
+    for side in (-1,1):
+        for floor in range(5):
+            for col in range(4):
+                cube("Civic tower side glazing",(side*9.015,-4.8+col*3.2,3.35+floor*2.05),(0.035,2.35,1.25),ARCHGLASS,0.018,tower)
+                cube("Civic tower side mullion",(side*9.045,-4.8+col*3.2,3.35+floor*2.05),(0.045,0.045,1.34),ARCHMETAL,0.008,tower)
+        for y in (-6.2,-3.1,0,3.1,6.2):
+            cube("Civic tower vertical facade fin",(side*9.12,y,7.5),(0.16,0.12,10.7),ARCHMETAL,0.025,tower)
     towerBody=bpy.data.objects.new("Civic tower upper shaft",None); bpy.context.collection.objects.link(towerBody); towerBody.parent=tower
     towerBody.location=(0,0,14)
     cube("Upper shaft core",(0,0,5),(13,11,10),ARCHGLASS,0.12,towerBody)
@@ -277,6 +313,13 @@ def make_landmarks():
     ministry=bpy.data.objects.new("ministry_complex",None); bpy.context.collection.objects.link(ministry); ministry.parent=root; ministry.location=(0,0,0)
     cube("Ministry main wing",(0,0,3.2),(28,16,6.4),LIMESTONE,0.16,ministry)
     cube("Ministry glass entrance",(0,-8.1,2.6),(8,0.25,4.8),ARCHGLASS,0.04,ministry)
+    cube("Ministry entrance canopy",(0,-9.1,5.05),(11,2.2,0.28),ARCHMETAL,0.08,ministry)
+    for x in (-4.4,-2.2,0,2.2,4.4):
+        cube("Ministry entrance mullion",(x,-8.28,2.6),(0.08,0.08,4.55),ALLOY,0.012,ministry)
+    for side in (-1,1):
+        for floor in range(2):
+            for col in range(5):
+                cube("Ministry wing window",(side*17,-5.3+col*2.6,1.7+floor*2.0),(0.045,1.35,0.92),ARCHGLASS,0.018,ministry)
     for side in (-1,1):
         cube("Ministry wing",(side*17,0,2.4),(8,13,4.8),CONCRETE,0.14,ministry)
     hangar=bpy.data.objects.new("chisamba_hangar",None); bpy.context.collection.objects.link(hangar); hangar.parent=root
