@@ -1588,9 +1588,9 @@ export function GameHUD({
       <div
         data-hud-element="speed-dial"
         data-testid="driving-speed-dial"
-        className="mx-auto flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-white/15 bg-[#0b1215]/92 px-3 sm:px-4 py-1.5 sm:py-2 shadow-2xl"
+        className="z40-driving-instrument flex items-center gap-2 rounded-xl border border-white/15 bg-[#0b1215]/92 px-2.5 py-1.5 shadow-2xl"
       >
-        <div className="relative w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center shrink-0">
+        <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
           <svg viewBox="0 0 60 60" className="w-full h-full -rotate-90" aria-label="Boost">
             <circle cx="30" cy="30" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4.5" />
             <circle
