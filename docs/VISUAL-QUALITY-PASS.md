@@ -72,3 +72,15 @@ The build now has a Blender-authored GLB source pipeline for the highest-visibil
 - CI installs Blender and runs the authored asset pipeline before the TypeScript check and production build. Generated GLBs are build artifacts rather than committed binaries, keeping the source repository reviewable.
 
 These are bespoke, source-controlled Blender models with authored material assignments, not externally commissioned or hand-sculpted studio assets. They still require in-game art review for scale, livery placement, transparency, rotor clearance and silhouette fidelity before being treated as final production art.
+
+
+## Procedural world facade expansion
+
+The world-visual-expansion phase adds an instanced facade-detail pass to generated city buildings:
+
+- Reflective window panes with perimeter frames and projecting sills on all four elevations.
+- Ground-floor glazed shopfronts, projecting awnings and fascia signs on urban blocks and mid-rise buildings.
+- Rooftop mechanical plant to create more varied roof silhouettes.
+- Density limits on facade floors and window columns to bound instance counts in the large procedural city.
+
+The pass is attached to the existing procedural city group after building generation. It does not alter building footprints, collision boxes, road geometry, mission triggers or traffic navigation. Existing authored hero vehicles, aircraft and skinned character rigs remain the current asset foundation; this phase does not claim to replace them with studio-grade art. In-game inspection is still required for facade alignment, clipping, draw-call cost and frame rate.
