@@ -41,5 +41,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: zero40-browser-smoke-screenshot
-          path: test-results/**/zero40-title-screen.png
+          path: test-results/**/*.png
           if-no-files-found: warn
