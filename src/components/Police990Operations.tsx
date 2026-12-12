@@ -62,6 +62,11 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
     setOperation((current) => stepPoliceOperation(current, { type: 'accept' }));
     onDispatch();
   };
+  const verify = () => {
+    const confirmed = telemetry.scanTargetIsSuspect && telemetry.scanProgressPct >= 35;
+    setOperation((current) => stepPoliceOperation(current, { type: 'verify', confirmed }));
+    if (confirmed) onVerifyPlate();
+  };
   const finish = () => {
     setOperation((current) => {
       const secured = definition.requiresSuspect ? current : stepPoliceOperation(current, { type: 'scene-secured', civiliansSafe: true });
@@ -102,7 +107,7 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
         <div className="grid grid-cols-2 gap-2">
           {operation.stage === 'available' && <button type="button" className={buttonClass} onClick={accept}>ACCEPT DISPATCH</button>}
           {(operation.stage === 'dispatched' || operation.stage === 'en-route') && <button type="button" className={buttonClass} onClick={onDispatch}>REQUEST SUSPECT STOP</button>}
-          {operation.stage === 'on-scene' && definition.requiresSuspect && !operation.plateVerified && <button type="button" className={buttonClass} onClick={onVerifyPlate}>VERIFY REGISTRATION</button>}
+          {operation.stage === 'on-scene' && definition.requiresSuspect && !operation.plateVerified && <button type="button" className={buttonClass} onClick={verify}>VERIFY REGISTRATION</button>}
           {operation.stage === 'on-scene' && definition.requiresSuspect && operation.plateVerified && !operation.suspectStopped && <button type="button" className={buttonClass} onClick={onOrderStop}>ORDER SAFE STOP</button>}
           {operation.stage === 'on-scene' && (!definition.requiresSuspect || operation.suspectStopped) && <button type="button" className={buttonClass} onClick={finish}>SECURE / COMPLETE</button>}
           {(operation.stage === 'dispatched' || operation.stage === 'en-route' || operation.stage === 'on-scene') && <button type="button" className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-200" onClick={() => setOperation((current) => stepPoliceOperation(current, { type: 'abandon' }))}>ABORT</button>}
