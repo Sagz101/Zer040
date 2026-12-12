@@ -123,3 +123,14 @@ Automated checks validate code and build compatibility. Browser review is still 
 - The existing skinned-mesh geometry cache and shared animation clips remain in use; deterministic variant selection avoids per-frame randomness and keeps the pedestrian pool reproducible.
 
 Automated checks cover type safety and build compatibility. In-game review is still required to inspect clothing/accessory clipping, body proportions and animation blending at normal gameplay camera distance.
+
+
+## Lilongwe urban street-environment pass
+
+- The Capital Centre boulevard now has raised kerbs, continuous paved pedestrian verges and tactile warning pads at the established crossing points.
+- Instanced street trees and planted verges add canopy variation and human scale along the central corridor.
+- Physical three-aspect traffic-signal assemblies have been added at the Old Town, Capital Centre and West Rail junctions.
+- Kerbside drainage grates add street-level infrastructure detail.
+- Repeated trees, paving, kerbs and drains use shared geometries and instancing; the pass is decorative and does not change vehicle collision, road navigation, junction timing or mission logic.
+
+The signal heads are currently visual fixtures rather than a simulated traffic-control system. Review tree placement, pavement alignment and signal visibility in-game, particularly at junction approaches and on lower graphics presets.
