@@ -645,12 +645,16 @@ export function stepDeterministicGroundKinematic(
   }
 
   const grip = surface === 'gravel' ? spec.gravelGripMult : spec.tarmacGripMult;
-  const steerRate = 2.15 * spec.steerMult * grip * (safeBoost ? 0.45 : 1.0);
-  const speedFactor = Math.min(1, Math.abs(speed) / 7);
+  // Steering is progressive: responsive at low speed, calmer at motorway speed.
+  // Use the filtered steering input (not the raw key/touch value) to avoid snap turns.
+  const speedAbs = Math.abs(speed);
+  const highSpeedStability = 1 - 0.38 * Math.max(0, Math.min(1, (speedAbs - 14) / 23));
+  const steerRate = 2.15 * spec.steerMult * grip * highSpeedStability * (safeBoost ? 0.72 : 1.0);
+  const speedFactor = Math.min(1, speedAbs / 7);
   const dirSign = speed >= -0.2 ? 1 : -1;
   const steerDamp = 1 - Math.exp(-10 * safeDt);
   const steerSmoothed = state.steerSmoothed + (safeSteer - state.steerSmoothed) * steerDamp;
-  const heading = state.heading + safeSteer * steerRate * speedFactor * dirSign * safeDt;
+  const heading = state.heading + steerSmoothed * steerRate * speedFactor * dirSign * safeDt;
 
   const fwdX = -Math.sin(heading);
   const fwdZ = -Math.cos(heading);
