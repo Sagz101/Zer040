@@ -2741,7 +2741,7 @@ function attachAircraftCockpitAndRotorDetails(
     parent.add(rod);
   };
 
-  for ((const rotor of anim.mainRotors)) {
+  for (const rotor of anim.mainRotors) {
     if (!(rotor instanceof THREE.Group) || rotor.userData.zero40RotorDetailAttached) continue;
     rotor.userData.zero40RotorDetailAttached = true;
     rotor.updateMatrixWorld(true);
