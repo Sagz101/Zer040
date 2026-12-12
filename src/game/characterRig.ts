@@ -1104,24 +1104,37 @@ export interface PedestrianDiversityPreset {
   chitenjeHex: number;
 }
 
-const SKIN_TONES = [0x4a2c1d, 0x5d3926, 0x6e432c, 0x3b2114, 0x7a4b32];
-const CHITENJE_PRINTS = [0xd94e28, 0x0f766e, 0xeab308, 0x9333ea, 0x1d4ed8, 0xbe123c];
+const SKIN_TONES = [0x3b2114, 0x4a2c1d, 0x54301f, 0x5d3926, 0x67402a, 0x6e432c, 0x75472e, 0x805137];
+const HAIR_TONES = [0x100d0b, 0x1b1410, 0x2a1c16, 0x35231b];
+const CHITENJE_PRINTS = [0xd94e28, 0x0f766e, 0xeab308, 0x9333ea, 0x1d4ed8, 0xbe123c, 0x15803d, 0xc0842d];
 
 export function getPedestrianDiversityPreset(variantIndex: number, baseShirtHex: number): PedestrianDiversityPreset {
-  const skinHex = SKIN_TONES[variantIndex % SKIN_TONES.length];
-  const styles: CharacterHairStyle[] = ['shortCrop', 'braids', 'afro', 'headwrap', 'shortCrop', 'braids'];
-  const outfits: CharacterOutfitKind[] = ['chitenje', 'casual', 'work', 'school', 'chitenje', 'work'];
-  const hairStyle = styles[variantIndex % styles.length];
-  const outfitKind = outfits[Math.floor(variantIndex / 2) % outfits.length];
-  const chitenjeHex = CHITENJE_PRINTS[variantIndex % CHITENJE_PRINTS.length];
+  const index = Math.abs(Math.trunc(variantIndex));
+  const skinHex = SKIN_TONES[index % SKIN_TONES.length];
+  const styles: CharacterHairStyle[] = [
+    'shortCrop', 'braids', 'afro', 'headwrap', 'shortCrop', 'braids',
+    'afro', 'shortCrop', 'headwrap', 'braids', 'shortCrop', 'afro',
+  ];
+  // A broader but recognisably local mix of everyday clothing, school uniforms,
+  // workwear and chitenje garments, with deterministic colour variation.
+  const outfits: CharacterOutfitKind[] = [
+    'casual', 'chitenje', 'work', 'school', 'casual', 'work',
+    'chitenje', 'casual', 'school', 'work', 'chitenje', 'casual',
+  ];
+  const hairStyle = styles[index % styles.length];
+  const outfitKind = outfits[Math.floor(index / 2) % outfits.length];
+  const chitenjeHex = CHITENJE_PRINTS[index % CHITENJE_PRINTS.length];
+  const schoolTrousers = [0x1e3a5f, 0x243b53, 0x26354a][index % 3];
+  const workTrousers = [0x334155, 0x3f4852, 0x45413a][index % 3];
+  const casualTrousers = [0x222933, 0x343b46, 0x51463c, 0x293a35][index % 4];
   const pantsHex =
     outfitKind === 'school'
-      ? 0x1e3a5f
+      ? schoolTrousers
       : outfitKind === 'work'
-        ? 0x334155
+        ? workTrousers
         : outfitKind === 'chitenje'
           ? chitenjeHex
-          : 0x222933;
+          : casualTrousers;
   const accentHex =
     outfitKind === 'work'
       ? 0xd9f932
@@ -1130,7 +1143,7 @@ export function getPedestrianDiversityPreset(variantIndex: number, baseShirtHex:
         : chitenjeHex;
   return {
     skinHex,
-    hairHex: 0x151210,
+    hairHex: HAIR_TONES[Math.floor(index / 3) % HAIR_TONES.length],
     hairStyle,
     outfitKind,
     pantsHex,
