@@ -406,7 +406,7 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
   ];
   for (const junction of controlledJunctions) {
     const along = isXAxis ? (junction.x - x) * dir : (junction.z - z) * dir;
-    const lateral = Math.abs((isXAxis ? junction.z : junction.x) - (isXAxis ? roadCenterAtZ : roadCenterAtZ));
+    const lateral = Math.abs((isXAxis ? junction.z - z : junction.x - x));
     if (along < 0 || along > junction.radius + 12 || lateral > 26) continue;
     const approachCap = along < 5 ? 2.2 : along < 11 ? 4.5 : 8.5;
     targetSpeed = Math.min(targetSpeed, approachCap);
