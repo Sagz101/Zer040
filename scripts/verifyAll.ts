@@ -44,6 +44,7 @@ import {
 } from '../src/game/worldData';
 import { CareerLevelId } from '../src/types/game';
 import { isFlipSidesUnlocked } from '../src/game/roleProgression';
+import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 
 function installMemoryLocalStorage() {
   const store = new Map<string, string>();
@@ -67,6 +68,47 @@ function installMemoryLocalStorage() {
     writable: true,
   });
   return store;
+}
+
+
+function testPoliceCareerOperations(): void {
+  assert.equal(POLICE_OPERATIONS.length, 4, 'Police 990 should launch with four distinct dispatch operations');
+  for (const definition of POLICE_OPERATIONS) {
+    const initial = createPoliceOperation(definition.id);
+    assert.equal(initial.stage, 'available');
+    const dispatched = stepPoliceOperation(initial, { type: 'accept' });
+    assert.equal(dispatched.stage, 'dispatched');
+    const onScene = stepPoliceOperation(dispatched, { type: 'arrive', distanceM: 20 });
+    assert.equal(onScene.stage, 'on-scene');
+    let completed = onScene;
+    if (definition.requiresSuspect) {
+      completed = stepPoliceOperation(completed, { type: 'verify', confirmed: true });
+      completed = stepPoliceOperation(completed, { type: 'suspect-stopped', safe: true });
+    } else {
+      completed = stepPoliceOperation(completed, { type: 'scene-secured', civiliansSafe: true });
+    }
+    completed = completePoliceOperation(completed);
+    assert.equal(completed.result, 'success', `${definition.id} should complete when all safe objectives are met`);
+    assert.ok(evaluatePoliceOperation(completed).rewardMk > 0);
+  }
+
+  let operation = createPoliceOperation('vehicle-theft');
+  operation = stepPoliceOperation(operation, { type: 'accept' });
+  operation = stepPoliceOperation(operation, { type: 'arrive', distanceM: 12 });
+  const outOfOrder = stepPoliceOperation(operation, { type: 'suspect-stopped', safe: true });
+  assert.equal(outOfOrder.procedureErrors, 1, 'Suspect cannot be stopped before plate verification');
+  const unsafe = stepPoliceOperation(
+    stepPoliceOperation(operation, { type: 'verify', confirmed: true }),
+    { type: 'suspect-stopped', safe: false },
+  );
+  assert.equal(unsafe.civilianSafetyIncidents, 1, 'Unsafe intervention must record a civilian-safety incident');
+  assert.equal(completePoliceOperation(unsafe).result, 'failed', 'Civilian-safety incidents must prevent a clean operation result');
+
+  const timed = stepPoliceOperation(createPoliceOperation('road-collision'), { type: 'tick', seconds: 999 });
+  assert.equal(timed.elapsedSec, 10, 'Mission timer must clamp large frame deltas');
+  const failed = stepPoliceOperation(timed, { type: 'abandon' });
+  assert.equal(failed.result, 'failed');
+  assert.equal(stepPoliceOperation(failed, { type: 'accept' }), failed, 'Terminal operations must be immutable');
 }
 
 function testLawEnforcementRoleUnlock(): void {
@@ -432,6 +474,7 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testPoliceCareerOperations();
 testLawEnforcementRoleUnlock();
 testStoryAndEndings();
 testProgressionDataAndAchievements();
