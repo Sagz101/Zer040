@@ -216,3 +216,157 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
     background: linear-gradient(145deg, rgba(8,16,21,.9), rgba(8,16,21,.68));
   }
 }
+
+
+/* ZERO40 GTA-inspired presentation pass: cinematic, restrained and readable. */
+:root {
+  --z40-glass: rgba(9, 17, 23, .76);
+  --z40-glass-heavy: rgba(6, 12, 17, .94);
+  --z40-border: rgba(222, 235, 241, .16);
+  --z40-border-active: rgba(245, 181, 68, .72);
+  --z40-shadow: 0 24px 70px rgba(0, 0, 0, .42);
+}
+[data-ui-screen="title-home"],
+[data-ui-screen="mission-setup"] {
+  isolation: isolate;
+  background-color: #070d12;
+  background-image:
+    radial-gradient(ellipse at 78% 18%, rgba(35, 112, 133, .20), transparent 34%),
+    radial-gradient(ellipse at 82% 82%, rgba(185, 112, 39, .13), transparent 38%),
+    linear-gradient(115deg, rgba(4, 9, 13, .96), rgba(7, 15, 20, .82) 48%, rgba(4, 10, 15, .92));
+}
+[data-ui-screen="title-home"]::before,
+[data-ui-screen="mission-setup"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .22;
+  background-image:
+    linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+  background-size: 52px 52px;
+  mask-image: linear-gradient(90deg, black, transparent 88%);
+}
+[data-ui-screen="title-home"] > div:last-child {
+  max-width: min(660px, 94vw);
+  border: 1px solid var(--z40-border);
+  border-left: 3px solid var(--z40-amber);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(7, 15, 20, .92), rgba(9, 20, 26, .72));
+  box-shadow: var(--z40-shadow), inset 0 1px rgba(255,255,255,.07);
+  backdrop-filter: blur(18px) saturate(125%);
+}
+[data-ui-screen="title-home"] button,
+[data-ui-screen="mission-setup"] button {
+  border-radius: 11px;
+  transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+[data-ui-screen="title-home"] button:hover:not(:disabled),
+[data-ui-screen="mission-setup"] button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+}
+[data-ui-screen="title-home"] button:disabled,
+[data-ui-screen="mission-setup"] button:disabled {
+  cursor: not-allowed;
+  filter: saturate(.45);
+}
+[data-ui-screen="mission-setup"] {
+  padding-left: clamp(12px, 2.4vw, 34px);
+  padding-right: clamp(12px, 2.4vw, 34px);
+}
+[data-ui-screen="mission-setup"] > div:nth-child(2) {
+  padding: 12px 16px;
+  border: 1px solid var(--z40-border);
+  border-radius: 16px;
+  background: rgba(5, 12, 17, .72);
+  box-shadow: 0 12px 34px rgba(0,0,0,.22);
+  backdrop-filter: blur(14px);
+}
+[data-ui-screen="mission-setup"] > div:nth-child(3) {
+  max-width: min(1180px, 100%);
+  padding: clamp(12px, 1.8vw, 22px);
+  border: 1px solid rgba(222,235,241,.13);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(11, 22, 29, .78), rgba(5, 12, 17, .68));
+  box-shadow: var(--z40-shadow), inset 0 1px rgba(255,255,255,.04);
+  backdrop-filter: blur(14px);
+}
+[data-ui-screen="mission-setup"] .rounded-xl.border,
+[data-ui-screen="mission-setup"] .rounded-2xl.border {
+  border-color: rgba(222,235,241,.16);
+  background-image: linear-gradient(145deg, rgba(18, 31, 39, .84), rgba(7, 14, 19, .88));
+  box-shadow: 0 10px 28px rgba(0,0,0,.2), inset 0 1px rgba(255,255,255,.035);
+}
+[data-ui-screen="mission-setup"] .grid > button,
+[data-ui-screen="mission-setup"] .grid > div > button {
+  min-height: 76px;
+}
+[data-ui-screen="mission-setup"] [class*="border-amber-400"][class*="bg-"],
+[data-ui-screen="mission-setup"] [class*="border-teal-400"][class*="bg-"],
+[data-ui-screen="mission-setup"] [class*="border-yellow-400"][class*="bg-"] {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.035), 0 10px 30px rgba(0,0,0,.26), inset 0 1px rgba(255,255,255,.09);
+}
+[data-ui-screen="mission-setup"] [class*="opacity-60"],
+[data-ui-screen="mission-setup"] [class*="opacity-70"] {
+  background-image: linear-gradient(145deg, rgba(18,25,29,.55), rgba(7,12,15,.72));
+}
+[data-ui-screen="mission-setup"] .font-mono-tabular {
+  letter-spacing: .035em;
+}
+[data-ui-screen="mission-setup"] h1 {
+  letter-spacing: .075em;
+  text-shadow: 0 4px 22px rgba(0,0,0,.52);
+}
+[data-ui-screen="mission-setup"] .chitenje-strip,
+[data-ui-screen="garage"] .chitenje-strip {
+  height: 3px;
+  opacity: .9;
+  box-shadow: 0 0 22px rgba(242,181,68,.25);
+}
+[data-ui-screen="game-hud"] {
+  --hud-glass: rgba(5, 12, 17, .78);
+}
+[data-ui-screen="game-hud"] [data-hud-element] {
+  backdrop-filter: blur(12px) saturate(135%);
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] {
+  border: 1px solid rgba(245,181,68,.44);
+  background: linear-gradient(145deg, rgba(8,18,24,.94), rgba(4,9,13,.82));
+  box-shadow: 0 14px 40px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.08);
+}
+[data-ui-screen="garage"] {
+  backdrop-filter: blur(18px) saturate(125%);
+}
+[data-ui-screen="garage"] > div {
+  border: 1px solid rgba(245,181,68,.26);
+  box-shadow: 0 30px 100px rgba(0,0,0,.68), inset 0 1px rgba(255,255,255,.06);
+}
+@keyframes z40-panel-enter {
+  from { opacity: 0; transform: translateY(9px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+[data-ui-screen="title-home"] > div:last-child,
+[data-ui-screen="mission-setup"] > div:nth-child(3) {
+  animation: z40-panel-enter .42s cubic-bezier(.2,.75,.25,1) both;
+}
+@media (max-width: 720px) {
+  [data-ui-screen="mission-setup"] > div:nth-child(2) {
+    align-items: flex-start;
+    padding: 9px;
+  }
+  [data-ui-screen="mission-setup"] > div:nth-child(3) {
+    margin-top: 10px;
+    border-radius: 15px;
+  }
+  [data-ui-screen="mission-setup"] .grid > button,
+  [data-ui-screen="mission-setup"] .grid > div > button {
+    min-height: 62px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-screen="title-home"] > div:last-child,
+  [data-ui-screen="mission-setup"] > div:nth-child(3) { animation: none; }
+}
