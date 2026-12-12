@@ -7513,7 +7513,7 @@ export class MalawiEngine {
     };
 
     if (this.coopModeKind && this.callbacks.onCoopOutcomeReport) {
-      this.callbacks.onCoopOutcomeReport({
+      this.emitCoopOutcomeReport({
         status: 'victory',
         winnerFaction: 'law',
         reason,
@@ -8476,7 +8476,7 @@ export class MalawiEngine {
       kachingweTrust: this.kachingweTrust,
     };
     if (this.coopModeKind && this.callbacks.onCoopOutcomeReport) {
-      this.callbacks.onCoopOutcomeReport({
+      this.emitCoopOutcomeReport({
         status: 'failed',
         winnerFaction: this.playerRole === 'driver' ? 'law' : 'driver',
         reason: effectiveReason,
@@ -8489,6 +8489,26 @@ export class MalawiEngine {
       });
     }
     this.callbacks.onGameOver(effectiveReason, details);
+  }
+
+  private emitCoopOutcomeReport(
+    payload: Parameters<NonNullable<EngineCallbacks['onCoopOutcomeReport']>>[0],
+  ): void {
+    try {
+      this.callbacks.onCoopOutcomeReport?.(payload);
+    } catch (error) {
+      console.error('[ZERO40] Co-op outcome callback failed; simulation continues.', error);
+    }
+  }
+
+  private emitCoopSyncOut(
+    payload: Parameters<NonNullable<EngineCallbacks['onCoopSyncOut']>>[0],
+  ): void {
+    try {
+      this.callbacks.onCoopSyncOut?.(payload);
+    } catch (error) {
+      console.error('[ZERO40] Co-op sync callback failed; simulation continues.', error);
+    }
   }
 
   private emitRunMetricsSnapshot(won: boolean): void {
@@ -9015,7 +9035,7 @@ export class MalawiEngine {
         this.coopSyncAccum = 0;
         const isOwner = this.isCoopControlOwner();
         const isAir = this.vehicleMode === 'dornier228';
-        this.callbacks.onCoopSyncOut({
+        this.emitCoopSyncOut({
           sharedCar:
             isOwner && this.coopModeKind !== 'onlinePursuit' && !this.inGetawayCar && (this.vehicleMode === 'car' || this.vehicleMode === 'truck')
               ? {
@@ -11666,7 +11686,7 @@ export class MalawiEngine {
       this.emitRunMetricsSnapshot(true);
 
       if (this.coopModeKind && this.callbacks.onCoopOutcomeReport) {
-        this.callbacks.onCoopOutcomeReport({
+        this.emitCoopOutcomeReport({
           status: 'victory',
           stageReached: 'completed',
           distanceM: Math.round(this.totalDistanceM),
