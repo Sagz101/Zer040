@@ -22,6 +22,7 @@ interface MinimapProps {
   compact?: boolean;
   showTouchControls?: boolean;
   hideEscapeFooter?: boolean;
+  onToggleExpanded?: () => void;
 }
 
 function getPalette(mode: ColorBlindMode) {
@@ -74,6 +75,7 @@ export function Minimap({
   compact = false,
   showTouchControls = false,
   hideEscapeFooter = false,
+  onToggleExpanded,
 }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rippleTimerRef = useRef<number | null>(null);
@@ -1039,10 +1041,13 @@ export function Minimap({
       {compact && (
         <div className="mb-1 flex items-center justify-between gap-3 px-1">
           <span className="font-mono-tabular text-[8px] font-black tracking-[.16em] text-slate-200">TACTICAL MAP</span>
-          <span className="flex items-center gap-1 font-mono-tabular text-[8px] font-bold tracking-wider text-emerald-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_7px_rgba(52,211,153,.8)]" />
-            LIVE
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="flex items-center gap-1 font-mono-tabular text-[8px] font-bold tracking-wider text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_7px_rgba(52,211,153,.8)]" />
+              LIVE
+            </span>
+            {onToggleExpanded && <button type="button" onClick={onToggleExpanded} className="rounded border border-white/20 px-1.5 py-0.5 text-[8px] font-mono-tabular text-slate-200 hover:bg-white/10" aria-label="Expand navigation map">EXPAND</button>}
+          </div>
         </div>
       )}
       <div className="z40-map-compass" aria-label="Map orientation"><span>N</span><span>↑</span></div>
