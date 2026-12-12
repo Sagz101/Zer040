@@ -656,7 +656,7 @@ console.log('verifyDeterminism: conflict-aware junction yielding verified.');
      };
      for (let i = 0; i < 30; i++) {
        state = stepDeterministicGroundKinematic(
-         state, { accel: 0, steer: 0.8, brake: false, boost: false },
+         state, { accel: 1, steer: 0.8, brake: false, boost: false },
          1 / 60, [], () => 'tarmac', 'car_gt3',
        );
      }
