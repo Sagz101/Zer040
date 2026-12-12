@@ -393,8 +393,9 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     targetSpeed = Math.min(targetSpeed, Math.max(activeEval.leadSpeed, desiredCruiseSpeed * 0.55));
   }
 
-  // Defensive junction approach behaviour. Traffic eases off before major signalised
-  // crossroads and interchange merge noses instead of crossing at full cruise speed.
+  // Defensive junction control: progressive approach braking plus right-of-way
+  // checks. A vehicle must not enter a conflict zone while another vehicle occupies it.
+  // This is intentionally conservative at unsignalised urban junctions.
   const controlledJunctions: Array<{ x: number; z: number; radius: number }> = [
     { x: 0, z: 330, radius: 17 },
     { x: 0, z: 210, radius: 17 },
@@ -407,9 +408,35 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
   for (const junction of controlledJunctions) {
     const along = isXAxis ? (junction.x - x) * dir : (junction.z - z) * dir;
     const lateral = Math.abs((isXAxis ? junction.z - z : junction.x - x));
-    if (along < 0 || along > junction.radius + 12 || lateral > 26) continue;
+    if (along < 0 || along > junction.radius + 18 || lateral > 26) continue;
+
+    const conflictRadius = junction.radius + 4.5;
+    let conflictOccupied = false;
+    for (let i = 0; i < vehicles.length; i++) {
+      if (i === selfIndex) continue;
+      const other = vehicles[i];
+      const dx = other.x - junction.x;
+      const dz = other.z - junction.z;
+      if (dx * dx + dz * dz > conflictRadius * conflictRadius) continue;
+      const otherForwardX = -Math.sin(other.heading);
+      const otherForwardZ = -Math.cos(other.heading);
+      const ownForwardX = isXAxis ? dir : 0;
+      const ownForwardZ = isXAxis ? 0 : dir;
+      const crossing = Math.abs(otherForwardX * ownForwardX + otherForwardZ * ownForwardZ) < 0.72;
+      // A vehicle already inside the junction always has priority over an approaching one.
+      if (crossing || Math.hypot(dx, dz) < junction.radius * 0.72) {
+        conflictOccupied = true;
+        break;
+      }
+    }
+
     const approachCap = along < 5 ? 2.2 : along < 11 ? 4.5 : 8.5;
     targetSpeed = Math.min(targetSpeed, approachCap);
+    if (conflictOccupied && along < junction.radius + 13) {
+      // Stop before the conflict area, then resume naturally once it clears.
+      const occupiedCap = along < junction.radius + 5 ? 0 : Math.min(3.0, approachCap);
+      targetSpeed = Math.min(targetSpeed, occupiedCap);
+    }
   }
 
   return {
