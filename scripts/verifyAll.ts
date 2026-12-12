@@ -45,6 +45,7 @@ import {
 import { CareerLevelId } from '../src/types/game';
 import { isFlipSidesUnlocked } from '../src/game/roleProgression';
 import { canVehicleProceed, createSignalController, evaluateRoundaboutEntry, getSignalAspects, stepSignalController, STANDARD_SIGNAL_PLAN } from '../src/game/trafficSignalControl';
+import { assessLandingApproach, createLandingProcedure, stepLandingProcedure } from '../src/game/aircraftLandingProcedures';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 
 function installMemoryLocalStorage() {
@@ -131,6 +132,51 @@ function testTrafficSignalAndRoundaboutRules(): void {
   assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 1, nearestCirculatingGapSec: 4.2, entryConflictOccupied: false }).mayEnter, true);
   assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 0, nearestCirculatingGapSec: null, entryConflictOccupied: true }).reason, 'conflict-occupied');
   assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 0, nearestCirculatingGapSec: null, entryConflictOccupied: false, emergencyVehicleApproaching: true }).reason, 'emergency-priority');
+}
+
+
+function testAircraftLandingProcedures(): void {
+  const heliApproach = assessLandingApproach({ kind: 'helicopter', speedKmh: 12, descentRateMs: 1.2, lateralErrorM: 1, hoverDriftMs: 0.7, gearDown: true });
+  assert.equal(heliApproach.stable, true);
+  const heliUnstable = assessLandingApproach({ kind: 'helicopter', speedKmh: 55, descentRateMs: 4, lateralErrorM: 8, hoverDriftMs: 4, gearDown: true });
+  assert.equal(heliUnstable.stable, false);
+  assert.ok(heliUnstable.reasons.includes('hover-drift'));
+
+  let heli = createLandingProcedure('helicopter');
+  heli = stepLandingProcedure(heli, { type: 'complete-preflight' });
+  assert.equal(heli.phase, 'takeoff');
+  heli = stepLandingProcedure(heli, { type: 'airborne' });
+  heli = stepLandingProcedure(heli, { type: 'begin-approach' });
+  heli = stepLandingProcedure(heli, { type: 'flare' });
+  heli = stepLandingProcedure(heli, { type: 'touchdown', verticalSpeedMs: 1.1, lateralErrorM: 0.5, speedKmh: 8, gearDown: true, runwayAvailable: true });
+  assert.equal(heli.phase, 'landed');
+  assert.equal(heli.touchdownQuality, 'excellent');
+
+  let plane = createLandingProcedure('fixed-wing');
+  plane = stepLandingProcedure(plane, { type: 'complete-preflight' });
+  assert.equal(plane.phase, 'taxi');
+  plane = stepLandingProcedure(plane, { type: 'begin-takeoff' });
+  plane = stepLandingProcedure(plane, { type: 'airborne' });
+  plane = stepLandingProcedure(plane, { type: 'begin-approach' });
+  plane = stepLandingProcedure(plane, { type: 'flare' });
+  plane = stepLandingProcedure(plane, { type: 'touchdown', verticalSpeedMs: 2.1, lateralErrorM: 2, speedKmh: 125, gearDown: true, runwayAvailable: true });
+  assert.equal(plane.phase, 'rollout');
+  plane = stepLandingProcedure(plane, { type: 'rollout-complete' });
+  assert.equal(plane.phase, 'landed');
+  assert.equal(plane.touchdownQuality, 'excellent');
+
+  let goAround = createLandingProcedure('fixed-wing');
+  goAround = stepLandingProcedure(goAround, { type: 'complete-preflight' });
+  goAround = stepLandingProcedure(goAround, { type: 'begin-takeoff' });
+  goAround = stepLandingProcedure(goAround, { type: 'airborne' });
+  goAround = stepLandingProcedure(goAround, { type: 'begin-approach' });
+  goAround = stepLandingProcedure(goAround, { type: 'go-around' });
+  assert.equal(goAround.phase, 'go-around');
+  assert.equal(goAround.goAroundCount, 1);
+  goAround = stepLandingProcedure(goAround, { type: 'begin-approach' });
+  goAround = stepLandingProcedure(goAround, { type: 'flare' });
+  goAround = stepLandingProcedure(goAround, { type: 'touchdown', verticalSpeedMs: 2, lateralErrorM: 1, speedKmh: 130, gearDown: false, runwayAvailable: true });
+  assert.equal(goAround.touchdownQuality, 'unsafe', 'Fixed-wing landing without gear must be unsafe');
 }
 
 function testLawEnforcementRoleUnlock(): void {
@@ -496,6 +542,7 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testAircraftLandingProcedures();
 testTrafficSignalAndRoundaboutRules();
 testPoliceCareerOperations();
 testLawEnforcementRoleUnlock();
