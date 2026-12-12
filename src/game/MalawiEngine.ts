@@ -10,6 +10,7 @@ import {
   WebGpuTrialReport,
 } from './renderPipeline';
 import { VFXSystem } from './vfxSystem';
+import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from './vehicleDamage';
 import {
   AIRCRAFT_GLB_SPECS,
   createBaseAircraftRig,
@@ -324,6 +325,32 @@ import {
 const _weatherBaseColor = new THREE.Color();
 const _weatherEventColor = new THREE.Color();
 
+function attachInstancedFoliageWind(material: THREE.MeshStandardMaterial, timeUniform: { value: number }): void {
+  const previousCompile = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    previousCompile.call(material, shader, renderer);
+    shader.uniforms.uZero40WindTime = timeUniform;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      '#include <common>\nuniform float uZero40WindTime;',
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+#ifdef USE_INSTANCING
+      vec3 z40WindAnchor = (instanceMatrix * vec4(position, 1.0)).xyz;
+#else
+      vec3 z40WindAnchor = position;
+#endif
+      float z40WindWeight = clamp(position.y * 0.32, 0.0, 1.0);
+      float z40Gust = sin(uZero40WindTime * 1.35 + z40WindAnchor.x * 0.045 + z40WindAnchor.z * 0.035);
+      transformed.x += z40Gust * 0.075 * z40WindWeight;
+      transformed.z += cos(uZero40WindTime * 1.1 + z40WindAnchor.x * 0.025) * 0.035 * z40WindWeight;`,
+    );
+  };
+  material.customProgramCacheKey = () => 'zero40-instanced-foliage-wind-v1';
+}
+
 export interface EngineCallbacks {
   onTelemetry: (snapshot: TelemetrySnapshot) => void;
   onRadio: (msg: RadioMessage) => void;
@@ -622,6 +649,7 @@ export class MalawiEngine {
   private weatherController = new DynamicWeatherController();
   private lastAppliedWeatherMods: WeatherVisualModifiers = this.weatherController.getVisualModifiers('clear', 'day', false);
   private weatherVfxAccum = 0;
+  private foliageWindTime = { value: 0 };
   private wildlifeSystem: WildlifeSystem | null = null;
 
   private frameId = 0;
@@ -662,6 +690,7 @@ export class MalawiEngine {
   private playerPitch = 0;
   private prevPlayerPitch = 0;
   private playerHealth = 100;
+  private vehicleDamage = createVehicleDamageState();
   private cargoIntegrity = 100;
   private steerSmoothed = 0;
   private smoothedCamHeading = 0;
@@ -2226,23 +2255,29 @@ export class MalawiEngine {
     const jacarandaSpots = treePositions.filter((t) => t.kind === 0);
     const mangoSpots = treePositions.filter((t) => t.kind === 2);
 
+    const msasaCanopyMat = new THREE.MeshStandardMaterial({ color: 0x557a34, roughness: 0.85 });
+    attachInstancedFoliageWind(msasaCanopyMat, this.foliageWindTime);
     const msasaCanopies = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(3.4, 1.45, 1.35, 9).translate(0, 4.15, 0),
-      new THREE.MeshStandardMaterial({ color: 0x557a34, roughness: 0.85 }),
+      msasaCanopyMat,
       Math.max(1, msasaSpots.length),
     );
     msasaCanopies.castShadow = !this.isSoftwareGl;
 
+    const jacarandaCanopyMat = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.78 });
+    attachInstancedFoliageWind(jacarandaCanopyMat, this.foliageWindTime);
     const jacarandaCanopies = new THREE.InstancedMesh(
       new THREE.DodecahedronGeometry(2.75, 1).scale(1.18, 0.68, 1.18).translate(0, 4.35, 0),
-      new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.78 }),
+      jacarandaCanopyMat,
       Math.max(1, jacarandaSpots.length),
     );
     jacarandaCanopies.castShadow = !this.isSoftwareGl;
 
+    const mangoCanopyMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.84 });
+    attachInstancedFoliageWind(mangoCanopyMat, this.foliageWindTime);
     const mangoCanopies = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(2.55, 1).scale(1.05, 0.92, 1.05).translate(0, 4.05, 0),
-      new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.84 }),
+      mangoCanopyMat,
       Math.max(1, mangoSpots.length),
     );
     mangoCanopies.castShadow = !this.isSoftwareGl;
@@ -2297,6 +2332,68 @@ export class MalawiEngine {
     jacarandaCanopies.computeBoundingSphere();
     mangoCanopies.computeBoundingSphere();
     this.scene.add(trunks, msasaCanopies, jacarandaCanopies, mangoCanopies);
+
+    // Low understorey adds depth to roadside verges without increasing per-object draw calls.
+    const understoreySpots: Array<{ x: number; y: number; z: number; scale: number }> = [];
+    treePositions.forEach((tree, idx) => {
+      for (let shrub = 0; shrub < 3; shrub++) {
+        const angle = idx * 1.71 + shrub * 2.094;
+        const radius = 2.2 + ((idx + shrub * 7) % 9) * 0.18;
+        const x = tree.x + Math.cos(angle) * radius;
+        const z = tree.z + Math.sin(angle) * radius;
+        understoreySpots.push({ x, y: groundHeightAt(x, z), z, scale: 0.62 + ((idx * 3 + shrub * 5) % 8) * 0.055 });
+      }
+    });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0x47743a, roughness: 0.92 });
+    attachInstancedFoliageWind(shrubMat, this.foliageWindTime);
+    const shrubMesh = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(0.72, 1).scale(1.0, 0.72, 1.0),
+      shrubMat,
+      understoreySpots.length,
+    );
+    shrubMesh.castShadow = false;
+    shrubMesh.receiveShadow = false;
+    understoreySpots.forEach((spot, i) => {
+      _dummy.position.set(spot.x, spot.y + 0.42 * spot.scale, spot.z);
+      _dummy.rotation.set(0, i * 0.73, 0);
+      _dummy.scale.setScalar(spot.scale);
+      _dummy.updateMatrix();
+      shrubMesh.setMatrixAt(i, _dummy.matrix);
+      _color.setHSL(0.27 + (i % 5) * 0.012, 0.42, 0.25 + (i % 4) * 0.025);
+      shrubMesh.setColorAt(i, _color);
+    });
+    shrubMesh.instanceMatrix.needsUpdate = true;
+    if (shrubMesh.instanceColor) shrubMesh.instanceColor.needsUpdate = true;
+    shrubMesh.computeBoundingSphere();
+    this.scene.add(shrubMesh);
+
+    const grassGeo = new THREE.ConeGeometry(0.095, 0.62, 5);
+    grassGeo.translate(0, 0.31, 0);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x78934a, roughness: 0.96 });
+    attachInstancedFoliageWind(grassMat, this.foliageWindTime);
+    const grassMesh = new THREE.InstancedMesh(
+      grassGeo,
+      grassMat,
+      understoreySpots.length * 2,
+    );
+    grassMesh.castShadow = false;
+    grassMesh.receiveShadow = false;
+    understoreySpots.forEach((spot, i) => {
+      for (let blade = 0; blade < 2; blade++) {
+        const index = i * 2 + blade;
+        _dummy.position.set(spot.x + (blade ? 0.22 : -0.18), spot.y, spot.z + (blade ? -0.16 : 0.2));
+        _dummy.rotation.set(0, i * 0.91 + blade * 1.3, blade ? 0.12 : -0.08);
+        _dummy.scale.setScalar(0.72 + (i % 4) * 0.08);
+        _dummy.updateMatrix();
+        grassMesh.setMatrixAt(index, _dummy.matrix);
+        _color.setHSL(0.23 + (i % 6) * 0.01, 0.38, 0.34 + (i % 4) * 0.035);
+        grassMesh.setColorAt(index, _color);
+      }
+    });
+    grassMesh.instanceMatrix.needsUpdate = true;
+    if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+    grassMesh.computeBoundingSphere();
+    this.scene.add(grassMesh);
 
     // 10B. Instanced Roadside Street Furniture (Power Poles, Waste Bins & Telecom Kiosks)
     const propSpots: Array<{ x: number; y: number; z: number; side: number }> = [];
@@ -3582,7 +3679,7 @@ export class MalawiEngine {
   }
 
   private applyLoadedAircraftGlbs(bundle: GlbAssetBundle): void {
-    if (bundle.scenes.regional_turboprop) {
+    if (bundle.scenes.dornier_228 || bundle.scenes.regional_turboprop) {
       upgradeDornier228WithGlb(this.dornierRig, bundle, this.textures);
     }
     if (bundle.scenes.heli_light) {
@@ -3610,6 +3707,33 @@ export class MalawiEngine {
         rig.flaps = anim.flaps;
         rig.landingGears = anim.landingGears;
       }
+    }
+  }
+
+
+  private attachLandmarkGlbs(bundle: GlbAssetBundle): void {
+    const source = bundle.scenes.lilongwe_landmarks;
+    if (!source || !this.cityWorld) return;
+    const placements: Array<{ name: string; sector: CitySectorId; x: number; z: number; heading?: number }> = [
+      { name: 'civic_tower', sector: 'capitalCentre', x: -44, z: 210 },
+      { name: 'ministry_complex', sector: 'capitalCentre', x: -62, z: 260, heading: Math.PI },
+      { name: 'chisamba_hangar', sector: 'airstripConnector', x: -42, z: -455 },
+      { name: 'waterfront_terminal', sector: 'eastbank', x: 126, z: -72, heading: Math.PI },
+    ];
+    for (const placement of placements) {
+      const modelSource = source.getObjectByName(placement.name);
+      if (!modelSource) continue;
+      const model = modelSource.clone(true);
+      model.name = 'glb_landmark_' + placement.name;
+      model.position.set(placement.x, 0, placement.z);
+      model.rotation.y = placement.heading ?? 0;
+      model.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = !this.isSoftwareGl;
+        mesh.receiveShadow = true;
+      });
+      this.cityWorld.getSector(placement.sector).add(model);
     }
   }
 
@@ -3682,6 +3806,10 @@ export class MalawiEngine {
       'car_pickup',
       'car_muscle',
       'car_ranger_4x4',
+      'police_990',
+      'directorate_040',
+      'dornier_228',
+      'lilongwe_landmarks',
     ]);
     if (this.gameMode === 'career' && this.careerLevel >= 4) {
       starterKeys.add('regional_turboprop');
@@ -3698,6 +3826,7 @@ export class MalawiEngine {
 
     this.upgradeAllTrafficAndPoliceWithBundle(bundle);
     this.applyLoadedAircraftGlbs(bundle);
+    this.attachLandmarkGlbs(bundle);
   }
 
   public setGraphicsPreset(preset: GraphicsPreset): void {
@@ -6368,6 +6497,7 @@ export class MalawiEngine {
     this.prevPlayerPitch = 0;
     this.vfx?.clearSkidMarks();
     this.playerHealth = 100;
+    this.vehicleDamage = createVehicleDamageState();
     this.cargoIntegrity = 100;
     this.steerSmoothed = 0;
     this.walkAnimPhase = 0;
@@ -7373,13 +7503,17 @@ export class MalawiEngine {
       bestRingCombo: this.ringBestCombo,
       fineDiscountPct,
       winnerFaction: 'law',
+      playerRole: this.playerRole,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      offenceCount: this.offences.length,
       cleanStopBonus: cleanBonus,
       directorateScore: this.directorateScore,
       captureMethod,
     };
 
     if (this.coopModeKind && this.callbacks.onCoopOutcomeReport) {
-      this.callbacks.onCoopOutcomeReport({
+      this.emitCoopOutcomeReport({
         status: 'victory',
         winnerFaction: 'law',
         reason,
@@ -7930,6 +8064,10 @@ export class MalawiEngine {
           repeatCapFactor: 1,
           totalCashReward,
           damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
           evidenceVerified:
             this.hasDeliveryReceipt &&
             this.receiptSubmitted &&
@@ -8324,6 +8462,10 @@ export class MalawiEngine {
       bestRingCombo: this.ringBestCombo,
       fineDiscountPct,
       winnerFaction: this.playerRole === 'driver' ? 'law' : 'driver',
+      playerRole: this.playerRole,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      offenceCount: this.offences.length,
       directorateScore: this.playerRole === 'directorate' ? this.directorateScore : undefined,
       styleScore: styleFinal.styleScore,
       styleCashBonus: 0,
@@ -8334,7 +8476,7 @@ export class MalawiEngine {
       kachingweTrust: this.kachingweTrust,
     };
     if (this.coopModeKind && this.callbacks.onCoopOutcomeReport) {
-      this.callbacks.onCoopOutcomeReport({
+      this.emitCoopOutcomeReport({
         status: 'failed',
         winnerFaction: this.playerRole === 'driver' ? 'law' : 'driver',
         reason: effectiveReason,
@@ -8347,6 +8489,26 @@ export class MalawiEngine {
       });
     }
     this.callbacks.onGameOver(effectiveReason, details);
+  }
+
+  private emitCoopOutcomeReport(
+    payload: Parameters<NonNullable<EngineCallbacks['onCoopOutcomeReport']>>[0],
+  ): void {
+    try {
+      this.callbacks.onCoopOutcomeReport?.(payload);
+    } catch (error) {
+      console.error('[ZERO40] Co-op outcome callback failed; simulation continues.', error);
+    }
+  }
+
+  private emitCoopSyncOut(
+    payload: Parameters<NonNullable<EngineCallbacks['onCoopSyncOut']>>[0],
+  ): void {
+    try {
+      this.callbacks.onCoopSyncOut?.(payload);
+    } catch (error) {
+      console.error('[ZERO40] Co-op sync callback failed; simulation continues.', error);
+    }
   }
 
   private emitRunMetricsSnapshot(won: boolean): void {
@@ -8425,6 +8587,7 @@ export class MalawiEngine {
 
     // Drop huge jumps caused by backgrounding/tab sleep without teleporting entities
     const frameDt = rawDt > 0.25 ? FIXED_STEP : Math.min(Math.max(rawDt, 0.001), MAX_FRAME_DT);
+    this.foliageWindTime.value = this.elapsed + frameDt;
 
     if (this.running && !this.titleOrbit && !this.showcaseActive) {
       this.pollGamepadPauseButton();
@@ -8872,7 +9035,7 @@ export class MalawiEngine {
         this.coopSyncAccum = 0;
         const isOwner = this.isCoopControlOwner();
         const isAir = this.vehicleMode === 'dornier228';
-        this.callbacks.onCoopSyncOut({
+        this.emitCoopSyncOut({
           sharedCar:
             isOwner && this.coopModeKind !== 'onlinePursuit' && !this.inGetawayCar && (this.vehicleMode === 'car' || this.vehicleMode === 'truck')
               ? {
@@ -10053,8 +10216,9 @@ export class MalawiEngine {
     );
     const upgradeMult = (1 + this.ringSpeedUpgradePct / 100) * mult.topSpeedMult;
     const healthRatio = this.playerHealth / 100;
-    const damageSpeedFactor = THREE.MathUtils.clamp(0.68 + 0.32 * healthRatio, 0.68, 1.0);
-    const damageAccelFactor = THREE.MathUtils.clamp(0.58 + 0.42 * healthRatio, 0.58, 1.0);
+    const damageMods = getVehicleDamageModifiers(this.vehicleDamage);
+    const damageSpeedFactor = THREE.MathUtils.clamp(0.68 + 0.32 * healthRatio, 0.68, 1.0) * damageMods.enginePower;
+    const damageAccelFactor = THREE.MathUtils.clamp(0.58 + 0.42 * healthRatio, 0.58, 1.0) * damageMods.enginePower;
     let maxSpeed =
       (hoverRig
         ? 45
@@ -10092,7 +10256,7 @@ export class MalawiEngine {
       this.playerSpeed = THREE.MathUtils.damp(
         this.playerSpeed,
         0,
-        (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult,
+        (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower,
         dt,
       );
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.2;
@@ -10104,7 +10268,7 @@ export class MalawiEngine {
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 0.5;
     } else if (accelInput < 0) {
       if (this.playerSpeed > 1) {
-        this.playerSpeed = Math.max(0, this.playerSpeed - 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * dt);
+        this.playerSpeed = Math.max(0, this.playerSpeed - 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * dt);
         if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.0;
       } else {
         this.playerSpeed = Math.max(hoverRig ? -14 : -10, this.playerSpeed - 12 * dt);
@@ -10122,12 +10286,12 @@ export class MalawiEngine {
     // Boost trade-off: harder to steer while boosting, especially on gravel & tight bends!
     const boostSteerFactor = this.boosting ? (hoverRig ? 0.68 : surface === 'gravel' ? 0.25 : 0.42) : 1.0;
     const gripSteerFactor = this.reducedGripTimer > 0 ? (this.assistSettings.steeringAssist ? 0.78 : 0.56) : 1.0;
-    const damageSteerFactor = this.steeringDamaged ? (this.assistSettings.steeringAssist ? 0.84 : 0.68) : 1.0;
+    const damageSteerFactor = (this.steeringDamaged ? (this.assistSettings.steeringAssist ? 0.84 : 0.68) : 1.0) * damageMods.steeringControl;
     const surfaceGripMult =
       (surface === 'gravel'
         ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0)
         : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
-      (carSpec ? carSpec.steerMult : 1.0);
+      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip;
     const steerRate =
       (hoverRig ? 2.65 : isTruck ? 1.65 : 2.15) *
       (hoverRig ? 1.0 : this.weather === 'rain' ? 0.85 : 1.0) *
@@ -10451,7 +10615,7 @@ export class MalawiEngine {
           if (milestone >= 3 && milestone > this.lastRepairRingMilestone) {
             this.lastRepairRingMilestone = milestone;
             const prevHp = Math.round(this.playerHealth);
-            this.playerHealth = Math.min(100, this.playerHealth + 15);
+            this.repairVehicle(15);
             const gained = Math.max(0, Math.round(this.playerHealth) - prevHp);
             this.ringMilestoneBanner = gained > 0 ? `Vehicle Repaired +${gained}%` : 'Vehicle Repaired (100%)';
             this.ringMilestoneBannerTimer = 3.2;
@@ -10506,7 +10670,7 @@ export class MalawiEngine {
               this.courierMasteryAwarded = true;
               this.cash += 15000;
               this.boostCharge = 100;
-              this.playerHealth = Math.min(100, this.playerHealth + 25);
+              this.repairVehicle(25);
               this.ringMilestoneBanner = 'Courier Mastery · +MK 15,000 + Full Boost';
               this.ringMilestoneBannerTimer = 4.0;
               soundEngine.playShieldGain();
@@ -11495,6 +11659,10 @@ export class MalawiEngine {
         repeatCapFactor,
         totalCashReward,
         damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
         evidenceVerified,
         shieldAbsorbedAirHit: this.shieldAbsorbedAirHit,
         heavyCollisionAfterLanding: this.heavyCollisionAfterLanding,
@@ -11518,7 +11686,7 @@ export class MalawiEngine {
       this.emitRunMetricsSnapshot(true);
 
       if (this.coopModeKind && this.callbacks.onCoopOutcomeReport) {
-        this.callbacks.onCoopOutcomeReport({
+        this.emitCoopOutcomeReport({
           status: 'victory',
           stageReached: 'completed',
           distanceM: Math.round(this.totalDistanceM),
@@ -13119,6 +13287,10 @@ export class MalawiEngine {
           repeatCapFactor,
           totalCashReward,
           damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
           styleScore: styleFinal.styleScore,
           styleCashBonus: styleFinal.styleCashBonus,
           nearMissCount: styleFinal.nearMissCount,
@@ -13414,6 +13586,10 @@ export class MalawiEngine {
       repeatCapFactor: 1,
       totalCashReward,
       damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
       evidenceVerified,
       styleScore: styleFinal.styleScore,
       styleCashBonus: styleFinal.styleCashBonus,
@@ -14525,9 +14701,17 @@ export class MalawiEngine {
     }
   }
 
+  private repairVehicle(amount: number): void {
+    this.playerHealth = Math.min(100, this.playerHealth + amount);
+    this.vehicleDamage = repairVehicleComponents(this.vehicleDamage, amount);
+  }
+
   private applyDamage(amount: number): void {
     const prevHp = this.playerHealth;
     this.playerHealth = Math.max(0, this.playerHealth - amount);
+    if (!isAirVehicleMode(this.vehicleMode)) {
+      this.vehicleDamage = applyVehicleComponentDamage(this.vehicleDamage, amount, 'front');
+    }
     this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.65);
     soundEngine.playChime('crash');
     if (prevHp > 25 && this.playerHealth > 0 && this.playerHealth <= 25) {

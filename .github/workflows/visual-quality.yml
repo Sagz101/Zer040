@@ -1,0 +1,34 @@
+name: ZERO40 visual quality
+
+on:
+  pull_request:
+    branches: [main, feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief, feat/zero40-gameplay-intelligence, feat/zero40-vehicle-systems]
+  push:
+    branches: [feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief, feat/zero40-gameplay-intelligence, feat/zero40-vehicle-systems]
+
+jobs:
+  visual-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install Blender for authored GLB assets
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+      - name: Install dependencies
+        run: bun install
+      - name: TypeScript check
+        run: bun run lint
+      - name: Gameplay regression tests
+        run: bun run test
+      - name: Production build
+        run: bun run build
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --legacy-peer-deps @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Browser smoke tests
+        run: npx playwright test

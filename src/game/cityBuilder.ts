@@ -26,6 +26,8 @@ import {
   roadCenterX,
 } from './worldData';
 import { CapitalVendorStats, populateCapitalVendors } from './capitalVendors';
+import { addLilongweRoadVisuals } from './roadVisuals';
+import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -415,6 +417,9 @@ export function buildLilongwe2063City(
     infrastructureGroup.add(mesh);
   }
 
+  // High-visibility road markings, zebra crossings and capital-centre streetlights.
+  addLilongweRoadVisuals(infrastructureGroup);
+
   // Lilongwe River & Lingadzi Tributary Water Ribbons
   const riverMesh = new THREE.Mesh(
     makeHorizontalRiverRibbon(lilongweRiverZ, -170, 148, 6.6, 8, -0.32),
@@ -574,6 +579,22 @@ export function buildLilongwe2063City(
       roughness: 0.7,
     });
 
+    const houseWindowFrameMat = new THREE.MeshStandardMaterial({
+      color: 0xf1e8d8,
+      roughness: 0.72,
+    });
+    const houseWindowGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x17394a,
+      roughness: 0.16,
+      metalness: 0.48,
+      emissive: 0x071c2b,
+      emissiveIntensity: 0.16,
+    });
+    const houseDoorMat = new THREE.MeshStandardMaterial({
+      color: 0x563923,
+      roughness: 0.78,
+    });
+
     const houses: Array<[number, number, number, number, number]> = [
       [-38, 434, 11, 4.2, 8],
       [-22, 436, 11, 4.0, 8],
@@ -605,7 +626,41 @@ export function buildLilongwe2063City(
       roof.position.set(hx, hh + 0.24, hz);
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(hw + 0.25, 0.55, hd + 0.25), concreteMat);
       plinth.position.set(hx, 0.275, hz);
-      sg.add(box, roof, plinth);
+
+      // Pitched corrugated roof planes, ridge cap and rain gutters replace the flat slab silhouette.
+      const roofSlopeL = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.62, 0.18, hd + 1.0), terracottaMat);
+      roofSlopeL.position.set(hx - hw * 0.24, hh + 0.85, hz);
+      roofSlopeL.rotation.z = 0.14;
+      const roofSlopeR = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.62, 0.18, hd + 1.0), terracottaMat);
+      roofSlopeR.position.set(hx + hw * 0.24, hh + 0.85, hz);
+      roofSlopeR.rotation.z = -0.14;
+      const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, hd + 1.05, 8), steelMat);
+      ridgeCap.rotation.x = Math.PI / 2;
+      ridgeCap.position.set(hx, hh + 1.43, hz);
+      const gutterL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, hd + 1.1), steelMat);
+      gutterL.position.set(hx - hw * 0.51, hh + 0.32, hz);
+      const gutterR = gutterL.clone();
+      gutterR.position.x = hx + hw * 0.51;
+      sg.add(box, roof, plinth, roofSlopeL, roofSlopeR, ridgeCap, gutterL, gutterR);
+
+      // Street-facing windows, sills and timber entrance doors break up the former blank box façades.
+      const facadeZ = hz + hd / 2 + 0.075;
+      for (const side of [-1, 1]) {
+        const wx = hx + side * hw * 0.245;
+        const wy = Math.min(hh - 1.15, Math.max(1.8, hh * 0.56));
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.96, 0.13), houseWindowFrameMat);
+        frame.position.set(wx, wy, facadeZ);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.69, 0.075), houseWindowGlassMat);
+        pane.position.set(wx, wy + 0.015, facadeZ + 0.085);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.12, 0.22), houseWindowFrameMat);
+        sill.position.set(wx, wy - 0.53, facadeZ + 0.045);
+        sg.add(frame, pane, sill);
+      }
+      const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(0.98, 2.05, 0.15), houseDoorMat);
+      frontDoor.position.set(hx, 1.08, facadeZ + 0.04);
+      const doorLintel = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.16, 0.22), houseWindowFrameMat);
+      doorLintel.position.set(hx, 2.16, facadeZ + 0.045);
+      sg.add(frontDoor, doorLintel);
 
       // Local compound detail: rooftop water tank, satellite dish & compound yard wall
       if (Math.abs(hx) > 30) {
@@ -759,6 +814,11 @@ export function buildLilongwe2063City(
         label: 'capital-office',
       });
     }
+
+    addCapitalOfficeFacadeDetail(
+      cc,
+      offices.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
+    );
 
     // Autonomous Shuttle Bay Shelters along Capital & Gateway
     for (const stop of SHUTTLE_STOPS) {
@@ -969,6 +1029,11 @@ export function buildLilongwe2063City(
         label: 'west-rail-warehouse',
       });
     }
+
+    addWarehouseFacadeDetail(
+      wr,
+      warehouseSpecs.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
+    );
   }
 
   // E. EASTBANK: Curved White Stucco Villas, Cantilevered Cedar-Soffit Residences & Waterfront Promenades
@@ -1166,6 +1231,11 @@ export function buildLilongwe2063City(
         label: 'eastbank-apt',
       });
     });
+
+    addEastbankFacadeDetail(
+      eb,
+      apts.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
+    );
 
     // Riverside Garden Lawn Strip (non-blocking)
     const garden = new THREE.Mesh(new THREE.BoxGeometry(12, 0.14, 95), gardenMat);

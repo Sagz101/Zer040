@@ -572,22 +572,15 @@ export function createPlayerCar(
   const root = new THREE.Group();
   addContactShadow(root, textures.contactShadow, 2.75, 5.25, 0.62);
 
-  const paintMat = enableClearcoat
-    ? new THREE.MeshPhysicalMaterial({
-        color: paintHex,
-        roughnessMap: textures.vehicleRoughness,
-        roughness: 0.24,
-        metalness: 0.4,
-        clearcoat: 0.92,
-        clearcoatRoughness: 0.1,
-      })
-    : new THREE.MeshStandardMaterial({
-        color: paintHex,
-        roughnessMap: textures.vehicleRoughness,
-        roughness: 0.24,
-        metalness: 0.42,
-        envMapIntensity: 1.15,
-      });
+  const paintMat = new THREE.MeshPhysicalMaterial({
+    color: paintHex,
+    roughnessMap: textures.vehicleRoughness,
+    roughness: 0.24,
+    metalness: 0.38,
+    clearcoat: enableClearcoat ? 0.94 : 0.62,
+    clearcoatRoughness: enableClearcoat ? 0.09 : 0.16,
+    envMapIntensity: 1.25,
+  });
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0x1a1e22,
     roughness: 0.78,
@@ -607,13 +600,15 @@ export function createPlayerCar(
     color: 0x2b323b,
     roughness: 0.76,
   });
-  const glassMat = new THREE.MeshStandardMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x8fb8cc,
-    roughness: 0.06,
-    metalness: 0.45,
-    envMapIntensity: 1.3,
+    roughness: 0.075,
+    metalness: 0.16,
+    envMapIntensity: 1.4,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.055,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.3,
     depthWrite: false,
   });
 
@@ -1022,7 +1017,14 @@ export function createCargoTruckPlayer(textures: ProceduralTextureSet): PlayerCa
   const root = new THREE.Group();
   addContactShadow(root, textures.contactShadow, 3.1, 7.2);
 
-  const cabMat = new THREE.MeshStandardMaterial({ color: 0x1e5631, roughness: 0.26, metalness: 0.28, envMapIntensity: 1.15 });
+  const cabMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1e5631,
+    roughness: 0.26,
+    metalness: 0.26,
+    clearcoat: 0.68,
+    clearcoatRoughness: 0.15,
+    envMapIntensity: 1.24,
+  });
   const bedMat = new THREE.MeshStandardMaterial({ color: 0xc29b61, roughness: 0.78 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x181c20, roughness: 0.75, metalness: 0.2 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd4dbe2, roughness: 0.2, metalness: 0.88 });
@@ -1205,25 +1207,29 @@ export function createPoliceCar(textures: ProceduralTextureSet): PoliceCarRig {
   const root = new THREE.Group();
   addContactShadow(root, textures.contactShadow, 2.95, 5.85, 0.64);
 
-  const whiteMat = new THREE.MeshStandardMaterial({
+  const whiteMat = new THREE.MeshPhysicalMaterial({
     color: 0xf4f5f7,
     roughnessMap: textures.vehicleRoughness,
     roughness: 0.22,
     metalness: 0.16,
-    envMapIntensity: 1.2,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.13,
+    envMapIntensity: 1.28,
   });
   const blackMat = new THREE.MeshStandardMaterial({
     color: 0x16191d,
     roughness: 0.74,
     metalness: 0.25,
   });
-  const glassMat = new THREE.MeshStandardMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x8db3c9,
-    roughness: 0.06,
-    metalness: 0.45,
-    envMapIntensity: 1.3,
+    roughness: 0.075,
+    metalness: 0.16,
+    envMapIntensity: 1.4,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.055,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.3,
     depthWrite: false,
   });
   const interiorMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.85 });
@@ -2215,28 +2221,36 @@ export function createGazelleHelicopter(textures: ProceduralTextureSet): Gazelle
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  const fuselageMat = new THREE.MeshStandardMaterial({
+  const fuselageMat = new THREE.MeshPhysicalMaterial({
     color: 0x3b593f,
-    roughness: 0.28,
-    metalness: 0.38,
-    envMapIntensity: 1.15,
+    roughness: 0.27,
+    metalness: 0.34,
+    envMapIntensity: 1.2,
+    clearcoat: 0.46,
+    clearcoatRoughness: 0.2,
   });
-  const stripeMat = new THREE.MeshStandardMaterial({
+  const stripeMat = new THREE.MeshPhysicalMaterial({
     color: 0xf2b705,
-    roughness: 0.4,
+    roughness: 0.36,
     metalness: 0.2,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.24,
   });
   const metalMat = new THREE.MeshStandardMaterial({
     color: 0x262b30,
     roughness: 0.35,
     metalness: 0.85,
   });
-  const canopyMat = new THREE.MeshStandardMaterial({
+  const canopyMat = new THREE.MeshPhysicalMaterial({
     color: 0x163140,
-    roughness: 0.08,
-    metalness: 0.9,
+    roughness: 0.075,
+    metalness: 0.18,
+    envMapIntensity: 1.45,
+    clearcoat: 0.96,
+    clearcoatRoughness: 0.045,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.76,
+    depthWrite: false,
   });
 
   const skidL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.2, 8), metalMat);
@@ -2360,16 +2374,31 @@ export function createPumaHelicopter(textures: ProceduralTextureSet): PumaRig {
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4b5340, roughness: 0.32, metalness: 0.28, envMapIntensity: 1.15 });
-  const orangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.38 });
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4b5340,
+    roughness: 0.3,
+    metalness: 0.28,
+    envMapIntensity: 1.2,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.22,
+  });
+  const orangeMat = new THREE.MeshPhysicalMaterial({
+    color: 0xea580c,
+    roughness: 0.34,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.2,
+  });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.45, metalness: 0.65 });
-  const glassMat = new THREE.MeshStandardMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x122634,
-    roughness: 0.08,
-    metalness: 0.72,
-    envMapIntensity: 1.25,
+    roughness: 0.075,
+    metalness: 0.2,
+    envMapIntensity: 1.4,
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.05,
     transparent: true,
     opacity: 0.72,
+    depthWrite: false,
   });
 
   // Sculpted SA 330 Puma fuselage profile
@@ -2491,24 +2520,34 @@ export function createDornier228(textures: ProceduralTextureSet): DornierRig {
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  const whiteMat = new THREE.MeshStandardMaterial({
+  const whiteMat = new THREE.MeshPhysicalMaterial({
     color: 0xf4f4ef,
     roughnessMap: textures.vehicleRoughness,
     roughness: 0.22,
-    metalness: 0.22,
-    envMapIntensity: 1.2,
+    metalness: 0.2,
+    envMapIntensity: 1.25,
+    clearcoat: 0.52,
+    clearcoatRoughness: 0.16,
   });
-  const greenMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.42, metalness: 0.15 });
+  const greenMat = new THREE.MeshPhysicalMaterial({
+    color: 0x166534,
+    roughness: 0.38,
+    metalness: 0.16,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.2,
+  });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.35 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x20262b, roughness: 0.38, metalness: 0.75 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.92 });
-  const glassMat = new THREE.MeshStandardMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x8cc3df,
-    roughness: 0.06,
-    metalness: 0.6,
-    envMapIntensity: 1.3,
+    roughness: 0.07,
+    metalness: 0.18,
+    envMapIntensity: 1.42,
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.05,
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.42,
     depthWrite: false,
   });
   const cabinWinMat = new THREE.MeshStandardMaterial({

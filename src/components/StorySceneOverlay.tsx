@@ -135,6 +135,7 @@ export function StorySceneOverlay({
 
   return (
     <div
+      data-ui-screen="story-overlay"
       className={`absolute inset-x-0 z-25 flex justify-center px-3 pointer-events-none ${
         hasChoices ? 'bottom-24 sm:bottom-28' : 'top-20 sm:top-24'
       }`}

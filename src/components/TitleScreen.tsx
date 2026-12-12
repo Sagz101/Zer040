@@ -187,7 +187,7 @@ export function TitleScreen({
         : `${t.startDrive} · ${getStartButtonLabel()}`;
 
     return (
-      <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-tr from-[#0b1215]/92 via-[#0b1215]/40 to-transparent pointer-events-auto overflow-y-auto safe-area-hud">
+      <div data-ui-screen="title-home" className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-tr from-[#0b1215]/92 via-[#0b1215]/40 to-transparent pointer-events-auto overflow-y-auto safe-area-hud">
         <div className="w-full">
           <div className="chitenje-strip h-1.5 w-full rounded-full opacity-90" />
           <div className="flex items-center justify-end pt-3">
@@ -325,7 +325,7 @@ export function TitleScreen({
   const isFreeRoamCluster = selectedMode === 'freeRoam' || selectedMode === 'pursuitChallenge';
 
   return (
-    <div className="absolute inset-0 z-20 flex flex-col justify-between bg-[#0b1215]/95 backdrop-blur-[2px] pointer-events-auto overflow-y-auto safe-area-hud">
+    <div data-ui-screen="mission-setup" className="absolute inset-0 z-20 flex flex-col justify-between bg-[#0b1215]/95 backdrop-blur-[2px] pointer-events-auto overflow-y-auto safe-area-hud">
       <div className="chitenje-strip h-1.5 w-full rounded-full max-w-5xl mx-auto mb-2 shrink-0" />
 
       {/* Top Bar: Back + Header + Secondary Shortcuts */}

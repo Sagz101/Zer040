@@ -65,3 +65,154 @@
 .hud-scale-large {
   font-size: 1.15em;
 }
+
+
+/* ZERO40 visual system — presentation-only layer */
+:root {
+  color-scheme: dark;
+  --z40-ink: #080e12;
+  --z40-panel: rgba(12, 21, 27, .88);
+  --z40-panel-strong: rgba(9, 16, 21, .96);
+  --z40-line: rgba(226, 237, 242, .14);
+  --z40-line-hot: rgba(245, 158, 11, .42);
+  --z40-text: #edf3f5;
+  --z40-muted: #9aaab2;
+  --z40-amber: #f2b544;
+  --z40-lime: #a3e635;
+  --z40-teal: #45c6b0;
+  --z40-danger: #ef6262;
+  --z40-radius: 14px;
+}
+
+button, [role="button"] { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--z40-lime);
+  outline-offset: 3px;
+}
+::selection { background: rgba(163, 230, 53, .28); color: #fff; }
+
+[data-ui-screen="title-home"] {
+  isolation: isolate;
+  background-color: rgba(5, 11, 15, .32);
+  background-image:
+    radial-gradient(ellipse at 14% 78%, rgba(242, 181, 68, .17), transparent 42%),
+    linear-gradient(90deg, rgba(5, 11, 15, .94) 0%, rgba(5, 11, 15, .78) 35%, rgba(5, 11, 15, .12) 78%),
+    linear-gradient(0deg, rgba(5, 11, 15, .68), transparent 62%);
+}
+[data-ui-screen="title-home"] > div:last-child { max-width: min(610px, 94vw); }
+[data-ui-screen="title-home"] button { transition: transform .18s ease, border-color .18s ease, background-color .18s ease, box-shadow .18s ease; }
+[data-ui-screen="title-home"] button:hover { transform: translateY(-1px); }
+[data-ui-screen="title-home"] button:active { transform: translateY(0) scale(.985); }
+[data-ui-screen="title-home"] button:first-child {
+  box-shadow: 0 12px 34px rgba(242, 181, 68, .22), inset 0 1px rgba(255,255,255,.24);
+}
+[data-ui-screen="mission-setup"] {
+  background-image:
+    radial-gradient(ellipse at 88% 10%, rgba(69, 198, 176, .09), transparent 34%),
+    radial-gradient(ellipse at 8% 92%, rgba(242, 181, 68, .08), transparent 38%);
+}
+[data-ui-screen="mission-setup"] .chitenje-strip,
+[data-ui-screen="garage"] .chitenje-strip { box-shadow: 0 3px 18px rgba(242,181,68,.12); }
+[data-ui-screen="mission-setup"] button,
+[data-ui-screen="garage"] button { transition: border-color .16s ease, background-color .16s ease, color .16s ease, transform .16s ease; }
+[data-ui-screen="mission-setup"] button:hover,
+[data-ui-screen="garage"] button:hover { border-color: rgba(242,181,68,.48); }
+[data-ui-screen="mission-setup"] button:active,
+[data-ui-screen="garage"] button:active { transform: scale(.985); }
+
+[data-ui-screen="garage"] {
+  background: rgba(3, 8, 12, .88);
+  backdrop-filter: blur(12px);
+}
+[data-ui-screen="garage"] > div {
+  border-color: rgba(242,181,68,.24);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(69,198,176,.08), transparent 42%),
+    linear-gradient(145deg, rgba(17,29,36,.98), rgba(7,14,19,.98));
+  box-shadow: 0 28px 90px rgba(0,0,0,.58), 0 0 0 1px rgba(255,255,255,.025);
+}
+[data-ui-screen="garage"] [data-testid="vehicle-turntable"] {
+  min-height: 220px;
+  border-color: rgba(242,181,68,.3);
+  border-radius: 16px;
+  box-shadow: inset 0 1px rgba(255,255,255,.06), 0 16px 36px rgba(0,0,0,.2);
+}
+
+[data-ui-screen="game-hud"] { --hud-glass: rgba(7, 15, 20, .82); }
+[data-ui-screen="game-hud"] [data-hud-element] {
+  filter: drop-shadow(0 5px 12px rgba(0,0,0,.22));
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] {
+  border-color: rgba(242,181,68,.38);
+  background: linear-gradient(145deg, rgba(10,19,25,.94), rgba(5,11,15,.86));
+  box-shadow: 0 12px 34px rgba(0,0,0,.35), inset 0 1px rgba(255,255,255,.07);
+}
+[data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"] {
+  letter-spacing: .09em;
+  box-shadow: 0 6px 20px rgba(0,0,0,.3);
+}
+[data-ui-screen="game-hud"] button { backdrop-filter: blur(8px); }
+
+[data-ui-screen="story-overlay"] > div {
+  border-color: rgba(242,181,68,.42);
+  background-image: linear-gradient(145deg, rgba(17,29,36,.96), rgba(6,13,18,.94));
+  box-shadow: 0 18px 54px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.05);
+}
+
+@media (max-width: 640px) {
+  [data-ui-screen="title-home"] { background-image: linear-gradient(90deg, rgba(5,11,15,.84), rgba(5,11,15,.24)), linear-gradient(0deg, rgba(5,11,15,.78), transparent 75%); }
+  [data-ui-screen="garage"] { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
+  [data-ui-screen="garage"] > div { max-height: 96vh; border-radius: 15px; }
+  [data-ui-screen="garage"] > div > div:nth-child(2) { padding: 12px; }
+  [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] { border-radius: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+
+/* Component-level hierarchy and depth */
+[data-ui-screen="title-home"] > div:last-child {
+  padding: clamp(1rem, 2.2vw, 1.55rem);
+  border: 1px solid rgba(226,237,242,.12);
+  border-left: 2px solid rgba(242,181,68,.72);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(8,16,21,.82), rgba(8,16,21,.42));
+  backdrop-filter: blur(10px);
+  box-shadow: 0 22px 70px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.05);
+}
+[data-ui-screen="title-home"] svg[role="img"] {
+  filter: drop-shadow(0 8px 28px rgba(0,0,0,.48));
+}
+[data-ui-screen="mission-setup"] .rounded-xl.border:not(button),
+[data-ui-screen="mission-setup"] .rounded-2xl.border:not(button) {
+  box-shadow: 0 10px 28px rgba(0,0,0,.16), inset 0 1px rgba(255,255,255,.025);
+}
+[data-ui-screen="mission-setup"] h1 {
+  text-shadow: 0 3px 18px rgba(0,0,0,.42);
+}
+[data-ui-screen="garage"] .rounded-xl.border:not(button),
+[data-ui-screen="garage"] .rounded-2xl.border:not(button) {
+  box-shadow: 0 10px 28px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.035);
+}
+[data-ui-screen="garage"] [role="tablist"] {
+  padding: 4px;
+  border: 1px solid var(--z40-line);
+  border-radius: 13px;
+  background: rgba(4,10,14,.56);
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] > div:nth-child(2) {
+  text-shadow: 0 0 18px rgba(242,181,68,.16);
+}
+@media (min-width: 900px) {
+  [data-ui-screen="title-home"] > div:last-child { margin-left: clamp(1rem, 3vw, 3rem); }
+  [data-ui-screen="garage"] > div:nth-child(2) { max-width: min(1120px, 96vw); }
+}
+@media (max-width: 640px) {
+  [data-ui-screen="title-home"] > div:last-child {
+    margin: 0 2px;
+    border-radius: 14px;
+    background: linear-gradient(145deg, rgba(8,16,21,.9), rgba(8,16,21,.68));
+  }
+}
