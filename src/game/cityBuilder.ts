@@ -30,6 +30,7 @@ import { addLilongweRoadVisuals } from './roadVisuals';
 import { addLilongweRoadNetworkDetail } from './roadNetworkDetail';
 import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
 import { addProceduralWorldFacadeDetail } from './worldFacadeDetail';
+import { addDistrictSignatureArchitecture } from './districtSignatureArchitecture';
 import { addLilongweDistrictLandscape } from './districtLandscape';
 import {
   OUTER_SHOPFRONT_SPECS,
@@ -1549,6 +1550,7 @@ export function buildLilongwe2063City(
   );
   infrastructureGroup.add(procCityGroup.group);
   addProceduralWorldFacadeDetail(procCityGroup.group, procBuildings);
+  addDistrictSignatureArchitecture(procCityGroup.group, procBuildings);
   // Instanced tree canopy and green-space pockets; placement excludes roads, water, runways, rail and structures.
   addLilongweDistrictLandscape(procCityGroup.group, procBuildings, staticColliders, getActiveProceduralSeed());
   populateOuterDistrictVendors(infrastructureGroup, staticColliders);
