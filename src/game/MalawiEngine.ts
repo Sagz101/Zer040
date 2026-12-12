@@ -14371,7 +14371,11 @@ export class MalawiEngine {
 
       // Sweep the complete vehicle footprint against static world geometry. This
       // prevents AI traffic tunnelling through buildings, walls, stalls and roadblocks.
-      const trafficRadius = Math.max(0.72, VEHICLE_BOX_SPECS[t.kind].halfW * 0.9);
+      const trafficSpec = VEHICLE_BOX_SPECS[t.kind];
+      // The circumscribed radius covers the full vehicle length as well as its width;
+      // using only half-width allowed long buses and trucks to clip their front/rear
+      // corners through walls while the centre point remained clear.
+      const trafficRadius = Math.hypot(trafficSpec.halfW, trafficSpec.halfL) * 0.84;
       const staticHit = this.sweepStaticColliders(t.prevX, t.prevZ, t.x, t.z, trafficRadius);
       if (staticHit.hit) {
         t.x = staticHit.x + staticHit.nx * 0.06;
