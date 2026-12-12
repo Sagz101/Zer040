@@ -2725,24 +2725,89 @@ function attachAircraftCockpitAndRotorDetails(
   }
 
   const rotorMetal = new THREE.MeshStandardMaterial({ color: 0x53616a, roughness: 0.32, metalness: 0.78 });
-  for (const rotor of anim.mainRotors) {
-    if (!(rotor instanceof THREE.Group)) continue;
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.24, 12), rotorMetal);
+  const rotorDark = new THREE.MeshStandardMaterial({ color: 0x202a31, roughness: 0.48, metalness: 0.58 });
+  const rotorHydraulic = new THREE.MeshStandardMaterial({ color: 0x9aa8b2, roughness: 0.3, metalness: 0.82 });
+
+  // Add a compact, rotating swashplate, blade-root grips and pitch links to each
+  // discovered rotor. All details are parented to the rotor pivot so animation
+  // remains synchronised with the blades from the source GLB.
+  const addRod = (parent: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, radius: number, material: THREE.Material, name: string) => {
+    const delta = new THREE.Vector3().subVectors(to, from);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, delta.length(), 7), material);
+    rod.name = name;
+    rod.position.copy(from).add(to).multiplyScalar(0.5);
+    rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+    rod.castShadow = true;
+    parent.add(rod);
+  };
+
+  for ((const rotor of anim.mainRotors)) {
+    if (!(rotor instanceof THREE.Group) || rotor.userData.zero40RotorDetailAttached) continue;
+    rotor.userData.zero40RotorDetailAttached = true;
+    rotor.updateMatrixWorld(true);
+    const rotorBounds = new THREE.Box3();
+    rotor.children.forEach((child) => rotorBounds.expandByObject(child));
+    const rotorSize = new THREE.Vector3();
+    rotorBounds.getSize(rotorSize);
+    const bladeRadius = THREE.MathUtils.clamp(Math.max(rotorSize.x, rotorSize.z) * 0.5, 1.1, 6.2);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.28, 14), rotorMetal);
     hub.name = 'hero_main_rotor_hub';
     hub.position.y = 0.04;
     hub.castShadow = true;
     rotor.add(hub);
+    const swashplate = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.055, 16), rotorHydraulic);
+    swashplate.name = 'hero_main_rotor_swashplate';
+    swashplate.position.y = -0.12;
+    rotor.add(swashplate);
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), rotorMetal);
     cap.name = 'hero_main_rotor_cap';
-    cap.position.y = 0.16;
+    cap.position.y = 0.19;
     rotor.add(cap);
+
+    for (let i = 0; i < 4; i++) {
+      const angle = (i * Math.PI) / 2;
+      const radial = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+      const gripPos = radial.clone().multiplyScalar(bladeRadius * 0.2);
+      gripPos.y = 0.025;
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.16), rotorDark);
+      grip.name = 'hero_main_blade_grip';
+      grip.position.copy(gripPos);
+      grip.rotation.y = -angle;
+      rotor.add(grip);
+      const linkStart = new THREE.Vector3(radial.x * 0.23, -0.1, radial.z * 0.23);
+      const linkEnd = new THREE.Vector3(radial.x * bladeRadius * 0.27, 0.11, radial.z * bladeRadius * 0.27);
+      addRod(rotor, linkStart, linkEnd, 0.025, rotorHydraulic, 'hero_main_rotor_pitch_link');
+      const damperStart = new THREE.Vector3(radial.x * 0.16, -0.04, radial.z * 0.16);
+      const damperEnd = new THREE.Vector3(radial.x * bladeRadius * 0.17, 0.015, radial.z * bladeRadius * 0.17);
+      addRod(rotor, damperStart, damperEnd, 0.045, rotorDark, 'hero_main_rotor_blade_damper');
+    }
   }
+
   for (const rotor of anim.tailRotors) {
-    if (!(rotor instanceof THREE.Group)) continue;
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.16, 10), rotorMetal);
+    if (!(rotor instanceof THREE.Group) || rotor.userData.zero40RotorDetailAttached) continue;
+    rotor.userData.zero40RotorDetailAttached = true;
+    rotor.updateMatrixWorld(true);
+    const rotorBounds = new THREE.Box3();
+    rotor.children.forEach((child) => rotorBounds.expandByObject(child));
+    const rotorSize = new THREE.Vector3();
+    rotorBounds.getSize(rotorSize);
+    const bladeRadius = THREE.MathUtils.clamp(Math.max(rotorSize.y, rotorSize.z) * 0.48, 0.35, 1.8);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.19, 12), rotorMetal);
     hub.name = 'hero_tail_rotor_hub';
-    hub.rotation.x = Math.PI / 2;
+    hub.rotation.z = Math.PI / 2;
     rotor.add(hub);
+    for (let i = 0; i < 4; i++) {
+      const angle = (i * Math.PI) / 2;
+      const radial = new THREE.Vector3(0, Math.cos(angle), Math.sin(angle));
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.13), rotorDark);
+      grip.name = 'hero_tail_blade_grip';
+      grip.position.copy(radial).multiplyScalar(bladeRadius * 0.22);
+      grip.rotation.x = -angle;
+      rotor.add(grip);
+      const start = radial.clone().multiplyScalar(0.12);
+      const end = radial.clone().multiplyScalar(bladeRadius * 0.3);
+      addRod(rotor, start, end, 0.018, rotorHydraulic, 'hero_tail_rotor_pitch_link');
+    }
   }
 }
 
