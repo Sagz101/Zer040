@@ -3318,13 +3318,15 @@ export class MalawiEngine {
     hemiGroundHex: number;
     sunColor: number;
   } {
-    let skyHex = 0xdcc39b;
-    let fogDensity = 0.00175;
-    let sunIntensity = 2.25;
-    let hemiIntensity = 0.78;
-    let hemiSkyHex = 0x8ec5ea;
-    let hemiGroundHex = 0xa85d3b;
-    let sunColor = 0xffd9a0;
+    // Malawi's high-altitude daylight: cleaner blue sky, neutral sun and warm
+    // ground bounce. Dawn and night are deliberately distinct lighting states.
+    let skyHex = 0x8eb9d4;
+    let fogDensity = 0.00135;
+    let sunIntensity = 2.45;
+    let hemiIntensity = 0.82;
+    let hemiSkyHex = 0xa8d5f2;
+    let hemiGroundHex = 0x78634f;
+    let sunColor = 0xfff0d4;
 
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       skyHex = 0xdcc9a7;
@@ -3335,17 +3337,23 @@ export class MalawiEngine {
       hemiGroundHex = 0x9c5a3c;
       sunColor = 0xfff1d0;
     } else if (this.timeOfDay === 'dawn') {
-      skyHex = 0xe4a782;
-      sunColor = 0xffb37a;
-      sunIntensity = 1.45;
-      hemiIntensity = 0.6;
-      fogDensity = 0.0025;
+      skyHex = 0xd98770;
+      sunColor = 0xffa36f;
+      sunIntensity = 1.65;
+      hemiIntensity = 0.66;
+      hemiSkyHex = 0xf0b6a1;
+      hemiGroundHex = 0x5d4650;
+      fogDensity = 0.0021;
     } else if (this.timeOfDay === 'night') {
-      skyHex = 0x101c28;
-      sunColor = 0x7da2c8;
-      sunIntensity = 0.58;
-      hemiIntensity = 0.36;
-      fogDensity = 0.0028;
+      skyHex = 0x101a2a;
+      sunColor = 0x8aa9d4;
+      // The directional source becomes a restrained moonlight fill at night;
+      // street lamps, headlights and emissive signs provide the practical light.
+      sunIntensity = 0.16;
+      hemiIntensity = 0.28;
+      hemiSkyHex = 0x7899c4;
+      hemiGroundHex = 0x171d2b;
+      fogDensity = 0.00245;
     }
 
     if (this.weather === 'rain') {
@@ -3430,21 +3438,23 @@ export class MalawiEngine {
   }
 
   private updateSunShadowTarget(fx: number, fz: number): void {
-    let ox = 95;
-    let oy = 58;
-    let oz = 62;
+    // Move the directional source across the sky as the lighting state
+    // changes. This also changes shadow direction, not merely the sky tint.
+    let ox = 118;
+    let oy = 92;
+    let oz = 48;
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       ox = 120;
       oy = 180;
       oz = 90;
     } else if (this.timeOfDay === 'dawn') {
-      ox = 105;
-      oy = 42;
-      oz = 55;
+      ox = 108;
+      oy = 44;
+      oz = 58;
     } else if (this.timeOfDay === 'night') {
-      ox = 65;
-      oy = 110;
-      oz = 50;
+      ox = -72;
+      oy = 118;
+      oz = 42;
     }
     const agl = Math.max(0, this.playerY - Math.max(0, groundHeightAt(fx, fz)));
     const targetHalfSpan = isAirVehicleMode(this.vehicleMode)
