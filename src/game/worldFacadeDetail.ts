@@ -78,6 +78,12 @@ export function addProceduralWorldFacadeDetail(
     const frontZ = depth / 2 + 0.045;
     const sideX = width / 2 + 0.045;
 
+
+    const windowW = archetype === 'warehouse' ? 0.72 : 0.92;
+    const windowH = archetype === 'warehouse' ? 0.55 : 1.28;
+    const firstFloor = archetype === 'warehouse' ? 3.1 : 2.05;
+    const floorStep = archetype === 'warehouse' ? 3.8 : 2.9;
+
     // Architectural articulation: floor slabs, corner piers and recessed entrance portals
     // break the repeated-box silhouette while keeping all detail instanced for low draw cost.
     const bandCount = archetype === 'warehouse' ? 2 : Math.max(2, floors);
@@ -97,10 +103,6 @@ export function addProceduralWorldFacadeDetail(
       push(entrancePortals, building, 0, 1.55, frontZ + 0.14, Math.min(2.8, width * 0.22), 3.1, 0.22);
       push(entrancePortals, building, 0, 3.16, frontZ + 0.17, Math.min(3.2, width * 0.26), 0.18, 0.3);
     }
-    const windowW = archetype === 'warehouse' ? 0.72 : 0.92;
-    const windowH = archetype === 'warehouse' ? 0.55 : 1.28;
-    const firstFloor = archetype === 'warehouse' ? 3.1 : 2.05;
-    const floorStep = archetype === 'warehouse' ? 3.8 : 2.9;
 
     for (let floor = 0; floor < floors; floor++) {
       const y = firstFloor + floor * floorStep;
