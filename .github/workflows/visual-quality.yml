@@ -20,6 +20,10 @@ jobs:
           sudo apt-get install -y blender python3-numpy
       - name: Install dependencies
         run: bun install
+      - name: Verify Blender-independent hero asset fallbacks
+        run: |
+          bun scripts/buildGlbModels.mjs
+          BLENDER_BIN=/zero40-test/no-blender bun scripts/buildHeroAssets.mjs
       - name: TypeScript check
         run: bun run lint
       - name: Gameplay regression tests
