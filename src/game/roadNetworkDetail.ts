@@ -110,6 +110,66 @@ function addRoundabout(parent: THREE.Group, x: number, z: number, radius: number
   parent.add(group);
 }
 
+
+/**
+ * Adds pedestrian-scale junction markings around existing roundabouts.
+ * Geometry is presentation-only and does not alter the live traffic graph.
+ */
+function addRoundaboutCrossings(parent: THREE.Group, x: number, z: number, radius: number, label: string): void {
+  const group = new THREE.Group();
+  group.name = `${label}-zebra-crossings`;
+  const white = new THREE.MeshBasicMaterial({ color: 0xf5f2e8 });
+  const stop = new THREE.MeshBasicMaterial({ color: 0xf4c75e });
+  const stripes: Mark[] = [];
+  const stopBars: Mark[] = [];
+  const tactilePads: Mark[] = [];
+  for (let arm = 0; arm < 4; arm++) {
+    const angle = arm * Math.PI / 2;
+    const yaw = -angle;
+    for (let stripe = -3; stripe <= 3; stripe++) {
+      const distance = radius + 5.2 + stripe * 0.82;
+      stripes.push({
+        x: x + Math.cos(angle) * distance,
+        y: 0.125,
+        z: z + Math.sin(angle) * distance,
+        yaw,
+        sx: 0.58,
+        sy: 1,
+        sz: 8.8,
+      });
+    }
+    const barDistance = radius + 1.65;
+    stopBars.push({
+      x: x + Math.cos(angle) * barDistance,
+      y: 0.126,
+      z: z + Math.sin(angle) * barDistance,
+      yaw,
+      sx: 0.28,
+      sy: 1,
+      sz: 8.8,
+    });
+    const padDistance = radius + 9.8;
+    tactilePads.push({
+      x: x + Math.cos(angle) * padDistance,
+      y: 0.12,
+      z: z + Math.sin(angle) * padDistance,
+      yaw,
+      sx: 1.1,
+      sy: 1,
+      sz: 8.8,
+    });
+  }
+  addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), white, stripes);
+  addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), stop, stopBars);
+  addInstances(
+    group,
+    new THREE.BoxGeometry(1, 0.018, 1),
+    new THREE.MeshStandardMaterial({ color: 0xb6a994, roughness: 0.96 }),
+    tactilePads,
+  );
+  parent.add(group);
+}
+
 function addDirectionalSign(parent: THREE.Group, x: number, z: number, yaw: number, title: string, subtitle: string): void {
   const sign = new THREE.Group();
   sign.name = `road-sign-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
@@ -251,6 +311,10 @@ export function addLilongweRoadNetworkDetail(parent: THREE.Group): void {
   addRoundabout(group, 0, 260, 17, 'Capital-Centre-Roundabout');
   addRoundabout(group, 0, 330, 13.5, 'Old-Town-Market-Roundabout');
   addRoundabout(group, 0, 45, 15, 'Northern-Gateway-Roundabout');
+
+  addRoundaboutCrossings(group, 0, 260, 17, 'Capital-Centre-Roundabout');
+  addRoundaboutCrossings(group, 0, 330, 13.5, 'Old-Town-Market-Roundabout');
+  addRoundaboutCrossings(group, 0, 45, 15, 'Northern-Gateway-Roundabout');
 
   addBridgeEngineering(group);
   addHighwayLaneGuidance(group);
