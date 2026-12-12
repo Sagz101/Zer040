@@ -882,6 +882,108 @@ function buildLilongweLandmarksGlb() {
   return root;
 }
 
+
+/**
+ * Blender-independent Malawi Police SA 341 Gazelle fallback.
+ * Keeps the helicopter available on developer machines without Blender.
+ * All animated rotor assemblies have stable names consumed by gltfAssets.ts.
+ */
+function buildGazelleHelicopterGlb() {
+  const root = new THREE.Group();
+  root.name = 'gazelle_helicopter_root';
+  const body = new THREE.Group();
+  body.name = 'bodyTilt';
+  root.add(body);
+
+  const ivory = new THREE.MeshPhysicalMaterial({ name: 'gazelle_ivory_composite', color: 0xe5e7df, roughness: 0.34, metalness: 0.16, clearcoat: 0.42 });
+  const blue = new THREE.MeshStandardMaterial({ name: 'gazelle_malawi_police_blue', color: 0x102d5b, roughness: 0.38, metalness: 0.2 });
+  const glass = new THREE.MeshPhysicalMaterial({ name: 'gazelle_tinted_cockpit_glass', color: 0x173b50, roughness: 0.12, metalness: 0.38, transmission: 0.12, transparent: true, opacity: 0.88, clearcoat: 1 });
+  const dark = new THREE.MeshStandardMaterial({ name: 'gazelle_rotor_graphite', color: 0x202a32, roughness: 0.42, metalness: 0.62 });
+  const alloy = new THREE.MeshStandardMaterial({ name: 'gazelle_hub_alloy', color: 0x9aa8b3, roughness: 0.28, metalness: 0.82 });
+  const rubber = new THREE.MeshStandardMaterial({ name: 'gazelle_skid_coating', color: 0x171b20, roughness: 0.78 });
+  const seat = new THREE.MeshStandardMaterial({ name: 'gazelle_seat_fabric', color: 0x29313a, roughness: 0.9 });
+  const screen = new THREE.MeshStandardMaterial({ name: 'gazelle_avionics', color: 0x0b5663, emissive: 0x087e8b, emissiveIntensity: 0.65, roughness: 0.25 });
+
+  const ellipsoid = (name, position, scale, material, parent = body) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 22), material);
+    mesh.name = name; mesh.position.set(...position); mesh.scale.set(...scale);
+    mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh;
+  };
+  const box = (name, position, size, material, parent = body, bevel = 0.025) => {
+    const geometry = new THREE.BoxGeometry(...size);
+    const mesh = new THREE.Mesh(geometry, material); mesh.name = name;
+    mesh.position.set(...position); mesh.castShadow = true; mesh.receiveShadow = true;
+    if (bevel > 0) { const edge = new THREE.EdgesGeometry(geometry); edge.dispose(); }
+    parent.add(mesh); return mesh;
+  };
+  const tube = (name, points, radius, material, parent = body) => {
+    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, radius, 8, false), material);
+    mesh.name = name; mesh.castShadow = true; parent.add(mesh); return mesh;
+  };
+
+  // Fuselage, cabin and aerodynamic nose.
+  ellipsoid('Gazelle monocoque fuselage', [0, 1.55, 0.35], [0.78, 0.78, 2.45], ivory);
+  ellipsoid('Aerodynamic cockpit nose', [0, 1.48, -1.72], [0.72, 0.62, 1.18], ivory);
+  ellipsoid('Tail transition fairing', [0, 1.65, 2.05], [0.48, 0.48, 0.82], ivory);
+  ellipsoid('Wraparound cockpit glazing', [0, 1.83, -2.05], [0.66, 0.46, 0.79], glass);
+  for (const side of [-1, 1]) {
+    box('Cabin sliding door', [side * 0.755, 1.52, 0.24], [0.055, 0.83, 1.48], blue);
+    box('Cabin side window', [side * 0.79, 1.96, -0.03], [0.035, 0.38, 0.92], glass);
+    box('Rear cabin window', [side * 0.55, 1.93, 1.05], [0.035, 0.34, 0.48], glass);
+    box('Police livery stripe', [side * 0.77, 1.03, 0.26], [0.045, 0.15, 1.95], blue);
+    box('Door handle', [side * 0.79, 1.45, 0.64], [0.045, 0.055, 0.22], alloy);
+    box('Landing light', [side * 0.48, 1.12, -2.25], [0.18, 0.12, 0.12], alloy);
+  }
+  // Cabin floor, instrument panel and visible pilot seats.
+  box('Flight deck floor', [0, 1.03, -0.92], [1.18, 0.12, 1.85], dark);
+  box('Instrument coaming', [0, 1.52, -1.35], [1.12, 0.2, 0.22], dark);
+  for (const x of [-0.38, -0.13, 0.13, 0.38]) box('Illuminated avionics display', [x, 1.62, -1.43], [0.16, 0.025, 0.12], screen);
+  for (const x of [-0.28, 0.28]) {
+    box('Pilot seat cushion', [x, 1.15, -0.72], [0.38, 0.14, 0.42], seat);
+    box('Pilot seat back', [x, 1.48, -0.43], [0.38, 0.54, 0.14], seat);
+    const cyclic = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.36, 8), dark);
+    cyclic.name = 'Flight cyclic'; cyclic.position.set(x, 1.28, -1.0); body.add(cyclic);
+  }
+  // Tail boom, vertical fin and stabiliser.
+  tube('Tapered tail boom', [[0,1.65,2.2],[0,1.72,3.2],[0,1.82,4.35],[0,1.9,5.15]], 0.16, ivory);
+  box('Vertical tail fin', [0, 2.23, 4.92], [0.12, 0.72, 0.68], ivory);
+  box('Horizontal tailplane', [0, 1.82, 4.32], [1.65, 0.11, 0.34], ivory);
+  // Skids with cross tubes.
+  for (const side of [-1, 1]) {
+    tube('Landing skid', [[side*0.72,0.48,-1.55],[side*0.82,0.42,-1.2],[side*0.82,0.42,1.72],[side*0.72,0.5,2.02]], 0.055, rubber);
+    tube('Skid forward support', [[side*0.48,0.92,-0.88],[side*0.82,0.44,-0.78]], 0.045, alloy);
+    tube('Skid rear support', [[side*0.48,0.92,1.05],[side*0.82,0.44,1.15]], 0.045, alloy);
+  }
+  tube('Skid cross brace front', [[-0.8,0.46,-0.78],[0,0.52,-0.78],[0.8,0.46,-0.78]], 0.04, alloy);
+  tube('Skid cross brace rear', [[-0.8,0.46,1.15],[0,0.52,1.15],[0.8,0.46,1.15]], 0.04, alloy);
+
+  // Main rotor hub and four independently animated blades.
+  const mainRotor = new THREE.Group(); mainRotor.name = 'rotor-main'; mainRotor.position.set(0, 2.38, 0.12); body.add(mainRotor);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.54, 12), dark); mast.position.y = 0.22; mainRotor.add(mast);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 16), alloy); hub.position.y = 0.5; mainRotor.add(hub);
+  for (let i=0;i<4;i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 5.15), dark);
+    blade.name = 'Main rotor blade ' + (i+1); blade.position.set(0,0.59,0); blade.rotation.y = i*Math.PI/2;
+    blade.castShadow = true; mainRotor.add(blade);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.17,0.05,0.28), alloy);
+    tip.position.set(0,0.59,-2.48); tip.rotation.y = i*Math.PI/2; mainRotor.add(tip);
+  }
+  // Tail rotor is mounted on the port side and retains its own spin pivot.
+  const tailRotor = new THREE.Group(); tailRotor.name = 'rotor-tail'; tailRotor.position.set(-0.2,1.98,5.12); body.add(tailRotor);
+  const tailHub = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.24,12), alloy);
+  tailHub.rotation.z = Math.PI/2; tailRotor.add(tailHub);
+  for(let i=0;i<4;i++){
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.055,0.78,0.11), dark);
+    blade.name = 'Tail rotor blade ' + (i+1); blade.rotation.z=i*Math.PI/2; tailRotor.add(blade);
+  }
+  // Recognition details and police identity.
+  box('Roof antenna', [0,2.34,0.98], [0.035,0.22,0.035], dark);
+  box('Police roof beacon', [0,2.29,-0.25], [0.52,0.09,0.16], blue);
+  box('Nose lower intake', [0,1.05,-2.5], [0.38,0.12,0.08], dark);
+  return root;
+}
+
 function measureObjectStats(obj) {
   let vertices = 0;
   let triangles = 0;
@@ -950,6 +1052,7 @@ results.push(await exportGlb('player_car', buildPlayerCarGlb));
 results.push(await exportGlb('police_990', buildPolice990Glb));
 results.push(await exportGlb('directorate_040', buildDirectorate040Glb));
 results.push(await exportGlb('dornier_228', buildDornier228Glb));
+results.push(await exportGlb('heli_light', buildGazelleHelicopterGlb));
 results.push(await exportGlb('market_buildings', buildMarketBuildingsGlb));
 results.push(await exportGlb('lilongwe_landmarks', buildLilongweLandmarksGlb));
 

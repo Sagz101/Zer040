@@ -11,9 +11,26 @@ const result = spawnSync(
 
 if (result.error?.code === 'ENOENT') {
   console.warn(
-    '[ZERO40] Blender was not found. Keeping the Three.js-generated fallback GLBs. ' +
-    'Install Blender 3.6+ or set BLENDER_BIN to enable the authored hero-asset pipeline.',
+    '[ZERO40] Blender was not found. Using the Three.js-generated fallback GLBs. ' +
+    'Install Blender 3.6+ or set BLENDER_BIN to enable the higher-detail Blender hero-asset pipeline.',
   );
+  // Do not silently accept a missing hero model: the runtime manifest requests all four.
+  const fallbackDir = path.resolve('public/models');
+  const requiredFallbacks = ['police_990.glb', 'directorate_040.glb', 'heli_light.glb', 'lilongwe_landmarks.glb'];
+  for (const filename of requiredFallbacks) {
+    const fallbackPath = path.join(fallbackDir, filename);
+    if (!fs.existsSync(fallbackPath)) {
+      throw new Error(
+        '[ZERO40] Required fallback asset is missing: ' + fallbackPath +
+        '. Run scripts/buildGlbModels.mjs before the hero-asset step.',
+      );
+    }
+    const bytes = fs.readFileSync(fallbackPath);
+    if (bytes.length < 1024 || bytes.toString('ascii', 0, 4) !== 'glTF') {
+      throw new Error('[ZERO40] Invalid fallback GLB: ' + fallbackPath);
+    }
+    console.log('[ZERO40] Verified fallback hero asset: ' + filename + ' (' + Math.round(bytes.length / 1024) + ' KB)');
+  }
   process.exit(0);
 }
 if (result.error) throw result.error;
