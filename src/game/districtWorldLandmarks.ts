@@ -121,26 +121,6 @@ function addNorthernGatewayCanopy(parent: THREE.Group): void {
   parent.add(g);
 }
 
-function addChisambaControlTower(parent: THREE.Group): void {
-  const g = new THREE.Group();
-  g.name = 'district-landmark-chisamba-control-tower';
-  const concrete = material(0xc7c9c2, 0.78);
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x315d70, roughness: 0.16, metalness: 0.38, clearcoat: 0.82 });
-  const dark = material(0x34444d, 0.42, 0.66);
-  box(g, [5.4, 15, 5.4], [0, 7.5, 0], concrete);
-  box(g, [9.2, 1.1, 9.2], [0, 15.1, 0], dark);
-  box(g, [10.5, 2.2, 10.5], [0, 16.7, 0], glass);
-  box(g, [11.5, 0.35, 11.5], [0, 18.0, 0], dark);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(6.5, 2.6, 4), dark);
-  roof.position.y = 19.35;
-  roof.rotation.y = Math.PI / 4;
-  g.add(roof);
-  box(g, [1.0, 0.5, 1.0], [0, 21.0, 0], dark);
-  g.position.set(-40, 0, -412);
-  parent.add(g);
-}
-
-
 function addCapitalPedestrianOverpass(parent: THREE.Group): void {
   const g = new THREE.Group();
   g.name = 'capital-centre-pedestrian-overpass';
@@ -178,7 +158,6 @@ export function addDistrictWorldLandmarks(parent: THREE.Group): void {
   addWestRailFreightGantry(group);
   addEastbankWaterfrontPavilion(group);
   addNorthernGatewayCanopy(group);
-  addChisambaControlTower(group);
   addCapitalPedestrianOverpass(group);
   parent.add(group);
 }
