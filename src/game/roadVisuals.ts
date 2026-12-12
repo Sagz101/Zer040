@@ -191,5 +191,142 @@ export function addLilongweRoadVisuals(parent: THREE.Group): void {
     lamps,
   );
 
+
+  // Raised kerbs and continuous pedestrian promenades along the Capital Centre boulevard.
+  // These are deliberately instanced and remain outside the existing vehicle collision lanes.
+  const kerbMat = new THREE.MeshStandardMaterial({ color: 0x9ca3a8, roughness: 0.88 });
+  const pavingMat = new THREE.MeshStandardMaterial({ color: 0xb8b6aa, roughness: 0.94 });
+  const tactileMat = new THREE.MeshStandardMaterial({ color: 0xd6a84b, roughness: 0.9 });
+  const kerbs: InstanceTransform[] = [];
+  const pavements: InstanceTransform[] = [];
+  const tactilePads: InstanceTransform[] = [];
+  for (let z = 238; z >= 112; z -= 7) {
+    const angle = roadTangentAngle(z);
+    const cx = roadCenterX(z);
+    for (const side of [-1, 1]) {
+      const offset = side * 13.85;
+      kerbs.push({
+        x: cx + Math.cos(angle) * offset,
+        y: 0.14,
+        z: z - Math.sin(angle) * offset,
+        yaw: angle,
+      });
+      const walkOffset = side * 16.25;
+      pavements.push({
+        x: cx + Math.cos(angle) * walkOffset,
+        y: 0.075,
+        z: z - Math.sin(angle) * walkOffset,
+        yaw: angle,
+      });
+    }
+  }
+  addInstanced(roadFurniture, new THREE.BoxGeometry(0.28, 0.22, 7.1), kerbMat, kerbs);
+  addInstanced(roadFurniture, new THREE.BoxGeometry(4.45, 0.12, 7.1), pavingMat, pavements);
+
+  // Tactile warning pads at the principal pedestrian crossings.
+  for (const z of [190, 148, 88, 28, -42, -118, -208]) {
+    const angle = roadTangentAngle(z);
+    const cx = roadCenterX(z);
+    for (const side of [-1, 1]) {
+      const offset = side * 13.4;
+      tactilePads.push({
+        x: cx + Math.cos(angle) * offset,
+        y: 0.105,
+        z: z - Math.sin(angle) * offset,
+        yaw: angle,
+      });
+    }
+  }
+  addInstanced(roadFurniture, new THREE.BoxGeometry(1.0, 0.035, 1.5), tactileMat, tactilePads);
+
+  // Street trees and planted verges: varied canopy sizes/colours, with shared geometry.
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x66503b, roughness: 0.96 });
+  const canopyMats = [
+    new THREE.MeshStandardMaterial({ color: 0x47764b, roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0x5d8750, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({ color: 0x78915a, roughness: 0.94 }),
+  ];
+  const trunks: InstanceTransform[] = [];
+  const canopies: InstanceTransform[][] = [[], [], []];
+  const planters: InstanceTransform[] = [];
+  for (let z = 224, i = 0; z >= 112; z -= 28, i++) {
+    const angle = roadTangentAngle(z);
+    const cx = roadCenterX(z);
+    for (const side of [-1, 1]) {
+      const offset = side * 22.8;
+      const x = cx + Math.cos(angle) * offset;
+      const tz = z - Math.sin(angle) * offset;
+      trunks.push({ x, y: 2.0, z: tz, scaleX: 0.78, scaleY: 1.0, scaleZ: 0.78 });
+      canopies[i % 3].push({
+        x, y: 4.35 + (i % 2) * 0.25, z: tz,
+        scaleX: 1.45 + (i % 2) * 0.16,
+        scaleY: 1.25,
+        scaleZ: 1.42 + (i % 2) * 0.12,
+      });
+      planters.push({ x, y: 0.18, z: tz, scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0 });
+    }
+  }
+  addInstanced(roadFurniture, new THREE.CylinderGeometry(0.19, 0.28, 4.0, 7), trunkMat, trunks, true);
+  const canopyGeo = new THREE.SphereGeometry(1, 9, 7);
+  canopies.forEach((items, i) => addInstanced(roadFurniture, canopyGeo, canopyMats[i], items, true));
+  addInstanced(
+    roadFurniture,
+    new THREE.BoxGeometry(2.2, 0.34, 2.2),
+    new THREE.MeshStandardMaterial({ color: 0x777d73, roughness: 0.95 }),
+    planters,
+  );
+
+  // Four-way traffic signal assemblies at the principal urban junctions.
+  // The three lenses are visible as physical fixtures; signal timing remains decorative.
+  const signalPoleMat = new THREE.MeshStandardMaterial({ color: 0x34424a, roughness: 0.48, metalness: 0.58 });
+  const signalHousingMat = new THREE.MeshStandardMaterial({ color: 0x17212a, roughness: 0.55 });
+  const redLensMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xef4444, emissiveIntensity: 0.42 });
+  const amberLensMat = new THREE.MeshStandardMaterial({ color: 0x854d0e, emissive: 0xf59e0b, emissiveIntensity: 0.24 });
+  const greenLensMat = new THREE.MeshStandardMaterial({ color: 0x14532d, emissive: 0x22c55e, emissiveIntensity: 0.22 });
+  const signalLocations = [
+    { x: 0, z: 210 }, { x: 0, z: 125 }, { x: -96, z: 145 }, { x: 0, z: 330 },
+  ];
+  for (const junction of signalLocations) {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const x = junction.x + sx * 13.2;
+        const z = junction.z + sz * 10.2;
+        const assembly = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 4.6, 8), signalPoleMat);
+        pole.position.set(x, 2.3, z);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.09, 0.09), signalPoleMat);
+        arm.position.set(x + sx * 0.48, 4.45, z);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.22, 0.38), signalHousingMat);
+        housing.position.set(x + sx * 0.9, 3.78, z);
+        const lenses = [redLensMat, amberLensMat, greenLensMat];
+        lenses.forEach((mat, index) => {
+          const lens = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 6), mat);
+          lens.position.set(x + sx * 0.9, 4.16 - index * 0.38, z + 0.205);
+          assembly.add(lens);
+        });
+        assembly.add(pole, arm, housing);
+        roadFurniture.add(assembly);
+      }
+    }
+  }
+
+  // Drainage grates along kerb lines add scale and visual texture without adding collision bodies.
+  const drainMat = new THREE.MeshStandardMaterial({ color: 0x343b40, roughness: 0.82, metalness: 0.28 });
+  const drains: InstanceTransform[] = [];
+  for (let z = 218; z >= 126; z -= 23) {
+    const angle = roadTangentAngle(z);
+    const cx = roadCenterX(z);
+    for (const side of [-1, 1]) {
+      const offset = side * 13.65;
+      drains.push({
+        x: cx + Math.cos(angle) * offset,
+        y: 0.255,
+        z: z - Math.sin(angle) * offset,
+        yaw: angle,
+      });
+    }
+  }
+  addInstanced(roadFurniture, new THREE.BoxGeometry(0.42, 0.025, 1.15), drainMat, drains);
+
   parent.add(roadFurniture);
 }
