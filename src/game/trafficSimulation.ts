@@ -393,6 +393,52 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     targetSpeed = Math.min(targetSpeed, Math.max(activeEval.leadSpeed, desiredCruiseSpeed * 0.55));
   }
 
+  // Defensive junction control: progressive approach braking plus right-of-way
+  // checks. A vehicle must not enter a conflict zone while another vehicle occupies it.
+  // This is intentionally conservative at unsignalised urban junctions.
+  const controlledJunctions: Array<{ x: number; z: number; radius: number }> = [
+    { x: 0, z: 330, radius: 17 },
+    { x: 0, z: 210, radius: 17 },
+    { x: 0, z: 125, radius: 17 },
+    { x: -96, z: 145, radius: 18 },
+    { x: 0, z: 45, radius: 19 },
+    { x: -96, z: 45, radius: 16 },
+    { x: 88, z: 45, radius: 16 },
+  ];
+  for (const junction of controlledJunctions) {
+    const along = isXAxis ? (junction.x - x) * dir : (junction.z - z) * dir;
+    const lateral = Math.abs((isXAxis ? junction.z - z : junction.x - x));
+    if (along < 0 || along > junction.radius + 18 || lateral > 26) continue;
+
+    const conflictRadius = junction.radius + 4.5;
+    let conflictOccupied = false;
+    for (let i = 0; i < vehicles.length; i++) {
+      if (i === selfIndex) continue;
+      const other = vehicles[i];
+      const dx = other.x - junction.x;
+      const dz = other.z - junction.z;
+      if (dx * dx + dz * dz > conflictRadius * conflictRadius) continue;
+      const otherForwardX = -Math.sin(other.heading);
+      const otherForwardZ = -Math.cos(other.heading);
+      const ownForwardX = isXAxis ? dir : 0;
+      const ownForwardZ = isXAxis ? 0 : dir;
+      const crossing = Math.abs(otherForwardX * ownForwardX + otherForwardZ * ownForwardZ) < 0.72;
+      // A vehicle already inside the junction always has priority over an approaching one.
+      if (crossing || Math.hypot(dx, dz) < junction.radius * 0.72) {
+        conflictOccupied = true;
+        break;
+      }
+    }
+
+    const approachCap = along < 5 ? 2.2 : along < 11 ? 4.5 : 8.5;
+    targetSpeed = Math.min(targetSpeed, approachCap);
+    if (conflictOccupied && along < junction.radius + 13) {
+      // Stop before the conflict area, then resume naturally once it clears.
+      const occupiedCap = along < junction.radius + 5 ? 0 : Math.min(3.0, approachCap);
+      targetSpeed = Math.min(targetSpeed, occupiedCap);
+    }
+  }
+
   return {
     targetLaneOffset: chosenLane,
     targetSpeed: Math.max(0, targetSpeed),
@@ -599,12 +645,16 @@ export function stepDeterministicGroundKinematic(
   }
 
   const grip = surface === 'gravel' ? spec.gravelGripMult : spec.tarmacGripMult;
-  const steerRate = 2.15 * spec.steerMult * grip * (safeBoost ? 0.45 : 1.0);
-  const speedFactor = Math.min(1, Math.abs(speed) / 7);
+  // Steering is progressive: responsive at low speed, calmer at motorway speed.
+  // Use the filtered steering input (not the raw key/touch value) to avoid snap turns.
+  const speedAbs = Math.abs(speed);
+  const highSpeedStability = 1 - 0.38 * Math.max(0, Math.min(1, (speedAbs - 14) / 23));
+  const steerRate = 2.15 * spec.steerMult * grip * highSpeedStability * (safeBoost ? 0.72 : 1.0);
+  const speedFactor = Math.min(1, speedAbs / 7);
   const dirSign = speed >= -0.2 ? 1 : -1;
   const steerDamp = 1 - Math.exp(-10 * safeDt);
   const steerSmoothed = state.steerSmoothed + (safeSteer - state.steerSmoothed) * steerDamp;
-  const heading = state.heading + safeSteer * steerRate * speedFactor * dirSign * safeDt;
+  const heading = state.heading + steerSmoothed * steerRate * speedFactor * dirSign * safeDt;
 
   const fwdX = -Math.sin(heading);
   const fwdZ = -Math.cos(heading);
