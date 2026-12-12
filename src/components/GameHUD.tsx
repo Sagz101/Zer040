@@ -377,6 +377,7 @@ export function GameHUD({
   const [shutdownHoldPct, setShutdownHoldPct] = useState(0);
   const [hasDrivenOnce, setHasDrivenOnce] = useState(false);
   const [sitePickerExpanded, setSitePickerExpanded] = useState(true);
+  const [mapExpanded, setMapExpanded] = useState(false);
 
   const joyPointerIdRef = useRef<number | null>(null);
   const joyElRef = useRef<HTMLDivElement | null>(null);
@@ -1642,8 +1643,25 @@ export function GameHUD({
     );
   };
 
+  const interfaceMode = isAir ? (isHeliMode ? 'HELICOPTER' : 'FLIGHT') : telemetry.playerRole === 'police' ? 'POLICE 990' : telemetry.playerRole === 'directorate' ? 'DIRECTORATE' : isGround ? 'DRIVING' : 'ON FOOT';
+  const interfaceClock = telemetry.timeClockLabel || (telemetry.timeOfDay === 'night' ? 'NIGHT' : telemetry.timeOfDay === 'dawn' ? 'DAWN' : 'DAY');
+
   return (
     <div data-ui-screen="game-hud" className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between safe-area-hud select-none">
+      {!minimalHud && (
+        <section data-hud-element="status-bar" aria-label="Mission status" className="z40-status-bar pointer-events-none">
+          <div className="z40-status-brand"><span className="z40-status-mark">40</span><span><strong>ZERO40</strong><small> MALAWI PURSUIT</small></span></div>
+          <div className="z40-status-location"><span className="z40-status-kicker">LOCATION</span><strong>{zoneName}</strong></div>
+          <div className="z40-status-mission"><span className="z40-status-kicker">ACTIVE OBJECTIVE</span><strong>{getPrimaryObjectiveLine()}</strong></div>
+          <div className="z40-status-meta"><span className="z40-mode-chip" data-mode={interfaceMode.toLowerCase().replace(/\\s+/g, '-')}>{interfaceMode}</span><span className="z40-status-time">{interfaceClock}</span></div>
+        </section>
+      )}
+      {minimalHud && (speeding || telemetry.stallWarning || telemetry.descentRateWarning || telemetry.policeAwareness === 'alerted' || telemetry.landingCallout) && (
+        <div role="alert" aria-live="assertive" className="z40-cinematic-warning">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{speeding ? 'SPEED LIMIT EXCEEDED' : telemetry.stallWarning ? 'STALL WARNING' : telemetry.descentRateWarning ? 'DESCENT RATE WARNING' : telemetry.policeAwareness === 'alerted' ? 'POLICE SEARCH ACTIVE' : telemetry.landingCallout === 'flareNow' ? 'FLARE — LANDING' : 'FLIGHT / LANDING ALERT'}</span>
+        </div>
+      )}
       {/* TOP BAR (<= 15% vertical height, center runway & road completely clear) */}
       <div className="relative flex items-start justify-between gap-1.5 sm:gap-2">
         {/* UPPER-LEFT: Compact Minimap + Left-Edge Escape/Awareness Chips + Role Actions + Instruments + Co-op */}
@@ -1656,7 +1674,18 @@ export function GameHUD({
             colorBlindMode={accessibility.colorBlindMode}
             hideEscapeFooter={Boolean(telemetry.playerRole === 'driver' && !isAir && telemetry.escapeGuidance?.active)}
             onPingMap={telemetry.isCoopMode ? onPingMap : undefined}
+            onToggleExpanded={() => setMapExpanded((value) => !value)}
           />
+          {mapExpanded && (
+            <div data-hud-element="expanded-map" className="z40-expanded-map pointer-events-auto">
+              <div className="z40-expanded-map-heading">
+                <div><span>LIVE NAVIGATION</span><strong>{zoneName}</strong></div>
+                <button type="button" onClick={() => setMapExpanded(false)} aria-label="Close navigation map">CLOSE MAP <X className="w-4 h-4" /></button>
+              </div>
+              <Minimap compact telemetry={telemetry} colorBlindMode={accessibility.colorBlindMode} onPingMap={telemetry.isCoopMode ? onPingMap : undefined} />
+              <p className="z40-expanded-map-note">Map centred on your position · North up · Road hierarchy and active route shown</p>
+            </div>
+          )}
 
           {/* Compact Driver Escape Route tucked cleanly under Minimap (zero center viewport clutter) */}
           <EscapeRouteOverlay
@@ -2303,7 +2332,7 @@ export function GameHUD({
                 className={`${
                   minimalHud
                     ? 'flex items-center gap-1.5 px-2.5 min-h-[44px] min-w-[44px] bg-[#0c1317]/65 hover:bg-[#17252d]/90 text-amber-200 border-amber-400/40'
-                    : 'hidden sm:flex items-center justify-center min-w-[44px] min-h-[44px] bg-[#0c1317]/72 hover:bg-[#17252d] text-stone-300 border-white/15'
+                    : 'flex items-center justify-center min-w-[44px] min-h-[44px] bg-[#0c1317]/72 hover:bg-[#17252d] text-stone-300 border-white/15'
                 } rounded-xl border backdrop-blur-sm shadow-lg cursor-pointer touch-btn transition-opacity`}
               >
                 {minimalHud ? <Eye className="w-4 h-4 shrink-0" /> : <EyeOff className="w-4 h-4 shrink-0" />}
