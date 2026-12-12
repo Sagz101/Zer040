@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Sky } from 'three/addons/objects/Sky.js';
 import {
   computeRenderResolution,
   GovernorSnapshot,
@@ -1299,15 +1299,25 @@ export class MalawiEngine {
     );
     this.renderer = this.renderPipeline.renderer;
 
-    // Image-based ambient lighting gives glossy vehicle paint, glazing and metallic trim
-    // a coherent reflection environment instead of relying on material clearcoat alone.
-    // PMREM is generated once per engine instance and released with the scene.
-    const roomEnvironment = new RoomEnvironment();
+    // Use an outdoor sky for image-based reflections. A studio-room probe made
+    // paint and glass reflect indoor shapes that do not exist in the game world.
+    // Generate the PMREM once; the sky mesh itself is not added to the live scene.
+    const skyProbe = new Sky();
+    skyProbe.scale.setScalar(450000);
+    const skyUniforms = skyProbe.material.uniforms;
+    skyUniforms['turbidity'].value = 7.5;
+    skyUniforms['rayleigh'].value = 1.8;
+    skyUniforms['mieCoefficient'].value = 0.004;
+    skyUniforms['mieDirectionalG'].value = 0.82;
+    const sunPosition = new THREE.Vector3();
+    sunPosition.setFromSphericalCoords(1, THREE.MathUtils.degToRad(72), THREE.MathUtils.degToRad(132));
+    skyUniforms['sunPosition'].value.copy(sunPosition);
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     pmremGenerator.compileEquirectangularShader();
-    this.environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04);
+    this.environmentTarget = pmremGenerator.fromScene(skyProbe, 0.04);
     this.scene.environment = this.environmentTarget.texture;
-    roomEnvironment.dispose();
+    skyProbe.geometry.dispose();
+    skyProbe.material.dispose();
     pmremGenerator.dispose();
 
     this.vfx = new VFXSystem(this.scene);
