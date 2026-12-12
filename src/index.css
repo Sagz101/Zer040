@@ -99,7 +99,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
     linear-gradient(90deg, rgba(5, 11, 15, .94) 0%, rgba(5, 11, 15, .78) 35%, rgba(5, 11, 15, .12) 78%),
     linear-gradient(0deg, rgba(5, 11, 15, .68), transparent 62%);
 }
-[data-ui-screen="title-home"] > div:last-child { max-width: min(610px, 94vw); }
+[data-ui-screen="title-home"] > div:nth-child(2) { max-width: min(610px, 94vw); }
 [data-ui-screen="title-home"] button { transition: transform .18s ease, border-color .18s ease, background-color .18s ease, box-shadow .18s ease; }
 [data-ui-screen="title-home"] button:hover { transform: translateY(-1px); }
 [data-ui-screen="title-home"] button:active { transform: translateY(0) scale(.985); }
@@ -173,7 +173,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 
 
 /* Component-level hierarchy and depth */
-[data-ui-screen="title-home"] > div:last-child {
+[data-ui-screen="title-home"] > div:nth-child(2) {
   padding: clamp(1rem, 2.2vw, 1.55rem);
   border: 1px solid rgba(226,237,242,.12);
   border-left: 2px solid rgba(242,181,68,.72);
@@ -206,11 +206,11 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   text-shadow: 0 0 18px rgba(242,181,68,.16);
 }
 @media (min-width: 900px) {
-  [data-ui-screen="title-home"] > div:last-child { margin-left: clamp(1rem, 3vw, 3rem); }
+  [data-ui-screen="title-home"] > div:nth-child(2) { margin-left: clamp(1rem, 3vw, 3rem); }
   [data-ui-screen="garage"] > div:nth-child(2) { max-width: min(1120px, 96vw); }
 }
 @media (max-width: 640px) {
-  [data-ui-screen="title-home"] > div:last-child {
+  [data-ui-screen="title-home"] > div:nth-child(2) {
     margin: 0 2px;
     border-radius: 14px;
     background: linear-gradient(145deg, rgba(8,16,21,.9), rgba(8,16,21,.68));
@@ -249,7 +249,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   background-size: 52px 52px;
   mask-image: linear-gradient(90deg, black, transparent 88%);
 }
-[data-ui-screen="title-home"] > div:last-child {
+[data-ui-screen="title-home"] > div:nth-child(2) {
   max-width: min(660px, 94vw);
   border: 1px solid var(--z40-border);
   border-left: 3px solid var(--z40-amber);
@@ -348,7 +348,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   from { opacity: 0; transform: translateY(9px) scale(.99); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-[data-ui-screen="title-home"] > div:last-child,
+[data-ui-screen="title-home"] > div:nth-child(2),
 [data-ui-screen="mission-setup"] > div:nth-child(3) {
   animation: z40-panel-enter .42s cubic-bezier(.2,.75,.25,1) both;
 }
@@ -367,7 +367,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-ui-screen="title-home"] > div:last-child,
+  [data-ui-screen="title-home"] > div:nth-child(2),
   [data-ui-screen="mission-setup"] > div:nth-child(3) { animation: none; }
 }
 
@@ -409,4 +409,32 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 [data-ui-screen="mission-setup"] [data-role-card][data-role-unlocked="false"] {
   filter: grayscale(.55) saturate(.55);
   border-style: dashed;
+}
+
+[data-ui-screen="title-home"] > [data-ui-panel="operation-intel"] {
+  display: flex;
+  width: min(40vw, 520px);
+  right: clamp(24px, 5vw, 76px);
+  filter: drop-shadow(0 24px 55px rgba(0,0,0,.34));
+}
+[data-ui-screen="title-home"] > [data-ui-panel="operation-intel"] > div:nth-child(2) {
+  border-color: rgba(190, 220, 226, .2);
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(45, 132, 145, .2), transparent 52%),
+    linear-gradient(145deg, rgba(7, 19, 26, .9), rgba(5, 12, 17, .78));
+  box-shadow: 0 28px 90px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.07);
+}
+[data-ui-screen="title-home"] > [data-ui-panel="operation-intel"] > div:nth-child(2) > div:first-child {
+  opacity: .52;
+  pointer-events: none;
+}
+@media (max-width: 1023px) {
+  [data-ui-screen="title-home"] > [data-ui-panel="operation-intel"] { display: none; }
+  [data-ui-screen="title-home"] > div:nth-child(2) { max-width: min(660px, 94vw); }
+}
+@media (min-width: 1024px) {
+  [data-ui-screen="title-home"] > div:nth-child(2) {
+    width: min(44vw, 570px);
+    max-width: 570px;
+  }
 }
