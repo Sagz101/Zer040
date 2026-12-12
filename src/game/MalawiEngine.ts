@@ -6535,6 +6535,7 @@ export class MalawiEngine {
     this.disabledCarHull.root.visible = false;
 
     this.policePullOverSent = false;
+    this.policeObjectiveTarget = null;
     this.policeCollisions = 0;
     this.localCaptureProgress = 0;
     this.captureAttempting = false;
