@@ -377,6 +377,7 @@ export function GameHUD({
   const [shutdownHoldPct, setShutdownHoldPct] = useState(0);
   const [hasDrivenOnce, setHasDrivenOnce] = useState(false);
   const [sitePickerExpanded, setSitePickerExpanded] = useState(true);
+  const [mapExpanded, setMapExpanded] = useState(false);
 
   const joyPointerIdRef = useRef<number | null>(null);
   const joyElRef = useRef<HTMLDivElement | null>(null);
@@ -1673,7 +1674,18 @@ export function GameHUD({
             colorBlindMode={accessibility.colorBlindMode}
             hideEscapeFooter={Boolean(telemetry.playerRole === 'driver' && !isAir && telemetry.escapeGuidance?.active)}
             onPingMap={telemetry.isCoopMode ? onPingMap : undefined}
+            onToggleExpanded={() => setMapExpanded((value) => !value)}
           />
+          {mapExpanded && (
+            <div data-hud-element="expanded-map" className="z40-expanded-map pointer-events-auto">
+              <div className="z40-expanded-map-heading">
+                <div><span>LIVE NAVIGATION</span><strong>{zoneName}</strong></div>
+                <button type="button" onClick={() => setMapExpanded(false)} aria-label="Close navigation map">CLOSE MAP <X className="w-4 h-4" /></button>
+              </div>
+              <Minimap compact telemetry={telemetry} colorBlindMode={accessibility.colorBlindMode} onPingMap={telemetry.isCoopMode ? onPingMap : undefined} />
+              <p className="z40-expanded-map-note">Map centred on your position · North up · Road hierarchy and active route shown</p>
+            </div>
+          )}
 
           {/* Compact Driver Escape Route tucked cleanly under Minimap (zero center viewport clutter) */}
           <EscapeRouteOverlay
