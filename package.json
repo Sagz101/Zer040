@@ -4,8 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "vite build",
+    "dev": "node scripts/buildGlbModels.mjs && node scripts/buildHeroAssets.mjs && tsx server.ts",
+    "build": "node scripts/buildGlbModels.mjs && node scripts/buildHeroAssets.mjs && vite build",
+    "assets:build": "node scripts/buildGlbModels.mjs && node scripts/buildHeroAssets.mjs",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
