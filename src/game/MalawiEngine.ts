@@ -14070,6 +14070,20 @@ export class MalawiEngine {
         blocksLane: o.def.kind === 'solidBarrier' || o.def.kind === 'parkedSedan' || o.def.kind === 'livestock' || o.def.kind === 'marketCrowd',
       });
     }
+    // Static world colliders (buildings, walls, stalls, barriers and fixed props) are
+    // also traffic hazards. Previously AI vehicles only planned around the small
+    // road-obstacle list and could drive straight through much of the city geometry.
+    for (const collider of this.staticColliders) {
+      const width = collider.maxX - collider.minX;
+      const depth = collider.maxZ - collider.minZ;
+      if (width <= 0 || depth <= 0 || width > 80 || depth > 80) continue;
+      this.laneObstacleScratch.push({
+        x: (collider.minX + collider.maxX) * 0.5,
+        z: (collider.minZ + collider.maxZ) * 0.5,
+        radius: Math.min(18, Math.hypot(width, depth) * 0.5),
+        blocksLane: true,
+      });
+    }
     if (this.roadblockActive && !this.roadblockBreached) {
       this.laneObstacleScratch.push({
         x: this.roadblockX,
@@ -14354,6 +14368,23 @@ export class MalawiEngine {
         t.x = centerLat + t.laneOffset;
         t.z = finalAlong;
       }
+
+      // Sweep the complete vehicle footprint against static world geometry. This
+      // prevents AI traffic tunnelling through buildings, walls, stalls and roadblocks.
+      const trafficRadius = Math.max(0.72, VEHICLE_BOX_SPECS[t.kind].halfW * 0.9);
+      const staticHit = this.sweepStaticColliders(t.prevX, t.prevZ, t.x, t.z, trafficRadius);
+      if (staticHit.hit) {
+        t.x = staticHit.x + staticHit.nx * 0.06;
+        t.z = staticHit.z + staticHit.nz * 0.06;
+        t.curSpeed = 0;
+        t.stunTimer = Math.max(t.stunTimer, 0.55);
+        t.targetLaneOffset = activeIsX
+          ? t.z - this.corridorCenterX(activeCorridor, t.x)
+          : t.x - this.corridorCenterX(activeCorridor, t.z);
+        t.laneOffset = t.targetLaneOffset;
+        finalAlong = activeIsX ? t.x : t.z;
+      }
+
       const dStep = 1.0;
       const dLatRoad =
         this.corridorCenterX(activeCorridor, finalAlong + dStep) -
@@ -14745,7 +14776,35 @@ export class MalawiEngine {
 
       if (canTriggerPedNearMiss) {
         const d = Math.hypot(this.playerX - p.x, this.playerZ - p.z);
-        if (d < 9.0 && d >= 1.85 && Math.abs(this.playerSpeed) > 3.5 && p.stepAsideTimer <= 0) {
+        // A pedestrian is a solid road user, not a trigger volume that a car can pass
+        // through. At contact, stop the vehicle, register an impact and make the
+        // pedestrian recoil into a short recovery state.
+        if (d < 1.35 && p.stepAsideTimer <= 0 && Math.abs(this.playerSpeed) > 1.0) {
+          const impactSpeed = Math.abs(this.playerSpeed);
+          const awayX = d > 0.001 ? (p.x - this.playerX) / d : Math.sin(this.playerHeading);
+          const awayZ = d > 0.001 ? (p.z - this.playerZ) / d : Math.cos(this.playerHeading);
+          p.x += awayX * 1.15;
+          p.z += awayZ * 1.15;
+          p.stepAsideTimer = 4.5;
+          p.reactionKind = 'startled';
+          p.reactionTimer = 1.8;
+          p.reactionCooldown = 5.0;
+          this.playerSpeed = 0;
+          this.boosting = false;
+          this.applyDamage(Math.min(24, Math.round(impactSpeed * 2.2)));
+          this.breakCombo();
+          this.cleanBonusMultiplier = 1.0;
+          soundEngine.playImpact('hard');
+          this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.35, this.playerZ, 4);
+          this.vibrate(85);
+          if (this.playerRole === 'driver') {
+            this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Pedestrian collision');
+            this.triggerPolicePursuit(
+              'Pedestrian collision! Stop and yield to road users. Malawi Police 990 alerted!',
+              'Ngozi ndi woyenda pansi! Imani ndi kupereka njira. Apolisi 990 achenjezedwa!',
+            );
+          }
+        } else if (d < 9.0 && d >= 1.85 && Math.abs(this.playerSpeed) > 3.5 && p.stepAsideTimer <= 0) {
           p.stepAsideTimer = 2.0;
           p.reactionKind = 'yieldSidewalk';
           p.reactionTimer = 0;
