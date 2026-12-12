@@ -280,6 +280,26 @@ def make_gazelle():
         curve("Landing skid",[(side*0.82,-1.35,0.54),(side*0.82,-0.9,0.42),(side*0.82,1.5,0.42),(side*0.82,1.9,0.54)],0.055,DARK,root)
         curve("Skid support",[(side*0.55,-0.72,0.88),(side*0.82,-0.55,0.45)],0.045,DARK,root)
         curve("Skid support",[(side*0.55,0.95,0.88),(side*0.82,1.12,0.45)],0.045,DARK,root)
+    # Cross-tubes, skid wear shoes and vibration isolators for the landing gear.
+    curve("Forward skid cross tube",[(-0.82,-0.62,0.47),(0,-0.62,0.47),(0.82,-0.62,0.47)],0.045,ALLOY,root)
+    curve("Aft skid cross tube",[(-0.82,0.92,0.47),(0,0.92,0.47),(0.82,0.92,0.47)],0.045,ALLOY,root)
+    for side in (-1,1):
+        for y in (-1.22,1.55):
+            cube("Skid abrasion shoe",(side*0.82,y,0.39),(0.16,0.46,0.07),ALLOY,0.025,root)
+        curve("Cabin door upper rail",[(side*0.86,-0.48,2.12),(side*0.86,0.82,2.12)],0.025,ALLOY,root)
+        curve("Cabin door lower rail",[(side*0.86,-0.48,1.12),(side*0.86,0.82,1.12)],0.025,ALLOY,root)
+    # Windscreen framing, twin wiper arms and compact service panels.
+    for side in (-1,1):
+        curve("Cockpit windscreen frame",[(side*0.48,-2.25,1.65),(side*0.62,-2.2,2.02),(side*0.38,-1.78,2.23)],0.022,ALLOY,root)
+        curve("Windscreen wiper arm",[(side*0.08,-2.49,1.42),(side*0.34,-2.48,1.46),(side*0.55,-2.39,1.55)],0.018,DARK,root)
+        cube("Engine access panel",(side*0.72,0.72,1.26),(0.025,0.46,0.26),HELIWHITE,0.02,root)
+    # Red/green position lamps and a white tail strobe are carried by the airframe.
+    nav_red=mat("Aircraft | port navigation lamp",(0.85,0.015,0.012),0.05,0.16,emission=(1.0,0.01,0.005))
+    nav_green=mat("Aircraft | starboard navigation lamp",(0.015,0.72,0.16),0.05,0.16,emission=(0.01,0.9,0.08))
+    strobe=mat("Aircraft | tail strobe",(0.92,0.94,1.0),0.05,0.16,emission=(1.0,1.0,1.0))
+    uv("Port navigation lamp",(-0.9,0.25,1.86),(0.07,0.11,0.07),nav_red,root,16,10)
+    uv("Starboard navigation lamp",(0.9,0.25,1.86),(0.07,0.11,0.07),nav_green,root,16,10)
+    uv("Tail anti-collision strobe",(0,5.25,2.75),(0.07,0.08,0.07),strobe,root,16,10)
     # Main rotor hub and independently animated blade group
     main=bpy.data.objects.new("rotor-main",None); bpy.context.collection.objects.link(main); main.parent=root; main.location=(0,0.05,2.48)
     cyl("Main rotor mast",(0,0,0.24),0.095,0.48,DARK,"Z",main)
@@ -293,7 +313,7 @@ def make_gazelle():
         grip=cube("Main rotor blade grip",(0,0.34,0.66),(0.34,0.26,0.12),ALLOY,0.035,main)
         grip.rotation_euler[2]=angle
     # Fenestron-style enclosed tail fan, with eleven narrow blades and a protective duct.
-    tail=bpy.data.objects.new("rotor-tail",None); bpy.data.objects.new
+    tail=bpy.data.objects.new("rotor-tail",None)
     bpy.context.collection.objects.link(tail); tail.parent=root; tail.location=(0.0,5.3,2.12)
     cyl("Fenestron rotor hub",(0,0,0),0.12,0.28,ALLOY,"X",tail)
     bpy.ops.mesh.primitive_torus_add(major_radius=0.78,minor_radius=0.065,major_segments=40,minor_segments=10,location=(0,0,0))
