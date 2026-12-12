@@ -7,8 +7,7 @@ export function LandingProcedureHUD({ telemetry, language }: Props) {
   const fixedWing = ['cessna','dornier228','twinProp','businessJet','fighterJet','warbird','cargoPlane','airliner','glider'].includes(mode);
   const helicopter = ['gazelle','puma','medevacHeli','evtol','heavyDrone'].includes(mode);
   if (!fixedWing && !helicopter) return null;
-  const nearest = telemetry.landingSites.reduce((best, site) =>
-    site.distFromPlayerM < best.distFromPlayerM ? site : best, telemetry.landingSites[0]);
+  const nearest = [...telemetry.landingSites].sort((a, b) => a.distFromPlayerM - b.distFromPlayerM)[0];
   if (!nearest) return null;
   const nearApproach = nearest.distFromPlayerM < (fixedWing ? 420 : 180);
   if (!nearApproach && !telemetry.goAroundRecommended) return null;
