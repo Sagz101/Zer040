@@ -30,6 +30,7 @@ import { Language, TelemetrySnapshot } from '../types/game';
 import { COLLECTIBLES, LAUNCH_AIRCRAFT_IDS } from '../game/progressionData';
 import { ESCAPE_ANCHORS, STATIC_ESCAPE_CORRIDORS } from '../game/escapeGuidance';
 import { CAMPAIGN_CHAPTERS, STORY_REACTION_LINES } from '../game/storyData';
+import { CH1_LOCATIONS } from '../game/ch1Mission';
 import { X } from 'lucide-react';
 
 interface MapFleetModalProps {
@@ -52,6 +53,7 @@ export function MapFleetModal({
   );
   const [lighting, setLighting] = useState<'day' | 'night' | 'rain'>('day');
   const [showAllAirframes, setShowAllAirframes] = useState(false);
+  const [mapZoom, setMapZoom] = useState(1);
   const policeMountRef = useRef<HTMLDivElement | null>(null);
   const directorateMountRef = useRef<HTMLDivElement | null>(null);
 
@@ -254,7 +256,7 @@ export function MapFleetModal({
 
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060a0d]/88 p-4 pointer-events-auto">
-      <div className="w-full max-w-4xl rounded-2xl border border-white/15 bg-[#0B1215] overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-6xl rounded-2xl border border-white/15 bg-[#0B1215] overflow-hidden shadow-[0_32px_100px_rgba(0,0,0,.7)] max-h-[96vh] flex flex-col">
         <div className="chitenje-strip shrink-0" />
         <div className="p-5 overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
@@ -442,11 +444,16 @@ export function MapFleetModal({
                     ? 'Lilongwe 2063 Open-World Map (North Up)'
                     : 'Mapu a Lilongwe 2063 (Kumpoto Pamwamba)'}
                 </span>
-                <span className="rounded bg-white/10 px-2 py-0.5 font-mono-tabular text-[10px] font-bold text-cyan-300">
-                  N ↑ (-Z)
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <div className="flex items-center rounded-lg border border-white/10 bg-black/25 p-0.5">
+                    <button type="button" aria-label="Zoom out" onClick={() => setMapZoom((z) => Math.max(0.8, Number((z - 0.2).toFixed(1))))} className="h-7 w-7 rounded text-sm font-bold text-stone-200 hover:bg-white/10">−</button>
+                    <button type="button" aria-label="Reset map zoom" onClick={() => setMapZoom(1)} className="h-7 min-w-10 rounded px-1 font-mono-tabular text-[9px] text-cyan-200 hover:bg-white/10">{Math.round(mapZoom * 100)}%</button>
+                    <button type="button" aria-label="Zoom in" onClick={() => setMapZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(1))))} className="h-7 w-7 rounded text-sm font-bold text-stone-200 hover:bg-white/10">+</button>
+                  </div>
+                  <span className="rounded bg-white/10 px-2 py-1 font-mono-tabular text-[10px] font-bold text-cyan-300">N ↑</span>
+                </div>
               </div>
-              <svg viewBox="0 0 500 540" className="w-full h-auto rounded-lg bg-[#091015] border border-white/10">
+              <svg viewBox={`${250 - 250 / mapZoom} ${270 - 270 / mapZoom} ${500 / mapZoom} ${540 / mapZoom}`} className="w-full h-auto rounded-lg bg-[#091015] border border-white/10" role="img" aria-label="Lilongwe 2063 world map with districts, roads, landmarks and player start">
                 <defs>
                   <marker
                     id="escapeArrowHead"
@@ -699,6 +706,13 @@ export function MapFleetModal({
                   strokeWidth="3.5"
                   strokeDasharray="4 3"
                 />
+
+                {/* Chapter 1 player start: on foot at Mercy's Capital Garage, beside the starter vehicle. */}
+                <g data-map-marker="chapter-one-start">
+                  <circle cx={mapX(CH1_LOCATIONS.garageSpawn.x)} cy={mapY(CH1_LOCATIONS.garageSpawn.z)} r="10" fill="rgba(245,158,11,.18)" stroke="#fbbf24" strokeWidth="1.6" />
+                  <path d={`M ${mapX(CH1_LOCATIONS.garageSpawn.x)} ${mapY(CH1_LOCATIONS.garageSpawn.z)-6} L ${mapX(CH1_LOCATIONS.garageSpawn.x)+5} ${mapY(CH1_LOCATIONS.garageSpawn.z)+4} L ${mapX(CH1_LOCATIONS.garageSpawn.x)-5} ${mapY(CH1_LOCATIONS.garageSpawn.z)+4} Z`} fill="#fbbf24" stroke="#451a03" strokeWidth="0.8" />
+                  <text x={mapX(CH1_LOCATIONS.garageSpawn.x)+13} y={mapY(CH1_LOCATIONS.garageSpawn.z)-7} fill="#fde68a" fontSize="7.5" fontWeight="bold">CH.1 START · MERCY'S GARAGE</text>
+                </g>
 
                 {/* Capital Roundabout */}
                 <circle cx={mapX(0)} cy={mapY(260)} r="10" fill="#166534" stroke="#cbd5e1" strokeWidth="3.5" />

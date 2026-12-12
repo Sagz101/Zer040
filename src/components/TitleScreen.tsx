@@ -15,6 +15,7 @@ import { CAMPAIGN_CHAPTERS } from '../game/storyData';
 import { isFlipSidesUnlocked } from '../game/roleProgression';
 import { Zero40SaveV2 } from '../game/saveSystem';
 import { TRANSLATIONS } from '../i18n/translations';
+import { DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
 import {
   ArrowLeft,
   BookOpen,
@@ -323,6 +324,40 @@ export function TitleScreen({
           </div>
         </div>
 
+        <section data-ui-panel="first-deployment" className="w-full max-w-lg px-2 sm:px-6 pb-3 lg:hidden">
+          <div className="rounded-xl border border-teal-300/20 bg-[#07131a]/88 p-3.5 shadow-xl backdrop-blur-xl">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-teal-200">
+                {language === 'en' ? 'Your first deployment' : 'Ulendo wanu woyamba'}
+              </div>
+              <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-2 py-1 text-[9px] font-mono-tabular text-amber-200">CH.01</span>
+            </div>
+            <div className="mt-1 font-display text-sm font-bold text-white">
+              {language === 'en' ? 'Auntie Mercy’s Capital Garage' : 'Garaji ya Auntie Mercy'}
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+              {language === 'en'
+                ? 'You begin on foot beside your starter vehicle in the Capital Garage. Speak with Mercy, get into the car, then follow the M1 route.'
+                : 'Mwayambira pafupi ndi galimoto yanu ku Capital Garage. Lankhulani ndi Mercy, lowani m’galimoto, kenako tsatirani msewu wa M1.'}
+            </p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {[
+                ['W A S D', language === 'en' ? 'Move / drive' : 'Yendani'],
+                [DEFAULT_KEY_BINDINGS.interact.replace('Key', ''), language === 'en' ? 'Interact' : 'Lowani'],
+                [DEFAULT_KEY_BINDINGS.boost.replace('Left', ''), language === 'en' ? 'Boost' : 'Limbikitsani'],
+              ].map(([key, label]) => (
+                <div key={key} className="rounded-lg border border-white/10 bg-black/20 px-2 py-2">
+                  <div className="font-mono-tabular text-xs font-bold text-amber-200">{key}</div>
+                  <div className="mt-0.5 text-[9px] text-stone-400">{label}</div>
+                </div>
+              ))}
+            </div>
+            <button onClick={onOpenMapFleet} className="mt-3 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-teal-300/25 bg-teal-300/10 text-xs font-bold text-teal-100 hover:bg-teal-300/15">
+              <Map className="h-4 w-4" /> {language === 'en' ? 'Explore the world map' : 'Onani mapu a dziko'}
+            </button>
+          </div>
+        </section>
+
         <aside data-ui-panel="operation-intel" className="hidden lg:flex absolute right-[clamp(24px,5vw,76px)] top-1/2 -translate-y-1/2 w-[min(39vw,510px)] flex-col gap-5 pointer-events-none">
           <div className="flex items-center justify-between border-b border-white/15 pb-3">
             <div className="flex items-center gap-2 text-[10px] font-mono-tabular uppercase tracking-[0.28em] text-teal-200">
@@ -388,6 +423,18 @@ export function TitleScreen({
                 </div>
               </div>
             </div>
+          </div>
+          <div className="relative overflow-hidden rounded-xl border border-teal-300/20 bg-[#07131a]/78 p-4 backdrop-blur-xl">
+            <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-teal-200">FIRST DEPLOYMENT BRIEF</div>
+            <div className="mt-1 font-display text-base font-bold text-white">Auntie Mercy's Capital Garage</div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">You start on foot at the garage, beside your starter vehicle. Meet Mercy, enter the car and follow the M1 southbound through the ANPR gantry.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">W A S D</span><span className="ml-2 text-stone-400">Move / drive</span></div>
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">{DEFAULT_KEY_BINDINGS.interact.replace('Key', '')}</span><span className="ml-2 text-stone-400">Interact</span></div>
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">SHIFT</span><span className="ml-2 text-stone-400">Boost</span></div>
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">ESC</span><span className="ml-2 text-stone-400">Pause</span></div>
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-stone-400">Touch controls appear on touch devices. A connected gamepad can be used without restarting. Re-map keys and adjust control size in Settings.</p>
           </div>
           <div className="flex items-center justify-between text-[9px] font-mono-tabular uppercase tracking-[0.2em] text-stone-500">
             <span>ZERO40 · MALAWI PURSUIT</span>

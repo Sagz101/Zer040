@@ -438,3 +438,45 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
     max-width: 570px;
   }
 }
+
+
+/* ZERO40 onboarding and open-world cartography refinement */
+[data-ui-panel="first-deployment"] > div,
+[data-ui-panel="operation-intel"] [class*="rounded-xl"] {
+  box-shadow: 0 18px 48px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.045);
+}
+[data-ui-panel="first-deployment"] button,
+[data-ui-screen="title-home"] button,
+[data-ui-screen="mission-setup"] button {
+  min-height: 44px;
+}
+[data-ui-panel="first-deployment"] button:focus-visible,
+[data-ui-screen="title-home"] button:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 3px;
+}
+[data-ui-screen="title-home"] [data-ui-panel="operation-intel"] {
+  max-height: min(88vh, 820px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(94,234,212,.3) transparent;
+}
+[data-ui-screen="map-fleet"] svg,
+[data-map-marker] {
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.25));
+}
+[data-map-marker="chapter-one-start"] circle {
+  animation: z40-map-pulse 2.4s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes z40-map-pulse {
+  0%, 100% { opacity: .95; transform: scale(1); }
+  50% { opacity: .55; transform: scale(1.22); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-map-marker="chapter-one-start"] circle { animation: none; }
+}
+@media (max-width: 1023px) {
+  [data-ui-panel="first-deployment"] { flex-shrink: 0; }
+}
