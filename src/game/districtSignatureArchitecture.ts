@@ -31,6 +31,10 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
   const shopSecurityGrilles: THREE.Matrix4[] = [];
   const residentialCanopies: THREE.Matrix4[] = [];
   const civicPorticos: THREE.Matrix4[] = [];
+  const balconySlabs: THREE.Matrix4[] = [];
+  const balconyRails: THREE.Matrix4[] = [];
+  const facadePilasters: THREE.Matrix4[] = [];
+  const rooftopPlant: THREE.Matrix4[] = [];
   const dummy = new THREE.Object3D();
 
   const push = (out: THREE.Matrix4[], b: ProceduralBuildingSpec, x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0) => {
@@ -91,6 +95,31 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
       }
     }
 
+    // Mid-rise mixed-use buildings receive projecting balconies, metal rails and vertical facade piers.
+    if (archetype === 'midrise' && h > 12 && w > 9) {
+      const floors = Math.min(7, Math.floor((h - 2) / 3.2));
+      const bays = Math.max(2, Math.min(5, Math.floor(w / 3.8)));
+      for (let floor = 1; floor < floors; floor++) {
+        for (let bay = 0; bay < bays; bay++) {
+          const x = -w * 0.36 + bay * (w * 0.72 / Math.max(1, bays - 1));
+          const y = 1.9 + floor * 3.05;
+          if ((bay + floor) % 2 === 0) {
+            push(balconySlabs, b, x, y, d / 2 + 0.72, Math.min(2.15, w / bays * 0.72), 0.16, 1.3);
+            push(balconyRails, b, x, y + 0.55, d / 2 + 1.28, Math.min(2.15, w / bays * 0.72), 0.08, 0.08);
+            push(balconyRails, b, x - Math.min(1.0, w / bays * 0.34), y + 0.28, d / 2 + 1.28, 0.08, 0.55, 0.08);
+            push(balconyRails, b, x + Math.min(1.0, w / bays * 0.34), y + 0.28, d / 2 + 1.28, 0.08, 0.55, 0.08);
+          }
+        }
+      }
+      for (let bay = 0; bay <= bays; bay++) {
+        const x = -w * 0.42 + bay * (w * 0.84 / bays);
+        push(facadePilasters, b, x, h / 2, d / 2 + 0.14, 0.13, Math.max(3, h - 1), 0.16);
+      }
+      // A screened rooftop plant zone gives the roofline a less generic silhouette.
+      push(rooftopPlant, b, w * 0.23, h + 0.7, 0, Math.min(2.8, w * 0.22), 1.25, Math.min(2.6, d * 0.3));
+      push(rooftopPlant, b, -w * 0.22, h + 0.45, 0, Math.min(2.2, w * 0.18), 0.75, Math.min(2.4, d * 0.28));
+    }
+
     // Civic centre: strong vertical fins, podium bands and a roof crown.
     if (archetype === 'skyscraper' && b.z > 230 && b.z < 420) {
       for (const side of [-1, 1]) {
@@ -148,4 +177,8 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
   add(box, gateMat, shopSecurityGrilles);
   add(box, awningAltMat, residentialCanopies);
   add(box, civicGlass, civicPorticos);
+  add(box, plasterMat, balconySlabs);
+  add(box, steelMat, balconyRails);
+  add(box, awningAltMat, facadePilasters);
+  add(box, gateMat, rooftopPlant);
 }
