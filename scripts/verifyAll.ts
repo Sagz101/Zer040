@@ -46,6 +46,7 @@ import { CareerLevelId } from '../src/types/game';
 import { isFlipSidesUnlocked } from '../src/game/roleProgression';
 import { canVehicleProceed, createSignalController, evaluateRoundaboutEntry, getSignalAspects, stepSignalController, STANDARD_SIGNAL_PLAN } from '../src/game/trafficSignalControl';
 import { assessLandingApproach, createLandingProcedure, stepLandingProcedure } from '../src/game/aircraftLandingProcedures';
+import { DISTRICT_ARCHITECTURE, getDistrictArchitectureProfile } from '../src/game/districtArchitecture';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 
 function installMemoryLocalStorage() {
@@ -177,6 +178,25 @@ function testAircraftLandingProcedures(): void {
   goAround = stepLandingProcedure(goAround, { type: 'flare' });
   goAround = stepLandingProcedure(goAround, { type: 'touchdown', verticalSpeedMs: 2, lateralErrorM: 1, speedKmh: 130, gearDown: false, runwayAvailable: true });
   assert.equal(goAround.touchdownQuality, 'unsafe', 'Fixed-wing landing without gear must be unsafe');
+}
+
+
+function testDistrictArchitectureProfiles(): void {
+  const ids = ['southgate', 'oldTown', 'capitalCentre', 'westRail', 'eastbank', 'northernGateway', 'chisamba'] as const;
+  assert.equal(Object.keys(DISTRICT_ARCHITECTURE).length, 7);
+  const styles = new Set(ids.map((id) => getDistrictArchitectureProfile(id).style));
+  assert.equal(styles.size, 7, 'Every district must have a distinct architectural identity');
+  for (const id of ids) {
+    const profile = getDistrictArchitectureProfile(id);
+    assert.equal(profile.districtId, id);
+    assert.equal(profile.archetypeWeights.reduce((sum, value) => sum + value, 0), 1);
+    assert.ok(profile.facadePalette.length >= 3);
+    assert.ok(profile.trimPalette.length >= 2);
+    assert.ok(profile.signatureFeatures.length >= 3);
+    assert.ok(profile.heightScale > 0 && profile.footprintScale > 0);
+  }
+  assert.ok(getDistrictArchitectureProfile('capitalCentre').heightScale > getDistrictArchitectureProfile('southgate').heightScale);
+  assert.ok(getDistrictArchitectureProfile('westRail').archetypeWeights[2] > getDistrictArchitectureProfile('oldTown').archetypeWeights[2]);
 }
 
 function testLawEnforcementRoleUnlock(): void {
@@ -542,6 +562,7 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testDistrictArchitectureProfiles();
 testAircraftLandingProcedures();
 testTrafficSignalAndRoundaboutRules();
 testPoliceCareerOperations();
