@@ -19,7 +19,7 @@ export interface ProceduralRoadSegment {
   z2: number;
   halfWidth: number;
   tier: RoadTier;
-  kind: 'ring' | 'avenue' | 'randomStreet';
+  kind: 'ring' | 'avenue' | 'randomStreet' | 'ramp';
   minX: number;
   maxX: number;
   minZ: number;
@@ -172,6 +172,35 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
     roads.push(makeSegment(`proc_road_${segIdx++}`, x1, z1, x2, z2, halfWidth, tier, kind));
   };
 
+  // Cubic-Bezier slip roads are sampled into short connected road segments. This keeps
+  // the curves part of the road surface query/collision footprint rather than decorative splines.
+  const addBezierRamp = (
+    points: [[number, number], [number, number], [number, number], [number, number]],
+    halfWidth: number,
+    idPrefix: string,
+  ) => {
+    const [p0, p1, p2, p3] = points;
+    const sample = (t: number): [number, number] => {
+      const u = 1 - t;
+      const b0 = u * u * u;
+      const b1 = 3 * u * u * t;
+      const b2 = 3 * u * t * t;
+      const b3 = t * t * t;
+      return [
+        b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0],
+        b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1],
+      ];
+    };
+    let previous = sample(0);
+    const segments = 20;
+    for (let i = 1; i <= segments; i++) {
+      const next = sample(i / segments);
+      add(previous[0], previous[1], next[0], next[1], halfWidth, 'arterial', 'ramp');
+      previous = next;
+    }
+    void idPrefix;
+  };
+
   // 1. GRAND ORBITAL RING & OUTER ARTERIALS (connects smoothly into core corridors with zero gaps)
   // West Kamuzu Outer Expressways (exact junction endpoints)
   add(-285, 740, -285, -830, 9.0, 'arterial', 'ring');
@@ -213,6 +242,12 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   add(-585, -250, -24, -250, 7.6, 'arterial', 'avenue');
   add(-465, -480, -145, -480, 7.4, 'arterial', 'avenue');
   add(-465, -620, -145, -620, 7.4, 'arterial', 'avenue');
+
+  // Northern Gateway trumpet-style slip roads: smooth curved links between the M1,
+  // Western Freight Connector and Eastbank approach. Their sampled segments are real
+  // road-network surfaces and are visible to the procedural road occupancy tests.
+  addBezierRamp([[-8, 45], [-28, 45], [-62, 82], [-96, 45]], 5.8, 'west_trumpet');
+  addBezierRamp([[8, 45], [28, 45], [62, 82], [88, 45]], 5.8, 'east_trumpet');
 
   // 2. SEEDED RANDOM CITY STREETS, DIAGONAL BOULEVARDS & NEIGHBOURHOOD GRIDS (ALL SNAPPED TO INTERSECTIONS)
   // Randomized West Metropolis north-south connectors (fixed anchor endpoints on orbital rings)
@@ -390,17 +425,17 @@ export function generateProceduralBuildings(
     budget: number; // max buildings for this zone so no district is starved by a global cap
   }> = [
     // Inner-city infill pockets (Old Town, Capital flanks, Eastbank backblocks)
-    { name: 'innerInfill', minX: -95, maxX: 195, minZ: 50, maxZ: 412, stepX: 22, stepZ: 22, archetypeWeights: [0.24, 0.44, 0.06, 0.26], budget: 110 },
+    { name: 'innerInfill', minX: -95, maxX: 195, minZ: 50, maxZ: 412, stepX: 20, stepZ: 20, archetypeWeights: [0.25, 0.45, 0.05, 0.25], budget: 125 },
     // West Metropolis Downtown & Financial Row
-    { name: 'westMetro', minX: -570, maxX: -140, minZ: 25, maxZ: 485, stepX: 24, stepZ: 24, archetypeWeights: [0.22, 0.42, 0.16, 0.2], budget: 80 },
+    { name: 'westMetro', minX: -570, maxX: -140, minZ: 25, maxZ: 485, stepX: 22, stepZ: 22, archetypeWeights: [0.24, 0.44, 0.14, 0.18], budget: 95 },
     // West Industrial & Highlands Foothills
-    { name: 'westNorth', minX: -555, maxX: -145, minZ: -740, maxZ: 20, stepX: 28, stepZ: 28, archetypeWeights: [0.06, 0.26, 0.44, 0.24], budget: 55 },
+    { name: 'westNorth', minX: -555, maxX: -145, minZ: -740, maxZ: 20, stepX: 26, stepZ: 26, archetypeWeights: [0.06, 0.28, 0.42, 0.24], budget: 65 },
     // Southgate Expanded Urban Grid
-    { name: 'southUrban', minX: -505, maxX: 505, minZ: 440, maxZ: 745, stepX: 24, stepZ: 24, archetypeWeights: [0.12, 0.34, 0.12, 0.42], budget: 80 },
+    { name: 'southUrban', minX: -505, maxX: 505, minZ: 440, maxZ: 745, stepX: 22, stepZ: 22, archetypeWeights: [0.12, 0.36, 0.1, 0.42], budget: 100 },
     // East Capital High-Rise & Waterfront Commercial Quarter (south of Lake Malawi)
-    { name: 'eastCapital', minX: 130, maxX: 505, minZ: 268, maxZ: 435, stepX: 15, stepZ: 15, archetypeWeights: [0.34, 0.42, 0.04, 0.2], budget: 60 },
+    { name: 'eastCapital', minX: 130, maxX: 505, minZ: 268, maxZ: 435, stepX: 14, stepZ: 14, archetypeWeights: [0.36, 0.43, 0.03, 0.18], budget: 75 },
     // Northern Gateway & Chisamba Outer Town (safely outside runway corridor)
-    { name: 'northTown', minX: -275, maxX: 200, minZ: -820, maxZ: -110, stepX: 26, stepZ: 26, archetypeWeights: [0.08, 0.28, 0.4, 0.24], budget: 55 },
+    { name: 'northTown', minX: -275, maxX: 200, minZ: -820, maxZ: -110, stepX: 24, stepZ: 24, archetypeWeights: [0.08, 0.3, 0.38, 0.24], budget: 65 },
   ];
 
   // Note: Ensure cross-connectors stay clear even if not explicitly checked (isTarmacAt covers CROSS_CONNECTORS)
