@@ -14644,6 +14644,25 @@ export class MalawiEngine {
           );
         }
 
+        // Business-district pedestrians also have contact response against AI traffic.
+        for (const traffic of this.trafficActors) {
+          if (!traffic.active || traffic.curSpeed < 1.0) continue;
+          const contact = Math.hypot(traffic.x - p.x, traffic.z - p.z);
+          if (contact >= VEHICLE_BOX_SPECS[traffic.kind].halfW + 0.62) continue;
+          const awayX = contact > 0.001 ? (p.x - traffic.x) / contact : Math.sin(traffic.heading);
+          const awayZ = contact > 0.001 ? (p.z - traffic.z) / contact : Math.cos(traffic.heading);
+          traffic.curSpeed = 0;
+          traffic.stunTimer = Math.max(traffic.stunTimer, 1.0);
+          p.x += awayX * 1.1;
+          p.z += awayZ * 1.1;
+          p.stepAsideTimer = 4.5;
+          p.reactionKind = 'startled';
+          p.reactionTimer = 1.8;
+          p.reactionCooldown = 5.0;
+          p.mesh.position.set(p.x, this.marketPavementFloorY(p.x, p.z), p.z);
+          break;
+        }
+
         if (canTriggerPedNearMiss) {
           const contactDist = Math.hypot(this.playerX - p.x, this.playerZ - p.z);
           if (contactDist < 1.35 && Math.abs(this.playerSpeed) > 1.0 && p.stepAsideTimer <= 0) {
