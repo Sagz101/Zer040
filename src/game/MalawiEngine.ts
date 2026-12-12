@@ -7328,6 +7328,11 @@ export class MalawiEngine {
     this.emitTelemetry();
   }
 
+  public clearPoliceObjective(): void {
+    this.policeObjectiveTarget = null;
+    this.emitTelemetry();
+  }
+
   public triggerPolicePullOver(): boolean {
     if (this.playerRole !== 'police' || this.paused) return false;
     const sus = this.getSuspectWorldState();
