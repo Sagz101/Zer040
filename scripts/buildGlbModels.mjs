@@ -261,6 +261,87 @@ function buildPlayerCarGlb() {
   rearDiffuser.position.set(0, 0.31, 2.21);
   root.add(frontBumper, grilleSlats, rearBumper, rearDiffuser);
 
+  // Production-style exterior surfacing: continuous side door skins, glazed side
+  // windows, wheel-arch lips, mirrors, handles and lower aero trim replace the
+  // exposed blocky gaps between the front/rear body sections.
+  const sidePaint = new THREE.MeshStandardMaterial({
+    name: 'side_body_paint',
+    color: 0xd94e28,
+    roughness: 0.23,
+    metalness: 0.42,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.12,
+  });
+  const windowSeal = new THREE.MeshStandardMaterial({ name: 'window_seal', color: 0x101519, roughness: 0.82 });
+  const windowGlass = new THREE.MeshPhysicalMaterial({
+    name: 'side_window_glass',
+    color: 0x9bbdce,
+    roughness: 0.12,
+    metalness: 0.16,
+    transparent: true,
+    opacity: 0.34,
+    transmission: 0.12,
+    thickness: 0.08,
+    clearcoat: 1.0,
+  });
+  const handleMat = new THREE.MeshStandardMaterial({ name: 'door_handle_chrome', color: 0xb8c3ca, roughness: 0.22, metalness: 0.88 });
+  const sideTrim = new THREE.MeshStandardMaterial({ name: 'lower_side_trim', color: 0x171c20, roughness: 0.56, metalness: 0.22 });
+
+  for (const side of [-1, 1]) {
+    const doorSkinSide = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.43, 1.24), sidePaint);
+    doorSkinSide.position.set(side * 0.965, 0.83, 0.16);
+    doorSkinSide.castShadow = true;
+    root.add(doorSkinSide);
+
+    const frontSideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.48, 0.66), windowGlass);
+    frontSideGlass.position.set(side * 0.842, 1.29, -0.14);
+    frontSideGlass.rotation.x = -0.05;
+    const rearSideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.43, 0.55), windowGlass);
+    rearSideGlass.position.set(side * 0.842, 1.29, 0.56);
+    rearSideGlass.rotation.x = 0.04;
+    const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.56, 0.075), windowSeal);
+    bPillar.position.set(side * 0.865, 1.29, 0.25);
+    const mirrorStem = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.055, 0.18), sideTrim);
+    mirrorStem.position.set(side * 0.99, 1.25, -0.62);
+    const mirrorShell = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.24), sidePaint);
+    mirrorShell.position.set(side * 1.055, 1.32, -0.66);
+    const mirrorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.095, 0.16), chromeMat);
+    mirrorGlass.position.set(side * 1.16, 1.33, -0.66);
+    const handleFront = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.055, 0.18), handleMat);
+    handleFront.position.set(side * 1.01, 0.91, -0.18);
+    const handleRear = handleFront.clone();
+    handleRear.position.z = 0.69;
+    const rocker = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 1.68), sideTrim);
+    rocker.position.set(side * 0.985, 0.49, 0.06);
+    root.add(frontSideGlass, rearSideGlass, bPillar, mirrorStem, mirrorShell, mirrorGlass, handleFront, handleRear, rocker);
+
+    // Sculpted wheel-arch lips sit just outside each tyre and visually connect
+    // the wheel wells to the body panels.
+    for (const wz of [-1.35, 1.35]) {
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(0.51, 0.045, 8, 28, Math.PI),
+        sidePaint,
+      );
+      arch.position.set(side * 0.99, 0.43, wz);
+      arch.rotation.set(0, Math.PI / 2, Math.PI);
+      arch.scale.set(1, 1.12, 1);
+      root.add(arch);
+    }
+  }
+
+  // Hood shut-lines, lower front splitter, rear diffuser fins and exhaust finishers.
+  const hoodSeamMat = new THREE.MeshStandardMaterial({ name: 'panel_gap', color: 0x272b2e, roughness: 0.9 });
+  for (const side of [-1, 1]) {
+    const hoodSeam = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 1.12), hoodSeamMat);
+    hoodSeam.position.set(side * 0.76, 0.91, -1.34);
+    const diffuserFin = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.12, 0.34), trimMat);
+    diffuserFin.position.set(side * 0.48, 0.29, 2.17);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.16, 12), chromeMat);
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.set(side * 0.62, 0.36, 2.25);
+    root.add(hoodSeam, diffuserFin, exhaust);
+  }
+
   const headMat = new THREE.MeshStandardMaterial({ name: 'headlights', color: 0xfff5d6, emissive: 0xffe49e, emissiveIntensity: 1.5 });
   const brakeMat = new THREE.MeshStandardMaterial({ name: 'brakeLights', color: 0xb91c1c, emissive: 0xff1e1e, emissiveIntensity: 0.65 });
   const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.08), headMat);
