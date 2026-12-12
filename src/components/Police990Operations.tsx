@@ -17,10 +17,10 @@ interface Props {
   onDispatch: (operationTitle: string, objective?: { x: number; z: number }) => void;
   onVerifyPlate: () => void;
   onOrderStop: () => void;
-  onSecureScene: () => void;
+  onClearObjective: () => void;
 }
 
-export function Police990Operations({ telemetry, language, onDispatch, onVerifyPlate, onOrderStop, onSecureScene }: Props) {
+export function Police990Operations({ telemetry, language, onDispatch, onVerifyPlate, onOrderStop, onClearObjective }: Props) {
   const [operationId, setOperationId] = useState<PoliceOperationId>('vehicle-theft');
   const [operation, setOperation] = useState<PoliceOperationState>(() => createPoliceOperation('vehicle-theft'));
   const [debrief, setDebrief] = useState<ReturnType<typeof evaluatePoliceOperation> | null>(null);
@@ -77,8 +77,12 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
     const result = completePoliceOperation(secured);
     setOperation(result);
     setDebrief(evaluatePoliceOperation(result));
-    onSecureScene();
+    onClearObjective();
   };
+  useEffect(() => {
+    if (operation.stage === 'resolved' || operation.stage === 'failed') onClearObjective();
+  }, [operation.stage, onClearObjective]);
+
   const stageLabel: Record<PoliceOperationState['stage'], string> = {
     available: ny ? 'Yakonzeka kutumizidwa' : 'READY FOR DISPATCH',
     dispatched: ny ? 'Yatumizidwa' : 'DISPATCHED',
