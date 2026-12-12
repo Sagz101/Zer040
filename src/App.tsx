@@ -2016,12 +2016,7 @@ export default function App() {
         <Police990Operations
           telemetry={telemetry}
           language={language}
-          onDispatch={() => {
-            const sent = engineRef.current?.triggerPolicePullOver();
-            if (sent && coopRoomRef.current?.mode === 'onlinePursuit') {
-              coopClientRef.current?.sendHazardCallout('pullOverOrder');
-            }
-          }}
+          onDispatch={(operationTitle) => engineRef.current?.dispatchPoliceOperation(operationTitle)}
           onVerifyPlate={() => {
             if (telemetry.scanTargetIsSuspect && telemetry.scanProgressPct >= 35) {
               engineRef.current?.confirmScanPlate();
