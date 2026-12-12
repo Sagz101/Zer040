@@ -1354,8 +1354,11 @@ export function buildLilongwe2063City(
   // 3. INSTANCED PROPS: STREETLAMPS, BOULEVARD PALMS, MEDIANS & DISTANT SKYLINE
   // -------------------------------------------------------------------------
   // Warm Old Town & Southgate lamps + Cool Capital/Eastbank/Motorway lamps
-  const lampPostGeo = new THREE.CylinderGeometry(0.1, 0.14, 6.2, 6);
-  const lampHeadGeo = new THREE.BoxGeometry(0.7, 0.2, 0.35);
+  const lampPostGeo = new THREE.CylinderGeometry(0.075, 0.15, 6.2, 10);
+  const lampHeadGeo = new THREE.BoxGeometry(0.82, 0.16, 0.34);
+  const lampArmGeo = new THREE.BoxGeometry(1.18, 0.085, 0.09);
+  const lampLensGeo = new THREE.BoxGeometry(0.58, 0.025, 0.24);
+  const lampCollarGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.12, 12);
   const warmPositions: Array<[number, number]> = [];
   for (let z = 420; z >= 275; z -= 34) {
     warmPositions.push([-12.5, z], [12.5, z]);
@@ -1371,17 +1374,32 @@ export function buildLilongwe2063City(
 
   const buildLampInstances = (pts: Array<[number, number]>, headMat: THREE.Material, target: THREE.Group) => {
     const posts = new THREE.InstancedMesh(lampPostGeo, steelMat, pts.length);
-    const heads = new THREE.InstancedMesh(lampHeadGeo, headMat, pts.length);
+    const collars = new THREE.InstancedMesh(lampCollarGeo, steelMat, pts.length);
+    const arms = new THREE.InstancedMesh(lampArmGeo, steelMat, pts.length);
+    const heads = new THREE.InstancedMesh(lampHeadGeo, steelMat, pts.length);
+    const lenses = new THREE.InstancedMesh(lampLensGeo, headMat, pts.length);
     const m = new THREE.Matrix4();
     pts.forEach(([x, z], idx) => {
+      // Cantilever each luminaire over the carriageway rather than centring it above the pole.
+      const armDirection = x < 0 ? 1 : -1;
+      const armX = x + armDirection * 0.56;
       m.makeTranslation(x, 3.1, z);
       posts.setMatrixAt(idx, m);
-      m.makeTranslation(x, 6.25, z);
+      m.makeTranslation(x, 5.92, z);
+      collars.setMatrixAt(idx, m);
+      m.makeTranslation(armX, 6.05, z);
+      arms.setMatrixAt(idx, m);
+      m.makeTranslation(x + armDirection * 1.08, 6.0, z);
       heads.setMatrixAt(idx, m);
+      m.makeTranslation(x + armDirection * 1.08, 5.905, z);
+      lenses.setMatrixAt(idx, m);
     });
-    posts.instanceMatrix.needsUpdate = true;
-    heads.instanceMatrix.needsUpdate = true;
-    target.add(posts, heads);
+    for (const mesh of [posts, collars, arms, heads, lenses]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+    target.add(posts, collars, arms, heads, lenses);
   };
   buildLampInstances(warmPositions, warmAmberGlowMat, infrastructureGroup);
   buildLampInstances(coolPositions, coolCyanGlowMat, infrastructureGroup);
