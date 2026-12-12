@@ -2764,8 +2764,12 @@ function attachAircraftCockpitAndRotorDetails(
     cap.position.y = 0.19;
     rotor.add(cap);
 
-    for (let i = 0; i < 4; i++) {
-      const angle = (i * Math.PI) / 2;
+    const bladeCount = Math.max(2, rotor.children.filter((child) => {
+      const name = child.name.toLowerCase();
+      return name.includes('blade') && !name.includes('tip') && !name.includes('grip');
+    }).length || 4);
+    for (let i = 0; i < bladeCount; i++) {
+      const angle = (i * Math.PI * 2) / bladeCount;
       const radial = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
       const gripPos = radial.clone().multiplyScalar(bladeRadius * 0.2);
       gripPos.y = 0.025;
@@ -2796,8 +2800,12 @@ function attachAircraftCockpitAndRotorDetails(
     hub.name = 'hero_tail_rotor_hub';
     hub.rotation.z = Math.PI / 2;
     rotor.add(hub);
-    for (let i = 0; i < 4; i++) {
-      const angle = (i * Math.PI) / 2;
+    const bladeCount = Math.max(2, rotor.children.filter((child) => {
+      const name = child.name.toLowerCase();
+      return name.includes('tail rotor blade') && !name.includes('grip');
+    }).length || 4);
+    for (let i = 0; i < bladeCount; i++) {
+      const angle = (i * Math.PI * 2) / bladeCount;
       const radial = new THREE.Vector3(0, Math.cos(angle), Math.sin(angle));
       const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.13), rotorDark);
       grip.name = 'hero_tail_blade_grip';
