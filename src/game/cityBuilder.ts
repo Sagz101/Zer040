@@ -28,6 +28,7 @@ import {
 import { CapitalVendorStats, populateCapitalVendors } from './capitalVendors';
 import { addLilongweRoadVisuals } from './roadVisuals';
 import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
+import { addProceduralWorldFacadeDetail } from './worldFacadeDetail';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -1526,6 +1527,7 @@ export function buildLilongwe2063City(
     textures.roadRoughness,
   );
   infrastructureGroup.add(procCityGroup.group);
+  addProceduralWorldFacadeDetail(procCityGroup.group, procBuildings);
   populateOuterDistrictVendors(infrastructureGroup, staticColliders);
 
   // Merge static direct child meshes per material in infrastructureGroup & each sector to slash draw calls
