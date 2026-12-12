@@ -1049,7 +1049,12 @@ export async function loadGlbAssetBundle(initialKeys?: string[]): Promise<GlbAss
           };
           stats.push(entry);
           return entry;
-        } catch {
+        } catch (error) {
+          // Missing or failed assets should be visible during development instead of silently
+          // leaving the game on placeholder geometry.
+          if (import.meta.env.DEV) {
+            console.warn(`[ZERO40] Could not load 3D asset "${key}" from ${url}.`, error);
+          }
           return null;
         } finally {
           inFlight.delete(key);
@@ -1065,8 +1070,13 @@ export async function loadGlbAssetBundle(initialKeys?: string[]): Promise<GlbAss
       const results = await Promise.all(unique.map((k) => loadSingleKey(k)));
       const loaded = results.filter((r): r is GlbAssetStats => r !== null);
       if (scenes.car_gt3) bundle.playerCarScene = scenes.car_gt3;
-      if (scenes.car_police) bundle.police990Scene = scenes.car_police;
-      if (scenes.car_scout_4x4) bundle.directorate040Scene = scenes.car_scout_4x4;
+      // Prefer the dedicated Malawi hero assets; generic fleet GLBs remain safe fallbacks.
+      if (scenes.police_990 || scenes.car_police) {
+        bundle.police990Scene = scenes.police_990 || scenes.car_police;
+      }
+      if (scenes.directorate_040 || scenes.car_scout_4x4) {
+        bundle.directorate040Scene = scenes.directorate_040 || scenes.car_scout_4x4;
+      }
       if (scenes.dornier_228 || scenes.regional_turboprop) bundle.dornier228Scene = scenes.dornier_228 || scenes.regional_turboprop;
       return loaded;
     };
