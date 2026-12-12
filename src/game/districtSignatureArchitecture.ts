@@ -27,6 +27,10 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
   const hangarFrames: THREE.Matrix4[] = [];
   const hangarSlats: THREE.Matrix4[] = [];
   const hangarBollards: THREE.Matrix4[] = [];
+  const marketBladeSigns: THREE.Matrix4[] = [];
+  const shopSecurityGrilles: THREE.Matrix4[] = [];
+  const residentialCanopies: THREE.Matrix4[] = [];
+  const civicPorticos: THREE.Matrix4[] = [];
   const dummy = new THREE.Object3D();
 
   const push = (out: THREE.Matrix4[], b: ProceduralBuildingSpec, x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0) => {
@@ -48,6 +52,14 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
         const span = w * 0.84 / count;
         push(awnings, b, x, 3.25, d / 2 + 1.0, span * 0.94, 0.18, 2.1, -0.08);
         push(shopBands, b, x, 2.78, d / 2 + 1.0, span * 0.9, 0.22, 0.12);
+        // Suspended blade signs and security grilles give market frontages a layered street profile.
+        if (i % 2 === 0) {
+          push(marketBladeSigns, b, x + span * 0.43, 2.45, d / 2 + 1.35, 0.12, 1.05, 0.78);
+          push(marketBladeSigns, b, x + span * 0.43, 3.02, d / 2 + 1.35, 0.22, 0.12, 0.86);
+        }
+        for (let bar = -2; bar <= 2; bar++) {
+          push(shopSecurityGrilles, b, x + bar * span * 0.12, 1.42, d / 2 + 0.16, 0.035, 1.48, 0.035);
+        }
         for (const side of [-1, 1]) push(awningPosts, b, x + side * span * 0.43, 1.55, d / 2 + 1.75, 0.11, 3.1, 0.11);
       }
     }
@@ -68,6 +80,17 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
       push(compoundGates, b, 0, 2.45, oz, w * 0.48 + 1.6, 0.22, 0.42);
     }
 
+    // Residential and mixed-use blocks gain projecting shade hoods over selected upper windows.
+    if (archetype === 'midrise' && h > 10) {
+      const count = Math.max(2, Math.min(6, Math.floor(w / 3.4)));
+      for (let i = 0; i < count; i++) {
+        const x = -w * 0.38 + i * (w * 0.76 / Math.max(1, count - 1));
+        for (let floor = 1; floor < Math.min(5, Math.floor(h / 3.2)); floor += 2) {
+          push(residentialCanopies, b, x, 2.05 + floor * 2.9, d / 2 + 0.28, Math.min(2.25, w / count * 0.78), 0.12, 0.68);
+        }
+      }
+    }
+
     // Civic centre: strong vertical fins, podium bands and a roof crown.
     if (archetype === 'skyscraper' && b.z > 230 && b.z < 420) {
       for (const side of [-1, 1]) {
@@ -76,6 +99,9 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
         push(civicBands, b, 0, h * 0.56, side * (d / 2 + 0.22), w + 0.55, 0.22, 0.36);
       }
       push(civicCrowns, b, 0, h + 0.65, 0, w * 0.72, 1.25, d * 0.72);
+      // Deep entrance canopy and paired piers establish a readable public-facing entrance.
+      push(civicPorticos, b, 0, 3.35, d / 2 + 1.2, Math.min(w * 0.78, 13), 0.34, 2.8);
+      for (const side of [-1, 1]) push(civicPorticos, b, side * Math.min(w * 0.34, 5.2), 1.7, d / 2 + 2.25, 0.48, 3.4, 0.48);
     }
 
     // Chisamba airfield and freight district: large sliding hangar doors and safety apron.
@@ -118,4 +144,8 @@ export function addDistrictSignatureArchitecture(parent: THREE.Group, buildings:
   add(box, new THREE.MeshStandardMaterial({ color: 0x7b8990, roughness: 0.5, metalness: 0.48 }), hangarDoors);
   add(box, gateMat, hangarSlats);
   add(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), safetyMat, hangarBollards);
+  add(box, steelMat, marketBladeSigns);
+  add(box, gateMat, shopSecurityGrilles);
+  add(box, awningAltMat, residentialCanopies);
+  add(box, civicGlass, civicPorticos);
 }

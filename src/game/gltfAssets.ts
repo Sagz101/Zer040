@@ -1815,6 +1815,67 @@ export function upgradeDirectorate040WithGlb(
 /**
  * Upgrades civilian TrafficActor vehicles with real free 3D GLB car/SUV/pickup/taxi/bus models.
  */
+
+/** Adds restrained, shared-spec vehicle trim that improves silhouette readability at road distance. */
+function addTrafficVehicleDetail(wrapper: THREE.Group, bounds: NormalizedBounds): void {
+  const halfW = Math.max(0.72, bounds.bumperHalfW);
+  const frontZ = bounds.bumperMinZ;
+  const rearZ = bounds.bumperMaxZ;
+  const height = Math.max(1.25, bounds.maxY - bounds.minY);
+  const midZ = (frontZ + rearZ) * 0.5;
+  const dark = new THREE.MeshStandardMaterial({ color: 0x171d22, roughness: 0.62, metalness: 0.28 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xb9c5cb, roughness: 0.26, metalness: 0.82 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x9ec8dc, roughness: 0.2, metalness: 0.35, clearcoat: 0.72 });
+  const headlamp = new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffe8a6, emissiveIntensity: 0.7, roughness: 0.22 });
+  const tailLamp = new THREE.MeshStandardMaterial({ color: 0x9e2028, emissive: 0xff1728, emissiveIntensity: 0.48, roughness: 0.24 });
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(sx, sy, sz);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    wrapper.add(mesh);
+    return mesh;
+  };
+
+  // A narrow lower sill and front/rear valances give the body a finished lower edge.
+  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, Math.max(0.16, height * 0.17), midZ, halfW * 1.82, height * 0.085, Math.max(1.2, (rearZ - frontZ) * 0.72));
+  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.22, frontZ - 0.035, halfW * 1.78, height * 0.12, 0.12);
+  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.22, rearZ + 0.035, halfW * 1.78, height * 0.12, 0.12);
+
+  // Recessed grille with horizontal metallic bars, positioned just ahead of the nose.
+  const grilleW = halfW * 0.66;
+  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.39, frontZ - 0.055, grilleW, height * 0.17, 0.055);
+  for (let i = 0; i < 4; i++) {
+    add(new THREE.BoxGeometry(1, 1, 1), chrome, 0, height * (0.34 + i * 0.035), frontZ - 0.09, grilleW * 0.94, height * 0.012, 0.025);
+  }
+
+  for (const side of [-1, 1]) {
+    const x = side * halfW * 0.88;
+    // Headlamp and rear combination-lamp lenses.
+    add(new THREE.BoxGeometry(1, 1, 1), headlamp, x, height * 0.48, frontZ - 0.06, halfW * 0.22, height * 0.105, 0.045);
+    add(new THREE.BoxGeometry(1, 1, 1), tailLamp, x, height * 0.42, rearZ + 0.055, halfW * 0.2, height * 0.14, 0.045);
+
+    // Wing mirrors sit outside the cabin and use a short swept support.
+    const mirrorStem = add(new THREE.BoxGeometry(1, 1, 1), dark, side * halfW * 0.98, height * 0.61, frontZ * 0.24 + rearZ * 0.04, 0.055, 0.045, 0.34);
+    mirrorStem.rotation.y = side * 0.16;
+    add(new THREE.BoxGeometry(1, 1, 1), glass, side * halfW * 1.07, height * 0.64, frontZ * 0.24 + rearZ * 0.04, 0.19, 0.105, 0.13);
+
+    // Side protection strip and door handles add scale cues without covering the source model.
+    add(new THREE.BoxGeometry(1, 1, 1), chrome, side * (halfW + 0.012), height * 0.32, midZ, 0.022, 0.025, Math.max(0.9, (rearZ - frontZ) * 0.42));
+    for (let door = 0; door < 2; door++) {
+      const z = frontZ * 0.18 + rearZ * 0.18 + (door === 0 ? -0.22 : 0.62);
+      add(new THREE.BoxGeometry(1, 1, 1), chrome, side * (halfW + 0.025), height * 0.53, z, 0.035, 0.045, 0.18);
+    }
+  }
+
+  // Rear registration plate and exhaust outlets are deliberately small and shared-material.
+  add(new THREE.BoxGeometry(1, 1, 1), chrome, 0, height * 0.23, rearZ + 0.065, halfW * 0.38, height * 0.07, 0.025);
+  if (halfW < 1.25) {
+    for (const side of [-1, 1]) add(new THREE.CylinderGeometry(0.045, 0.055, 0.1, 8), chrome, side * halfW * 0.48, height * 0.16, rearZ + 0.075, 1, 1, 1);
+  }
+}
+
 export function upgradeTrafficActorWithGlb(
   root: THREE.Group,
   wheels: THREE.Mesh[],
@@ -1886,6 +1947,7 @@ export function upgradeTrafficActorWithGlb(
     matCache: bundle.getBaseMaterialCache(),
   });
   const bounds = wrapper.userData.bounds as NormalizedBounds;
+  addTrafficVehicleDetail(wrapper, bounds);
 
   if (hiaceMatolaProportion) {
     // Blue/emerald Malawian Matola minibus waist stripe wrapped cleanly around the white Hiace body
