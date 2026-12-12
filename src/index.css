@@ -480,3 +480,65 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 @media (max-width: 1023px) {
   [data-ui-panel="first-deployment"] { flex-shrink: 0; }
 }
+
+
+/* HUD v2: preserve the central driving sightline and establish a consistent safe-zone grid. */
+[data-ui-screen="game-hud"] {
+  --z40-hud-safe: clamp(12px, 1.35vw, 22px);
+}
+[data-ui-screen="game-hud"] .z40-driving-instrument {
+  position: fixed;
+  z-index: 36;
+  right: max(var(--z40-hud-safe), env(safe-area-inset-right));
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 86px));
+  margin: 0;
+  transform: scale(.86);
+  transform-origin: bottom right;
+  pointer-events: none;
+  gap: 8px;
+  border-color: rgba(222,235,241,.22);
+  background: linear-gradient(145deg, rgba(7,16,22,.78), rgba(5,11,16,.68));
+  box-shadow: 0 8px 24px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.07);
+  backdrop-filter: blur(10px) saturate(120%);
+}
+[data-ui-screen="game-hud"] [data-hud-element="minimap"] {
+  margin-left: var(--z40-hud-safe);
+  margin-top: var(--z40-hud-safe);
+}
+[data-ui-screen="game-hud"] [data-hud-element="minimap"] > div {
+  border-color: rgba(222,235,241,.2);
+  box-shadow: 0 8px 26px rgba(0,0,0,.24);
+}
+[data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"] {
+  max-width: min(42vw, 360px);
+}
+@media (min-width: 900px) {
+  [data-ui-screen="game-hud"] .z40-driving-instrument {
+    right: max(22px, env(safe-area-inset-right));
+    bottom: 26px;
+    transform: scale(.82);
+  }
+}
+@media (max-width: 899px) {
+  [data-ui-screen="game-hud"] .z40-driving-instrument {
+    top: max(86px, calc(env(safe-area-inset-top) + 76px));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: auto;
+    transform: scale(.76);
+    transform-origin: top right;
+  }
+}
+@media (max-width: 640px) {
+  [data-ui-screen="game-hud"] .z40-driving-instrument {
+    top: max(76px, calc(env(safe-area-inset-top) + 68px));
+    right: max(8px, env(safe-area-inset-right));
+    transform: scale(.68);
+  }
+  [data-ui-screen="game-hud"] [data-hud-element="minimap"] canvas {
+    width: 88px;
+    height: 88px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-screen="game-hud"] .z40-driving-instrument { transition: none; }
+}
