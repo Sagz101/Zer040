@@ -73,11 +73,6 @@ export function getSignalAspects(
   plan: readonly SignalPhase[] = STANDARD_SIGNAL_PLAN,
 ): SignalAspectResult {
   const phase = plan[Math.max(0, Math.min(plan.length - 1, state.phaseIndex))];
-  const aspect: SignalAspect = phase.id === 'all-red'
-    ? 'red'
-    : phase.amberApproaches.includes('north')
-      ? 'amber'
-      : 'green';
   const result: SignalAspectResult = { north: 'red', south: 'red', east: 'red', west: 'red' };
   for (const approach of phase.greenApproaches) result[approach] = 'green';
   for (const approach of phase.amberApproaches) result[approach] = 'amber';
