@@ -625,7 +625,7 @@ console.log('verifyDeterminism: all 10 deterministic simulation, physics, progre
  {
    const self: SolidObbBody = {
      id: 'approaching-car', kind: 'sedan', x: 0, z: 340,
-     heading: Math.PI, speed: 12, dir: 1, laneOffset: 0,
+     heading: 0, speed: 12, dir: -1, laneOffset: 0,
    };
    const crossing: SolidObbBody = {
      id: 'crossing-car', kind: 'sedan', x: 0, z: 330,
@@ -633,7 +633,7 @@ console.log('verifyDeterminism: all 10 deterministic simulation, physics, progre
    };
    const plan = (vehicles: SolidObbBody[]) => planTrafficLaneAndOvertake({
      selfIndex: 0, selfKind: 'sedan', corridor: 'test', axis: 'z',
-     x: self.x, z: self.z, dir: 1, laneOffset: 0, targetLaneOffset: 0,
+     x: self.x, z: self.z, dir: -1, laneOffset: 0, targetLaneOffset: 0,
      desiredCruiseSpeed: 20, currentSpeed: 12, laneChangeCooldown: 3,
      multiLaneAllowed: true, roadCenterAtZ: 0, candidateLanes: [-3.5, 3.5],
      vehicles, obstacles: [],
