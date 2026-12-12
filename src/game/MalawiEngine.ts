@@ -7309,6 +7309,18 @@ export class MalawiEngine {
     return null;
   }
 
+  public dispatchPoliceOperation(operationTitle: string): void {
+    if (this.playerRole !== 'police' || this.paused) return;
+    const safeTitle = operationTitle.slice(0, 72);
+    this.emitRadio(
+      'MPS 990 Dispatch',
+      `Unit 990 dispatched: ${safeTitle}. Follow the objective marker and maintain safe road speed.`,
+      `Apolisi 990 atumizidwa: ${safeTitle}. Tsatirani chizindikiro cha ntchito ndipo yendetsani mosamala.`,
+      'info',
+    );
+    this.emitTelemetry();
+  }
+
   public triggerPolicePullOver(): boolean {
     if (this.playerRole !== 'police' || this.paused) return false;
     const sus = this.getSuspectWorldState();
