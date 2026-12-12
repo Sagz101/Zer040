@@ -477,8 +477,8 @@ export function createPlayerCharacter(
 }
 
 export function createPoliceOfficerCharacter(): PlayerCharacterRig {
-  // Malawi Police Rapid Response 990: powder-blue collared shirt, olive-khaki trousers, navy beret (Ref #10)
-  return buildAnatomicalCharacterRig({
+  // Malawi Police Rapid Response 990: powder-blue shirt, olive-khaki trousers and navy beret.
+  const rig = buildAnatomicalCharacterRig({
     skinHex: 0x5d3926,
     shirtHex: 0x90b9da,
     jacketHex: 0x90b9da,
@@ -492,6 +492,46 @@ export function createPoliceOfficerCharacter(): PlayerCharacterRig {
     emissiveAccent: true,
     isHero: true,
   });
+
+  // Field equipment gives the playable 990 officer a recognisable, properly equipped silhouette.
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x17212b, roughness: 0.72, metalness: 0.16 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd6ad45, roughness: 0.3, metalness: 0.72 });
+  const radioMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.48, metalness: 0.24 });
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.025, 8, 28), beltMat);
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(1.24, 0.82, 1);
+  belt.position.set(0, 0.055, 0);
+  rig.hips.add(belt);
+
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.025), brassMat);
+  buckle.position.set(0, 0.06, -0.174);
+  rig.hips.add(buckle);
+
+  for (const side of [-1, 1]) {
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.105, 0.07), beltMat);
+    pouch.position.set(side * 0.205, 0.025, -0.025);
+    rig.hips.add(pouch);
+    const shoulderTab = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.035, 0.11), beltMat);
+    shoulderTab.position.set(side * 0.205, 0.285, 0);
+    rig.spineBone.add(shoulderTab);
+    const tabBadge = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 0.012), brassMat);
+    tabBadge.position.set(side * 0.205, 0.307, -0.055);
+    rig.spineBone.add(tabBadge);
+  }
+
+  const radio = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.13, 0.045), radioMat);
+  radio.position.set(-0.19, 0.12, -0.17);
+  rig.spineBone.add(radio);
+  const radioAerial = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.085, 6), brassMat);
+  radioAerial.position.set(-0.205, 0.225, -0.17);
+  radioAerial.rotation.z = -0.12;
+  rig.spineBone.add(radioAerial);
+
+  const chestBadge = new THREE.Mesh(new THREE.CircleGeometry(0.032, 12), brassMat);
+  chestBadge.position.set(0.14, 0.18, -0.16);
+  rig.spineBone.add(chestBadge);
+  rig.root.userData.faction = 'malawi-police-990';
+  return rig;
 }
 
 export function createDirectorateOfficerCharacter(): PlayerCharacterRig {
