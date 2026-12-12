@@ -111,12 +111,21 @@ def wheel(parent, x, y, z, radius=0.43, width=0.25):
         for n in range(8):
             a=2*math.pi*n/8
             cyl("Wheel lug", (xx+side*0.035,y+math.cos(a)*radius*0.42,z+math.sin(a)*radius*0.42), radius*0.045, 0.025, ALLOY, "X", parent, 8)
-    # Raised all-terrain shoulder blocks and circumferential tread, visible at road level.
+    # Raised all-terrain tread is combined into one mesh per tyre to avoid hundreds of draw calls.
+    tread_vertices=[]; tread_faces=[]
     for n in range(24):
         a=2*math.pi*n/24
+        ca=math.cos(a); sa=math.sin(a)
         for band in (-1,0,1):
-            tread=cube("All-terrain tyre tread",(x+band*width*0.28,y+math.cos(a)*(radius+0.008),z+math.sin(a)*(radius+0.008)),(width*0.23,0.075,0.045),RUBBER,0.012,parent)
-            tread.rotation_euler[0]=a
+            cx=x+band*width*0.28; cy=y+ca*(radius+0.008); cz=z+sa*(radius+0.008)
+            hx=width*0.115; hy=0.0375; hz=0.0225
+            base=len(tread_vertices)
+            for dx,dy,dz in [(-hx,-hy,-hz),(hx,-hy,-hz),(hx,hy,-hz),(-hx,hy,-hz),(-hx,-hy,hz),(hx,-hy,hz),(hx,hy,hz),(-hx,hy,hz)]:
+                tread_vertices.append((cx+dx,cy+dy*ca-dz*sa,cz+dy*sa+dz*ca))
+            tread_faces.extend([(base+0,base+3,base+2,base+1),(base+4,base+5,base+6,base+7),(base+0,base+1,base+5,base+4),(base+1,base+2,base+6,base+5),(base+2,base+3,base+7,base+6),(base+3,base+0,base+4,base+7)])
+    tread_mesh=bpy.data.meshes.new("All-terrain tyre tread mesh")
+    tread_mesh.from_pydata(tread_vertices,[],tread_faces); tread_mesh.materials.append(RUBBER); tread_mesh.update()
+    tread_obj=bpy.data.objects.new("All-terrain tyre tread",tread_mesh); bpy.context.collection.objects.link(tread_obj); tread_obj.parent=parent
 
 def make_pickup():
     root=bpy.data.objects.new("Malawi Police 990 | hero double cab 4x4",None); bpy.context.collection.objects.link(root)
