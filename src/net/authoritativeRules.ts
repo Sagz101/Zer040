@@ -1,0 +1,31 @@
+export interface PlayerMotionInput { x:number;y:number;z:number;heading:number;speed:number;steer:number;health:number; }
+export interface MotionValidation { accepted:boolean; value:PlayerMotionInput|null; reason:string|null; }
+const finite=(v:unknown)=>typeof v==='number'&&Number.isFinite(v);
+const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
+/** Rejects malformed packets and clamps plausible but out-of-range client telemetry. */
+export function validatePlayerMotion(raw:Record<string,unknown>,previous:PlayerMotionInput):MotionValidation{
+ const keys=['x','y','z','heading','speed','steer','health'] as const;
+ if(keys.some(k=>raw[k]!==undefined&&!finite(raw[k])))return {accepted:false,value:null,reason:'Non-finite motion value'};
+ const value:PlayerMotionInput={
+  x:clamp(Number(raw.x??previous.x),-500,500),y:clamp(Number(raw.y??previous.y),-20,250),
+  z:clamp(Number(raw.z??previous.z),-1200,600),heading:clamp(Number(raw.heading??previous.heading),-Math.PI*8,Math.PI*8),
+  speed:clamp(Number(raw.speed??previous.speed),-15,160),steer:clamp(Number(raw.steer??previous.steer),-1,1),
+  health:clamp(Number(raw.health??previous.health),0,100),
+ };
+ const displacement=Math.hypot(value.x-previous.x,value.y-previous.y,value.z-previous.z);
+ if(displacement>Math.max(4,Math.abs(previous.speed)*0.12+3))return {accepted:false,value:null,reason:'Motion exceeds per-packet displacement budget'};
+ return {accepted:true,value,reason:null};
+}
+export function validateOutcomeAuthority(role:string,status:string,winner:string):boolean{
+ if(status!=='victory'&&status!=='failed')return false;
+ const knownRole=['driver','police','directorate','driverPilot','navigatorCopilot','cargoLeader','scoutEscort'].includes(role);
+ if(!knownRole)return false;
+ if(status==='failed')return true;
+ if(winner!=='driver'&&winner!=='law')return false;
+ if(winner==='law')return role==='police'||role==='directorate';
+ return role==='driver'||role==='driverPilot'||role==='cargoLeader';
+}
+export function computeServerReward(status:'victory'|'failed',mode:'coopEscape'|'coopConvoy'|'onlinePursuit'):number{
+ if(status!=='victory')return 0;
+ return mode==='coopConvoy'?45000:mode==='onlinePursuit'?30000:60000;
+}

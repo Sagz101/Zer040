@@ -1,5 +1,6 @@
 import { AirEscapeSummary, Language } from '../types/game';
 import { CAMPAIGN_ENDINGS } from '../game/storyData';
+import { evaluateAirEscapeDebrief } from '../game/missionDebrief';
 import { TRANSLATIONS } from '../i18n/translations';
 import { ArrowRight, Award, CheckCircle2, Compass, Medal, Plane, Sparkles, Users, Wrench } from 'lucide-react';
 
@@ -45,6 +46,11 @@ export function AirRewardModal({
   const licenseCost = 30000;
   const showEconomyPull =
     !isCoopMode && (cash !== undefined || Boolean(onOpenGarage) || Boolean(onOpenCareer));
+  const debrief = !isCoopMode ? evaluateAirEscapeDebrief(summary) : null;
+  const componentRows = [
+    ['body', 'Bodywork'], ['engine', 'Engine'], ['tyres', 'Tyres'],
+    ['brakes', 'Brakes'], ['suspension', 'Suspension'], ['lights', 'Lights'],
+  ] as const;
 
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060a0d]/84 p-4 pointer-events-auto">
@@ -62,6 +68,43 @@ export function AirRewardModal({
           </h2>
           <p className="text-xs text-stone-400 mt-1">{t.chooseReward}</p>
         </div>
+
+
+        {debrief && (
+          <section className="mt-3 rounded-xl border border-amber-400/25 bg-[#101b20] p-3 text-left" data-testid="air-escape-debrief">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.2em] text-stone-400">Operational debrief</p>
+                <p className="mt-1 text-xs text-stone-200">Successful escape · Mission performance</p>
+              </div>
+              <div className="text-right">
+                <span className="font-display text-3xl font-bold text-amber-300">{debrief.grade}</span>
+                <p className="text-[10px] font-mono-tabular text-stone-400">{debrief.score}/100</p>
+                <p className="text-[9px] font-bold uppercase tracking-wider text-amber-200">{debrief.award === 'none' ? 'No medal' : debrief.award}</p>
+              </div>
+            </div>
+            <div className="mt-3 space-y-2">
+              {debrief.categories.map((category) => (
+                <div key={category.id}>
+                  <div className="mb-1 flex justify-between text-[10px] text-stone-300"><span>{category.labelEn}</span><span className="font-mono-tabular">{category.score}/{category.maxScore}</span></div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-amber-400" style={{ width: (category.score / category.maxScore * 100) + '%' }} /></div>
+                </div>
+              ))}
+            </div>
+            {summary.vehicleComponents && (
+              <div className="mt-3 border-t border-white/10 pt-3">
+                <p className="mb-2 text-[10px] uppercase tracking-wider text-stone-400">Vehicle systems condition</p>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                  {componentRows.map(([key, label]) => {
+                    const value = Math.max(0, Math.min(100, summary.vehicleComponents?.[key] ?? 100));
+                    return <div key={key}><div className="mb-1 flex justify-between text-[10px] text-stone-300"><span>{label}</span><span>{Math.round(value)}%</span></div><div className="h-1 overflow-hidden rounded bg-white/10"><div className="h-full bg-teal-400" style={{ width: value + '%' }} /></div></div>;
+                  })}
+                </div>
+              </div>
+            )}
+            <p className="mt-3 text-[10px] leading-relaxed text-stone-400">{debrief.summaryEn}</p>
+          </section>
+        )}
 
         {(summary.medalEarned ||
           summary.runTimeSec !== undefined ||
