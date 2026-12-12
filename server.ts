@@ -26,10 +26,44 @@ const GRACE_PERIOD_MS = 30_000;
 interface SocketMeta {
   playerId: string;
   roomCode: string | null;
+  messageWindowStartedAt: number;
+  messageCount: number;
 }
 
 interface InternalRoom extends CoopRoomState {
   sockets: Map<string, WebSocket>;
+  authTokens: Map<string, string>;
+}
+
+const MAX_WS_MESSAGE_BYTES = 32 * 1024;
+const MAX_MESSAGES_PER_SECOND = 45;
+
+function boundedNumber(raw: unknown, fallback: number, min: number, max: number): number {
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+}
+
+function boundedInteger(raw: unknown, fallback: number, min: number, max: number): number {
+  return Math.round(boundedNumber(raw, fallback, min, max));
+}
+
+function strictBoolean(raw: unknown, fallback: boolean): boolean {
+  return typeof raw === 'boolean' ? raw : fallback;
+}
+
+function isValidSessionToken(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^[a-f0-9]{64}$/.test(raw);
+}
+
+function createPlayerCredentials(): { playerId: string; sessionToken: string } {
+  return { playerId: crypto.randomUUID(), sessionToken: crypto.randomBytes(32).toString('hex') };
+}
+
+function sessionTokenMatches(expected: string | undefined, received: unknown): boolean {
+  if (!expected || !isValidSessionToken(received)) return false;
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(received, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 const rooms = new Map<string, InternalRoom>();
@@ -51,10 +85,11 @@ function sanitizeRoomCode(raw: unknown): string | null {
 function generateCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
-  for (let i = 0; i < 5; i++) {
-    out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return rooms.has(out) ? generateCode() : out;
+  do {
+    out = '';
+    for (let i = 0; i < 5; i++) out += alphabet[crypto.randomInt(alphabet.length)];
+  } while (rooms.has(out));
+  return out;
 }
 
 function defaultRoleForSlot(
@@ -378,7 +413,7 @@ async function startServer() {
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_WS_MESSAGE_BYTES });
 
   const broadcastPublicRooms = () => {
     const payload = JSON.stringify({ type: 'publicRooms', rooms: getPublicRoomSummaries() });
@@ -391,22 +426,32 @@ async function startServer() {
   };
 
   wss.on('connection', (ws) => {
-    socketMeta.set(ws, { playerId: '', roomCode: null });
+    socketMeta.set(ws, { playerId: '', roomCode: null, messageWindowStartedAt: Date.now(), messageCount: 0 });
 
     ws.on('message', (raw) => {
+      const meta = socketMeta.get(ws);
+      if (!meta) return;
+      const now = Date.now();
+      if (now - meta.messageWindowStartedAt >= 1000) {
+        meta.messageWindowStartedAt = now;
+        meta.messageCount = 0;
+      }
+      meta.messageCount += 1;
+      if (meta.messageCount > MAX_MESSAGES_PER_SECOND) {
+        ws.close(1008, 'Message rate limit exceeded');
+        return;
+      }
+
       let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(String(raw));
+        const parsed: unknown = JSON.parse(String(raw));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+        msg = parsed as Record<string, unknown>;
       } catch {
         return;
       }
 
       const type = String(msg.type || '');
-      const playerId = String(msg.playerId || '');
-      if (!playerId) return;
-
-      const meta = socketMeta.get(ws)!;
-      meta.playerId = playerId;
 
       if (type === 'listRooms') {
         sendTo(ws, { type: 'publicRooms', rooms: getPublicRoomSummaries() });
@@ -414,6 +459,13 @@ async function startServer() {
       }
 
       if (type === 'createRoom') {
+        if (meta.playerId) return;
+        if (rooms.size >= 250) {
+          sendTo(ws, { type: 'error', message: 'Room capacity reached. Please try again shortly.' });
+          return;
+        }
+        const credentials = createPlayerCredentials();
+        const playerId = credentials.playerId;
         const rawMode = String(msg.mode || 'coopEscape');
         const mode: CoopRoomState['mode'] =
           rawMode === 'coopConvoy'
@@ -478,15 +530,18 @@ async function startServer() {
           outcome: null,
           updatedAt: Date.now(),
           sockets: new Map([[playerId, ws]]),
+          authTokens: new Map([[playerId, credentials.sessionToken]]),
         };
         rooms.set(code, room);
+        meta.playerId = playerId;
         meta.roomCode = code;
-        sendTo(ws, { type: 'joined', slot: 1, room: serializeRoom(room) });
+        sendTo(ws, { type: 'joined', playerId, sessionToken: credentials.sessionToken, slot: 1, room: serializeRoom(room) });
         if (isPublic) broadcastPublicRooms();
         return;
       }
 
       if (type === 'joinRoom' || type === 'rejoinRoom') {
+        if (meta.playerId) return;
         const code = sanitizeRoomCode(msg.code);
         const name = sanitizeCallsign(msg.name, 'Player');
         if (!code) {
@@ -499,16 +554,28 @@ async function startServer() {
           return;
         }
 
-        const existing = room.players.find((p) => p.playerId === playerId);
-        if (existing) {
+        if (type === 'rejoinRoom') {
+          const requestedId = typeof msg.playerId === 'string' ? msg.playerId : '';
+          const existing = room.players.find((p) => p.playerId === requestedId);
+          const storedToken = room.authTokens.get(requestedId);
+          if (!existing || !sessionTokenMatches(storedToken, msg.sessionToken)) {
+            sendTo(ws, { type: 'error', message: 'This multiplayer session has expired. Rejoin using a new room invitation.' });
+            return;
+          }
+          const credentials = createPlayerCredentials();
+          room.authTokens.set(requestedId, credentials.sessionToken);
           existing.connected = true;
           existing.graceExpiresAt = null;
-          room.sockets.set(playerId, ws);
+          room.sockets.set(requestedId, ws);
+          meta.playerId = requestedId;
           meta.roomCode = code;
-          sendTo(ws, { type: 'joined', slot: existing.slot, room: serializeRoom(room) });
+          sendTo(ws, { type: 'joined', playerId: requestedId, sessionToken: credentials.sessionToken, slot: existing.slot, room: serializeRoom(room) });
           broadcastRoom(room, 'roomState');
           return;
         }
+
+        const credentials = createPlayerCredentials();
+        const playerId = credentials.playerId;
 
         const maxPlayers = room.mode === 'onlinePursuit' ? 3 : 2;
         if (room.players.length >= maxPlayers) {
@@ -523,13 +590,16 @@ async function startServer() {
             });
             return;
           }
+          room.authTokens.delete(expired.playerId);
           expired.playerId = playerId;
           expired.name = sanitizeCallsign(name, `Player ${expired.slot}`);
           expired.connected = true;
           expired.graceExpiresAt = null;
           room.sockets.set(playerId, ws);
+          room.authTokens.set(playerId, credentials.sessionToken);
+          meta.playerId = playerId;
           meta.roomCode = code;
-          sendTo(ws, { type: 'joined', slot: expired.slot, room: serializeRoom(room) });
+          sendTo(ws, { type: 'joined', playerId, sessionToken: credentials.sessionToken, slot: expired.slot, room: serializeRoom(room) });
           broadcastRoom(room, 'roomState');
           return;
         }
@@ -551,16 +621,21 @@ async function startServer() {
         const joinedPlayer = makeDefaultPlayer(nextSlot, playerId, name, room.mode, forcedRole);
         room.players.push(joinedPlayer);
         room.sockets.set(playerId, ws);
+        room.authTokens.set(playerId, credentials.sessionToken);
+        meta.playerId = playerId;
         meta.roomCode = code;
-        sendTo(ws, { type: 'joined', slot: nextSlot, room: serializeRoom(room) });
+        sendTo(ws, { type: 'joined', playerId, sessionToken: credentials.sessionToken, slot: nextSlot, room: serializeRoom(room) });
         broadcastRoom(room, 'roomState');
         if (room.isPublic) broadcastPublicRooms();
         return;
       }
 
-      const code = String(msg.code || meta.roomCode || '').toUpperCase();
-      const room = rooms.get(code);
-      if (!room) return;
+      // A WebSocket is bound to one server-issued player identity. Ignore client-supplied
+      // playerId/code fields after admission and reject superseded reconnect sockets.
+      const playerId = meta.playerId;
+      if (!playerId || !meta.roomCode) return;
+      const room = rooms.get(meta.roomCode);
+      if (!room || room.sockets.get(playerId) !== ws) return;
       const player = room.players.find((p) => p.playerId === playerId);
       if (!player) return;
 
@@ -632,6 +707,10 @@ async function startServer() {
               : 'coopEscape';
         room.mode = nextMode;
         if (nextMode !== 'onlinePursuit' && room.players.length > 2) {
+          for (const removed of room.players.slice(2)) {
+            room.sockets.delete(removed.playerId);
+            room.authTokens.delete(removed.playerId);
+          }
           room.players = room.players.slice(0, 2);
         }
         for (const p of room.players) {
@@ -644,6 +723,7 @@ async function startServer() {
       }
 
       if (type === 'toggleReady') {
+        if (room.phase !== 'lobby') return;
         player.ready = !player.ready;
         broadcastRoom(room, 'roomState');
         return;
@@ -689,6 +769,8 @@ async function startServer() {
 
       if (type === 'leaveRoom') {
         room.sockets.delete(playerId);
+        room.authTokens.delete(playerId);
+        meta.playerId = '';
         meta.roomCode = null;
         if (room.phase === 'lobby') {
           room.players = room.players.filter((p) => p.playerId !== playerId);
@@ -727,33 +809,33 @@ async function startServer() {
           if (msg.sharedCar && typeof msg.sharedCar === 'object') {
             const c = msg.sharedCar as Record<string, unknown>;
             room.sharedCar = {
-              x: Number(c.x ?? room.sharedCar.x),
-              y: Number(c.y ?? room.sharedCar.y),
-              z: Number(c.z ?? room.sharedCar.z),
-              heading: Number(c.heading ?? room.sharedCar.heading),
-              speed: Number(c.speed ?? room.sharedCar.speed),
-              steer: Number(c.steer ?? 0),
-              boostCharge: Number(c.boostCharge ?? room.sharedCar.boostCharge),
-              boosting: Boolean(c.boosting),
-              health: Number(c.health ?? room.sharedCar.health),
+              x: boundedNumber(c.x, room.sharedCar.x, -10000, 10000),
+              y: boundedNumber(c.y, room.sharedCar.y, -100, 5000),
+              z: boundedNumber(c.z, room.sharedCar.z, -10000, 10000),
+              heading: boundedNumber(c.heading, room.sharedCar.heading, -Math.PI * 100, Math.PI * 100),
+              speed: boundedNumber(c.speed, room.sharedCar.speed, 0, 250),
+              steer: boundedNumber(c.steer, room.sharedCar.steer, -1, 1),
+              boostCharge: boundedNumber(c.boostCharge, room.sharedCar.boostCharge, 0, 100),
+              boosting: strictBoolean(c.boosting, room.sharedCar.boosting),
+              health: boundedNumber(c.health, room.sharedCar.health, 0, 100),
             };
           }
           if (msg.sharedAircraft && typeof msg.sharedAircraft === 'object') {
             const a = msg.sharedAircraft as Record<string, unknown>;
             room.sharedAircraft = {
-              x: Number(a.x ?? room.sharedAircraft.x),
-              y: Number(a.y ?? room.sharedAircraft.y),
-              z: Number(a.z ?? room.sharedAircraft.z),
-              heading: Number(a.heading ?? room.sharedAircraft.heading),
-              speed: Number(a.speed ?? room.sharedAircraft.speed),
-              pitch: Number(a.pitch ?? 0),
-              roll: Number(a.roll ?? 0),
-              health: Number(a.health ?? room.sharedAircraft.health),
-              airborne: Boolean(a.airborne),
-              tookAirFireHit: Boolean(a.tookAirFireHit) || room.sharedAircraft.tookAirFireHit,
+              x: boundedNumber(a.x, room.sharedAircraft.x, -10000, 10000),
+              y: boundedNumber(a.y, room.sharedAircraft.y, -100, 5000),
+              z: boundedNumber(a.z, room.sharedAircraft.z, -10000, 10000),
+              heading: boundedNumber(a.heading, room.sharedAircraft.heading, -Math.PI * 100, Math.PI * 100),
+              speed: boundedNumber(a.speed, room.sharedAircraft.speed, 0, 500),
+              pitch: boundedNumber(a.pitch, room.sharedAircraft.pitch, -Math.PI, Math.PI),
+              roll: boundedNumber(a.roll, room.sharedAircraft.roll, -Math.PI, Math.PI),
+              health: boundedNumber(a.health, room.sharedAircraft.health, 0, 100),
+              airborne: strictBoolean(a.airborne, room.sharedAircraft.airborne),
+              tookAirFireHit: strictBoolean(a.tookAirFireHit, false) || room.sharedAircraft.tookAirFireHit,
               enemyAirHitCount: Math.max(
                 room.sharedAircraft.enemyAirHitCount,
-                Number(a.enemyAirHitCount ?? 0),
+                boundedInteger(a.enemyAirHitCount, room.sharedAircraft.enemyAirHitCount, 0, 1000),
               ),
             };
           }
@@ -763,44 +845,53 @@ async function startServer() {
           if (msg.getawayCar && typeof msg.getawayCar === 'object') {
             const g = msg.getawayCar as Record<string, unknown>;
             room.getawayCar = {
-              x: Number(g.x ?? room.getawayCar?.x ?? 74),
-              y: Number(g.y ?? room.getawayCar?.y ?? 0.1),
-              z: Number(g.z ?? room.getawayCar?.z ?? -120),
-              heading: Number(g.heading ?? room.getawayCar?.heading ?? Math.PI),
-              speed: Number(g.speed ?? 0),
-              steer: Number(g.steer ?? 0),
-              health: Number(g.health ?? 100),
-              active: Boolean(g.active),
+              x: boundedNumber(g.x, room.getawayCar?.x ?? 74, -10000, 10000),
+              y: boundedNumber(g.y, room.getawayCar?.y ?? 0.1, -100, 5000),
+              z: boundedNumber(g.z, room.getawayCar?.z ?? -120, -10000, 10000),
+              heading: boundedNumber(g.heading, room.getawayCar?.heading ?? Math.PI, -Math.PI * 100, Math.PI * 100),
+              speed: boundedNumber(g.speed, room.getawayCar?.speed ?? 0, 0, 250),
+              steer: boundedNumber(g.steer, room.getawayCar?.steer ?? 0, -1, 1),
+              health: boundedNumber(g.health, room.getawayCar?.health ?? 100, 0, 100),
+              active: strictBoolean(g.active, room.getawayCar?.active ?? false),
             };
           }
         }
 
         if (msg.playerState && typeof msg.playerState === 'object') {
           const ps = msg.playerState as Record<string, unknown>;
-          player.vehicleMode = (ps.vehicleMode as CoopPlayerState['vehicleMode']) || player.vehicleMode;
-          player.boardedDornier = Boolean(ps.boardedDornier);
-          if (ps.inGetawayCar !== undefined) player.inGetawayCar = Boolean(ps.inGetawayCar);
-          player.x = Number(ps.x ?? player.x);
-          player.y = Number(ps.y ?? player.y);
-          player.z = Number(ps.z ?? player.z);
-          player.heading = Number(ps.heading ?? player.heading);
-          player.speed = Number(ps.speed ?? 0);
-          player.steer = Number(ps.steer ?? 0);
-          player.sprinting = Boolean(ps.sprinting);
-          player.doorOpen = Boolean(ps.doorOpen);
-          player.health = Number(ps.health ?? player.health);
-          player.cargoIntegrity = Number(ps.cargoIntegrity ?? player.cargoIntegrity);
-          player.arrivedConvoy = Boolean(ps.arrivedConvoy);
-          player.ringsEarned = Number(ps.ringsEarned ?? player.ringsEarned ?? 0);
-          if (ps.stamina !== undefined) player.stamina = Number(ps.stamina);
-          if (ps.onFootGait !== undefined) player.onFootGait = ps.onFootGait as OnFootGait;
-          if (ps.vehicleDisabled !== undefined) player.vehicleDisabled = Boolean(ps.vehicleDisabled);
-          if (ps.plateConfirmed !== undefined) player.plateConfirmed = Boolean(ps.plateConfirmed);
-          if (ps.handoffSent !== undefined) player.handoffSent = Boolean(ps.handoffSent);
-          if (ps.attemptingCapture !== undefined) player.attemptingCapture = Boolean(ps.attemptingCapture);
-          if (ps.captureProgress !== undefined) player.captureProgress = Number(ps.captureProgress);
+          if (['onFoot', 'car', 'truck', 'dornier228', 'cessna', 'twinProp', 'businessJet', 'fighterJet', 'warbird', 'cargoPlane', 'airliner', 'glider', 'gazelle', 'puma', 'medevacHeli', 'evtol', 'heavyDrone'].includes(String(ps.vehicleMode))) player.vehicleMode = ps.vehicleMode as CoopPlayerState['vehicleMode'];
+          player.boardedDornier = strictBoolean(ps.boardedDornier, player.boardedDornier);
+          if (ps.inGetawayCar !== undefined) player.inGetawayCar = strictBoolean(ps.inGetawayCar, player.inGetawayCar ?? false);
+          player.x = boundedNumber(ps.x, player.x, -10000, 10000);
+          player.y = boundedNumber(ps.y, player.y, -100, 5000);
+          player.z = boundedNumber(ps.z, player.z, -10000, 10000);
+          player.heading = boundedNumber(ps.heading, player.heading, -Math.PI * 100, Math.PI * 100);
+          player.speed = boundedNumber(ps.speed, player.speed, 0, 250);
+          player.steer = boundedNumber(ps.steer, player.steer, -1, 1);
+          player.sprinting = strictBoolean(ps.sprinting, player.sprinting);
+          player.doorOpen = strictBoolean(ps.doorOpen, player.doorOpen);
+          player.health = boundedNumber(ps.health, player.health, 0, 100);
+          player.cargoIntegrity = boundedNumber(ps.cargoIntegrity, player.cargoIntegrity, 0, 100);
+          const arrivalRequested = strictBoolean(ps.arrivedConvoy, player.arrivedConvoy);
+          if (
+            room.mode === 'coopConvoy' &&
+            arrivalRequested &&
+            player.z <= -430 &&
+            Math.abs(player.x) < 55 &&
+            Math.abs(player.speed) < 15
+          ) {
+            player.arrivedConvoy = true;
+          }
+          player.ringsEarned = boundedInteger(ps.ringsEarned, player.ringsEarned ?? 0, 0, 10000);
+          if (ps.stamina !== undefined) player.stamina = boundedNumber(ps.stamina, player.stamina, 0, 100);
+          if (ps.onFootGait === 'walk' || ps.onFootGait === 'run' || ps.onFootGait === 'sprint') player.onFootGait = ps.onFootGait as OnFootGait;
+          if (ps.vehicleDisabled !== undefined) player.vehicleDisabled = strictBoolean(ps.vehicleDisabled, player.vehicleDisabled);
+          if (ps.plateConfirmed !== undefined) player.plateConfirmed = strictBoolean(ps.plateConfirmed, player.plateConfirmed);
+          if (ps.handoffSent !== undefined) player.handoffSent = strictBoolean(ps.handoffSent, player.handoffSent);
+          if (ps.attemptingCapture !== undefined) player.attemptingCapture = strictBoolean(ps.attemptingCapture, player.attemptingCapture);
+          if (ps.captureProgress !== undefined) player.captureProgress = boundedNumber(ps.captureProgress, player.captureProgress, 0, 1);
           if (ps.directorateFleetId !== undefined) {
-            player.directorateFleetId = ps.directorateFleetId as DirectorateFleetId;
+            if (ps.directorateFleetId === '040 MG 001' || ps.directorateFleetId === '040 MG 002' || ps.directorateFleetId === '040 MG 003') player.directorateFleetId = ps.directorateFleetId as DirectorateFleetId;
           }
 
           // In Convoy Contracts, check if all active players arrived cleanly at Chisamba Airstrip
@@ -853,7 +944,13 @@ async function startServer() {
       }
 
       if (type === 'quickChat') {
-        const key = String(msg.key || 'takeRoute') as QuickChatKey;
+        const validKeys: QuickChatKey[] = [
+          'takeRoute', 'waitForMe', 'readyToBoard', 'runwayInSight', 'incomingFire',
+          'useBoost', 'takeBonusBranch', 'obstacleAhead', 'plateVerified',
+          'suspectSpotted', 'pullOverNow', 'handoffReady',
+        ];
+        if (!validKeys.includes(msg.key as QuickChatKey)) return;
+        const key = msg.key as QuickChatKey;
         room.chat.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           senderSlot: player.slot,
@@ -867,7 +964,12 @@ async function startServer() {
       }
 
       if (type === 'mapPing') {
-        const kind = (msg.kind as MapPing['kind']) || 'route';
+        const validKinds: MapPing['kind'][] = [
+          'route', 'ringRoute', 'hazard', 'aircraft', 'runway', 'dispatch',
+          'plateConfirm', 'lastKnown',
+        ];
+        if (!validKinds.includes(msg.kind as MapPing['kind'])) return;
+        const kind = msg.kind as MapPing['kind'];
         const visibility: MapPing['visibility'] =
           room.mode === 'onlinePursuit'
             ? kind === 'dispatch' || kind === 'plateConfirm' || kind === 'lastKnown' || player.role !== 'driver'
@@ -877,8 +979,8 @@ async function startServer() {
         room.pings = room.pings.filter((pg) => Date.now() - pg.createdAt < 20_000);
         room.pings.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          x: Number(msg.x ?? 0),
-          z: Number(msg.z ?? 0),
+          x: boundedNumber(msg.x, 0, -10000, 10000),
+          z: boundedNumber(msg.z, 0, -10000, 10000),
           senderSlot: player.slot,
           senderName: player.name,
           kind,
@@ -891,11 +993,12 @@ async function startServer() {
       }
 
       if (type === 'hazardCallout') {
-        const kind = (msg.kind as CoopRoomState['lastHazardCallout'] extends infer T
-          ? T extends { kind: infer K }
-            ? K
-            : never
-          : never) || 'roadblock';
+        const validHazards = [
+          'roadblock', 'patrol990', 'directorate040', 'airFire', 'runwayAligned',
+          'potholeGravel', 'barrierParked', 'plateConfirmed', 'pullOverOrder',
+        ] as const;
+        if (!validHazards.includes(msg.kind as typeof validHazards[number])) return;
+        const kind = msg.kind as typeof validHazards[number];
         room.lastHazardCallout = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           senderSlot: player.slot,
@@ -908,22 +1011,87 @@ async function startServer() {
 
       if (type === 'reportOutcome') {
         if (room.phase !== 'playing') return;
-        const status = msg.status === 'victory' ? 'victory' : 'failed';
+        if (msg.status !== 'victory' && msg.status !== 'failed') return;
+        const status = msg.status;
+        const validStages: EscapeStage[] = [
+          'market', 'highway', 'airstripCar', 'onFoot', 'takeoff', 'airborne',
+          'landedOnFoot', 'getawayDrive', 'completed',
+        ];
+        if (!validStages.includes(msg.stageReached as EscapeStage)) return;
+        const stageReached = msg.stageReached as EscapeStage;
+        const validReasons: GameOverReason[] = [
+          'captured', 'enemyHit', 'runwayOvershoot', 'crash', 'pedestrian', 'wrecked',
+          'majorCrash', 'aircraftDown', 'convoyFailed', 'suspectEscaped',
+          'directorateMisidentified', 'stoppedClean', 'silenced',
+        ];
+        const reason = validReasons.includes(msg.reason as GameOverReason)
+          ? (msg.reason as GameOverReason)
+          : undefined;
+
+        // Only the active pilot may close a co-op escape. In PvP, the reporting
+        // role must agree with the claimed winner; the first valid result is final.
+        if (room.mode === 'coopEscape' && player.slot !== room.driverPilotSlot) return;
+        if (room.mode === 'onlinePursuit') {
+          const isDriver = player.role === 'driver';
+          if (!isDriver && player.role !== 'police' && player.role !== 'directorate') return;
+          const expectedWinner = status === 'victory'
+            ? (isDriver ? 'driver' : 'law')
+            : (isDriver ? 'law' : 'driver');
+          if (msg.winnerFaction !== expectedWinner) return;
+        }
+        if (room.mode === 'coopConvoy' && (player.role !== 'cargoLeader' || status === 'victory')) return;
+
         const winnerFaction =
           msg.winnerFaction === 'law' || msg.winnerFaction === 'driver'
             ? (msg.winnerFaction as 'driver' | 'law')
             : status === 'victory'
               ? 'driver'
               : 'law';
-        const reason = msg.reason as GameOverReason | undefined;
-        const stageReached = (msg.stageReached as EscapeStage) || 'airborne';
-        const distanceM = Number(msg.distanceM ?? 0);
-        const enemyHits = Number(msg.enemyHits ?? room.sharedAircraft.enemyAirHitCount);
-        const landingSpeedKmh = msg.landingSpeedKmh !== undefined ? Number(msg.landingSpeedKmh) : undefined;
-        const driverRingScore = msg.driverRingScore !== undefined ? Number(msg.driverRingScore) : undefined;
-        const driverUniqueRings = msg.driverUniqueRings !== undefined ? Number(msg.driverUniqueRings) : undefined;
-        const captureMethod = msg.captureMethod ? String(msg.captureMethod) : undefined;
-        const summary = msg.summary as AirEscapeSummary | undefined;
+        if (
+          room.mode === 'coopEscape' &&
+          status === 'victory' &&
+          (stageReached !== 'completed' || !room.getawayCar?.active)
+        ) return;
+        const distanceM = boundedNumber(msg.distanceM, 0, 0, 1_000_000);
+        const enemyHits = boundedInteger(msg.enemyHits, room.sharedAircraft.enemyAirHitCount, 0, 10_000);
+        const landingSpeedKmh = msg.landingSpeedKmh !== undefined
+          ? boundedNumber(msg.landingSpeedKmh, 0, 0, 500)
+          : undefined;
+        const driverRingScore = msg.driverRingScore !== undefined
+          ? boundedInteger(msg.driverRingScore, 0, 0, 1_000_000)
+          : undefined;
+        const driverUniqueRings = msg.driverUniqueRings !== undefined
+          ? boundedInteger(msg.driverUniqueRings, 0, 0, 10_000)
+          : undefined;
+        const captureMethod = msg.captureMethod ? String(msg.captureMethod).replace(/[\\x00-\\x1f\\x7f]/g, '').slice(0, 64) : undefined;
+        let summary: AirEscapeSummary | undefined;
+        if (msg.summary && typeof msg.summary === 'object' && !Array.isArray(msg.summary)) {
+          const rawSummary = msg.summary as Record<string, unknown>;
+          summary = {
+            ...(rawSummary as unknown as AirEscapeSummary),
+            baseReward: boundedInteger(rawSummary.baseReward, 0, 0, 150_000),
+            cleanLandingBonus: boundedInteger(rawSummary.cleanLandingBonus, 0, 0, 150_000),
+            lowDamageBonus: boundedInteger(rawSummary.lowDamageBonus, 0, 0, 150_000),
+            zeroHitFlightBonus: rawSummary.zeroHitFlightBonus === undefined ? undefined : boundedInteger(rawSummary.zeroHitFlightBonus, 0, 0, 150_000),
+            controlledTouchdownBonus: rawSummary.controlledTouchdownBonus === undefined ? undefined : boundedInteger(rawSummary.controlledTouchdownBonus, 0, 0, 150_000),
+            collisionFreeGetawayBonus: rawSummary.collisionFreeGetawayBonus === undefined ? undefined : boundedInteger(rawSummary.collisionFreeGetawayBonus, 0, 0, 150_000),
+            repeatCapFactor: boundedNumber(rawSummary.repeatCapFactor, 0, 0, 1),
+            totalCashReward: boundedInteger(rawSummary.totalCashReward, 0, 0, 150_000),
+            damageTaken: boundedNumber(rawSummary.damageTaken, 0, 0, 100),
+            touchdownSpeedKmh: rawSummary.touchdownSpeedKmh === undefined ? undefined : boundedNumber(rawSummary.touchdownSpeedKmh, 0, 0, 500),
+            getawayCollisions: rawSummary.getawayCollisions === undefined ? undefined : boundedInteger(rawSummary.getawayCollisions, 0, 0, 10_000),
+            runTimeSec: rawSummary.runTimeSec === undefined ? undefined : boundedNumber(rawSummary.runTimeSec, 0, 0, 86_400),
+            styleScore: rawSummary.styleScore === undefined ? undefined : boundedInteger(rawSummary.styleScore, 0, 0, 1_000_000),
+            styleCashBonus: rawSummary.styleCashBonus === undefined ? undefined : boundedInteger(rawSummary.styleCashBonus, 0, 0, 150_000),
+            nearMissCount: rawSummary.nearMissCount === undefined ? undefined : boundedInteger(rawSummary.nearMissCount, 0, 0, 10_000),
+            pursuitsTriggeredCount: rawSummary.pursuitsTriggeredCount === undefined ? undefined : boundedInteger(rawSummary.pursuitsTriggeredCount, 0, 0, 10_000),
+            notoriety: rawSummary.notoriety === undefined ? undefined : boundedNumber(rawSummary.notoriety, 0, 0, 100),
+            kachingweTrust: rawSummary.kachingweTrust === undefined ? undefined : boundedNumber(rawSummary.kachingweTrust, 0, -100, 100),
+            joeTrust: rawSummary.joeTrust === undefined ? undefined : boundedNumber(rawSummary.joeTrust, 0, -100, 100),
+            runId: room.runId,
+            rewardAlreadyClaimed: false,
+          };
+        }
         finalizeOutcome(room, {
           status,
           winnerFaction,
@@ -973,12 +1141,14 @@ async function startServer() {
       const room = rooms.get(meta.roomCode);
       if (!room) return;
       const currentSock = room.sockets.get(meta.playerId);
-      if (currentSock === ws) room.sockets.delete(meta.playerId);
+      if (currentSock !== ws) return;
+      room.sockets.delete(meta.playerId);
 
       const player = room.players.find((p) => p.playerId === meta.playerId);
       if (!player) return;
 
       if (room.phase === 'lobby') {
+        room.authTokens.delete(meta.playerId);
         room.players = room.players.filter((p) => p.playerId !== meta.playerId);
         if (room.players.length === 0) {
           rooms.delete(room.code);

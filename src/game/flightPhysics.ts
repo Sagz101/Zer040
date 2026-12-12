@@ -719,7 +719,8 @@ export function createInitialFlightState(x = 0, y = 0, z = 0, heading = 0): Flig
  * Exponential standard-atmosphere density ratio (1.0 at sea level, ~0.95 at 450m, ~0.88 at 1100m).
  */
 export function airDensityRatio(altitudeM: number): number {
-  return Math.exp(-Math.max(0, altitudeM) / 8500);
+  const safeAltitude = Number.isFinite(altitudeM) ? Math.max(0, altitudeM) : 0;
+  return Math.exp(-safeAltitude / 8500);
 }
 
 /**
@@ -734,16 +735,21 @@ export function sampleWindVector(
   out: { wx: number; wy: number; wz: number },
   windMultiplier = 1.0,
 ): void {
-  const weatherScale = (weather === 'rain' ? 1.55 : weather === 'fog' ? 0.75 : 1.0) * Math.max(0.2, windMultiplier);
-  const altScale = 0.35 + 0.65 * Math.min(1, Math.max(0, y - 2) / 18);
+  const safeWindMultiplier = Number.isFinite(windMultiplier) ? Math.max(0.2, Math.min(3, windMultiplier)) : 1.0;
+  const safeX = Number.isFinite(x) ? x : 0;
+  const safeY = Number.isFinite(y) ? y : 0;
+  const safeZ = Number.isFinite(z) ? z : 0;
+  const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
+  const weatherScale = (weather === 'rain' ? 1.55 : weather === 'fog' ? 0.75 : 1.0) * safeWindMultiplier;
+  const altScale = 0.35 + 0.65 * Math.min(1, Math.max(0, safeY - 2) / 18);
   // Steady prevailing east-northeast trade wind from Lake Malawi
   const baseWx = -2.2 * weatherScale * altScale;
   const baseWz = 1.1 * weatherScale * altScale;
   // Smooth multi-frequency turbulence/gust field
-  const gust1 = Math.sin(timeSec * 0.75 + x * 0.025 + z * 0.018);
-  const gust2 = Math.cos(timeSec * 1.15 - x * 0.017 + z * 0.031);
+  const gust1 = Math.sin(safeTime * 0.75 + safeX * 0.025 + safeZ * 0.018);
+  const gust2 = Math.cos(safeTime * 1.15 - safeX * 0.017 + safeZ * 0.031);
   // Extra ridge updraft/turbulence over Blantyre Hills (x < -45)
-  const ridgeFactor = x < -45 ? 1.35 : 1.0;
+  const ridgeFactor = safeX < -45 ? 1.35 : 1.0;
   out.wx = baseWx + gust1 * 1.15 * weatherScale * altScale * ridgeFactor;
   out.wz = baseWz + gust2 * 0.95 * weatherScale * altScale;
   out.wy = (gust1 * 0.45 + gust2 * 0.35) * weatherScale * altScale * ridgeFactor;
@@ -752,6 +758,7 @@ export function sampleWindVector(
 const _windTmp = { wx: 0, wy: 0, wz: 0 };
 
 function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
   return v < min ? min : v > max ? max : v;
 }
 
@@ -769,7 +776,63 @@ export function stepRigidBodyFlight(
   env: FlightEnvironment,
   dt: number,
 ): void {
+  // Ignore invalid/negative frame deltas rather than allowing NaN or reverse-time
+  // integration to corrupt every downstream aircraft state value.
+  if (!Number.isFinite(dt) || dt <= 0) return;
   const safeDt = Math.min(dt, 0.05);
+
+  // Recover a corrupted rigid-body state to a stationary ground state rather
+  // than allowing a single non-finite value to poison the render/mission loop.
+  const requiredStateValues = [
+    state.x, state.y, state.z, state.vx, state.vy, state.vz, state.heading,
+    state.pitch, state.roll, state.pitchRate, state.rollRate, state.yawRate,
+    state.pitchTrimRad, state.throttlePct, state.collectivePct, state.gearCompression,
+    state.cargoLoadKg, state.airspeedMs, state.forwardSpeedMs, state.verticalSpeedMs,
+    state.hoverDriftMs, state.stallRatio, state.windSpeedMs, state.lastTouchdownSinkMs,
+  ];
+  if (!requiredStateValues.every(Number.isFinite) || !Number.isFinite(env.groundY) || !Number.isFinite(env.timeSec)) {
+    state.x = Number.isFinite(state.x) ? state.x : 0;
+    state.y = Number.isFinite(env.groundY) ? env.groundY : 0;
+    state.z = Number.isFinite(state.z) ? state.z : 0;
+    state.vx = 0;
+    state.vy = 0;
+    state.vz = 0;
+    state.heading = Number.isFinite(state.heading) ? state.heading : 0;
+    state.pitch = 0;
+    state.roll = 0;
+    state.pitchRate = 0;
+    state.rollRate = 0;
+    state.yawRate = 0;
+    state.pitchTrimRad = 0;
+    state.throttlePct = 0;
+    state.collectivePct = 0;
+    state.gearCompression = 0;
+    state.cargoLoadKg = 0;
+    state.windSpeedMs = 0;
+    state.lastTouchdownSinkMs = 0;
+    state.grounded = true;
+    state.airspeedMs = 0;
+    state.forwardSpeedMs = 0;
+    state.verticalSpeedMs = 0;
+    state.hoverDriftMs = 0;
+    state.stallRatio = 0;
+    state.stallWarning = false;
+    state.descentRateWarning = false;
+    return;
+  }
+
+  input = {
+    ...input,
+    pitchInput: clamp(input.pitchInput, -1, 1),
+    rollInput: clamp(input.rollInput, -1, 1),
+    yawInput: clamp(input.yawInput, -1, 1),
+    throttleDelta: clamp(input.throttleDelta, -1, 1),
+    collectiveDelta: clamp(input.collectiveDelta, -1, 1),
+    manualThrottlePct: input.manualThrottlePct === null ? null : clamp(input.manualThrottlePct, 0, 100),
+    manualCollectivePct: input.manualCollectivePct === null ? null : clamp(input.manualCollectivePct, 0, 100),
+    damageHandlingFactor: clamp(input.damageHandlingFactor, 0.45, 1),
+  };
+
   const totalMass = profile.emptyMassKg + clamp(state.cargoLoadKg, 0, profile.maxCargoKg);
   const weightN = totalMass * profile.gravityMs2;
   const rho = airDensityRatio(state.y);

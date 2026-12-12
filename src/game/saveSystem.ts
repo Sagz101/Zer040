@@ -16,6 +16,7 @@ import {
 } from '../types/game';
 import {
   ACHIEVEMENTS,
+  COLLECTIBLES,
   DEFAULT_COSMETICS,
   DEFAULT_UPGRADES,
   PLAYER_CARS,
@@ -30,6 +31,22 @@ export const LEGACY_PROGRESS_KEY = 'malawi_pursuit_progress_v2';
 export const LEGACY_CLAIMED_KEY = 'malawi_pursuit_claimed_runs_v1';
 export const LEGACY_ASSISTS_KEY = 'zero40_assists_v1';
 export const CORRUPT_BACKUP_KEY = 'zero40_corrupt_backup_v1';
+
+function finiteRange(value: unknown, fallback: number, min: number, max: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(min, Math.min(max, value))
+    : fallback;
+}
+
+function finiteWhole(value: unknown, fallback: number, min: number, max: number): number {
+  return Math.round(finiteRange(value, fallback, min, max));
+}
+
+function recordOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
 
 export interface OfflineLeaderboardEntry {
   id: string;
@@ -181,6 +198,241 @@ export function createDefaultSaveV2(): Zero40SaveV2 {
   };
 }
 
+function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
+  const base = createDefaultSaveV2();
+  const progressRaw = recordOf(input.progress);
+  const runsRaw = recordOf(progressRaw.completedRuns);
+  const levelsRaw = recordOf(progressRaw.completedLevels);
+  const completedRuns = Object.fromEntries(
+    Object.keys(base.progress.completedRuns).map((key) => [key, runsRaw[key] === true]),
+  ) as PersistentProgress['completedRuns'];
+  const completedLevels = Object.fromEntries(
+    ([1, 2, 3, 4, 5] as CareerLevelId[]).map((level) => [level, levelsRaw[level] === true]),
+  ) as NonNullable<PersistentProgress['completedLevels']>;
+  const progress: PersistentProgress = {
+    ...base.progress,
+    flightLicenseUnlocked: progressRaw.flightLicenseUnlocked === true,
+    cash: finiteWhole(progressRaw.cash, DEFAULT_PROGRESS.cash, 0, 1_000_000_000),
+    airEscapeCount: finiteWhole(progressRaw.airEscapeCount, 0, 0, 10_000_000),
+    totalJobsCompleted: finiteWhole(progressRaw.totalJobsCompleted, 0, 0, 10_000_000),
+    bestCleanBonus: finiteRange(progressRaw.bestCleanBonus, DEFAULT_PROGRESS.bestCleanBonus, 0, 10),
+    completedRuns,
+    completedLevels,
+  };
+
+  const upgradesRaw = recordOf(input.upgrades);
+  const tyreCompound = ['allSeason', 'tarmac', 'gravel'].includes(String(upgradesRaw.tyreCompound))
+    ? upgradesRaw.tyreCompound as GarageUpgradesState['tyreCompound']
+    : DEFAULT_UPGRADES.tyreCompound;
+  const upgrades: GarageUpgradesState = {
+    speed: finiteWhole(upgradesRaw.speed, 0, 0, 5),
+    grip: finiteWhole(upgradesRaw.grip, 0, 0, 5),
+    stealth: finiteWhole(upgradesRaw.stealth, 0, 0, 5),
+    tyreCompound,
+  };
+
+  const cosmeticsRaw = recordOf(input.cosmetics);
+  const validLiveries: CosmeticLoadout['unlockedLiveries'] = ['zero40_teal', 'minibus_stripe', 'rally_ochre', 'police_990', 'directorate_stealth'];
+  const validPlates: CosmeticLoadout['unlockedPlates'] = ['standard_ll', 'rally_yellow', 'diplomatic_cream', 'custom_zero40'];
+  const validOutfits: CosmeticLoadout['unlockedOutfits'] = ['courier_jacket', 'mercy_overalls', 'chisamba_flight'];
+  const validBoosts: CosmeticLoadout['unlockedBoostFx'] = ['amber_flame', 'cyan_plasma', 'red_earth_sparks'];
+  const validCars = PLAYER_CARS.map((car) => car.id);
+  const filterIds = <T extends string>(value: unknown, valid: readonly T[], fallback: readonly T[]): T[] =>
+    Array.isArray(value) ? Array.from(new Set(value.filter((id): id is T => typeof id === 'string' && valid.includes(id as T)))) : [...fallback];
+  const selectedCar = validCars.includes(cosmeticsRaw.carModel as typeof validCars[number])
+    ? cosmeticsRaw.carModel as CosmeticLoadout['carModel']
+    : DEFAULT_COSMETICS.carModel;
+  const cosmetics: CosmeticLoadout = {
+    ...DEFAULT_COSMETICS,
+    carModel: selectedCar,
+    lawVehicleChoice: cosmeticsRaw.lawVehicleChoice === 'hoverBike' ? 'hoverBike' : 'car',
+    livery: validLiveries.some((id) => id === cosmeticsRaw.livery) ? cosmeticsRaw.livery as CosmeticLoadout['livery'] : DEFAULT_COSMETICS.livery,
+    plateStyle: validPlates.some((id) => id === cosmeticsRaw.plateStyle) ? cosmeticsRaw.plateStyle as CosmeticLoadout['plateStyle'] : DEFAULT_COSMETICS.plateStyle,
+    outfit: validOutfits.some((id) => id === cosmeticsRaw.outfit) ? cosmeticsRaw.outfit as CosmeticLoadout['outfit'] : DEFAULT_COSMETICS.outfit,
+    boostFx: validBoosts.some((id) => id === cosmeticsRaw.boostFx) ? cosmeticsRaw.boostFx as CosmeticLoadout['boostFx'] : DEFAULT_COSMETICS.boostFx,
+    unlockedLiveries: filterIds(cosmeticsRaw.unlockedLiveries, validLiveries, DEFAULT_COSMETICS.unlockedLiveries),
+    unlockedPlates: filterIds(cosmeticsRaw.unlockedPlates, validPlates, DEFAULT_COSMETICS.unlockedPlates),
+    unlockedOutfits: filterIds(cosmeticsRaw.unlockedOutfits, validOutfits, DEFAULT_COSMETICS.unlockedOutfits),
+    unlockedBoostFx: filterIds(cosmeticsRaw.unlockedBoostFx, validBoosts, DEFAULT_COSMETICS.unlockedBoostFx),
+    unlockedCars: Array.from(new Set([
+      ...STARTER_UNLOCKED_CARS,
+      ...filterIds(cosmeticsRaw.unlockedCars, validCars, STARTER_UNLOCKED_CARS),
+      ...(selectedCar ? [selectedCar] : []),
+    ])),
+  };
+
+  const achievementsRaw = recordOf(input.achievements);
+  const achievements: Zero40SaveV2['achievements'] = {};
+  for (const def of ACHIEVEMENTS) {
+    const item = recordOf(achievementsRaw[def.id]);
+    const progressValue = finiteWhole(item.progress, 0, 0, def.target);
+    achievements[def.id] = {
+      progress: progressValue,
+      unlocked: item.unlocked === true || progressValue >= def.target,
+      ...(typeof item.unlockedAt === 'number' && Number.isFinite(item.unlockedAt)
+        ? { unlockedAt: Math.max(0, item.unlockedAt) }
+        : {}),
+    };
+  }
+
+  const statsRaw = recordOf(input.stats);
+  const stats = Object.fromEntries(
+    Object.keys(DEFAULT_STATS).map((key) => [
+      key,
+      finiteRange(statsRaw[key], DEFAULT_STATS[key as keyof LifetimeStats], 0, 1_000_000_000),
+    ]),
+  ) as unknown as LifetimeStats;
+
+  const levelMedals = { ...base.levelMedals };
+  const medalsRaw = recordOf(input.levelMedals);
+  for (const level of [1, 2, 3, 4, 5] as CareerLevelId[]) {
+    const item = recordOf(medalsRaw[level]);
+    const medal = ['none', 'bronze', 'silver', 'gold'].includes(String(item.medal))
+      ? item.medal as LevelMedalRecord['medal']
+      : 'none';
+    levelMedals[level] = {
+      medal,
+      bestTimeSec: item.bestTimeSec === null || item.bestTimeSec === undefined ? null : finiteRange(item.bestTimeSec, 0, 0, 86_400),
+      bestScore: finiteWhole(item.bestScore, 0, 0, 1_000_000_000),
+      hardCompleted: item.hardCompleted === true,
+    };
+  }
+
+  const storyChoicesRaw = recordOf(input.storyChoices);
+  const validChoices = ['help_joe', 'keep_lead', 'share_page', 'hide_page'];
+  const storyChoices: Zero40SaveV2['storyChoices'] = {};
+  for (const level of [1, 2, 3, 4, 5] as CareerLevelId[]) {
+    const choice = storyChoicesRaw[level];
+    if (validChoices.includes(String(choice))) storyChoices[level] = choice as StoryChoiceId;
+  }
+
+  const sanitizeChallenge = (value: unknown): DailyChallengeRecord | null => {
+    if (value === null || value === undefined) return null;
+    const item = recordOf(value);
+    if (typeof item.dateKey !== 'string' || typeof item.challengeId !== 'string') return null;
+    return {
+      dateKey: item.dateKey.slice(0, 16),
+      challengeId: item.challengeId.slice(0, 80),
+      completed: item.completed === true,
+      bestTimeSec: item.bestTimeSec === null || item.bestTimeSec === undefined
+        ? null
+        : finiteRange(item.bestTimeSec, 0, 0, 86_400),
+    };
+  };
+
+  const checkpointRaw = recordOf(input.midRunCheckpoint);
+  const checkpointLevel = finiteWhole(checkpointRaw.level, 1, 1, 5) as CareerLevelId;
+  const checkpointKind = ['route', 'flightStart', 'postLandingStop'].includes(String(checkpointRaw.checkpointKind))
+    ? checkpointRaw.checkpointKind as MidRunCheckpoint['checkpointKind']
+    : 'route';
+  const checkpointChoicesRaw = recordOf(checkpointRaw.storyChoices);
+  const checkpointChoices: MidRunCheckpoint['storyChoices'] = {};
+  for (const level of [1, 2, 3, 4, 5] as CareerLevelId[]) {
+    const choice = checkpointChoicesRaw[level];
+    if (validChoices.includes(String(choice))) checkpointChoices[level] = choice as StoryChoiceId;
+  }
+  const midRunCheckpoint: MidRunCheckpoint | null = input.midRunCheckpoint && typeof input.midRunCheckpoint === 'object'
+    ? {
+        ...(input.midRunCheckpoint as MidRunCheckpoint),
+        level: checkpointLevel,
+        hardMode: checkpointRaw.hardMode === true,
+        labelEn: typeof checkpointRaw.labelEn === 'string' ? checkpointRaw.labelEn.slice(0, 100) : '',
+        labelNy: typeof checkpointRaw.labelNy === 'string' ? checkpointRaw.labelNy.slice(0, 100) : '',
+        x: finiteRange(checkpointRaw.x, 0, -10000, 10000),
+        y: finiteRange(checkpointRaw.y, 0, -100, 5000),
+        z: finiteRange(checkpointRaw.z, 0, -10000, 10000),
+        heading: finiteRange(checkpointRaw.heading, 0, -Math.PI * 100, Math.PI * 100),
+        cashAtSave: finiteWhole(checkpointRaw.cashAtSave, 0, 0, 1_000_000_000),
+        ringPoints: finiteWhole(checkpointRaw.ringPoints, 0, 0, 1_000_000_000),
+        health: checkpointRaw.health === undefined ? undefined : finiteRange(checkpointRaw.health, 100, 0, 100),
+        elapsedSec: checkpointRaw.elapsedSec === undefined ? undefined : finiteRange(checkpointRaw.elapsedSec, 0, 0, 86_400),
+        uniqueRings: Array.isArray(checkpointRaw.uniqueRings)
+          ? checkpointRaw.uniqueRings.filter((id): id is string => typeof id === 'string' && id.length <= 100).slice(0, 500)
+          : [],
+        storyChoices: checkpointChoices,
+        savedAt: finiteRange(checkpointRaw.savedAt, 0, 0, 9_999_999_999_999),
+        checkpointKind,
+        selectedLandingSite: checkpointRaw.selectedLandingSite === 'highland' ? 'highland' : 'lakeside',
+      }
+    : null;
+
+  const ghostRaw = recordOf(input.personalBestGhosts);
+  const personalBestGhosts: Zero40SaveV2['personalBestGhosts'] = {};
+  for (const level of [1, 2, 3, 4, 5] as CareerLevelId[]) {
+    const samples = ghostRaw[level];
+    if (Array.isArray(samples)) {
+      personalBestGhosts[level] = samples.slice(0, 5000).filter((sample): sample is GhostSample => {
+        const item = recordOf(sample);
+        return ['t', 'x', 'y', 'z', 'h'].every((key) => typeof item[key] === 'number' && Number.isFinite(item[key]));
+      }).map((sample) => ({
+        t: finiteRange(sample.t, 0, 0, 86_400),
+        x: finiteRange(sample.x, 0, -10000, 10000),
+        y: finiteRange(sample.y, 0, -100, 5000),
+        z: finiteRange(sample.z, 0, -10000, 10000),
+        h: finiteRange(sample.h, 0, -Math.PI * 100, Math.PI * 100),
+      }));
+    }
+  }
+
+  return {
+    ...input,
+    version: SAVE_VERSION,
+    progress,
+    assists: Object.fromEntries(Object.keys(DEFAULT_ASSISTS).map((key) => [key, recordOf(input.assists)[key] === true])) as unknown as AssistSettings,
+    accessibility: {
+      ...DEFAULT_ACCESSIBILITY,
+      ...input.accessibility,
+      controlScale: finiteRange(recordOf(input.accessibility).controlScale, 1, 0.5, 2),
+      controlOpacity: finiteRange(recordOf(input.accessibility).controlOpacity, 0.9, 0.1, 1),
+      shakeScale: finiteRange(recordOf(input.accessibility).shakeScale, 1, 0, 2),
+      keyBindings: { ...DEFAULT_KEY_BINDINGS, ...recordOf(recordOf(input.accessibility).keyBindings) },
+      gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS, ...recordOf(recordOf(input.accessibility).gamepadBindings) },
+    },
+    upgrades,
+    cosmetics,
+    achievements,
+    collectibles: Array.isArray(input.collectibles)
+      ? Array.from(new Set(input.collectibles.filter((id) => typeof id === 'string' && COLLECTIBLES.some((item) => item.id === id))))
+      : [],
+    levelMedals,
+    levelNoPursuitCleared: Object.fromEntries(
+      ([1, 2, 3, 4, 5] as CareerLevelId[]).map((level) => [level, recordOf(input.levelNoPursuitCleared)[level] === true]),
+    ) as Zero40SaveV2['levelNoPursuitCleared'],
+    storyChoices,
+    endingsEarned: Array.isArray(input.endingsEarned)
+      ? Array.from(new Set(input.endingsEarned.filter((ending): ending is CampaignEndingId =>
+          ['cleanEscape', 'narrowEscape', 'theOpenRoad'].includes(String(ending)),
+        )))
+      : [],
+    stats,
+    claimedRunIds: Array.isArray(input.claimedRunIds)
+      ? input.claimedRunIds.filter((id): id is string => typeof id === 'string' && id.length <= 128).slice(-40)
+      : [],
+    personalBestGhosts,
+    dailyChallenge: sanitizeChallenge(input.dailyChallenge),
+    weeklyChallenge: sanitizeChallenge(input.weeklyChallenge),
+    midRunCheckpoint,
+    offlineLeaderboard: Array.isArray(input.offlineLeaderboard)
+      ? input.offlineLeaderboard.slice(0, 20).filter((entry) => {
+          const item = recordOf(entry);
+          return typeof item.id === 'string' && typeof item.labelEn === 'string' &&
+            (item.level === 'daily' || [1, 2, 3, 4, 5].includes(item.level as number)) &&
+            typeof item.recordedAt === 'string';
+        }).map((entry) => ({
+          ...entry,
+          timeSec: finiteRange(entry.timeSec, 0, 0, 86_400),
+          score: finiteWhole(entry.score, 0, 0, 1_000_000_000),
+          clean: entry.clean === true,
+        }))
+      : [],
+    notoriety: finiteRange(input.notoriety, 0, 0, 100),
+    shownHints: Array.isArray(input.shownHints)
+      ? Array.from(new Set(input.shownHints.filter((hint): hint is string => typeof hint === 'string' && hint.length <= 100))).slice(0, 500)
+      : [],
+    flipSidesUnlocked: input.flipSidesUnlocked === true || completedLevels[2] || completedLevels[3] || completedLevels[4] || completedLevels[5],
+  };
+}
+
 export function migrateRawSave(
   rawV2: string | null,
   legacyProgressRaw: string | null,
@@ -312,7 +564,7 @@ export function migrateRawSave(
         merged.radioTrack = base.radioTrack;
       }
       merged.dynamicRadio = Boolean(parsed.dynamicRadio);
-      return { save: merged, recoveredFromCorruption: false, migratedFromV1: false };
+      return { save: sanitizeLoadedSave(merged), recoveredFromCorruption: false, migratedFromV1: false };
     } catch {
       return { save: base, recoveredFromCorruption: true, migratedFromV1: false };
     }
@@ -361,7 +613,7 @@ export function migrateRawSave(
     if (base.progress.flightLicenseUnlocked) base.achievements.ach_flight_license = { progress: 1, unlocked: true };
   }
 
-  return { save: base, recoveredFromCorruption: false, migratedFromV1 };
+  return { save: sanitizeLoadedSave(base), recoveredFromCorruption: false, migratedFromV1 };
 }
 
 export function loadSaveFromStorage(): { save: Zero40SaveV2; recovered: boolean } {
@@ -391,10 +643,11 @@ export function loadSaveFromStorage(): { save: Zero40SaveV2; recovered: boolean 
 export function persistSaveToStorage(save: Zero40SaveV2): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(SAVE_KEY_V2, JSON.stringify(save));
+    const safeSave = sanitizeLoadedSave(save);
+    localStorage.setItem(SAVE_KEY_V2, JSON.stringify(safeSave));
     // Mirror legacy keys cleanly so existing quick scripts remain compatible
-    localStorage.setItem(LEGACY_PROGRESS_KEY, JSON.stringify(save.progress));
-    localStorage.setItem(LEGACY_ASSISTS_KEY, JSON.stringify(save.assists));
+    localStorage.setItem(LEGACY_PROGRESS_KEY, JSON.stringify(safeSave.progress));
+    localStorage.setItem(LEGACY_ASSISTS_KEY, JSON.stringify(safeSave.assists));
   } catch {
     // Ignore storage quota errors cleanly
   }
@@ -424,9 +677,15 @@ export function advanceAchievement(
   const def = ACHIEVEMENTS.find((a) => a.id === achievementId);
   if (!def) return { save, newlyUnlocked: [], rewardCash: 0 };
 
-  const cur = save.achievements[achievementId] || { progress: 0, unlocked: false };
+  if (!Number.isFinite(value)) return { save, newlyUnlocked: [], rewardCash: 0 };
+  const stored = save.achievements[achievementId] || { progress: 0, unlocked: false };
+  const cur = {
+    ...stored,
+    progress: finiteRange(stored.progress, 0, 0, def.target),
+  };
+  const safeValue = finiteRange(value, 0, 0, 1_000_000_000);
   const nextVal =
-    mode === 'increment' ? cur.progress + value : Math.max(cur.progress, value);
+    mode === 'increment' ? cur.progress + safeValue : Math.max(cur.progress, safeValue);
   const clamped = Math.min(def.target, Math.max(0, nextVal));
   const nowUnlocked = cur.unlocked || clamped >= def.target;
   const justUnlocked = !cur.unlocked && nowUnlocked;

@@ -9,7 +9,10 @@
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts",
+    "test:phase4-5": "tsx scripts/testPhase4And5.ts",
+    "test:all": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyLilongwe2063.ts && tsx scripts/verifyUiRedesign.ts && tsx scripts/testPhase4And5.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -32,7 +35,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
