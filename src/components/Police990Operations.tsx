@@ -24,6 +24,8 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
   const [operationId, setOperationId] = useState<PoliceOperationId>('vehicle-theft');
   const [operation, setOperation] = useState<PoliceOperationState>(() => createPoliceOperation('vehicle-theft'));
   const [debrief, setDebrief] = useState<ReturnType<typeof evaluatePoliceOperation> | null>(null);
+  const clearObjectiveRef = useRef(onClearObjective);
+  clearObjectiveRef.current = onClearObjective;
   const previousRunTime = useRef(telemetry.runElapsedSec);
   const definition = getPoliceOperation(operationId);
   const objectivePoint = operationId === 'road-collision' ? { x: 0, z: 175 } : { x: 0, z: 420 };
@@ -77,11 +79,10 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
     const result = completePoliceOperation(secured);
     setOperation(result);
     setDebrief(evaluatePoliceOperation(result));
-    onClearObjective();
   };
   useEffect(() => {
-    if (operation.stage === 'resolved' || operation.stage === 'failed') onClearObjective();
-  }, [operation.stage, onClearObjective]);
+    if (operation.stage === 'resolved' || operation.stage === 'failed') clearObjectiveRef.current();
+  }, [operation.stage]);
 
   const stageLabel: Record<PoliceOperationState['stage'], string> = {
     available: ny ? 'Yakonzeka kutumizidwa' : 'READY FOR DISPATCH',
