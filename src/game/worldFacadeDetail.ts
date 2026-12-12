@@ -59,9 +59,9 @@ export function addProceduralWorldFacadeDetail(
 
   for (const building of buildings) {
     const { width, depth, height, archetype } = building;
-    const floors = Math.max(1, Math.floor((height - 1.8) / 2.9));
-    const colsFront = Math.max(2, Math.floor((width - 1.2) / (archetype === 'skyscraper' ? 2.5 : 2.9)));
-    const colsSide = Math.max(2, Math.floor((depth - 1.2) / 2.8));
+    const floors = Math.min(12, Math.max(1, Math.floor((height - 1.8) / 2.9)));
+    const colsFront = Math.min(8, Math.max(2, Math.floor((width - 1.2) / (archetype === 'skyscraper' ? 2.5 : 2.9))));
+    const colsSide = Math.min(6, Math.max(2, Math.floor((depth - 1.2) / 2.8)));
     const frontZ = depth / 2 + 0.045;
     const sideX = width / 2 + 0.045;
     const windowW = archetype === 'warehouse' ? 0.72 : 0.92;
