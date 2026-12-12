@@ -24,10 +24,8 @@ test('career deployment starts the 3D world without runtime errors',async({page}
  await page.locator('[data-ui-screen="title-home"] button').first().click();
  const canvas=page.locator('canvas').first();
  await expect(canvas).toBeVisible({timeout:30000});
- await expect.poll(async()=>canvas.evaluate(el=>({width:el.width,height:el.height,rect:el.getBoundingClientRect().toJSON()}))).toMatchObject({
-  width:expect.any(Number),
-  height:expect.any(Number),
- });
+ await expect.poll(()=>canvas.evaluate(el=>el.width)).toBeGreaterThan(0);
+ await expect.poll(()=>canvas.evaluate(el=>el.height)).toBeGreaterThan(0);
  await page.waitForTimeout(5000);
  await page.screenshot({path:testInfo.outputPath('zero40-in-game.png'),fullPage:true});
  expect(errors).toEqual([]);
