@@ -393,6 +393,25 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     targetSpeed = Math.min(targetSpeed, Math.max(activeEval.leadSpeed, desiredCruiseSpeed * 0.55));
   }
 
+  // Defensive junction approach behaviour. Traffic eases off before major signalised
+  // crossroads and interchange merge noses instead of crossing at full cruise speed.
+  const controlledJunctions: Array<{ x: number; z: number; radius: number }> = [
+    { x: 0, z: 330, radius: 17 },
+    { x: 0, z: 210, radius: 17 },
+    { x: 0, z: 125, radius: 17 },
+    { x: -96, z: 145, radius: 18 },
+    { x: 0, z: 45, radius: 19 },
+    { x: -96, z: 45, radius: 16 },
+    { x: 88, z: 45, radius: 16 },
+  ];
+  for (const junction of controlledJunctions) {
+    const along = isXAxis ? (junction.x - x) * dir : (junction.z - z) * dir;
+    const lateral = Math.abs((isXAxis ? junction.z : junction.x) - (isXAxis ? roadCenterAtZ : roadCenterAtZ));
+    if (along < 0 || along > junction.radius + 12 || lateral > 26) continue;
+    const approachCap = along < 5 ? 2.2 : along < 11 ? 4.5 : 8.5;
+    targetSpeed = Math.min(targetSpeed, approachCap);
+  }
+
   return {
     targetLaneOffset: chosenLane,
     targetSpeed: Math.max(0, targetSpeed),
