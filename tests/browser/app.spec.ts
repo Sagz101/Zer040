@@ -21,7 +21,7 @@ test('career deployment starts the 3D world without runtime errors',async({page}
  page.on('pageerror',error=>errors.push(error.message));
  await page.goto('/');
  await expect(page.locator('[data-ui-screen="title-home"]')).toBeVisible({timeout:30000});
- await page.locator('[data-ui-screen="title-home"] button').first().click();
+ await page.getByTestId('career-start-button').click();
  const canvas=page.locator('canvas').first();
  await expect(canvas).toBeVisible({timeout:30000});
  await expect.poll(()=>canvas.evaluate(el=>el.width)).toBeGreaterThan(0);
