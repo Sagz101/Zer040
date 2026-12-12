@@ -308,6 +308,7 @@ def make_gazelle():
     for index in range(3):
         angle=index*math.pi*2/3
         blade=airfoil_blade("Main rotor blade",2.72,0.31,0.13,0.075,DARK,main)
+        blade.location.z=0.65
         blade.rotation_euler[2]=angle
         uv("Rotor blade tip",(0,2.67,0.65),(0.075,0.12,0.035),YELLOW,main,16,8)
         grip=cube("Main rotor blade grip",(0,0.34,0.66),(0.34,0.26,0.12),ALLOY,0.035,main)
