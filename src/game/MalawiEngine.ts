@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   computeRenderResolution,
   GovernorSnapshot,
@@ -623,6 +624,7 @@ export class MalawiEngine {
   private lastShadowHalfSpan = 68;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
+  private environmentTarget: THREE.WebGLRenderTarget | null = null;
   private textures!: ProceduralTextureSet;
   private isSoftwareGl = false;
 
@@ -1296,6 +1298,18 @@ export class MalawiEngine {
       readInitialForceWebgl(),
     );
     this.renderer = this.renderPipeline.renderer;
+
+    // Image-based ambient lighting gives glossy vehicle paint, glazing and metallic trim
+    // a coherent reflection environment instead of relying on material clearcoat alone.
+    // PMREM is generated once per engine instance and released with the scene.
+    const roomEnvironment = new RoomEnvironment();
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    pmremGenerator.compileEquirectangularShader();
+    this.environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04);
+    this.scene.environment = this.environmentTarget.texture;
+    roomEnvironment.dispose();
+    pmremGenerator.dispose();
+
     this.vfx = new VFXSystem(this.scene);
 
     this.hemiLight = new THREE.HemisphereLight(0x8ec5ea, 0xa85d3b, 0.78);
@@ -15940,6 +15954,9 @@ export class MalawiEngine {
     }
     this.glbBundle?.dispose();
     this.glbBundle = null;
+    this.scene.environment = null;
+    this.environmentTarget?.dispose();
+    this.environmentTarget = null;
 
     const geos = new Set<THREE.BufferGeometry>();
     const mats = new Set<THREE.Material>();
