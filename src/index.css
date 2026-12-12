@@ -370,3 +370,43 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   [data-ui-screen="title-home"] > div:last-child,
   [data-ui-screen="mission-setup"] > div:nth-child(3) { animation: none; }
 }
+
+[data-ui-screen="mission-setup"] [data-role-card] {
+  position: relative;
+  min-height: 94px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(69,198,176,.10), transparent 52%),
+    linear-gradient(145deg, rgba(19,32,40,.94), rgba(7,14,19,.96));
+}
+[data-ui-screen="mission-setup"] [data-role-card]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  opacity: .5;
+  background: linear-gradient(90deg, transparent, rgba(245,181,68,.8), transparent);
+  pointer-events: none;
+}
+[data-ui-screen="mission-setup"] [data-role-card][aria-pressed="true"] {
+  border-color: var(--z40-border-active);
+  background:
+    radial-gradient(ellipse at 88% 0%, rgba(245,181,68,.17), transparent 54%),
+    linear-gradient(145deg, rgba(30,39,42,.98), rgba(8,17,21,.98));
+  box-shadow: 0 0 0 1px rgba(245,181,68,.18), 0 14px 34px rgba(0,0,0,.34), inset 0 1px rgba(255,255,255,.08);
+}
+[data-ui-screen="mission-setup"] [data-role-card][data-role="police"] {
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(38,113,197,.19), transparent 55%),
+    linear-gradient(145deg, rgba(15,31,44,.96), rgba(6,13,19,.98));
+}
+[data-ui-screen="mission-setup"] [data-role-card][data-role="directorate"] {
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(209,171,48,.16), transparent 55%),
+    linear-gradient(145deg, rgba(33,31,18,.96), rgba(11,14,13,.98));
+}
+[data-ui-screen="mission-setup"] [data-role-card][data-role-unlocked="false"] {
+  filter: grayscale(.55) saturate(.55);
+  border-style: dashed;
+}
