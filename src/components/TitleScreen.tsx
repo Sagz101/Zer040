@@ -12,6 +12,7 @@ import {
 import { LEVEL_DEFS } from '../game/worldData';
 import { ACHIEVEMENTS, LAUNCH_CARS, PLAYER_CARS, STARTER_UNLOCKED_CARS } from '../game/progressionData';
 import { CAMPAIGN_CHAPTERS } from '../game/storyData';
+import { isFlipSidesUnlocked } from '../game/roleProgression';
 import { Zero40SaveV2 } from '../game/saveSystem';
 import { TRANSLATIONS } from '../i18n/translations';
 import {
@@ -99,7 +100,7 @@ export function TitleScreen({
   const unlockedAchCount = Object.values(save.achievements).filter((a) => a.unlocked).length;
   const activeCarId: PlayerCarId = selectedCarId ?? save.cosmetics.carModel ?? 'car_gt3';
   const activeLawVehicle: LawVehicleChoice = selectedLawVehicle ?? save.cosmetics.lawVehicleChoice ?? 'car';
-  const flipSidesUnlocked = Boolean(progress.completedLevels?.[1] || save.flipSidesUnlocked);
+  const flipSidesUnlocked = isFlipSidesUnlocked(progress.completedLevels, save.flipSidesUnlocked);
 
   const primaryModes: Array<{ id: 'career' | 'freeRoam'; title: string; desc: string }> = [
     {
