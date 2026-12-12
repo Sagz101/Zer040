@@ -43,6 +43,7 @@ import {
   SCAN_DECOY_VEHICLES,
 } from '../src/game/worldData';
 import { CareerLevelId } from '../src/types/game';
+import { isFlipSidesUnlocked } from '../src/game/roleProgression';
 
 function installMemoryLocalStorage() {
   const store = new Map<string, string>();
@@ -66,6 +67,12 @@ function installMemoryLocalStorage() {
     writable: true,
   });
   return store;
+}
+
+function testLawEnforcementRoleUnlock(): void {
+  assert.equal(isFlipSidesUnlocked({ 1: false, 2: false }, false), false, 'Police 990 stays locked before round one');
+  assert.equal(isFlipSidesUnlocked({ 1: true, 2: false }, false), true, 'Police 990 unlocks after round one');
+  assert.equal(isFlipSidesUnlocked({ 1: false, 2: false }, true), true, 'Existing saved unlocks remain valid');
 }
 
 function testStoryAndEndings(): void {
@@ -425,6 +432,7 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testLawEnforcementRoleUnlock();
 testStoryAndEndings();
 testProgressionDataAndAchievements();
 testSaveMigrationAndRecovery();
