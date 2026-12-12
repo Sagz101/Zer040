@@ -45,6 +45,7 @@ import {
 import { createSeededRng } from '../src/game/proceduralCity';
 import { TimeOfDayDensityManager } from '../src/game/trafficDensityManager';
 import { computeDriverEscapePlan, resolveEscapeActionCue } from '../src/game/escapeGuidance';
+import { planTrafficLaneAndOvertake, type SolidObbBody } from '../src/game/trafficSimulation';
 
 // 1. 60 Hz Determinism: Ground kinematic & Rigid-body flight
 {
@@ -617,3 +618,30 @@ import { computeDriverEscapePlan, resolveEscapeActionCue } from '../src/game/esc
 }
 
 console.log('verifyDeterminism: all 10 deterministic simulation, physics, progression, Ch.1, police belief, pedestrian, Time-of-Day & driver escape routing tests passed.');
+
+
+ // 11. Conflict-aware junction yielding: approaching traffic must give way to a vehicle
+ // already occupying the intersection, then proceed when the conflict zone clears.
+ {
+   const self: SolidObbBody = {
+     id: 'approaching-car', kind: 'sedan', x: 0, z: 340,
+     heading: Math.PI, speed: 12, dir: 1, laneOffset: 0,
+   };
+   const crossing: SolidObbBody = {
+     id: 'crossing-car', kind: 'sedan', x: 0, z: 330,
+     heading: Math.PI / 2, speed: 7, dir: 1,
+   };
+   const plan = (vehicles: SolidObbBody[]) => planTrafficLaneAndOvertake({
+     selfIndex: 0, selfKind: 'sedan', corridor: 'test', axis: 'z',
+     x: self.x, z: self.z, dir: 1, laneOffset: 0, targetLaneOffset: 0,
+     desiredCruiseSpeed: 20, currentSpeed: 12, laneChangeCooldown: 3,
+     multiLaneAllowed: true, roadCenterAtZ: 0, candidateLanes: [-3.5, 3.5],
+     vehicles, obstacles: [],
+   });
+   const occupied = plan([self, crossing]);
+   const clear = plan([self]);
+   assert.equal(occupied.targetSpeed, 0, 'Approaching traffic must stop while cross traffic occupies the junction');
+   assert.ok(clear.targetSpeed > occupied.targetSpeed, 'Traffic must resume once the conflict zone clears');
+ }
+
+console.log('verifyDeterminism: conflict-aware junction yielding verified.');
