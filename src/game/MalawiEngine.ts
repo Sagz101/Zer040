@@ -144,6 +144,7 @@ import {
   VEHICLE_BOX_SPECS,
 } from './trafficSimulation';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
+import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
 import { buildAnprOverlayPayload, CH1_LOCATIONS, evaluateCh1Beat } from './ch1Mission';
 import {
@@ -924,6 +925,7 @@ export class MalawiEngine {
   private crossTrafficLightRig!: TrafficLightRig;
   private lightState: 'green' | 'amber' | 'red' = 'green';
   private crossLightState: 'green' | 'amber' | 'red' = 'red';
+  private landingWarningActive = false;
   private lightTimer = 0;
   private redLightCrossCooldown = 0;
   private speedCameraCooldown = 0;
@@ -11197,13 +11199,27 @@ export class MalawiEngine {
         this.approachGateGroup.visible =
           isDornier && engineRunning && fs.y > groundY + 4 && distToNearestSite < 550;
       }
-      this.goAroundRecommended =
-        isDornier &&
-        engineRunning &&
-        !fs.grounded &&
-        this.activeAirMission === 'escapeLanding' &&
-        distToNearestSite < 155 &&
-        (speedKmh > 136 || (agl > 22 && distToNearestSite < 72) || fs.verticalSpeedMs < -8.0);
+      const landingCheck = isFixedWing && engineRunning && !fs.grounded
+        ? shouldGoAroundFixedWing({
+            distanceM: distToNearestSite,
+            altitudeAglM: agl,
+            speedKmh,
+            descentRateMs: fs.verticalSpeedMs,
+            crossTrackM: fs.x - nearestSite.x,
+            runwayHalfWidthM: nearestSite.halfW,
+            gearDown: this.gearDown,
+          })
+        : false;
+      this.goAroundRecommended = engineRunning && !fs.grounded && (
+        landingCheck ||
+        (isDornier && this.activeAirMission === 'escapeLanding' &&
+          distToNearestSite < 155 && (speedKmh > 136 || (agl > 22 && distToNearestSite < 72) || fs.verticalSpeedMs < -8.0))
+      );
+      if (this.goAroundRecommended && !this.landingWarningActive) {
+        this.emitRadio('Flight Safety', getLandingProcedureCue(true, true, distToNearestSite, agl),
+          'Flight Safety: Yambiraninso ndege kuti mukonze njira yotera.', 'warning');
+      }
+      this.landingWarningActive = this.goAroundRecommended;
 
       const surfaceRoll = rollInput;
       const surfacePitch = pitchInput + fs.pitchTrimRad * 1.4;
@@ -11280,7 +11296,19 @@ export class MalawiEngine {
       this.startMilitaryPursuit();
     }
 
-    this.goAroundRecommended = false;
+    const heliDistance = Math.min(distLakeside, distHighland);
+    const heliApproach = engineRunning && !fs.grounded && shouldAbortHelicopterLanding({
+      distanceM: heliDistance,
+      altitudeAglM: Math.max(0, fs.y - groundY),
+      descentRateMs: fs.verticalSpeedMs,
+      hoverDriftMs: fs.hoverDriftMs,
+    });
+    this.goAroundRecommended = heliApproach;
+    if (heliApproach && !this.landingWarningActive) {
+      this.emitRadio('Flight Safety', getLandingProcedureCue(false, true, heliDistance, Math.max(0, fs.y - groundY)),
+        'Flight Safety: Kwezani collective ndipo muchepetse kuyendayenda.', 'warning');
+    }
+    this.landingWarningActive = heliApproach;
 
     if (kind === 'gazelle') {
       this.gazellePos = { ...savedPos };
