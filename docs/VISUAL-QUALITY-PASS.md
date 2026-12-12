@@ -98,3 +98,8 @@ This pass keeps the established campaign unlock structure but makes the law-enfo
 - Existing ACES tone mapping, shadow mapping, dynamic daylight/dawn/night lighting and weather response remain active; this pass does not remove the lower-quality rendering fallback.
 
 Validation still requires the automated typecheck, gameplay tests, production build, browser smoke tests and manual in-game review. Visual quality and performance must be checked on desktop and mobile, including the Police 990 model, all four building elevations, rotor animation and day/sunset/night conditions.
+
+
+## Street-scene and urban lighting detail
+
+The follow-on street-scene pass replaces the single centred lamp head with an instanced cantilever streetlight assembly: tapered steel poles, collars, outreach arms, separate luminaire housings and emissive diffuser lenses. Warm amber and cool cyan fixture treatments continue to follow the existing dawn/night intensity controller. Geometry remains instanced across the road network to avoid a per-lamp object explosion.
