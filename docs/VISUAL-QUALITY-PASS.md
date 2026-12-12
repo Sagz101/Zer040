@@ -103,3 +103,13 @@ Validation still requires the automated typecheck, gameplay tests, production bu
 ## Street-scene and urban lighting detail
 
 The follow-on street-scene pass replaces the single centred lamp head with an instanced cantilever streetlight assembly: tapered steel poles, collars, outreach arms, separate luminaire housings and emissive diffuser lenses. Warm amber and cool cyan fixture treatments continue to follow the existing dawn/night intensity controller. Geometry remains instanced across the road network to avoid a per-lamp object explosion.
+
+
+## Dynamic cinematic lighting pass
+
+- Daylight now uses a clearer Malawi high-altitude blue sky, a more neutral high-energy sun and warmer ground bounce instead of the previous persistent golden-hour cast.
+- Dawn has a distinct low, warm sun and rose-toned sky/ground response; night uses restrained blue moonlight and darker ambient fill so practical sources such as streetlights, vehicle lamps and illuminated signs can read more clearly.
+- The directional light's shadow position changes with the time-of-day state. Dawn, daytime and night therefore produce different shadow directions as well as different colour and intensity values.
+- The existing procedural sky/PMREM reflection probe, ACES tone mapping, weather blending, shadow-map quality governor and new instanced streetlight assemblies remain in place.
+
+Automated checks validate code and build compatibility. Browser review is still required to judge exposure, shadow direction, reflective materials and streetlight intensity on real hardware across all three lighting states.
