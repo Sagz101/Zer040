@@ -619,3 +619,16 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 @media (prefers-reduced-motion: reduce) {
   .z40-status-bar, .z40-cinematic-warning { transition:none !important; animation:none !important; }
 }
+
+.z40-expanded-map { position:fixed; z-index:80; inset:clamp(10px,3vh,28px) clamp(10px,3vw,36px); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:clamp(12px,2vw,24px); border:1px solid rgba(222,235,241,.2); border-radius:18px; background:rgba(5,12,17,.96); box-shadow:0 24px 90px rgba(0,0,0,.72); backdrop-filter:blur(18px); }
+.z40-expanded-map > [data-testid="tactical-map-panel"] { width:min(78vw, min(76vh, 720px)); padding:12px; }
+.z40-expanded-map [data-testid="tactical-map-panel"] canvas { width:100%; height:auto; aspect-ratio:1; image-rendering:auto; }
+.z40-expanded-map .z40-map-legend { justify-content:center; gap:8px 18px; padding:10px; font-size:10px; }
+.z40-expanded-map .z40-map-compass { top:16px; right:20px; font-size:12px; }
+.z40-expanded-map .z40-map-compass span:last-child { font-size:18px; line-height:16px; }
+.z40-expanded-map-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; width:min(78vw, min(76vh, 720px)); }
+.z40-expanded-map-heading span { display:block; color:var(--z40-muted); font:700 9px var(--z40-font-data); letter-spacing:.16em; }
+.z40-expanded-map-heading strong { display:block; margin-top:3px; color:#f3f6f7; font:700 14px var(--font-display); }
+.z40-expanded-map-heading button { display:flex; align-items:center; gap:8px; min-height:42px; padding:0 12px; border:1px solid var(--z40-line); border-radius:8px; color:#f5d28d; background:rgba(20,31,38,.9); font:800 9px var(--z40-font-data); cursor:pointer; }
+.z40-expanded-map-note { color:var(--z40-muted); font:600 9px var(--z40-font-data); text-align:center; }
+@media (max-width:640px) { .z40-expanded-map > [data-testid="tactical-map-panel"], .z40-expanded-map-heading { width:min(92vw, 76vh); } .z40-expanded-map .z40-map-legend { font-size:8px; } }
