@@ -44,6 +44,9 @@ import {
 } from '../src/game/worldData';
 import { CareerLevelId } from '../src/types/game';
 import { isFlipSidesUnlocked } from '../src/game/roleProgression';
+import { canVehicleProceed, createSignalController, evaluateRoundaboutEntry, getSignalAspects, stepSignalController, STANDARD_SIGNAL_PLAN } from '../src/game/trafficSignalControl';
+import { assessLandingApproach, createLandingProcedure, stepLandingProcedure } from '../src/game/aircraftLandingProcedures';
+import { DISTRICT_ARCHITECTURE, getDistrictArchitectureProfile } from '../src/game/districtArchitecture';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 
 function installMemoryLocalStorage() {
@@ -109,6 +112,91 @@ function testPoliceCareerOperations(): void {
   const failed = stepPoliceOperation(timed, { type: 'abandon' });
   assert.equal(failed.result, 'failed');
   assert.equal(stepPoliceOperation(failed, { type: 'accept' }), failed, 'Terminal operations must be immutable');
+}
+
+
+function testTrafficSignalAndRoundaboutRules(): void {
+  let signal = createSignalController();
+  assert.deepEqual(getSignalAspects(signal), { north: 'green', south: 'green', east: 'red', west: 'red' });
+  assert.equal(canVehicleProceed(STANDARD_SIGNAL_PLAN[0], 'north', 'through'), true);
+  assert.equal(canVehicleProceed(STANDARD_SIGNAL_PLAN[0], 'east', 'through'), false);
+  signal = stepSignalController(signal, 24);
+  assert.equal(STANDARD_SIGNAL_PLAN[signal.phaseIndex].id, 'all-red', 'Conflicting signal groups require an all-red clearance');
+  assert.deepEqual(getSignalAspects(signal), { north: 'red', south: 'red', east: 'red', west: 'red' });
+  signal = stepSignalController(signal, 2);
+  assert.deepEqual(getSignalAspects(signal), { north: 'red', south: 'red', east: 'green', west: 'green' });
+  const fullCycle = stepSignalController(createSignalController(), 76);
+  assert.equal(fullCycle.cycleCount, 1, 'Signal controller must wrap deterministically after a full cycle');
+  assert.equal(stepSignalController(signal, Number.NaN), signal, 'Invalid signal timestep must be a no-op');
+
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 2, nearestCirculatingGapSec: 2.1, entryConflictOccupied: false }).mustYield, true);
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 1, nearestCirculatingGapSec: 4.2, entryConflictOccupied: false }).mayEnter, true);
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 0, nearestCirculatingGapSec: null, entryConflictOccupied: true }).reason, 'conflict-occupied');
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 0, nearestCirculatingGapSec: null, entryConflictOccupied: false, emergencyVehicleApproaching: true }).reason, 'emergency-priority');
+}
+
+
+function testAircraftLandingProcedures(): void {
+  const heliApproach = assessLandingApproach({ kind: 'helicopter', speedKmh: 12, descentRateMs: 1.2, lateralErrorM: 1, hoverDriftMs: 0.7, gearDown: true });
+  assert.equal(heliApproach.stable, true);
+  const heliUnstable = assessLandingApproach({ kind: 'helicopter', speedKmh: 55, descentRateMs: 4, lateralErrorM: 8, hoverDriftMs: 4, gearDown: true });
+  assert.equal(heliUnstable.stable, false);
+  assert.ok(heliUnstable.reasons.includes('hover-drift'));
+
+  let heli = createLandingProcedure('helicopter');
+  heli = stepLandingProcedure(heli, { type: 'complete-preflight' });
+  assert.equal(heli.phase, 'takeoff');
+  heli = stepLandingProcedure(heli, { type: 'airborne' });
+  heli = stepLandingProcedure(heli, { type: 'begin-approach' });
+  heli = stepLandingProcedure(heli, { type: 'flare' });
+  heli = stepLandingProcedure(heli, { type: 'touchdown', verticalSpeedMs: 1.1, lateralErrorM: 0.5, speedKmh: 8, gearDown: true, runwayAvailable: true });
+  assert.equal(heli.phase, 'landed');
+  assert.equal(heli.touchdownQuality, 'excellent');
+
+  let plane = createLandingProcedure('fixed-wing');
+  plane = stepLandingProcedure(plane, { type: 'complete-preflight' });
+  assert.equal(plane.phase, 'taxi');
+  plane = stepLandingProcedure(plane, { type: 'begin-takeoff' });
+  plane = stepLandingProcedure(plane, { type: 'airborne' });
+  plane = stepLandingProcedure(plane, { type: 'begin-approach' });
+  plane = stepLandingProcedure(plane, { type: 'flare' });
+  plane = stepLandingProcedure(plane, { type: 'touchdown', verticalSpeedMs: 2.1, lateralErrorM: 2, speedKmh: 125, gearDown: true, runwayAvailable: true });
+  assert.equal(plane.phase, 'rollout');
+  plane = stepLandingProcedure(plane, { type: 'rollout-complete' });
+  assert.equal(plane.phase, 'landed');
+  assert.equal(plane.touchdownQuality, 'excellent');
+
+  let goAround = createLandingProcedure('fixed-wing');
+  goAround = stepLandingProcedure(goAround, { type: 'complete-preflight' });
+  goAround = stepLandingProcedure(goAround, { type: 'begin-takeoff' });
+  goAround = stepLandingProcedure(goAround, { type: 'airborne' });
+  goAround = stepLandingProcedure(goAround, { type: 'begin-approach' });
+  goAround = stepLandingProcedure(goAround, { type: 'go-around' });
+  assert.equal(goAround.phase, 'go-around');
+  assert.equal(goAround.goAroundCount, 1);
+  goAround = stepLandingProcedure(goAround, { type: 'begin-approach' });
+  goAround = stepLandingProcedure(goAround, { type: 'flare' });
+  goAround = stepLandingProcedure(goAround, { type: 'touchdown', verticalSpeedMs: 2, lateralErrorM: 1, speedKmh: 130, gearDown: false, runwayAvailable: true });
+  assert.equal(goAround.touchdownQuality, 'unsafe', 'Fixed-wing landing without gear must be unsafe');
+}
+
+
+function testDistrictArchitectureProfiles(): void {
+  const ids = ['southgate', 'oldTown', 'capitalCentre', 'westRail', 'eastbank', 'northernGateway', 'chisamba'] as const;
+  assert.equal(Object.keys(DISTRICT_ARCHITECTURE).length, 7);
+  const styles = new Set(ids.map((id) => getDistrictArchitectureProfile(id).style));
+  assert.equal(styles.size, 7, 'Every district must have a distinct architectural identity');
+  for (const id of ids) {
+    const profile = getDistrictArchitectureProfile(id);
+    assert.equal(profile.districtId, id);
+    assert.equal(profile.archetypeWeights.reduce((sum, value) => sum + value, 0), 1);
+    assert.ok(profile.facadePalette.length >= 3);
+    assert.ok(profile.trimPalette.length >= 2);
+    assert.ok(profile.signatureFeatures.length >= 3);
+    assert.ok(profile.heightScale > 0 && profile.footprintScale > 0);
+  }
+  assert.ok(getDistrictArchitectureProfile('capitalCentre').heightScale > getDistrictArchitectureProfile('southgate').heightScale);
+  assert.ok(getDistrictArchitectureProfile('westRail').archetypeWeights[2] > getDistrictArchitectureProfile('oldTown').archetypeWeights[2]);
 }
 
 function testLawEnforcementRoleUnlock(): void {
@@ -474,6 +562,9 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testDistrictArchitectureProfiles();
+testAircraftLandingProcedures();
+testTrafficSignalAndRoundaboutRules();
 testPoliceCareerOperations();
 testLawEnforcementRoleUnlock();
 testStoryAndEndings();
