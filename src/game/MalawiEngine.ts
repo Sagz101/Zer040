@@ -850,6 +850,7 @@ export class MalawiEngine {
 
   // Police & Directorate role scoring/actions
   private policePullOverSent = false;
+  private policeObjectiveTarget: { x: number; z: number; title: string } | null = null;
   private policeCollisions = 0;
   private localCaptureProgress = 0;
   private captureAttempting = false;
@@ -7309,8 +7310,14 @@ export class MalawiEngine {
     return null;
   }
 
-  public dispatchPoliceOperation(operationTitle: string): void {
+  public dispatchPoliceOperation(operationTitle: string, objective?: { x: number; z: number }): void {
     if (this.playerRole !== 'police' || this.paused) return;
+    const suspect = this.getSuspectWorldState();
+    this.policeObjectiveTarget = {
+      x: objective?.x ?? suspect?.x ?? this.playerX,
+      z: objective?.z ?? suspect?.z ?? this.playerZ,
+      title: operationTitle.slice(0, 72),
+    };
     const safeTitle = operationTitle.slice(0, 72);
     this.emitRadio(
       'MPS 990 Dispatch',
@@ -14991,6 +14998,9 @@ export class MalawiEngine {
     const sus = this.playerRole !== 'driver' ? this.getSuspectWorldState() : null;
     if (sus) {
       blips.push({ x: sus.x, z: sus.z, kind: 'suspect', label: WANTED_PLATE });
+    }
+    if (this.playerRole === 'police' && this.policeObjectiveTarget) {
+      blips.push({ x: this.policeObjectiveTarget.x, z: this.policeObjectiveTarget.z, kind: 'checkpoint', label: '990' });
     }
     if (this.playerRole === 'directorate') {
       for (const ds of this.decoySedans) {
