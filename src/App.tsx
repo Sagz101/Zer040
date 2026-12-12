@@ -2031,7 +2031,7 @@ export default function App() {
               coopClientRef.current?.sendHazardCallout('pullOverOrder');
             }
           }}
-          onSecureScene={() => engineRef.current?.tryInteractContext()}
+          onClearObjective={() => engineRef.current?.clearPoliceObjective()}
         />
       )}
 
