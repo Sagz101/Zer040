@@ -186,6 +186,9 @@ export function TitleScreen({
           ? `${t.startDrive} · Ch.${selectedLevel}: ${activeChapter.chapterTitleEn}`
           : `${t.startDrive} · Ch.${selectedLevel}: ${activeChapter.chapterTitleNy}`
         : `${t.startDrive} · ${getStartButtonLabel()}`;
+    const completedChapterCount = ([1, 2, 3, 4, 5] as CareerLevelId[]).filter(
+      (level) => progress.completedLevels?.[level],
+    ).length;
 
     return (
       <div data-ui-screen="title-home" className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-tr from-[#0b1215]/92 via-[#0b1215]/40 to-transparent pointer-events-auto overflow-y-auto safe-area-hud">
@@ -319,6 +322,78 @@ export function TitleScreen({
             </div>
           </div>
         </div>
+
+        <aside data-ui-panel="operation-intel" className="hidden lg:flex absolute right-[clamp(24px,5vw,76px)] top-1/2 -translate-y-1/2 w-[min(39vw,510px)] flex-col gap-5 pointer-events-none">
+          <div className="flex items-center justify-between border-b border-white/15 pb-3">
+            <div className="flex items-center gap-2 text-[10px] font-mono-tabular uppercase tracking-[0.28em] text-teal-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-teal-300 shadow-[0_0_12px_rgba(94,234,212,.9)]" />
+              {language === 'en' ? 'Field operations · Malawi' : 'Ntchito · Malawi'}
+            </div>
+            <span className="text-[10px] font-mono-tabular tracking-widest text-stone-500">Z40 / 01</span>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#07131a]/70 p-5 shadow-[0_24px_80px_rgba(0,0,0,.42)] backdrop-blur-xl">
+            <div className="absolute -right-12 -top-16 h-64 w-64 rounded-full border border-teal-300/10" />
+            <div className="absolute -right-4 -top-8 h-48 w-48 rounded-full border border-teal-300/10" />
+            <div className="absolute right-8 top-8 h-32 w-32 rounded-full border border-amber-300/10" />
+            <div className="relative z-10">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-[0.24em] text-amber-300">
+                {language === 'en' ? 'Active campaign' : 'Ntchito yomwe ilipo'}
+              </div>
+              <h2 className="mt-2 max-w-sm font-display text-3xl font-bold leading-tight tracking-wide text-white">
+                {language === 'en' ? activeChapter.chapterTitleEn : activeChapter.chapterTitleNy}
+              </h2>
+              <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-300">
+                {language === 'en'
+                  ? 'Lilongwe is your theatre of operations. Build your record on the road, complete the opening round and earn access to the law-enforcement fleet.'
+                  : 'Lilongwe ndi malo a ntchito yanu. Malizani ulendo woyamba kuti mutsegule magalimoto a apolisi.'}
+              </p>
+
+              <div className="mt-6 flex items-end justify-between gap-4">
+                <div>
+                  <div className="text-[9px] font-mono-tabular uppercase tracking-[0.22em] text-stone-500">
+                    {language === 'en' ? 'Campaign progress' : 'Mmene ntchito yayendera'}
+                  </div>
+                  <div className="mt-1 font-display text-2xl font-bold text-white">
+                    {completedChapterCount}<span className="text-stone-500"> / 5</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[9px] font-mono-tabular uppercase tracking-[0.2em] text-stone-500">
+                    {language === 'en' ? 'Operating area' : 'Malo'}
+                  </div>
+                  <div className="mt-1 text-xs font-semibold tracking-wider text-teal-200">LILONGWE · MW</div>
+                </div>
+              </div>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div className="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-400 transition-all" style={{ width: (completedChapterCount / 5) * 100 + '%' }} />
+              </div>
+
+              <div className={flipSidesUnlocked ? 'mt-5 flex items-center gap-3 rounded-xl border border-teal-300/30 bg-teal-300/10 px-3.5 py-3' : 'mt-5 flex items-center gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 px-3.5 py-3'}>
+                <div className={flipSidesUnlocked ? 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-300/15 text-teal-200' : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-300/10 text-amber-200'}>
+                  <ShieldAlert className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[9px] font-mono-tabular uppercase tracking-[0.18em] text-stone-400">
+                    {language === 'en' ? 'Police 990 / Directorate 040' : 'Apolisi 990 / Directorate 040'}
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold text-white">
+                    {flipSidesUnlocked
+                      ? language === 'en' ? 'Law-enforcement roles unlocked' : 'Magawo a apolisi atsegulidwa'
+                      : language === 'en' ? 'Unlock by completing Chapter 1' : 'Malizani Mutu 1 kuti mutsegule'}
+                  </div>
+                </div>
+                <div className="ml-auto text-[9px] font-mono-tabular text-amber-200">
+                  {flipSidesUnlocked ? 'READY' : 'LOCKED'}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center justify-between text-[9px] font-mono-tabular uppercase tracking-[0.2em] text-stone-500">
+            <span>ZERO40 · MALAWI PURSUIT</span>
+            <span>CAPITAL REGION / 13°58′S</span>
+          </div>
+        </aside>
       </div>
     );
   }
