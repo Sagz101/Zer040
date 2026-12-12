@@ -645,3 +645,29 @@ console.log('verifyDeterminism: all 10 deterministic simulation, physics, progre
  }
 
 console.log('verifyDeterminism: conflict-aware junction yielding verified.');
+
+
+ // 12. Speed-sensitive steering: the same steering command must produce a calmer
+ // heading response at motorway speed than at urban speed.
+ {
+   const runSteer = (speed: number) => {
+     let state: DeterministicGroundKinematicState = {
+       x: 0, z: 0, heading: 0, speed, steerSmoothed: 0, hitCount: 0,
+     };
+     for (let i = 0; i < 30; i++) {
+       state = stepDeterministicGroundKinematic(
+         state, { accel: 0, steer: 0.8, brake: false, boost: false },
+         1 / 60, [], () => 'tarmac', 'car_gt3',
+       );
+     }
+     return state;
+   };
+   const urban = runSteer(8);
+   const motorway = runSteer(34);
+   assert.ok(Math.abs(urban.heading) > Math.abs(motorway.heading),
+     'High-speed steering should be more stable than low-speed steering');
+   assert.ok(urban.steerSmoothed > 0 && urban.steerSmoothed < 0.8,
+     'Steering input should be filtered rather than applied instantaneously');
+ }
+
+console.log('verifyDeterminism: speed-sensitive steering response verified.');
