@@ -134,3 +134,14 @@ Automated checks cover type safety and build compatibility. In-game review is st
 - Repeated trees, paving, kerbs and drains use shared geometries and instancing; the pass is decorative and does not change vehicle collision, road navigation, junction timing or mission logic.
 
 The signal heads are currently visual fixtures rather than a simulated traffic-control system. Review tree placement, pavement alignment and signal visibility in-game, particularly at junction approaches and on lower graphics presets.
+
+
+## Aircraft realism and rotorcraft detail pass
+
+- The Blender-authored SA 341 Gazelle now uses swept, tapered composite main-rotor airfoils rather than plain rectangular blades.
+- The Gazelle tail assembly is modelled as an enclosed Fenestron-style fan with eleven blades, a protective duct and stator vanes.
+- Added blade grips, cockpit/door rails, landing-skid cross-tubes and abrasion shoes, windscreen framing and wiper arms, service panels, and port/starboard/tail navigation lights.
+- The GLB aircraft loader now adds model-scale main-rotor swashplates, blade grips, pitch links and dampers, plus tail-rotor hubs and pitch links. Blade counts are inferred from source node names so the detail kit follows each aircraft's rotor configuration.
+- The detail kit remains parented to the discovered rotor pivots, preserving the existing engine-start, rotor-spin, tail-rotor and propeller animation paths. Existing flight physics, handling, collision volumes, aircraft controls and mission logic are unchanged.
+
+Validation covers the Blender asset-generation path, TypeScript checks, gameplay regression tests, production build and browser smoke tests. Visual review is still required for Fenestron alignment, rotor clearance, hub proportions, cockpit visibility and performance on desktop/mobile graphics presets. These improvements increase model fidelity but do not claim studio-grade AAA aircraft art.
