@@ -1045,6 +1045,7 @@ export function Minimap({
           </span>
         </div>
       )}
+      <div className="z40-map-compass" aria-label="Map orientation"><span>N</span><span>↑</span></div>
       <div className="relative overflow-hidden rounded-lg">
         <canvas
           ref={canvasRef}
@@ -1055,6 +1056,14 @@ export function Minimap({
             onPingMap ? (showTouchControls ? 'cursor-pointer touch-btn' : 'cursor-crosshair') : ''
           }`}
         />
+        {compact && (
+          <div className="z40-map-legend" aria-label="Map legend">
+            <span><i className="z40-legend-motorway" />Motorway</span>
+            <span><i className="z40-legend-arterial" />Arterial</span>
+            <span><i className="z40-legend-local" />Local</span>
+            <span><i className="z40-legend-route" />Route</span>
+          </div>
+        )}
         {showSuspicionRing && (
           <svg
             viewBox="0 0 100 100"
