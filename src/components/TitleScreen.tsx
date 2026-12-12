@@ -99,7 +99,7 @@ export function TitleScreen({
   const unlockedAchCount = Object.values(save.achievements).filter((a) => a.unlocked).length;
   const activeCarId: PlayerCarId = selectedCarId ?? save.cosmetics.carModel ?? 'car_gt3';
   const activeLawVehicle: LawVehicleChoice = selectedLawVehicle ?? save.cosmetics.lawVehicleChoice ?? 'car';
-  const flipSidesUnlocked = Boolean(progress.completedLevels?.[2] || save.flipSidesUnlocked);
+  const flipSidesUnlocked = Boolean(progress.completedLevels?.[1] || save.flipSidesUnlocked);
 
   const primaryModes: Array<{ id: 'career' | 'freeRoam'; title: string; desc: string }> = [
     {
@@ -476,6 +476,9 @@ export function TitleScreen({
                 <button
                   key={r.id}
                   disabled={disabledForMode}
+                  data-role-card={r.id}
+                  data-role-unlocked={!lockedByChapter}
+                  aria-pressed={active}
                   onClick={() => onSelectRole(r.id)}
                   className={`text-left rounded-xl border p-3 min-h-[62px] transition-colors ${
                     disabledForMode
