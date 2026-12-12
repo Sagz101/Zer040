@@ -1843,7 +1843,7 @@ export function upgradeTrafficActorWithGlb(
     sceneKey = index % 2 === 0 ? 'car_hatchback' : 'car_suv';
     targetLen = 4.35;
   } else if (trafficKind === 'sedan') {
-    const sedanPool = ['car_sedan', 'car_taxi', 'car_muscle', 'car_hatchback', 'car_ranger_4x4', 'car_scout_4x4'];
+    const sedanPool = ['car_sedan', 'car_taxi', 'car_muscle', 'car_hatchback', 'car_ranger_4x4', 'car_scout_4x4', 'car_gt3', 'car_pickup'];
     sceneKey = sedanPool[index % sedanPool.length];
     targetLen = sceneKey === 'car_ranger_4x4' || sceneKey === 'car_scout_4x4' ? 4.82 : 4.65;
   } else {
