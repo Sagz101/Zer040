@@ -35,11 +35,19 @@ export function addProceduralWorldFacadeDetail(
   const solarPanels: THREE.Matrix4[] = [];
   const waterTanks: THREE.Matrix4[] = [];
   const roofSkylights: THREE.Matrix4[] = [];
+  const facadeBands: THREE.Matrix4[] = [];
+  const verticalFins: THREE.Matrix4[] = [];
+  const entrancePortals: THREE.Matrix4[] = [];
+  const rooftopAntennas: THREE.Matrix4[] = [];
   const balconyMat = new THREE.MeshStandardMaterial({ color: 0x66757c, roughness: 0.62, metalness: 0.42 });
   const acMat = new THREE.MeshStandardMaterial({ color: 0xd8dedf, roughness: 0.48, metalness: 0.24 });
   const solarMat = new THREE.MeshStandardMaterial({ color: 0x102c46, roughness: 0.24, metalness: 0.68, emissive: 0x071b30, emissiveIntensity: 0.16 });
   const tankMat = new THREE.MeshStandardMaterial({ color: 0x343b3e, roughness: 0.66, metalness: 0.18 });
   const skylightMat = new THREE.MeshPhysicalMaterial({ color: 0x8ab7c5, roughness: 0.18, metalness: 0.28, clearcoat: 0.7 });
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x8d9697, roughness: 0.72, metalness: 0.18 });
+  const finMat = new THREE.MeshStandardMaterial({ color: 0x394b54, roughness: 0.48, metalness: 0.52 });
+  const portalMat = new THREE.MeshStandardMaterial({ color: 0x293b43, roughness: 0.42, metalness: 0.34 });
+  const antennaMat = new THREE.MeshStandardMaterial({ color: 0x68777d, roughness: 0.42, metalness: 0.72 });
   const dummy = new THREE.Object3D();
 
   const push = (
@@ -69,10 +77,32 @@ export function addProceduralWorldFacadeDetail(
     const colsSide = Math.min(6, Math.max(2, Math.floor((depth - 1.2) / 2.8)));
     const frontZ = depth / 2 + 0.045;
     const sideX = width / 2 + 0.045;
+
+
     const windowW = archetype === 'warehouse' ? 0.72 : 0.92;
     const windowH = archetype === 'warehouse' ? 0.55 : 1.28;
     const firstFloor = archetype === 'warehouse' ? 3.1 : 2.05;
     const floorStep = archetype === 'warehouse' ? 3.8 : 2.9;
+
+    // Architectural articulation: floor slabs, corner piers and recessed entrance portals
+    // break the repeated-box silhouette while keeping all detail instanced for low draw cost.
+    const bandCount = archetype === 'warehouse' ? 2 : Math.max(2, floors);
+    for (let band = 0; band <= bandCount; band++) {
+      const y = archetype === 'warehouse' ? 1.15 + band * Math.max(1, (height - 2.2) / bandCount) : 1.0 + band * floorStep;
+      if (y > height - 0.25) continue;
+      push(facadeBands, building, 0, y, frontZ + 0.035, width + 0.22, 0.12, 0.12);
+      push(facadeBands, building, 0, y, -frontZ - 0.035, width + 0.22, 0.12, 0.12);
+      push(facadeBands, building, sideX + 0.035, y, 0, 0.12, 0.12, depth + 0.22, Math.PI / 2);
+      push(facadeBands, building, -sideX - 0.035, y, 0, 0.12, 0.12, depth + 0.22, Math.PI / 2);
+    }
+    for (const sx of [-1, 1]) {
+      push(verticalFins, building, sx * (width / 2 - 0.18), height * 0.5, frontZ + 0.09, 0.22, height, 0.18);
+      push(verticalFins, building, sx * (width / 2 - 0.18), height * 0.5, -frontZ - 0.09, 0.22, height, 0.18);
+    }
+    if (archetype !== 'warehouse') {
+      push(entrancePortals, building, 0, 1.55, frontZ + 0.14, Math.min(2.8, width * 0.22), 3.1, 0.22);
+      push(entrancePortals, building, 0, 3.16, frontZ + 0.17, Math.min(3.2, width * 0.26), 0.18, 0.3);
+    }
 
     for (let floor = 0; floor < floors; floor++) {
       const y = firstFloor + floor * floorStep;
@@ -154,7 +184,10 @@ export function addProceduralWorldFacadeDetail(
       }
     }
 
-    // Rooftop plant, parapet and access core break up otherwise flat roof silhouettes.
+    // Rooftop plant, parapet, aerials and access core break up otherwise flat roof silhouettes.
+    push(rooftopAntennas, building, -width * 0.34, height + 1.45, depth * 0.22, 0.055, 2.1, 0.055);
+    push(rooftopAntennas, building, -width * 0.34, height + 2.5, depth * 0.22, 0.42, 0.055, 0.055);
+    push(rooftopAntennas, building, width * 0.34, height + 0.9, -depth * 0.22, 0.045, 1.0, 0.045);
     push(roofUnits, building, -width * 0.22, height + 0.38, -depth * 0.12, Math.min(3.2, width * 0.28), 0.72, Math.min(2.6, depth * 0.25));
     push(roofUnits, building, width * 0.2, height + 0.28, depth * 0.16, Math.min(2.1, width * 0.2), 0.52, Math.min(1.8, depth * 0.18));
   }
@@ -182,4 +215,8 @@ export function addProceduralWorldFacadeDetail(
   add(new THREE.BoxGeometry(1, 1, 1), solarMat, solarPanels);
   add(new THREE.CylinderGeometry(0.5, 0.5, 1, 10), tankMat, waterTanks);
   add(new THREE.BoxGeometry(1, 1, 1), skylightMat, roofSkylights);
+  add(new THREE.BoxGeometry(1, 1, 1), bandMat, facadeBands);
+  add(new THREE.BoxGeometry(1, 1, 1), finMat, verticalFins);
+  add(new THREE.BoxGeometry(1, 1, 1), portalMat, entrancePortals);
+  add(new THREE.BoxGeometry(1, 1, 1), antennaMat, rooftopAntennas);
 }
