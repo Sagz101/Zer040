@@ -767,7 +767,7 @@ export default function App() {
               levelNoPursuitCleared: prevNoPursuit,
               endingsEarned: nextEndings,
               hardModeUnlocked: prev.hardModeUnlocked || lvl === 5,
-              flipSidesUnlocked: prev.flipSidesUnlocked || lvl === 2,
+              flipSidesUnlocked: prev.flipSidesUnlocked || lvl === 1,
               notoriety: snap?.notoriety ?? prev.notoriety,
               dailyChallenge: nextDaily,
               weeklyChallenge: nextWeekly,
