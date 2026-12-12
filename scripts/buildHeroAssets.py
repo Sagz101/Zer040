@@ -229,6 +229,27 @@ def make_directorate():
     cube("Rear spoiler",(0,1.9,1.62),(1.65,0.14,0.08),NAVY,0.025,root)
     return root
 
+def airfoil_blade(name, length, root_chord, tip_chord, thickness, material, parent):
+    # Lightweight two-station airfoil mesh, with a swept tip and rounded leading edge.
+    verts=[]; faces=[]
+    stations=[(0.22,root_chord,0.0),(length,tip_chord,0.16)]
+    profile=[(-0.50,0.0),(-0.25,0.46),(0.0,0.62),(0.25,0.46),(0.50,0.0),(0.25,-0.28),(0.0,-0.36),(-0.25,-0.28)]
+    ring=len(profile)
+    for radial,chord,sweep in stations:
+        for cx,cz in profile:
+            verts.append((sweep+cx*chord,radial,cz*thickness))
+    for i in range(ring):
+        j=(i+1)%ring
+        faces.append((i,j,ring+j,ring+i))
+    faces.append(tuple(range(ring)))
+    faces.append(tuple(range(ring,ring*2)))
+    mesh=bpy.data.meshes.new(name+" airfoil")
+    mesh.from_pydata(verts,[],faces); mesh.materials.append(material); mesh.update()
+    obj=bpy.data.objects.new(name,mesh); bpy.context.collection.objects.link(obj)
+    obj.parent=parent
+    for poly in mesh.polygons: poly.use_smooth=True
+    return obj
+
 def make_gazelle():
     root=bpy.data.objects.new("SA 341 Gazelle | Malawi Police helicopter",None); bpy.context.collection.objects.link(root)
     # Main fuselage, aerodynamic nose and tapering tail boom
@@ -259,20 +280,52 @@ def make_gazelle():
         curve("Landing skid",[(side*0.82,-1.35,0.54),(side*0.82,-0.9,0.42),(side*0.82,1.5,0.42),(side*0.82,1.9,0.54)],0.055,DARK,root)
         curve("Skid support",[(side*0.55,-0.72,0.88),(side*0.82,-0.55,0.45)],0.045,DARK,root)
         curve("Skid support",[(side*0.55,0.95,0.88),(side*0.82,1.12,0.45)],0.045,DARK,root)
+    # Cross-tubes, skid wear shoes and vibration isolators for the landing gear.
+    curve("Forward skid cross tube",[(-0.82,-0.62,0.47),(0,-0.62,0.47),(0.82,-0.62,0.47)],0.045,ALLOY,root)
+    curve("Aft skid cross tube",[(-0.82,0.92,0.47),(0,0.92,0.47),(0.82,0.92,0.47)],0.045,ALLOY,root)
+    for side in (-1,1):
+        for y in (-1.22,1.55):
+            cube("Skid abrasion shoe",(side*0.82,y,0.39),(0.16,0.46,0.07),ALLOY,0.025,root)
+        curve("Cabin door upper rail",[(side*0.86,-0.48,2.12),(side*0.86,0.82,2.12)],0.025,ALLOY,root)
+        curve("Cabin door lower rail",[(side*0.86,-0.48,1.12),(side*0.86,0.82,1.12)],0.025,ALLOY,root)
+    # Windscreen framing, twin wiper arms and compact service panels.
+    for side in (-1,1):
+        curve("Cockpit windscreen frame",[(side*0.48,-2.25,1.65),(side*0.62,-2.2,2.02),(side*0.38,-1.78,2.23)],0.022,ALLOY,root)
+        curve("Windscreen wiper arm",[(side*0.08,-2.49,1.42),(side*0.34,-2.48,1.46),(side*0.55,-2.39,1.55)],0.018,DARK,root)
+        cube("Engine access panel",(side*0.72,0.72,1.26),(0.025,0.46,0.26),HELIWHITE,0.02,root)
+    # Red/green position lamps and a white tail strobe are carried by the airframe.
+    nav_red=mat("Aircraft | port navigation lamp",(0.85,0.015,0.012),0.05,0.16,emission=(1.0,0.01,0.005))
+    nav_green=mat("Aircraft | starboard navigation lamp",(0.015,0.72,0.16),0.05,0.16,emission=(0.01,0.9,0.08))
+    strobe=mat("Aircraft | tail strobe",(0.92,0.94,1.0),0.05,0.16,emission=(1.0,1.0,1.0))
+    uv("Port navigation lamp",(-0.9,0.25,1.86),(0.07,0.11,0.07),nav_red,root,16,10)
+    uv("Starboard navigation lamp",(0.9,0.25,1.86),(0.07,0.11,0.07),nav_green,root,16,10)
+    uv("Tail anti-collision strobe",(0,5.25,2.75),(0.07,0.08,0.07),strobe,root,16,10)
     # Main rotor hub and independently animated blade group
     main=bpy.data.objects.new("rotor-main",None); bpy.context.collection.objects.link(main); main.parent=root; main.location=(0,0.05,2.48)
     cyl("Main rotor mast",(0,0,0.24),0.095,0.48,DARK,"Z",main)
     cyl("Main rotor hub",(0,0,0.5),0.22,0.14,ALLOY,"Z",main)
-    for angle in (0,math.pi/2,math.pi,3*math.pi/2):
-        blade=cube("Main rotor blade",(0,0,0.65),(0.19,5.4,0.055),DARK,0.025,main)
+    # Three swept, tapered composite blades match the Gazelle's distinctive rotor head.
+    for index in range(3):
+        angle=index*math.pi*2/3
+        blade=airfoil_blade("Main rotor blade",2.72,0.31,0.13,0.075,DARK,main)
+        blade.location.z=0.65
         blade.rotation_euler[2]=angle
-        uv("Rotor blade tip",(0,2.65,0.65),(0.11,0.18,0.045),YELLOW,main,16,8)
-    # Tail rotor pivot; plane of rotation faces sideways
-    tail=bpy.data.objects.new("rotor-tail",None); bpy.context.collection.objects.link(tail); tail.parent=root; tail.location=(0.0,5.3,2.12)
-    cyl("Tail rotor hub",(0,0,0),0.11,0.24,ALLOY,"X",tail)
-    for angle in (0,math.pi/2,math.pi,3*math.pi/2):
-        blade=cube("Tail rotor blade",(0,0,0),(0.06,0.1,0.88),DARK,0.02,tail)
+        uv("Rotor blade tip",(0,2.67,0.65),(0.075,0.12,0.035),YELLOW,main,16,8)
+        grip=cube("Main rotor blade grip",(0,0.34,0.66),(0.34,0.26,0.12),ALLOY,0.035,main)
+        grip.rotation_euler[2]=angle
+    # Fenestron-style enclosed tail fan, with eleven narrow blades and a protective duct.
+    tail=bpy.data.objects.new("rotor-tail",None)
+    bpy.context.collection.objects.link(tail); tail.parent=root; tail.location=(0.0,5.3,2.12)
+    cyl("Fenestron rotor hub",(0,0,0),0.12,0.28,ALLOY,"X",tail)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.78,minor_radius=0.065,major_segments=40,minor_segments=10,location=(0,0,0))
+    duct=bpy.context.object; duct.name="Fenestron protective duct"; duct.rotation_euler[1]=math.pi/2; finish(duct,HELIBLUE,0.012); duct.parent=tail
+    for index in range(11):
+        angle=index*math.pi*2/11
+        blade=airfoil_blade("Tail rotor blade",0.69,0.15,0.075,0.045,DARK,tail)
         blade.rotation_euler[0]=angle
+    for angle in (0,math.pi*2/3,math.pi*4/3):
+        vane=cube("Fenestron stator vane",(0,0,0.52),(0.07,0.42,0.08),ALLOY,0.012,tail)
+        vane.rotation_euler[0]=angle
     # Interior visible through cabin glass
     cube("Flight deck instrument panel",(0,-1.28,1.55),(1.18,0.16,0.3),BLACK,0.04,root)
     for x in (-0.38,-0.12,0.12,0.38):
