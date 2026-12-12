@@ -73,12 +73,10 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
     if (confirmed) onVerifyPlate();
   };
   const finish = () => {
-    setOperation((current) => {
-      const secured = definition.requiresSuspect ? current : stepPoliceOperation(current, { type: 'scene-secured', civiliansSafe: true });
-      const result = completePoliceOperation(secured);
-      setDebrief(evaluatePoliceOperation(result));
-      return result;
-    });
+    const secured = definition.requiresSuspect ? operation : stepPoliceOperation(operation, { type: 'scene-secured', civiliansSafe: true });
+    const result = completePoliceOperation(secured);
+    setOperation(result);
+    setDebrief(evaluatePoliceOperation(result));
     onSecureScene();
   };
   const stageLabel: Record<PoliceOperationState['stage'], string> = {
