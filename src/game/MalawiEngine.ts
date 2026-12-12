@@ -1312,9 +1312,11 @@ export class MalawiEngine {
     const sunPosition = new THREE.Vector3();
     sunPosition.setFromSphericalCoords(1, THREE.MathUtils.degToRad(72), THREE.MathUtils.degToRad(132));
     skyUniforms['sunPosition'].value.copy(sunPosition);
+    const skyScene = new THREE.Scene();
+    skyScene.add(skyProbe);
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     pmremGenerator.compileEquirectangularShader();
-    this.environmentTarget = pmremGenerator.fromScene(skyProbe, 0.04);
+    this.environmentTarget = pmremGenerator.fromScene(skyScene, 0.04);
     this.scene.environment = this.environmentTarget.texture;
     skyProbe.geometry.dispose();
     skyProbe.material.dispose();
