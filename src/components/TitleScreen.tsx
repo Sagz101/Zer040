@@ -260,6 +260,7 @@ export function TitleScreen({
           {/* Focused Action Rail */}
           <div className="flex flex-col gap-2 max-w-sm">
             <button
+              data-testid="career-start-button"
               onClick={onStart}
               className="group flex items-center justify-between gap-3 rounded-md bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-[#0b1215] px-5 py-3.5 min-h-[54px] font-display text-sm sm:text-base font-bold uppercase tracking-wider shadow-[0_12px_30px_rgba(245,158,11,0.28)] transition cursor-pointer"
             >
