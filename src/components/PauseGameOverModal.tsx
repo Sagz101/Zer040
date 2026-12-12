@@ -175,6 +175,7 @@ export function PauseGameOverModal({
                 <div className="text-right">
                   <span className="font-display text-3xl font-bold text-amber-300">{debrief.grade}</span>
                   <p className="text-[10px] font-mono-tabular text-stone-400">{debrief.score}/100</p>
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-amber-200">{debrief.award === 'none' ? (language === 'en' ? 'No medal' : 'Palibe mendulo') : debrief.award}</p>
                 </div>
               </div>
               <div className="mt-3 space-y-2">
@@ -191,6 +192,17 @@ export function PauseGameOverModal({
                 ))}
               </div>
               <p className="mt-3 text-[10px] leading-relaxed text-stone-400">{language === 'en' ? debrief.summaryEn : debrief.summaryNy}</p>
+              {details?.vehicleComponents && (
+                <div className="mt-3 border-t border-white/10 pt-3">
+                  <p className="mb-2 text-[10px] uppercase tracking-wider text-stone-400">{language === 'en' ? 'Vehicle systems condition' : 'Mmene zigawo za galimoto zilili'}</p>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    {([['body', 'Bodywork'], ['engine', 'Engine'], ['tyres', 'Tyres'], ['brakes', 'Brakes'], ['suspension', 'Suspension'], ['lights', 'Lights']] as const).map(([key, label]) => {
+                      const value = Math.max(0, Math.min(100, details.vehicleComponents?.[key] ?? 100));
+                      return <div key={key}><div className="mb-1 flex justify-between text-[10px] text-stone-300"><span>{label}</span><span>{Math.round(value)}%</span></div><div className="h-1 overflow-hidden rounded bg-white/10"><div className="h-full bg-teal-400" style={{ width: value + '%' }} /></div></div>;
+                    })}
+                  </div>
+                </div>
+              )}
             </section>
           )}
 

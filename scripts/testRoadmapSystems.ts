@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {buildSearchAssignments,getCareerMissionAvailability,evaluateFlightChecklist} from '../src/game/roadmapSystems';
+import {getDispatchMessage,getEnvironmentalCue} from '../src/game/dispatchSystem';
+import {validatePlayerMotion,validateOutcomeAuthority,computeServerReward} from '../src/net/authoritativeRules';
+
+const units=[{id:'patrol-1',role:'ground-patrol' as const,x:0,z:0},{id:'air-1',role:'aerial-spotter' as const,x:0,z:0},{id:'intercept-1',role:'interceptor' as const,x:0,z:0}];
+const search=buildSearchAssignments({x:10,z:20,confidence:80,observedAt:1000},units,5000);
+assert.equal(search.length,3);assert.equal(search[0].role,'aerial-spotter');assert.ok(search.every(a=>Number.isFinite(a.targetX)&&a.priority>=1&&a.priority<=100));
+assert.ok(buildSearchAssignments({x:0,z:0,confidence:0,observedAt:0},units,999999).every(a=>Math.abs(a.targetX)<300&&Math.abs(a.targetZ)<300));
+const locked=getCareerMissionAvailability([],1);assert.equal(locked[0].unlocked,true);assert.equal(locked[1].unlocked,false);
+const unlocked=getCareerMissionAvailability(['market-ledger','m1-intercept','north-courier'],4);assert.equal(unlocked[3].unlocked,true);
+const departure=evaluateFlightChecklist({aircraft:'dornier228',completed:['preflight','fuel','controls','runway'],airborne:false,gearDown:true,flapsSet:true,fuelPct:80,airspeedMs:0},'departure');assert.equal(departure.ready,true);
+const landing=evaluateFlightChecklist({aircraft:'dornier228',completed:['approach','landing'],airborne:true,gearDown:false,flapsSet:false,fuelPct:20,airspeedMs:45},'landing');assert.equal(landing.ready,false);assert.equal(landing.warnings.length,2);
+assert.equal(getDispatchMessage('visual-lost').priority,'urgent');assert.ok(getEnvironmentalCue({weather:'rain',district:'market',night:true}).length>=3);
+const previous={x:0,y:0,z:0,heading:0,speed:20,steer:0,health:100};
+assert.equal(validatePlayerMotion({x:1,z:0},previous).accepted,true);
+assert.equal(validatePlayerMotion({x:100,z:0},previous).accepted,false);
+assert.equal(validatePlayerMotion({x:Number.NaN},previous).accepted,false);
+assert.equal(validateOutcomeAuthority('police','victory','law'),true);assert.equal(validateOutcomeAuthority('driver','victory','law'),false);assert.equal(validateOutcomeAuthority('driverPilot','failed','law'),true);
+assert.equal(computeServerReward('victory','coopEscape'),60000);assert.equal(computeServerReward('failed','coopEscape'),0);
+console.log('[OK] Roadmap systems and multiplayer validation rules verified');
