@@ -44,6 +44,7 @@ import {
 } from '../src/game/worldData';
 import { CareerLevelId } from '../src/types/game';
 import { isFlipSidesUnlocked } from '../src/game/roleProgression';
+import { canVehicleProceed, createSignalController, evaluateRoundaboutEntry, getSignalAspects, stepSignalController, STANDARD_SIGNAL_PLAN } from '../src/game/trafficSignalControl';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 
 function installMemoryLocalStorage() {
@@ -109,6 +110,27 @@ function testPoliceCareerOperations(): void {
   const failed = stepPoliceOperation(timed, { type: 'abandon' });
   assert.equal(failed.result, 'failed');
   assert.equal(stepPoliceOperation(failed, { type: 'accept' }), failed, 'Terminal operations must be immutable');
+}
+
+
+function testTrafficSignalAndRoundaboutRules(): void {
+  let signal = createSignalController();
+  assert.deepEqual(getSignalAspects(signal), { north: 'green', south: 'green', east: 'red', west: 'red' });
+  assert.equal(canVehicleProceed(STANDARD_SIGNAL_PLAN[0], 'north', 'through'), true);
+  assert.equal(canVehicleProceed(STANDARD_SIGNAL_PLAN[0], 'east', 'through'), false);
+  signal = stepSignalController(signal, 24);
+  assert.equal(STANDARD_SIGNAL_PLAN[signal.phaseIndex].id, 'all-red', 'Conflicting signal groups require an all-red clearance');
+  assert.deepEqual(getSignalAspects(signal), { north: 'red', south: 'red', east: 'red', west: 'red' });
+  signal = stepSignalController(signal, 2);
+  assert.deepEqual(getSignalAspects(signal), { north: 'red', south: 'red', east: 'green', west: 'green' });
+  const fullCycle = stepSignalController(createSignalController(), 76);
+  assert.equal(fullCycle.cycleCount, 1, 'Signal controller must wrap deterministically after a full cycle');
+  assert.equal(stepSignalController(signal, Number.NaN), signal, 'Invalid signal timestep must be a no-op');
+
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 2, nearestCirculatingGapSec: 2.1, entryConflictOccupied: false }).mustYield, true);
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 1, nearestCirculatingGapSec: 4.2, entryConflictOccupied: false }).mayEnter, true);
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 0, nearestCirculatingGapSec: null, entryConflictOccupied: true }).reason, 'conflict-occupied');
+  assert.equal(evaluateRoundaboutEntry({ circulatingVehicleCount: 0, nearestCirculatingGapSec: null, entryConflictOccupied: false, emergencyVehicleApproaching: true }).reason, 'emergency-priority');
 }
 
 function testLawEnforcementRoleUnlock(): void {
@@ -474,6 +496,7 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testTrafficSignalAndRoundaboutRules();
 testPoliceCareerOperations();
 testLawEnforcementRoleUnlock();
 testStoryAndEndings();
