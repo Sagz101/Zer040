@@ -1031,10 +1031,20 @@ export function Minimap({
 
   return (
     <div
+      data-testid="tactical-map-panel"
       className={`relative rounded-xl border border-white/15 bg-[#0c1317]/88 shadow-xl ${
-        compact ? 'p-1' : 'p-1.5'
+        compact ? 'p-1.5' : 'p-1.5'
       }`}
     >
+      {compact && (
+        <div className="mb-1 flex items-center justify-between gap-3 px-1">
+          <span className="font-mono-tabular text-[8px] font-black tracking-[.16em] text-slate-200">TACTICAL MAP</span>
+          <span className="flex items-center gap-1 font-mono-tabular text-[8px] font-bold tracking-wider text-emerald-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_7px_rgba(52,211,153,.8)]" />
+            LIVE
+          </span>
+        </div>
+      )}
       <div className="relative overflow-hidden rounded-lg">
         <canvas
           ref={canvasRef}
@@ -1099,6 +1109,12 @@ export function Minimap({
           </span>
         )}
       </div>
+      {compact && (
+        <div className="mt-1 flex items-center justify-between gap-2 px-1 font-mono-tabular text-[8px] tracking-wide text-slate-400">
+          <span>100 m GRID</span>
+          <span>{isAir ? 'AIR VIEW' : 'ROAD VIEW'}</span>
+        </div>
+      )}
       {showSuspicionRing && !compact && (
         <div
           data-testid="minimap-suspicion-readout"
