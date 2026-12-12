@@ -140,6 +140,35 @@ function addChisambaControlTower(parent: THREE.Group): void {
   parent.add(g);
 }
 
+
+function addCapitalPedestrianOverpass(parent: THREE.Group): void {
+  const g = new THREE.Group();
+  g.name = 'capital-centre-pedestrian-overpass';
+  const concrete = material(0x9da6a6, 0.84);
+  const steel = material(0x354b56, 0.44, 0.7);
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x79a9b7, roughness: 0.18, metalness: 0.26, clearcoat: 0.7, transparent: true, opacity: 0.72 });
+  // Elevated deck clears the boulevard and keeps its columns beyond the carriageway edges.
+  box(g, [31, 0.72, 3.4], [0, 6.2, 0], concrete);
+  box(g, [30.6, 0.18, 0.16], [0, 6.68, -1.55], steel);
+  box(g, [30.6, 0.18, 0.16], [0, 6.68, 1.55], steel);
+  box(g, [30.4, 0.95, 0.08], [0, 7.05, -1.62], glass);
+  box(g, [30.4, 0.95, 0.08], [0, 7.05, 1.62], glass);
+  for (const x of [-14.6, 14.6]) {
+    box(g, [0.8, 5.8, 1.0], [x, 2.9, 0], steel);
+    // Sloping stair flights are kept outside the 22m boulevard footprint.
+    const stair = box(g, [5.8, 0.34, 1.8], [x + (x > 0 ? 2.5 : -2.5), 3.15, 0], concrete);
+    stair.rotation.z = x > 0 ? -0.52 : 0.52;
+    box(g, [0.12, 2.1, 1.65], [x + (x > 0 ? 2.6 : -2.6), 4.15, 0], steel).rotation.z = x > 0 ? -0.52 : 0.52;
+  }
+  // Slim canopy ribs create a readable silhouette from the driving camera.
+  for (let x = -13; x <= 13; x += 4.3) {
+    box(g, [0.12, 0.7, 3.65], [x, 7.55, 0], steel);
+  }
+  box(g, [29, 0.16, 3.8], [0, 7.92, 0], steel);
+  g.position.set(0, 0, 148);
+  parent.add(g);
+}
+
 /** Adds authored skyline landmarks and a high-clearance gateway gantry. */
 export function addDistrictWorldLandmarks(parent: THREE.Group): void {
   const group = new THREE.Group();
@@ -150,5 +179,6 @@ export function addDistrictWorldLandmarks(parent: THREE.Group): void {
   addEastbankWaterfrontPavilion(group);
   addNorthernGatewayCanopy(group);
   addChisambaControlTower(group);
+  addCapitalPedestrianOverpass(group);
   parent.add(group);
 }
