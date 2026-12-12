@@ -89,6 +89,7 @@ import { GraphicsDiagnosticsSnapshot, SettingsModal } from './components/Setting
 import { ChallengeLeaderboardModal } from './components/ChallengeLeaderboardModal';
 import { PhotoModeBar } from './components/PhotoModeBar';
 import { Police990Operations } from './components/Police990Operations';
+import { LandingProcedureHUD } from './components/LandingProcedureHUD';
 
 interface RunMetricsPayload {
   elapsedSec: number;
@@ -2011,6 +2012,8 @@ export default function App() {
           onDismissStarterHint={dismissStarterHint}
         />
       )}
+
+      {screen === 'playing' && telemetry && <LandingProcedureHUD telemetry={telemetry} language={language} />}
 
       {screen === 'playing' && telemetry?.playerRole === 'police' && (
         <Police990Operations
