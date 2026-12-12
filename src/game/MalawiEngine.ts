@@ -10,6 +10,7 @@ import {
   WebGpuTrialReport,
 } from './renderPipeline';
 import { VFXSystem } from './vfxSystem';
+import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from './vehicleDamage';
 import {
   AIRCRAFT_GLB_SPECS,
   createBaseAircraftRig,
@@ -689,6 +690,7 @@ export class MalawiEngine {
   private playerPitch = 0;
   private prevPlayerPitch = 0;
   private playerHealth = 100;
+  private vehicleDamage = createVehicleDamageState();
   private cargoIntegrity = 100;
   private steerSmoothed = 0;
   private smoothedCamHeading = 0;
@@ -6495,6 +6497,7 @@ export class MalawiEngine {
     this.prevPlayerPitch = 0;
     this.vfx?.clearSkidMarks();
     this.playerHealth = 100;
+    this.vehicleDamage = createVehicleDamageState();
     this.cargoIntegrity = 100;
     this.steerSmoothed = 0;
     this.walkAnimPhase = 0;
@@ -7500,6 +7503,10 @@ export class MalawiEngine {
       bestRingCombo: this.ringBestCombo,
       fineDiscountPct,
       winnerFaction: 'law',
+      playerRole: this.playerRole,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      offenceCount: this.offences.length,
       cleanStopBonus: cleanBonus,
       directorateScore: this.directorateScore,
       captureMethod,
@@ -8057,6 +8064,10 @@ export class MalawiEngine {
           repeatCapFactor: 1,
           totalCashReward,
           damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
           evidenceVerified:
             this.hasDeliveryReceipt &&
             this.receiptSubmitted &&
@@ -8451,6 +8462,10 @@ export class MalawiEngine {
       bestRingCombo: this.ringBestCombo,
       fineDiscountPct,
       winnerFaction: this.playerRole === 'driver' ? 'law' : 'driver',
+      playerRole: this.playerRole,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      offenceCount: this.offences.length,
       directorateScore: this.playerRole === 'directorate' ? this.directorateScore : undefined,
       styleScore: styleFinal.styleScore,
       styleCashBonus: 0,
@@ -10181,8 +10196,9 @@ export class MalawiEngine {
     );
     const upgradeMult = (1 + this.ringSpeedUpgradePct / 100) * mult.topSpeedMult;
     const healthRatio = this.playerHealth / 100;
-    const damageSpeedFactor = THREE.MathUtils.clamp(0.68 + 0.32 * healthRatio, 0.68, 1.0);
-    const damageAccelFactor = THREE.MathUtils.clamp(0.58 + 0.42 * healthRatio, 0.58, 1.0);
+    const damageMods = getVehicleDamageModifiers(this.vehicleDamage);
+    const damageSpeedFactor = THREE.MathUtils.clamp(0.68 + 0.32 * healthRatio, 0.68, 1.0) * damageMods.enginePower;
+    const damageAccelFactor = THREE.MathUtils.clamp(0.58 + 0.42 * healthRatio, 0.58, 1.0) * damageMods.enginePower;
     let maxSpeed =
       (hoverRig
         ? 45
@@ -10220,7 +10236,7 @@ export class MalawiEngine {
       this.playerSpeed = THREE.MathUtils.damp(
         this.playerSpeed,
         0,
-        (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult,
+        (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower,
         dt,
       );
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.2;
@@ -10232,7 +10248,7 @@ export class MalawiEngine {
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 0.5;
     } else if (accelInput < 0) {
       if (this.playerSpeed > 1) {
-        this.playerSpeed = Math.max(0, this.playerSpeed - 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * dt);
+        this.playerSpeed = Math.max(0, this.playerSpeed - 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * dt);
         if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.0;
       } else {
         this.playerSpeed = Math.max(hoverRig ? -14 : -10, this.playerSpeed - 12 * dt);
@@ -10250,12 +10266,12 @@ export class MalawiEngine {
     // Boost trade-off: harder to steer while boosting, especially on gravel & tight bends!
     const boostSteerFactor = this.boosting ? (hoverRig ? 0.68 : surface === 'gravel' ? 0.25 : 0.42) : 1.0;
     const gripSteerFactor = this.reducedGripTimer > 0 ? (this.assistSettings.steeringAssist ? 0.78 : 0.56) : 1.0;
-    const damageSteerFactor = this.steeringDamaged ? (this.assistSettings.steeringAssist ? 0.84 : 0.68) : 1.0;
+    const damageSteerFactor = (this.steeringDamaged ? (this.assistSettings.steeringAssist ? 0.84 : 0.68) : 1.0) * damageMods.steeringControl;
     const surfaceGripMult =
       (surface === 'gravel'
         ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0)
         : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
-      (carSpec ? carSpec.steerMult : 1.0);
+      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip;
     const steerRate =
       (hoverRig ? 2.65 : isTruck ? 1.65 : 2.15) *
       (hoverRig ? 1.0 : this.weather === 'rain' ? 0.85 : 1.0) *
@@ -10579,7 +10595,7 @@ export class MalawiEngine {
           if (milestone >= 3 && milestone > this.lastRepairRingMilestone) {
             this.lastRepairRingMilestone = milestone;
             const prevHp = Math.round(this.playerHealth);
-            this.playerHealth = Math.min(100, this.playerHealth + 15);
+            this.repairVehicle(15);
             const gained = Math.max(0, Math.round(this.playerHealth) - prevHp);
             this.ringMilestoneBanner = gained > 0 ? `Vehicle Repaired +${gained}%` : 'Vehicle Repaired (100%)';
             this.ringMilestoneBannerTimer = 3.2;
@@ -10634,7 +10650,7 @@ export class MalawiEngine {
               this.courierMasteryAwarded = true;
               this.cash += 15000;
               this.boostCharge = 100;
-              this.playerHealth = Math.min(100, this.playerHealth + 25);
+              this.repairVehicle(25);
               this.ringMilestoneBanner = 'Courier Mastery · +MK 15,000 + Full Boost';
               this.ringMilestoneBannerTimer = 4.0;
               soundEngine.playShieldGain();
@@ -11623,6 +11639,10 @@ export class MalawiEngine {
         repeatCapFactor,
         totalCashReward,
         damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
         evidenceVerified,
         shieldAbsorbedAirHit: this.shieldAbsorbedAirHit,
         heavyCollisionAfterLanding: this.heavyCollisionAfterLanding,
@@ -13247,6 +13267,10 @@ export class MalawiEngine {
           repeatCapFactor,
           totalCashReward,
           damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
           styleScore: styleFinal.styleScore,
           styleCashBonus: styleFinal.styleCashBonus,
           nearMissCount: styleFinal.nearMissCount,
@@ -13542,6 +13566,10 @@ export class MalawiEngine {
       repeatCapFactor: 1,
       totalCashReward,
       damageTaken: 100 - this.playerHealth,
+      vehicleConditionPct: Math.round(this.playerHealth),
+      vehicleComponents: { ...this.vehicleDamage },
+      enemyHits: this.enemyAirHitCount,
+      offenceCount: this.offences.length,
       evidenceVerified,
       styleScore: styleFinal.styleScore,
       styleCashBonus: styleFinal.styleCashBonus,
@@ -14653,9 +14681,17 @@ export class MalawiEngine {
     }
   }
 
+  private repairVehicle(amount: number): void {
+    this.playerHealth = Math.min(100, this.playerHealth + amount);
+    this.vehicleDamage = repairVehicleComponents(this.vehicleDamage, amount);
+  }
+
   private applyDamage(amount: number): void {
     const prevHp = this.playerHealth;
     this.playerHealth = Math.max(0, this.playerHealth - amount);
+    if (!isAirVehicleMode(this.vehicleMode)) {
+      this.vehicleDamage = applyVehicleComponentDamage(this.vehicleDamage, amount, 'front');
+    }
     this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.65);
     soundEngine.playChime('crash');
     if (prevHp > 25 && this.playerHealth > 0 && this.playerHealth <= 25) {
