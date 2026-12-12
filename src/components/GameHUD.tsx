@@ -30,6 +30,8 @@ import {
   Radio,
   Rocket,
   ShieldAlert,
+  Smartphone,
+  RadioTower,
   Trophy,
   Users,
   X,
@@ -378,6 +380,9 @@ export function GameHUD({
   const [hasDrivenOnce, setHasDrivenOnce] = useState(false);
   const [sitePickerExpanded, setSitePickerExpanded] = useState(true);
   const [mapExpanded, setMapExpanded] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [phoneTab, setPhoneTab] = useState<'missions' | 'map' | 'radio' | 'contacts'>('missions');
+  const [radialOpen, setRadialOpen] = useState(false);
 
   const joyPointerIdRef = useRef<number | null>(null);
   const joyElRef = useRef<HTMLDivElement | null>(null);
@@ -1662,11 +1667,43 @@ export function GameHUD({
           <span>{speeding ? 'SPEED LIMIT EXCEEDED' : telemetry.stallWarning ? 'STALL WARNING' : telemetry.descentRateWarning ? 'DESCENT RATE WARNING' : telemetry.policeAwareness === 'alerted' ? 'POLICE SEARCH ACTIVE' : telemetry.landingCallout === 'flareNow' ? 'FLARE — LANDING' : 'FLIGHT / LANDING ALERT'}</span>
         </div>
       )}
+      {!minimalHud && telemetry.pursuitLevel > 0 && (
+        <div key={telemetry.pursuitLevel} className="z40-wanted-stars" aria-label={`Wanted level ${telemetry.pursuitLevel}`}>
+          {Array.from({length:Math.min(5,telemetry.pursuitLevel)},(_,i)=><span key={i}>★</span>)}
+        </div>
+      )}
+      <div className="z40-mobile-device-dock pointer-events-auto">
+        <button type="button" onClick={() => {setPhoneOpen((v)=>!v);setRadialOpen(false);}} aria-label="Open in-game phone" title="Phone" className="z40-device-button"><Smartphone/><span>PHONE</span></button>
+        <button type="button" onClick={() => {setRadialOpen((v)=>!v);setPhoneOpen(false);}} aria-label="Open radio quick-select wheel" title="Radio wheel" className="z40-device-button z40-radio-button"><RadioTower/><span>RADIO</span></button>
+      </div>
+      {phoneOpen && (
+        <section className="z40-phone-shell pointer-events-auto" aria-label="In-game smartphone">
+          <div className="z40-phone-top"><span className="z40-phone-camera" /><span>ZERO40 MOBILE</span><button type="button" onClick={()=>setPhoneOpen(false)} aria-label="Close phone"><X/></button></div>
+          <div className="z40-phone-screen">
+            <div className="z40-phone-clock">{interfaceClock}<small>FIELD NETWORK · MALAWI</small></div>
+            <div className="z40-phone-tabs">
+              {(['missions','map','radio','contacts'] as const).map(tab=><button key={tab} type="button" data-active={phoneTab===tab} onClick={()=>setPhoneTab(tab)}>{tab.toUpperCase()}</button>)}
+            </div>
+            {phoneTab==='missions' && <div className="z40-phone-content"><span className="z40-phone-label">CURRENT ASSIGNMENT</span><strong>{getPrimaryObjectiveLine()}</strong><p>{zoneName}</p><button type="button" onClick={()=>{setPhoneOpen(false);setMapExpanded(true);}}>OPEN GPS <Compass/></button></div>}
+            {phoneTab==='map' && <div className="z40-phone-content"><span className="z40-phone-label">SATELLITE NAVIGATION</span><strong>{zoneName}</strong><p>Live route, road network and operational landmarks.</p><button type="button" onClick={()=>{setPhoneOpen(false);setMapExpanded(true);}}>EXPAND MAP <Compass/></button></div>}
+            {phoneTab==='radio' && <div className="z40-phone-content"><span className="z40-phone-label">RADIO QUICK MESSAGES</span>{quickChatOrder.slice(0,5).map(k=><button key={k} type="button" onClick={()=>{onSendQuickChat(k);setPhoneOpen(false);}}>{QUICK_CHAT_LABELS[k][language]}</button>)}</div>}
+            {phoneTab==='contacts' && <div className="z40-phone-content"><span className="z40-phone-label">RECENT RADIO TRAFFIC</span>{recentChats.length ? recentChats.map(msg=><p key={msg.id}><b>{msg.senderName}</b><br/>{QUICK_CHAT_LABELS[msg.key][language]}</p>) : <p>No recent contacts. Radio traffic will appear here during operations.</p>}</div>}
+          </div>
+          <div className="z40-phone-home" />
+        </section>
+      )}
+      {radialOpen && (
+        <div className="z40-radio-wheel pointer-events-auto" role="dialog" aria-label="Radio quick-select">
+          <div className="z40-radio-wheel-core"><RadioTower/><span>RADIO</span><small>SELECT</small></div>
+          {quickChatOrder.slice(0,8).map((k,i)=>{const angle=i*45;return <button key={k} type="button" className="z40-radial-option" style={{transform:`rotate(${angle}deg) translateY(-112px) rotate(-${angle}deg)`}} onClick={()=>{onSendQuickChat(k);setRadialOpen(false);}}>{QUICK_CHAT_LABELS[k][language]}</button>;})}
+          <button type="button" className="z40-wheel-close" onClick={()=>setRadialOpen(false)} aria-label="Close radio wheel"><X/></button>
+        </div>
+      )}
       {/* TOP BAR (<= 15% vertical height, center runway & road completely clear) */}
       <div className="relative flex items-start justify-between gap-1.5 sm:gap-2">
         {/* UPPER-LEFT: Compact Minimap + Left-Edge Escape/Awareness Chips + Role Actions + Instruments + Co-op */}
         {!minimalHud ? (
-        <div data-hud-element="minimap" className="flex flex-col items-start gap-1 shrink-0 pointer-events-auto">
+        <div data-hud-element="minimap" data-ui-dock="navigation" className="flex flex-col items-start gap-1 shrink-0 pointer-events-auto">
           <Minimap
             compact
             showTouchControls={showTouchControls}
@@ -1676,6 +1713,11 @@ export function GameHUD({
             onPingMap={telemetry.isCoopMode ? onPingMap : undefined}
             onToggleExpanded={() => setMapExpanded((value) => !value)}
           />
+          <div className="z40-vitals-strip" aria-label="Player status">
+            <div className="z40-vital"><span>HEALTH</span><div><i className={telemetry.health <= 35 ? 'critical' : ''} style={{width:`${Math.max(0,Math.min(100,telemetry.health))}%`}} /></div></div>
+            <div className="z40-vital"><span>BOOST</span><div><i className="boost" style={{width:`${Math.max(0,Math.min(100,telemetry.boostCharge))}%`}} /></div></div>
+            {telemetry.pursuitLevel > 0 && <div className="z40-wanted-mini" aria-label={`Wanted level ${telemetry.pursuitLevel}`}>{Array.from({length:Math.min(5,telemetry.pursuitLevel)},(_,i)=><span key={i}>★</span>)}</div>}
+          </div>
           {mapExpanded && (
             <div data-hud-element="expanded-map" className="z40-expanded-map pointer-events-auto">
               <div className="z40-expanded-map-heading">
