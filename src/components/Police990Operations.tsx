@@ -14,7 +14,7 @@ import {
 interface Props {
   telemetry: TelemetrySnapshot;
   language: 'en' | 'ny';
-  onDispatch: () => void;
+  onDispatch: (operationTitle: string) => void;
   onVerifyPlate: () => void;
   onOrderStop: () => void;
   onSecureScene: () => void;
@@ -26,6 +26,10 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
   const [debrief, setDebrief] = useState<ReturnType<typeof evaluatePoliceOperation> | null>(null);
   const previousRunTime = useRef(telemetry.runElapsedSec);
   const definition = getPoliceOperation(operationId);
+  const objectivePoint = operationId === 'road-collision' ? { x: 0, z: 175 } : { x: 0, z: 420 };
+  const objectiveDistance = definition.requiresSuspect
+    ? telemetry.suspectDistM
+    : Math.hypot(telemetry.playerX - objectivePoint.x, telemetry.playerZ - objectivePoint.z);
   const ny = language === 'ny';
 
   useEffect(() => {
@@ -37,10 +41,11 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
   }, [telemetry.runElapsedSec, operation.stage]);
 
   useEffect(() => {
-    if ((operation.stage === 'dispatched' || operation.stage === 'en-route') && telemetry.suspectDistM !== null && telemetry.suspectDistM <= 35) {
-      setOperation((current) => stepPoliceOperation(current, { type: 'arrive', distanceM: telemetry.suspectDistM ?? 999 }));
+    if (operation.stage !== 'dispatched' && operation.stage !== 'en-route') return;
+    if (objectiveDistance !== null && objectiveDistance <= 35) {
+      setOperation((current) => stepPoliceOperation(current, { type: 'arrive', distanceM: objectiveDistance ?? 999 }));
     }
-  }, [telemetry.suspectDistM, operation.stage]);
+  }, [objectiveDistance, operation.stage]);
 
   useEffect(() => {
     if (operation.stage !== 'on-scene') return;
@@ -60,7 +65,7 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
   };
   const accept = () => {
     setOperation((current) => stepPoliceOperation(current, { type: 'accept' }));
-    onDispatch();
+    onDispatch(definition.title);
   };
   const verify = () => {
     const confirmed = telemetry.scanTargetIsSuspect && telemetry.scanProgressPct >= 35;
@@ -101,12 +106,12 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
         <div className="rounded-lg border border-white/10 bg-black/25 p-2.5">
           <div className="mb-1 text-[9px] font-bold tracking-[.18em] text-slate-400">ACTIVE OBJECTIVE</div>
           <div className="text-xs text-white">{definition.objective}</div>
-          <div className="mt-2 flex justify-between text-[10px] text-slate-400"><span>Suspect range</span><span className="font-mono text-slate-200">{telemetry.suspectDistM === null ? 'NO CONTACT' : `${Math.round(telemetry.suspectDistM)} m`}</span></div>
+          <div className="mt-2 flex justify-between text-[10px] text-slate-400"><span>Suspect range</span><span className="font-mono text-slate-200">{objectiveDistance === null ? 'NO CONTACT' : `${Math.round(objectiveDistance)} m`}</span></div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${Math.min(100, (operation.elapsedSec / definition.targetTimeSec) * 100)}%` }}/></div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {operation.stage === 'available' && <button type="button" className={buttonClass} onClick={accept}>ACCEPT DISPATCH</button>}
-          {(operation.stage === 'dispatched' || operation.stage === 'en-route') && <button type="button" className={buttonClass} onClick={onDispatch}>REQUEST SUSPECT STOP</button>}
+          {(operation.stage === 'dispatched' || operation.stage === 'en-route') && definition.requiresSuspect && <button type="button" className={buttonClass} onClick={onOrderStop}>REQUEST SUSPECT STOP</button>}
           {operation.stage === 'on-scene' && definition.requiresSuspect && !operation.plateVerified && <button type="button" className={buttonClass} onClick={verify}>VERIFY REGISTRATION</button>}
           {operation.stage === 'on-scene' && definition.requiresSuspect && operation.plateVerified && !operation.suspectStopped && <button type="button" className={buttonClass} onClick={onOrderStop}>ORDER SAFE STOP</button>}
           {operation.stage === 'on-scene' && (!definition.requiresSuspect || operation.suspectStopped) && <button type="button" className={buttonClass} onClick={finish}>SECURE / COMPLETE</button>}
