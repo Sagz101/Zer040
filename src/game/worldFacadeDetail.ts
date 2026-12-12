@@ -29,6 +29,17 @@ export function addProceduralWorldFacadeDetail(
   const roofUnits: THREE.Matrix4[] = [];
   const awnings: THREE.Matrix4[] = [];
   const shopSigns: THREE.Matrix4[] = [];
+  const balconySlabs: THREE.Matrix4[] = [];
+  const balconyRails: THREE.Matrix4[] = [];
+  const acUnits: THREE.Matrix4[] = [];
+  const solarPanels: THREE.Matrix4[] = [];
+  const waterTanks: THREE.Matrix4[] = [];
+  const roofSkylights: THREE.Matrix4[] = [];
+  const balconyMat = new THREE.MeshStandardMaterial({ color: 0x66757c, roughness: 0.62, metalness: 0.42 });
+  const acMat = new THREE.MeshStandardMaterial({ color: 0xd8dedf, roughness: 0.48, metalness: 0.24 });
+  const solarMat = new THREE.MeshStandardMaterial({ color: 0x102c46, roughness: 0.24, metalness: 0.68, emissive: 0x071b30, emissiveIntensity: 0.16 });
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0x343b3e, roughness: 0.66, metalness: 0.18 });
+  const skylightMat = new THREE.MeshPhysicalMaterial({ color: 0x8ab7c5, roughness: 0.18, metalness: 0.28, clearcoat: 0.7 });
   const dummy = new THREE.Object3D();
 
   const push = (
@@ -105,6 +116,44 @@ export function addProceduralWorldFacadeDetail(
       }
     }
 
+    // Mid-rise and mixed-use blocks gain balconies and visible external services.
+    if (archetype === 'midrise' || archetype === 'urbanBlock') {
+      const balconyCount = Math.max(1, Math.floor(colsFront / 2));
+      for (let floor = 1; floor < floors; floor += 2) {
+        const y = firstFloor + floor * floorStep;
+        for (let col = 0; col < balconyCount; col++) {
+          const x = -width * 0.34 + col * (width * 0.68 / Math.max(1, balconyCount - 1));
+          if ((Math.round(building.x * 3 + building.z * 5 + floor * 7 + col) & 1) !== 0) continue;
+          push(balconySlabs, building, x, y - 0.66, frontZ + 0.48, 1.42, 0.13, 0.82);
+          push(balconyRails, building, x, y - 0.12, frontZ + 0.83, 1.42, 0.82, 0.075);
+          push(balconyRails, building, x - 0.68, y - 0.12, frontZ + 0.48, 0.075, 0.82, 0.7);
+          push(balconyRails, building, x + 0.68, y - 0.12, frontZ + 0.48, 0.075, 0.82, 0.7);
+        }
+      }
+      if (height > 8) {
+        for (let floor = 0; floor < floors; floor += 2) {
+          const y = firstFloor + floor * floorStep - 0.15;
+          const side = floor % 2 === 0 ? 1 : -1;
+          push(acUnits, building, side * (width / 2 + 0.18), y, -depth * 0.22, 0.72, 0.46, 0.62, Math.PI / 2);
+        }
+      }
+    }
+
+    // Solar arrays and water storage reflect common rooftop infrastructure in Malawi's urban districts.
+    const panelCount = archetype === 'warehouse' ? 4 : archetype === 'skyscraper' ? 2 : 2;
+    for (let panel = 0; panel < panelCount; panel++) {
+      const px = (panel - (panelCount - 1) / 2) * Math.min(2.25, width / (panelCount + 1));
+      push(solarPanels, building, px, height + 0.82, -depth * 0.18, 1.72, 0.11, 1.05, -0.16);
+    }
+    if (archetype === 'urbanBlock' || archetype === 'midrise') {
+      push(waterTanks, building, width * 0.27, height + 0.82, depth * 0.24, 1.12, 1.32, 1.12);
+    }
+    if (archetype === 'warehouse') {
+      for (const offset of [-0.28, 0, 0.28]) {
+        push(roofSkylights, building, width * offset, height + 0.18, 0, Math.min(2.8, width * 0.2), 0.18, depth * 0.56);
+      }
+    }
+
     // Rooftop plant, parapet and access core break up otherwise flat roof silhouettes.
     push(roofUnits, building, -width * 0.22, height + 0.38, -depth * 0.12, Math.min(3.2, width * 0.28), 0.72, Math.min(2.6, depth * 0.25));
     push(roofUnits, building, width * 0.2, height + 0.28, depth * 0.16, Math.min(2.1, width * 0.2), 0.52, Math.min(1.8, depth * 0.18));
@@ -127,4 +176,10 @@ export function addProceduralWorldFacadeDetail(
   add(new THREE.BoxGeometry(1, 1, 1), roof, roofUnits);
   add(new THREE.BoxGeometry(1, 1, 1), awning, awnings);
   add(new THREE.BoxGeometry(1, 1, 1), sign, shopSigns);
+  add(new THREE.BoxGeometry(1, 1, 1), balconyMat, balconySlabs);
+  add(new THREE.BoxGeometry(1, 1, 1), balconyMat, balconyRails);
+  add(new THREE.BoxGeometry(1, 1, 1), acMat, acUnits);
+  add(new THREE.BoxGeometry(1, 1, 1), solarMat, solarPanels);
+  add(new THREE.CylinderGeometry(0.5, 0.5, 1, 10), tankMat, waterTanks);
+  add(new THREE.BoxGeometry(1, 1, 1), skylightMat, roofSkylights);
 }

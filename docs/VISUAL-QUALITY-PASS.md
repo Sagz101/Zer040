@@ -145,3 +145,14 @@ The signal heads are currently visual fixtures rather than a simulated traffic-c
 - The detail kit remains parented to the discovered rotor pivots, preserving the existing engine-start, rotor-spin, tail-rotor and propeller animation paths. Existing flight physics, handling, collision volumes, aircraft controls and mission logic are unchanged.
 
 Validation covers the Blender asset-generation path, TypeScript checks, gameplay regression tests, production build and browser smoke tests. Visual review is still required for Fenestron alignment, rotor clearance, hub proportions, cockpit visibility and performance on desktop/mobile graphics presets. These improvements increase model fidelity but do not claim studio-grade AAA aircraft art.
+
+
+## Open-world environment and district identity pass
+
+- Procedural building facades now vary beyond window grids: mixed-use and mid-rise blocks receive selective balconies, visible external air-conditioning units and ground-floor shopfronts; warehouse roofs gain skylights; rooftops receive solar arrays and water-storage tanks.
+- Added a deterministic instanced landscape pass across vacant Lilongwe parcels and verge pockets. Broad-canopy trees and low shrubs create green breaks between dense blocks and give streets a more believable scale.
+- Landscape placement uses the active road network, road-surface classification, river/stream centre-lines, railway alignment, runway/lake exclusion zones and the generated static-collider set. Trees are decorative and do not alter vehicle handling, collision or mission navigation.
+- Shared geometries, instanced meshes, deterministic placement and spatially bucketed obstruction checks keep the additional environment detail bounded and reproducible.
+- The procedural district road graph, established mission routes, runway aprons, river bridges and player spawn coordinates remain unchanged.
+
+Automated validation must cover typechecking, gameplay regression tests and production build. Manual browser review should check tree clearance at road edges, rooftop intersections, canopy silhouette, district transitions, distant LOD and frame rate on low/medium/high graphics presets.
