@@ -14,7 +14,7 @@ import {
 interface Props {
   telemetry: TelemetrySnapshot;
   language: 'en' | 'ny';
-  onDispatch: (operationTitle: string) => void;
+  onDispatch: (operationTitle: string, objective?: { x: number; z: number }) => void;
   onVerifyPlate: () => void;
   onOrderStop: () => void;
   onSecureScene: () => void;
@@ -65,7 +65,7 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
   };
   const accept = () => {
     setOperation((current) => stepPoliceOperation(current, { type: 'accept' }));
-    onDispatch(definition.title);
+    onDispatch(definition.title, definition.requiresSuspect ? undefined : objectivePoint);
   };
   const verify = () => {
     const confirmed = telemetry.scanTargetIsSuspect && telemetry.scanProgressPct >= 35;
