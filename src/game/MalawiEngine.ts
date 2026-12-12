@@ -5538,6 +5538,7 @@ export class MalawiEngine {
     }
     this.wasOnDestinationRunway = false;
     this.goAroundRecommended = false;
+    this.landingWarningActive = false;
     soundEngine.playChime('radio');
     this.emitRadio(
       'Flight Deck',
