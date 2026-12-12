@@ -486,18 +486,36 @@ export function resolveSolidVehiclePairs(
         b.x += res.nx * push * shareB;
         b.z += res.nz * push * shareB;
 
-        // Equalize/damp closing speed along shared travel direction on solid contact
-        if (!a.isStaticObstacle && !b.isStaticObstacle && a.dir && b.dir) {
-          const fx = -Math.sin(a.heading);
-          const fz = -Math.cos(a.heading);
-          const sameTravel = fx * (-Math.sin(b.heading)) + fz * (-Math.cos(b.heading)) > 0.7;
-          if (sameTravel) {
-            const aAhead = (a.x - b.x) * fx + (a.z - b.z) * fz > 0;
-            if (aAhead) {
-              b.speed = Math.min(b.speed, Math.max(0, a.speed * 0.92));
-            } else {
-              a.speed = Math.min(a.speed, Math.max(0, b.speed * 0.92));
+        // Resolve impact energy for every contact, including side and crossing
+        // collisions. The previous solver only damped same-direction rear-end hits,
+        // allowing crossing vehicles to separate geometrically while keeping speed.
+        if (!a.isStaticObstacle && !b.isStaticObstacle) {
+          const aDir = a.dir ?? 1;
+          const bDir = b.dir ?? 1;
+          const aVx = -Math.sin(a.heading) * a.speed * aDir;
+          const aVz = -Math.cos(a.heading) * a.speed * aDir;
+          const bVx = -Math.sin(b.heading) * b.speed * bDir;
+          const bVz = -Math.cos(b.heading) * b.speed * bDir;
+          const closingSpeed = (aVx - bVx) * res.nx + (aVz - bVz) * res.nz;
+          if (closingSpeed > 0.65) {
+            const impactScale = Math.min(0.85, closingSpeed / 18);
+            a.speed = Math.max(0, a.speed * (1 - impactScale * shareA * 1.8));
+            b.speed = Math.max(0, b.speed * (1 - impactScale * shareB * 1.8));
+            if (closingSpeed > 5.5) {
+              a.speed *= 0.55;
+              b.speed *= 0.55;
             }
+          }
+
+          // A same-direction rear-end contact must principally brake the following car.
+          const forwardDot =
+            (-Math.sin(a.heading)) * (-Math.sin(b.heading)) +
+            (-Math.cos(a.heading)) * (-Math.cos(b.heading));
+          if (forwardDot > 0.7 && a.dir === b.dir) {
+            const aAhead = (a.x - b.x) * -Math.sin(a.heading) +
+              (a.z - b.z) * -Math.cos(a.heading) > 0;
+            if (aAhead) b.speed = Math.min(b.speed, Math.max(0, a.speed * 0.82));
+            else a.speed = Math.min(a.speed, Math.max(0, b.speed * 0.82));
           }
         }
       }
