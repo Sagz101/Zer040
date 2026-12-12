@@ -32,3 +32,10 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Browser smoke tests
         run: npx playwright test
+      - name: Upload browser smoke screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zero40-browser-smoke-screenshot
+          path: test-results/**/zero40-title-screen.png
+          if-no-files-found: warn
