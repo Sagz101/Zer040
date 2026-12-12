@@ -8,7 +8,7 @@ The repository already contains procedural city and character systems, PBR vehic
 
 - The development server and production build generate the Three.js GLB pack before starting Vite.
 - When Blender is installed, the hero-asset script exports and installs the authored Malawi Police 990, Directorate 040, Gazelle helicopter, and Lilongwe landmark GLBs.
-- The authored Gazelle export is copied into `public/models/heli_light.glb`; previously the Blender script created it under its staging directory but did not install it, leaving the generic helicopter in use.
+- Running the Blender hero-asset pipeline installs the authored Gazelle export as `public/models/heli_light.glb`, alongside the Police 990, Directorate 040 and Lilongwe landmark assets.
 - Police 990 and Directorate 040 upgrades prefer their dedicated authored GLBs and retain generic GLBs as fallbacks.
 - Failed model requests produce development-console warnings instead of silently hiding the asset-loading failure.
 - The visual-quality GitHub Actions workflow runs for this branch and installs Blender before the production build.
