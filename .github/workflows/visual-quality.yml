@@ -2,9 +2,9 @@ name: ZERO40 visual quality
 
 on:
   pull_request:
-    branches: [main, feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief]
+    branches: [main, feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief, feat/zero40-gameplay-intelligence, feat/zero40-vehicle-systems]
   push:
-    branches: [feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief, feat/zero40-gameplay-intelligence]
+    branches: [feat/zero40-visual-overhaul, feat/zero40-hero-asset-phase, feat/zero40-gameplay-debrief, feat/zero40-gameplay-intelligence, feat/zero40-vehicle-systems]
 
 jobs:
   visual-build:
@@ -26,3 +26,9 @@ jobs:
         run: bun run test
       - name: Production build
         run: bun run build
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --legacy-peer-deps @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Browser smoke tests
+        run: npx playwright test

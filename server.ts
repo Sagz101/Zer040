@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { validatePlayerMotion, validateOutcomeAuthority, computeServerReward } from './src/net/authoritativeRules';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import type {
@@ -780,25 +781,33 @@ async function startServer() {
           player.vehicleMode = (ps.vehicleMode as CoopPlayerState['vehicleMode']) || player.vehicleMode;
           player.boardedDornier = Boolean(ps.boardedDornier);
           if (ps.inGetawayCar !== undefined) player.inGetawayCar = Boolean(ps.inGetawayCar);
-          player.x = Number(ps.x ?? player.x);
-          player.y = Number(ps.y ?? player.y);
-          player.z = Number(ps.z ?? player.z);
-          player.heading = Number(ps.heading ?? player.heading);
-          player.speed = Number(ps.speed ?? 0);
-          player.steer = Number(ps.steer ?? 0);
+          const motion = validatePlayerMotion(ps, {
+            x: player.x, y: player.y, z: player.z, heading: player.heading,
+            speed: player.speed, steer: player.steer, health: player.health,
+          });
+          if (!motion.accepted || !motion.value) {
+            sendTo(ws, { type: 'error', message: motion.reason || 'Invalid movement packet.' });
+            return;
+          }
+          player.x = motion.value.x;
+          player.y = motion.value.y;
+          player.z = motion.value.z;
+          player.heading = motion.value.heading;
+          player.speed = motion.value.speed;
+          player.steer = motion.value.steer;
           player.sprinting = Boolean(ps.sprinting);
           player.doorOpen = Boolean(ps.doorOpen);
-          player.health = Number(ps.health ?? player.health);
-          player.cargoIntegrity = Number(ps.cargoIntegrity ?? player.cargoIntegrity);
+          player.health = motion.value.health;
+          player.cargoIntegrity = Math.max(0, Math.min(100, Number(ps.cargoIntegrity ?? player.cargoIntegrity)));
           player.arrivedConvoy = Boolean(ps.arrivedConvoy);
-          player.ringsEarned = Number(ps.ringsEarned ?? player.ringsEarned ?? 0);
-          if (ps.stamina !== undefined) player.stamina = Number(ps.stamina);
+          player.ringsEarned = Math.max(0, Math.min(10000, Number(ps.ringsEarned ?? player.ringsEarned ?? 0)));
+          if (ps.stamina !== undefined && Number.isFinite(Number(ps.stamina))) player.stamina = Math.max(0, Math.min(100, Number(ps.stamina)));
           if (ps.onFootGait !== undefined) player.onFootGait = ps.onFootGait as OnFootGait;
           if (ps.vehicleDisabled !== undefined) player.vehicleDisabled = Boolean(ps.vehicleDisabled);
           if (ps.plateConfirmed !== undefined) player.plateConfirmed = Boolean(ps.plateConfirmed);
           if (ps.handoffSent !== undefined) player.handoffSent = Boolean(ps.handoffSent);
           if (ps.attemptingCapture !== undefined) player.attemptingCapture = Boolean(ps.attemptingCapture);
-          if (ps.captureProgress !== undefined) player.captureProgress = Number(ps.captureProgress);
+          if (ps.captureProgress !== undefined && Number.isFinite(Number(ps.captureProgress))) player.captureProgress = Math.max(0, Math.min(100, Number(ps.captureProgress)));
           if (ps.directorateFleetId !== undefined) {
             player.directorateFleetId = ps.directorateFleetId as DirectorateFleetId;
           }
@@ -908,13 +917,18 @@ async function startServer() {
 
       if (type === 'reportOutcome') {
         if (room.phase !== 'playing') return;
-        const status = msg.status === 'victory' ? 'victory' : 'failed';
+        const status = msg.status === 'victory' ? 'victory' : msg.status === 'failed' ? 'failed' : null;
+        if (!status) return;
         const winnerFaction =
           msg.winnerFaction === 'law' || msg.winnerFaction === 'driver'
             ? (msg.winnerFaction as 'driver' | 'law')
             : status === 'victory'
               ? 'driver'
               : 'law';
+        if (!validateOutcomeAuthority(player.role, status, winnerFaction)) {
+          sendTo(ws, { type: 'error', message: 'This player role cannot submit that outcome.' });
+          return;
+        }
         const reason = msg.reason as GameOverReason | undefined;
         const stageReached = (msg.stageReached as EscapeStage) || 'airborne';
         const distanceM = Number(msg.distanceM ?? 0);
@@ -955,7 +969,7 @@ async function startServer() {
           return;
         }
         room.outcome.rewardClaimedBy[playerId] = choice;
-        const amount = choice === 'cash' ? room.outcome.summary?.totalCashReward ?? 60000 : 0;
+        const amount = choice === 'cash' ? computeServerReward(room.outcome.status, room.mode) : 0;
         sendTo(ws, {
           type: 'rewardResult',
           ok: true,

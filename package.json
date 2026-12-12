@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx scripts/testMissionDebrief.ts",
+    "test": "tsx scripts/testMissionDebrief.ts && tsx scripts/testVehicleDamage.ts && tsx scripts/testRoadmapSystems.ts",
     "predev": "node scripts/buildGlbModels.mjs && node scripts/buildHeroAssets.mjs",
     "prebuild": "node scripts/buildGlbModels.mjs && node scripts/buildHeroAssets.mjs"
   },

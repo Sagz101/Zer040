@@ -553,6 +553,9 @@ export default function App() {
         const ringCount = m?.ringCount ?? snap?.uniqueRingsCollected ?? 0;
         const distKm = Math.max(0, 378 - (snap?.playerZ ?? 378)) / 1000;
         const offencesCount = snap?.offences.length ?? 0;
+        summary.enemyHits ??= snap?.unshieldedAirHits ?? 0;
+        summary.offenceCount ??= offencesCount;
+        summary.vehicleConditionPct ??= Math.max(0, 100 - summary.damageTaken);
 
         const runId = summary.runId || `solo_${lvl}_${elapsedSec}`;
         const baseSave = saveRef.current;
