@@ -477,8 +477,8 @@ export function createPlayerCharacter(
 }
 
 export function createPoliceOfficerCharacter(): PlayerCharacterRig {
-  // Malawi Police Rapid Response 990: powder-blue collared shirt, olive-khaki trousers, navy beret (Ref #10)
-  return buildAnatomicalCharacterRig({
+  // Malawi Police Rapid Response 990: powder-blue shirt, olive-khaki trousers and navy beret.
+  const rig = buildAnatomicalCharacterRig({
     skinHex: 0x5d3926,
     shirtHex: 0x90b9da,
     jacketHex: 0x90b9da,
@@ -492,6 +492,46 @@ export function createPoliceOfficerCharacter(): PlayerCharacterRig {
     emissiveAccent: true,
     isHero: true,
   });
+
+  // Field equipment gives the playable 990 officer a recognisable, properly equipped silhouette.
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x17212b, roughness: 0.72, metalness: 0.16 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd6ad45, roughness: 0.3, metalness: 0.72 });
+  const radioMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.48, metalness: 0.24 });
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.025, 8, 28), beltMat);
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(1.24, 0.82, 1);
+  belt.position.set(0, 0.055, 0);
+  rig.hips.add(belt);
+
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.025), brassMat);
+  buckle.position.set(0, 0.06, -0.174);
+  rig.hips.add(buckle);
+
+  for (const side of [-1, 1]) {
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.105, 0.07), beltMat);
+    pouch.position.set(side * 0.205, 0.025, -0.025);
+    rig.hips.add(pouch);
+    const shoulderTab = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.035, 0.11), beltMat);
+    shoulderTab.position.set(side * 0.205, 0.285, 0);
+    rig.spineBone.add(shoulderTab);
+    const tabBadge = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 0.012), brassMat);
+    tabBadge.position.set(side * 0.205, 0.307, -0.055);
+    rig.spineBone.add(tabBadge);
+  }
+
+  const radio = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.13, 0.045), radioMat);
+  radio.position.set(-0.19, 0.12, -0.17);
+  rig.spineBone.add(radio);
+  const radioAerial = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.085, 6), brassMat);
+  radioAerial.position.set(-0.205, 0.225, -0.17);
+  radioAerial.rotation.z = -0.12;
+  rig.spineBone.add(radioAerial);
+
+  const chestBadge = new THREE.Mesh(new THREE.CircleGeometry(0.032, 12), brassMat);
+  chestBadge.position.set(0.14, 0.18, -0.16);
+  rig.spineBone.add(chestBadge);
+  rig.root.userData.faction = 'malawi-police-990';
+  return rig;
 }
 
 export function createDirectorateOfficerCharacter(): PlayerCharacterRig {
@@ -3699,25 +3739,136 @@ export function createBuilding(
   const wallMat = new THREE.MeshStandardMaterial({
     color,
     map: facadeTex,
-    roughness: 0.78,
-    metalness: 0.05,
+    roughness: 0.82,
+    metalness: 0.04,
   });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x9a978c, roughness: 0.68, metalness: 0.12 });
+  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x252d32, roughness: 0.52, metalness: 0.32 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x638fa3,
+    roughness: 0.13,
+    metalness: 0.26,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.35,
+  });
+
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   body.position.y = h / 2;
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
 
-  const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(w + 0.5, 0.35, d + 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x7c3e2c, roughness: 0.75 }),
+  // Recessed-looking curtain windows on all four elevations, instanced to keep draw calls low.
+  const floors = Math.max(1, Math.min(12, Math.floor((h - 1.2) / 2.8)));
+  const frontCols = Math.max(1, Math.min(14, Math.floor(w / 2.35)));
+  const sideCols = Math.max(1, Math.min(10, Math.floor(d / 2.35)));
+  const windowW = Math.min(1.12, Math.max(0.58, w / (frontCols * 1.8)));
+  const windowH = Math.min(1.42, Math.max(0.82, h / (floors * 2.35)));
+  const windowCount = floors * (frontCols * 2 + sideCols * 2);
+  const frameMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(windowW + 0.14, windowH + 0.14, 0.075),
+    darkTrimMat,
+    windowCount,
   );
-  roof.position.y = h + 0.17;
+  const glassMesh = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(windowW, windowH),
+    glassMat,
+    windowCount,
+  );
+  const sillMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(windowW + 0.2, 0.075, 0.16),
+    trimMat,
+    windowCount,
+  );
+  const dummy = new THREE.Object3D();
+  let instance = 0;
+  const addWindow = (x: number, y: number, z: number, rotY: number) => {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    frameMesh.setMatrixAt(instance, dummy.matrix);
+    dummy.position.set(x + Math.sin(rotY) * 0.043, y, z + Math.cos(rotY) * 0.043);
+    dummy.updateMatrix();
+    glassMesh.setMatrixAt(instance, dummy.matrix);
+    dummy.position.set(x, y - windowH / 2 - 0.075, z);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    sillMesh.setMatrixAt(instance, dummy.matrix);
+    instance += 1;
+  };
+
+  for (let floor = 0; floor < floors; floor += 1) {
+    const y = 1.55 + floor * Math.max(2.25, (h - 2.2) / floors);
+    for (let col = 0; col < frontCols; col += 1) {
+      const x = -w / 2 + ((col + 0.5) * w) / frontCols;
+      addWindow(x, y, d / 2 + 0.045, 0);
+      addWindow(x, y, -d / 2 - 0.045, Math.PI);
+    }
+    for (let col = 0; col < sideCols; col += 1) {
+      const z = -d / 2 + ((col + 0.5) * d) / sideCols;
+      addWindow(w / 2 + 0.045, y, z, Math.PI / 2);
+      addWindow(-w / 2 - 0.045, y, z, -Math.PI / 2);
+    }
+  }
+  frameMesh.instanceMatrix.needsUpdate = true;
+  glassMesh.instanceMatrix.needsUpdate = true;
+  sillMesh.instanceMatrix.needsUpdate = true;
+  frameMesh.castShadow = true;
+  g.add(frameMesh, glassMesh, sillMesh);
+
+  // Continuous floor bands, corner piers and a more articulated roofline.
+  const floorStep = h / Math.max(2, Math.ceil(h / 3.2));
+  for (let y = floorStep; y < h - 0.8; y += floorStep) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.11, d + 0.16), trimMat);
+    band.position.y = y;
+    band.castShadow = true;
+    g.add(band);
+  }
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.16, h, 0.16), trimMat);
+      pier.position.set(x * (w / 2 - 0.1), h / 2, z * (d / 2 - 0.1));
+      g.add(pier);
+    }
+  }
+
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.65, 0.32, d + 0.65),
+    new THREE.MeshStandardMaterial({ color: 0x555b5b, roughness: 0.76, metalness: 0.12 }),
+  );
+  roof.position.y = h + 0.16;
+  roof.castShadow = true;
   g.add(roof);
+
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.48, d + 0.45), darkTrimMat);
+  parapet.position.y = h + 0.53;
+  g.add(parapet);
+
+  // Rooftop plant and water storage make the skyline less repetitive.
+  const plant = new THREE.Mesh(new THREE.BoxGeometry(Math.min(2.8, w * 0.24), 0.8, Math.min(2.2, d * 0.22)), darkTrimMat);
+  plant.position.set(-w * 0.22, h + 0.94, d * 0.18);
+  plant.castShadow = true;
+  g.add(plant);
+  const tank = new THREE.Mesh(
+    new THREE.CylinderGeometry(Math.min(0.38, w * 0.08), Math.min(0.38, w * 0.08), 0.95, 12),
+    new THREE.MeshStandardMaterial({ color: 0x8b9696, roughness: 0.46, metalness: 0.5 }),
+  );
+  tank.position.set(w * 0.24, h + 1.08, -d * 0.18);
+  g.add(tank);
+
+  // Ground-floor glazed entrance and a projecting canopy on the principal elevation.
+  const shopWidth = Math.min(w * 0.62, 5.2);
+  const shop = new THREE.Mesh(new THREE.PlaneGeometry(shopWidth, Math.min(2.4, h * 0.28)), glassMat);
+  shop.position.set(0, Math.min(1.55, h * 0.22), d / 2 + 0.052);
+  g.add(shop);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(shopWidth + 0.45, 0.16, 0.85), darkTrimMat);
+  canopy.position.set(0, Math.min(2.8, h * 0.34), d / 2 + 0.38);
+  canopy.castShadow = true;
+  g.add(canopy);
 
   return g;
 }
-
 /**
  * Travertine arched civic colonnade + terracotta pitched roof, paired with an inset
  * warm kiln-brick commercial tower on taller landmark plots (Ref #3).

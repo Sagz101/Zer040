@@ -84,3 +84,17 @@ The world-visual-expansion phase adds an instanced facade-detail pass to generat
 - Density limits on facade floors and window columns to bound instance counts in the large procedural city.
 
 The pass is attached to the existing procedural city group after building generation. It does not alter building footprints, collision boxes, road geometry, mission triggers or traffic navigation. Existing authored hero vehicles, aircraft and skinned character rigs remain the current asset foundation; this phase does not claim to replace them with studio-grade art. In-game inspection is still required for facade alignment, clipping, draw-call cost and frame rate.
+
+
+## GTA-inspired modernisation pass
+
+This pass keeps the established campaign unlock structure but makes the law-enforcement side available after the first completed campaign round (Chapter 1). The title screen exposes role state to assistive technology and the selected/locked role cards have a clearer visual hierarchy.
+
+- The Police 990 officer receives additional field equipment: a utility belt, pouches, radio, aerial and shoulder insignia.
+- The generic procedural building generator now adds instanced glazing across all elevations, floor bands, corner piers, a roof parapet, rooftop plant/water storage and a glazed street-level entrance. Repeated facade elements use instancing to limit draw-call growth.
+- The Blender-authored Police 990 pickup receives more tyre tread geometry, recovery hardware, mud flaps, roof equipment and a more legible emergency lightbar.
+- The Gazelle hero asset receives additional aerials, pitot probes, a nose searchlight and tail warning detail. Existing named rotor pivots remain the animation hooks.
+- The title, mission setup, role selection, garage and HUD presentation receive a more cinematic glass-panel treatment, improved hierarchy, responsive spacing and reduced-motion support.
+- Existing ACES tone mapping, shadow mapping, dynamic daylight/dawn/night lighting and weather response remain active; this pass does not remove the lower-quality rendering fallback.
+
+Validation still requires the automated typecheck, gameplay tests, production build, browser smoke tests and manual in-game review. Visual quality and performance must be checked on desktop and mobile, including the Police 990 model, all four building elevations, rotor animation and day/sunset/night conditions.
