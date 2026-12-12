@@ -28,7 +28,7 @@ function addOldTownMarket(parent: THREE.Group): void {
   box(g, [24, 5.2, 15], [0, 2.6, 0], plaster);
   box(g, [25.2, 0.42, 16.2], [0, 5.25, 0], steel);
   // Repeated pitched roof bays give the market a recognisable saw-tooth profile.
-  for ((let i = -2; i <= 2; i++)) {
+  for (let i = -2; i <= 2; i++) {
     const roof = new THREE.Mesh(new THREE.ConeGeometry(5.3, 2.8, 4), terracotta);
     roof.scale.set(1.25, 1, 1.65);
     roof.rotation.y = Math.PI / 4;
