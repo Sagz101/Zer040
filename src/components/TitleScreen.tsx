@@ -424,6 +424,18 @@ export function TitleScreen({
               </div>
             </div>
           </div>
+          <div className="relative overflow-hidden rounded-xl border border-teal-300/20 bg-[#07131a]/78 p-4 backdrop-blur-xl">
+            <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-teal-200">FIRST DEPLOYMENT BRIEF</div>
+            <div className="mt-1 font-display text-base font-bold text-white">Auntie Mercy's Capital Garage</div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">You start on foot at the garage, beside your starter vehicle. Meet Mercy, enter the car and follow the M1 southbound through the ANPR gantry.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">W A S D</span><span className="ml-2 text-stone-400">Move / drive</span></div>
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">{DEFAULT_KEY_BINDINGS.interact.replace('Key', '')}</span><span className="ml-2 text-stone-400">Interact</span></div>
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">SHIFT</span><span className="ml-2 text-stone-400">Boost</span></div>
+              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">ESC</span><span className="ml-2 text-stone-400">Pause</span></div>
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-stone-400">Touch controls appear on touch devices. A connected gamepad can be used without restarting. Re-map keys and adjust control size in Settings.</p>
+          </div>
           <div className="flex items-center justify-between text-[9px] font-mono-tabular uppercase tracking-[0.2em] text-stone-500">
             <span>ZERO40 · MALAWI PURSUIT</span>
             <span>CAPITAL REGION / 13°58′S</span>
