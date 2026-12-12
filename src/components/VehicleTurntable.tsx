@@ -67,10 +67,13 @@ export function VehicleTurntable({
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(width, height, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    scene.background = new THREE.Color(0x0b1215);
-    scene.fog = new THREE.Fog(0x0b1215, 9, 22);
+    scene.background = new THREE.Color(0x080f14);
+    scene.fog = new THREE.Fog(0x080f14, 10, 24);
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.2, 40);
     camera.position.set(0, 1.85, 5.4);
@@ -80,8 +83,12 @@ export function VehicleTurntable({
     const hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x0b1215, 0.9);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xf59e0b, 2.2);
+    const keyLight = new THREE.DirectionalLight(0xffc46b, 2.5);
     keyLight.position.set(4.5, 5.2, 3.8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 18;
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x0d9488, 1.75);
@@ -101,14 +108,25 @@ export function VehicleTurntable({
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
     plinth.position.y = -0.07;
+    plinth.receiveShadow = true;
     scene.add(plinth);
+
+    // Low-gloss studio floor gives the turntable a grounded, premium showroom finish.
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.MeshStandardMaterial({ color: 0x080f14, roughness: 0.48, metalness: 0.24 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.145;
+    floor.receiveShadow = true;
+    scene.add(floor);
 
     const ringGeo = new THREE.RingGeometry(2.74, 2.81, 48);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xf59e0b,
+      color: 0xf2b544,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.72,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.y = 0.004;
@@ -120,6 +138,12 @@ export function VehicleTurntable({
     carRig.root.scale.setScalar(scaleFactor);
     carRig.root.rotation.y = yawRef.current;
     applyCarCosmetics(carRig, livery, boostFx, plateStyle);
+    carRig.root.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+      }
+    });
     scene.add(carRig.root);
     rigRef.current = carRig;
     setWebglReady(true);
@@ -146,13 +170,17 @@ export function VehicleTurntable({
       const h = Math.max(160, canvas.clientHeight || 200);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.setSize(w, h, false);
     };
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    resizeObserver?.observe(canvas);
     window.addEventListener('resize', handleResize);
 
     return () => {
       cancelled = true;
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
       rigRef.current = null;
       scene.traverse((obj) => {

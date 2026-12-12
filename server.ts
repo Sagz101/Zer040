@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { validatePlayerMotion, validateOutcomeAuthority, computeServerReward } from './src/net/authoritativeRules';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import type {
@@ -1123,7 +1124,7 @@ async function startServer() {
           return;
         }
         room.outcome.rewardClaimedBy[playerId] = choice;
-        const amount = choice === 'cash' ? room.outcome.summary?.totalCashReward ?? 60000 : 0;
+        const amount = choice === 'cash' ? computeServerReward(room.outcome.status, room.mode) : 0;
         sendTo(ws, {
           type: 'rewardResult',
           ok: true,

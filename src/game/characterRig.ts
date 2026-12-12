@@ -222,8 +222,13 @@ const PRIM = {
   cranium: new THREE.SphereGeometry(0.142, 14, 12),
   jaw: makeSculptedLathe([[0.001, -0.055], [0.058, -0.045], [0.098, 0.0], [0.112, 0.048], [0.001, 0.055]], 12),
   nose: new THREE.ConeGeometry(0.022, 0.046, 6),
-  sclera: new THREE.SphereGeometry(0.020, 8, 8),
-  eye: new THREE.SphereGeometry(0.014, 8, 8),
+  sclera: new THREE.SphereGeometry(0.020, 10, 10),
+  eye: new THREE.SphereGeometry(0.014, 10, 10),
+  iris: new THREE.SphereGeometry(0.009, 10, 10),
+  pupil: new THREE.SphereGeometry(0.0052, 8, 8),
+  eyeGlint: new THREE.SphereGeometry(0.0032, 8, 8),
+  nostril: new THREE.SphereGeometry(0.0045, 6, 6),
+  lip: new THREE.CapsuleGeometry(0.006, 0.034, 3, 6),
   brow: new THREE.CapsuleGeometry(0.007, 0.036, 3, 6),
   ear: new THREE.SphereGeometry(0.027, 8, 8),
   hairCap: new THREE.SphereGeometry(0.150, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.64),
@@ -389,8 +394,25 @@ function buildSkinnedCharGeometry(opts: CharacterBuildOpts): THREE.BufferGeometr
     { geo: PRIM.sclera, colorHex: 0xf4f1ea, matKind: 'gloss', pos: [0.048, 1.572, -0.128], scale: [1.15, 0.72, 0.6], boneA: BONE_HEAD, weightA: 1 },
     { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [-0.048, 1.572, -0.136], boneA: BONE_HEAD, weightA: 1 },
     { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [0.048, 1.572, -0.136], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.iris, colorHex: 0x593a24, matKind: 'gloss', pos: [-0.048, 1.572, -0.148], scale: [0.88, 0.92, 0.72], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.iris, colorHex: 0x593a24, matKind: 'gloss', pos: [0.048, 1.572, -0.148], scale: [0.88, 0.92, 0.72], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.pupil, colorHex: 0x100d0b, matKind: 'gloss', pos: [-0.048, 1.572, -0.155], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.pupil, colorHex: 0x100d0b, matKind: 'gloss', pos: [0.048, 1.572, -0.155], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eyeGlint, colorHex: 0xfff8e8, matKind: 'gloss', pos: [-0.052, 1.577, -0.159], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eyeGlint, colorHex: 0xfff8e8, matKind: 'gloss', pos: [0.044, 1.577, -0.159], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.nostril, colorHex: 0x43291f, matKind: 'skin', pos: [-0.014, 1.541, -0.158], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.nostril, colorHex: 0x43291f, matKind: 'skin', pos: [0.014, 1.541, -0.158], boneA: BONE_HEAD, weightA: 1 },
   );
   if (!opts.isHero) {
+    parts.push({
+      geo: PRIM.lip,
+      colorHex: 0x75443a,
+      matKind: 'skin',
+      pos: [0, 1.493, -0.133],
+      rot: [0, 0, Math.PI / 2],
+      boneA: BONE_HEAD,
+      weightA: 1,
+    });
     parts.push(
       { geo: PRIM.brow, colorHex: hairHex, matKind: 'fabric', pos: [-0.048, 1.594, -0.132], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
       { geo: PRIM.brow, colorHex: hairHex, matKind: 'fabric', pos: [0.048, 1.594, -0.132], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
@@ -792,6 +814,34 @@ export function buildAnatomicalCharacterRig(opts: CharacterBuildOpts): PlayerCha
   skinnedMesh.bind(skeleton);
   root.add(skinnedMesh);
 
+  // Uniform tailoring details are attached to animated bones, so cuffs and shoulder tabs follow movement.
+  if (opts.outfitKind === 'police' || opts.outfitKind === 'directorate') {
+    const trimMat = new THREE.MeshStandardMaterial({ color: opts.accentHex, roughness: 0.62, metalness: 0.12 });
+    const badgeMat = new THREE.MeshStandardMaterial({ color: opts.badgeHex, roughness: 0.34, metalness: 0.52 });
+    const shoulderGeo = new THREE.BoxGeometry(0.13, 0.026, 0.09);
+    const pocketGeo = new THREE.BoxGeometry(0.09, 0.12, 0.035);
+    const pouchGeo = new THREE.BoxGeometry(0.095, 0.12, 0.085);
+    const cuffGeo = new THREE.CylinderGeometry(0.071, 0.071, 0.045, 10);
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(shoulderGeo, trimMat);
+      shoulder.position.set(side * 0.16, 0.14, -0.005);
+      skelParts.chest.add(shoulder);
+      const pocket = new THREE.Mesh(pocketGeo, trimMat);
+      pocket.position.set(side * 0.115, -0.065, -0.19);
+      skelParts.chest.add(pocket);
+      const pouch = new THREE.Mesh(pouchGeo, trimMat);
+      pouch.position.set(side * 0.17, -0.015, 0.035);
+      skelParts.hips.add(pouch);
+      const cuff = new THREE.Mesh(cuffGeo, badgeMat);
+      cuff.position.set(0, -0.2, 0);
+      if (side < 0) skelParts.forearmL.add(cuff);
+      else skelParts.forearmR.add(cuff);
+    }
+    const chestBadge = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.025), badgeMat);
+    chestBadge.position.set(0.13, 0.035, -0.19);
+    skelParts.chest.add(chestBadge);
+  }
+
   const shadowDisc = new THREE.Mesh(SHARED_CHAR_SHADOW_GEO, SHARED_CHAR_SHADOW_MAT);
   shadowDisc.userData.sharedGeo = true;
   shadowDisc.userData.sharedMat = true;
@@ -799,7 +849,7 @@ export function buildAnatomicalCharacterRig(opts: CharacterBuildOpts): PlayerCha
   root.add(shadowDisc);
 
   let expressionMeshes: PlayerCharacterRig['expressionMeshes'];
-  if (opts.isHero) {
+  {
     const browMat = new THREE.MeshStandardMaterial({
       color: opts.hairHex ?? 0x161311,
       roughness: 0.72,

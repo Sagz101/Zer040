@@ -100,7 +100,7 @@ export function GarageModal({
   );
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060a0d]/88 p-4 pointer-events-auto">
+    <div data-ui-screen="garage" className="absolute inset-0 z-30 flex items-center justify-center bg-[#060a0d]/88 p-4 pointer-events-auto">
       <div className="w-full max-w-4xl rounded-2xl border border-white/15 bg-[#0f171c] overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
         <div className="chitenje-strip h-1.5 w-full shrink-0" />
         <div className="p-5 overflow-y-auto">

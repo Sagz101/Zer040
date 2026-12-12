@@ -1,0 +1,74 @@
+# ZERO40 visual quality pass
+
+This branch extends the original interface and presentation work with a second, geometry-focused pass across the Lilongwe 2063 environment, vehicles, aircraft and characters.
+
+## Environment and architecture
+
+- Instanced road markings, double amber centre lines, edge lines, zebra crossings and capital-centre streetlights along the M1 corridor.
+- Southgate homes gain pitched corrugated roof planes, ridge caps, gutters, framed windows, sills and timber entrance doors.
+- Capital-centre office blocks gain instanced curtain-wall glazing, mullions, transoms, floor bands, structural fins and rooftop mechanical plant.
+- West Rail warehouses gain instanced loading-bay frames, roller shutters, shutter slats, dock bumpers, safety bollards and loading lights.
+- Eastbank residences gain finer glazing mullions, balcony fascia and rooftop plant detail.
+
+The added architectural and road elements are decorative. Existing building footprints, static colliders, road collision geometry, navigation, missions and world streaming remain unchanged.
+
+## Vehicles and aircraft
+
+- Player vehicle paint now uses clear-coated physical materials across the normal and high-quality graphics paths.
+- Police and player truck paint gain clearcoat and improved environment response.
+- Player car, police vehicle, Gazelle, Puma and Dornier 228 glazing use clear-coated physical materials with reduced metallic response.
+- Aircraft exterior paint uses clear-coated physical materials for more convincing highlights.
+
+No vehicle or aircraft force coefficients, handling profiles, collision shapes, controls or animation callbacks were changed.
+
+## Characters
+
+- The shared skinned character geometry now includes more resolved eye detail: irises, pupils and small catchlights.
+- Added subtle nostril and lip geometry to non-hero character variants.
+- Existing shared skinned geometry cache, character material shader, bone layout, animation clips, outfits and pedestrian diversity remain in place.
+
+## Performance approach
+
+- Repeated architectural and warehouse elements use THREE.InstancedMesh to avoid one draw call per window, mullion, shutter slat or bollard.
+- New facade passes do not add per-object update loops.
+- Existing low-quality/software rendering fallback remains unchanged.
+
+## Validation and remaining work
+
+GitHub Actions runs dependency installation, TypeScript checking and the production build for this branch. A passing build confirms code-level compatibility, not visual correctness.
+
+Before merging, manually inspect:
+1. Southgate roof ridge/eave alignment and window placement.
+2. Office and Eastbank facade detail at near and far camera distances.
+3. Warehouse dock doors and bollards for clipping or overlap.
+4. Road marking alignment on bends, junctions and intersections.
+5. Character eye/lip details at normal gameplay camera distance.
+6. Vehicle and aircraft paint/glass in daylight, dusk, night and rain.
+7. Desktop and mobile performance, including low graphics/software fallback.
+
+The generated landmark GLBs and dedicated Malawi fleet/Dornier models are authored in the project's Three.js asset pipeline, but remain prototype-quality geometry rather than studio-grade Blender assets. A later art-production phase should replace the highest-visibility prototypes with professionally modelled GLBs and authored PBR texture sets.
+
+
+## Hero asset production phase
+
+- The GLB build step now generates a named Lilongwe landmark pack containing the Civic Tower, Ministry complex, Chisamba hangar and Eastbank waterfront terminal. Geometry is merged by material within each landmark to keep static-scene draw calls bounded.
+- The build step also emits dedicated Malawi Police 990, Directorate 040 and Dornier 228 hero models already authored in the GLB generator. The runtime prefers these named assets and retains existing generic GLBs as safe fallbacks.
+- Landmark GLBs are attached to the matching streamed city sectors after the base city has been built; existing city footprints, colliders and mission triggers remain unchanged.
+- The existing expression controls now apply to non-hero characters as well as the player character, so brow and mouth animation can be used across NPCs.
+- GLB generation runs before both development and production builds, placing generated files in Vite's public asset directory without checking generated binaries into source control.
+
+A passing build verifies asset generation, loader contracts and TypeScript compatibility; it does not replace visual review of placement, model scale, glass appearance or cockpit/gear alignment.
+
+- Tree canopies, shrubs and grass use a lightweight instanced vertex-wind shader driven by the game clock; foliage remains instanced and does not introduce individual scene objects per leaf or blade.
+- Police/Directorate uniforms gain bone-attached tailoring accents, while the existing expression system is enabled across hero and non-hero rigs.
+- Aircraft GLB upgrades add restrained cockpit seating/instrument detail and rotor hub assemblies; the dedicated Dornier model includes its flight-deck furniture and landing gear.
+
+## Blender hero-asset production pass
+
+The build now has a Blender-authored GLB source pipeline for the highest-visibility prototypes:
+
+- `scripts/buildHeroAssets.py` builds the Malawi Police 990 double-cab 4x4, Directorate 040 traffic SUV, SA 341 Gazelle helicopter and the Lilongwe landmark set. The vehicle assets include bevelled body panels, PBR fleet materials, glazing, wheel/hub assemblies, fleet identity and lighting details. The Gazelle includes cockpit furniture, instrument displays, skids, main rotor and tail rotor pivots. The Civic Tower uses a stepped podium/shaft, curtain-wall glazing, structural fins, floor bands and rooftop plant.
+- `scripts/buildHeroAssets.mjs` invokes Blender in background mode. If Blender is unavailable on a developer workstation, the existing Three.js-generated GLBs remain as a fallback; set `BLENDER_BIN` to use a non-default Blender executable.
+- CI installs Blender and runs the authored asset pipeline before the TypeScript check and production build. Generated GLBs are build artifacts rather than committed binaries, keeping the source repository reviewable.
+
+These are bespoke, source-controlled Blender models with authored material assignments, not externally commissioned or hand-sculpted studio assets. They still require in-game art review for scale, livery placement, transparency, rotor clearance and silhouette fidelity before being treated as final production art.
