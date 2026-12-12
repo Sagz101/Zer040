@@ -542,3 +542,80 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 @media (prefers-reduced-motion: reduce) {
   [data-ui-screen="game-hud"] .z40-driving-instrument { transition: none; }
 }
+
+
+/* ZERO40 Interface System — shared status, cartography and alert language. */
+:root {
+  --z40-font-ui: var(--font-body);
+  --z40-font-data: var(--font-mono);
+  --z40-space-1: 4px;
+  --z40-space-2: 8px;
+  --z40-space-3: 12px;
+  --z40-space-4: 16px;
+  --z40-info: #63c7e8;
+  --z40-success: #72d6a3;
+  --z40-caution: #f3bd57;
+  --z40-critical: #ff6b6b;
+}
+.z40-status-bar {
+  display: grid;
+  grid-template-columns: auto minmax(130px, .9fr) minmax(220px, 1.7fr) auto;
+  align-items: center;
+  gap: clamp(8px, 1.4vw, 20px);
+  min-height: 58px;
+  margin: max(2px, env(safe-area-inset-top)) clamp(8px, 1.4vw, 22px) 0;
+  padding: 8px 14px;
+  border: 1px solid var(--z40-line);
+  border-radius: 13px;
+  color: var(--z40-text);
+  background: linear-gradient(100deg, rgba(6,13,18,.88), rgba(10,22,29,.72));
+  box-shadow: 0 8px 28px rgba(0,0,0,.24), inset 0 1px rgba(255,255,255,.05);
+  backdrop-filter: blur(14px) saturate(125%);
+  font-family: var(--z40-font-ui);
+}
+.z40-status-brand { display:flex; align-items:center; gap:9px; min-width:112px; }
+.z40-status-brand strong { display:block; font:800 12px var(--font-display); letter-spacing:.14em; }
+.z40-status-brand small { display:block; color:var(--z40-muted); font:700 7px var(--z40-font-data); letter-spacing:.12em; }
+.z40-status-mark { display:grid; place-items:center; width:32px; height:32px; border:1px solid rgba(242,181,68,.55); border-radius:9px; color:var(--z40-amber); font:800 14px var(--font-display); }
+.z40-status-kicker { display:block; margin-bottom:3px; color:var(--z40-muted); font:700 8px var(--z40-font-data); letter-spacing:.13em; }
+.z40-status-location, .z40-status-mission { min-width:0; border-left:1px solid var(--z40-line); padding-left:13px; }
+.z40-status-location strong, .z40-status-mission strong { display:block; overflow:hidden; color:#f3f6f7; font-size:11px; font-weight:700; text-overflow:ellipsis; white-space:nowrap; }
+.z40-status-meta { display:flex; align-items:center; justify-content:flex-end; gap:10px; white-space:nowrap; }
+.z40-mode-chip { padding:5px 8px; border:1px solid rgba(99,199,232,.36); border-radius:6px; color:var(--z40-info); background:rgba(17,69,88,.28); font:800 8px var(--z40-font-data); letter-spacing:.08em; }
+.z40-mode-chip[data-mode="police-990"], .z40-mode-chip[data-mode="directorate"] { color:var(--z40-caution); border-color:rgba(243,189,87,.4); background:rgba(87,56,14,.28); }
+.z40-status-time { color:#d5dfe3; font:700 10px var(--z40-font-data); }
+.z40-cinematic-warning { position:absolute; top:clamp(12px, 3vh, 30px); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:9px; padding:9px 15px; border:1px solid rgba(255,107,107,.62); border-radius:9px; color:#fff; background:rgba(76,17,19,.88); box-shadow:0 8px 28px rgba(0,0,0,.34); font:800 10px var(--z40-font-data); letter-spacing:.1em; }
+.z40-map-compass { position:absolute; z-index:2; top:4px; right:7px; display:flex; flex-direction:column; align-items:center; gap:0; color:#f8fafc; text-shadow:0 1px 3px #000; font:800 8px var(--z40-font-data); pointer-events:none; }
+.z40-map-compass span:last-child { color:var(--z40-caution); font-size:12px; line-height:10px; }
+.z40-map-legend { display:flex; flex-wrap:wrap; gap:4px 8px; padding:5px 3px 1px; color:#c3d0d6; font:600 7px var(--z40-font-data); }
+.z40-map-legend span { display:flex; align-items:center; gap:4px; white-space:nowrap; }
+.z40-map-legend i { display:inline-block; width:11px; height:3px; border-radius:2px; }
+.z40-legend-motorway { background:#a3b1bd; }
+.z40-legend-arterial { background:#73818e; }
+.z40-legend-local { background:#475569; }
+.z40-legend-route { background:#22d3ee; }
+@media (max-width: 900px) {
+  .z40-status-bar { grid-template-columns:auto minmax(0,1fr) auto; gap:8px; min-height:50px; padding:6px 9px; }
+  .z40-status-brand { min-width:0; }
+  .z40-status-location { display:none; }
+  .z40-status-mission { padding-left:9px; }
+  .z40-status-mission strong { max-width:38vw; font-size:9px; }
+  .z40-status-kicker { font-size:7px; }
+  .z40-status-meta { gap:5px; }
+  .z40-mode-chip { padding:4px 5px; font-size:7px; }
+  .z40-status-time { font-size:8px; }
+  .z40-map-legend { max-width:120px; gap:3px 6px; font-size:6px; }
+}
+@media (max-width: 520px) {
+  .z40-status-bar { grid-template-columns:auto minmax(0,1fr); }
+  .z40-status-meta { grid-column:2; justify-content:flex-start; }
+  .z40-status-brand small { display:none; }
+  .z40-status-mission { grid-column:2; grid-row:1; }
+  .z40-status-mission strong { max-width:52vw; }
+  .z40-status-kicker { display:none; }
+  .z40-mode-chip { display:none; }
+  .z40-cinematic-warning { top:10px; width:max-content; max-width:90vw; font-size:9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .z40-status-bar, .z40-cinematic-warning { transition:none !important; animation:none !important; }
+}
