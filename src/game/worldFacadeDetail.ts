@@ -39,6 +39,11 @@ export function addProceduralWorldFacadeDetail(
   const verticalFins: THREE.Matrix4[] = [];
   const entrancePortals: THREE.Matrix4[] = [];
   const rooftopAntennas: THREE.Matrix4[] = [];
+  const parapetCaps: THREE.Matrix4[] = [];
+  const verticalLouvers: THREE.Matrix4[] = [];
+  const entryColumns: THREE.Matrix4[] = [];
+  const shopShutters: THREE.Matrix4[] = [];
+  const warehouseBays: THREE.Matrix4[] = [];
   const balconyMat = new THREE.MeshStandardMaterial({ color: 0x66757c, roughness: 0.62, metalness: 0.42 });
   const acMat = new THREE.MeshStandardMaterial({ color: 0xd8dedf, roughness: 0.48, metalness: 0.24 });
   const solarMat = new THREE.MeshStandardMaterial({ color: 0x102c46, roughness: 0.24, metalness: 0.68, emissive: 0x071b30, emissiveIntensity: 0.16 });
@@ -48,6 +53,11 @@ export function addProceduralWorldFacadeDetail(
   const finMat = new THREE.MeshStandardMaterial({ color: 0x394b54, roughness: 0.48, metalness: 0.52 });
   const portalMat = new THREE.MeshStandardMaterial({ color: 0x293b43, roughness: 0.42, metalness: 0.34 });
   const antennaMat = new THREE.MeshStandardMaterial({ color: 0x68777d, roughness: 0.42, metalness: 0.72 });
+  const parapetMat = new THREE.MeshStandardMaterial({ color: 0x515e63, roughness: 0.66, metalness: 0.28 });
+  const louverMat = new THREE.MeshStandardMaterial({ color: 0x263e49, roughness: 0.36, metalness: 0.68 });
+  const columnMat = new THREE.MeshStandardMaterial({ color: 0xd0c6b3, roughness: 0.74, metalness: 0.04 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x66747b, roughness: 0.58, metalness: 0.62 });
+  const warehouseBayMat = new THREE.MeshStandardMaterial({ color: 0x39474d, roughness: 0.7, metalness: 0.48 });
   const dummy = new THREE.Object3D();
 
   const push = (
@@ -83,6 +93,16 @@ export function addProceduralWorldFacadeDetail(
     const windowH = archetype === 'warehouse' ? 0.55 : 1.28;
     const firstFloor = archetype === 'warehouse' ? 3.1 : 2.05;
     const floorStep = archetype === 'warehouse' ? 3.8 : 2.9;
+
+    // Roofline silhouettes are important at street and aerial camera distances.
+    // Raised parapets, coping stones and corner returns stop large blocks reading
+    // as unbroken rectangular slabs.
+    const parapetH = archetype === 'warehouse' ? 0.72 : 0.48;
+    const parapetT = archetype === 'warehouse' ? 0.28 : 0.2;
+    push(parapetCaps, building, 0, height + parapetH * 0.5, depth / 2 - 0.08, width + 0.32, parapetH, parapetT);
+    push(parapetCaps, building, 0, height + parapetH * 0.5, -depth / 2 + 0.08, width + 0.32, parapetH, parapetT);
+    push(parapetCaps, building, width / 2 - 0.08, height + parapetH * 0.5, 0, parapetT, parapetH, depth + 0.32);
+    push(parapetCaps, building, -width / 2 + 0.08, height + parapetH * 0.5, 0, parapetT, parapetH, depth + 0.32);
 
     // Architectural articulation: floor slabs, corner piers and recessed entrance portals
     // break the repeated-box silhouette while keeping all detail instanced for low draw cost.
@@ -135,6 +155,18 @@ export function addProceduralWorldFacadeDetail(
       }
     }
 
+    // Distinctive modern civic and commercial façades: deep vertical solar fins
+    // create real shadow rhythm on taller buildings instead of repeating flat panes.
+    if (archetype === 'skyscraper' || archetype === 'midrise') {
+      const louverCount = Math.max(4, Math.min(12, Math.floor(width / 2.6)));
+      for (let i = 0; i < louverCount; i++) {
+        const x = -width * 0.43 + i * (width * 0.86 / Math.max(1, louverCount - 1));
+        if (i % 2 === 0 || archetype === 'skyscraper') {
+          push(verticalLouvers, building, x, height * 0.52, frontZ + 0.16, 0.11, height * 0.92, 0.34);
+        }
+      }
+    }
+
     // Ground-floor commercial frontage on urban blocks creates recognisable street life.
     if (archetype === 'urbanBlock' || archetype === 'midrise') {
       const shopCount = Math.max(2, Math.min(6, Math.floor(width / 3.4)));
@@ -143,6 +175,21 @@ export function addProceduralWorldFacadeDetail(
         push(panes, building, x, 1.45, frontZ + 0.02, width / shopCount * 0.68, 1.55, 0.09);
         push(awnings, building, x, 2.42, frontZ + 0.38, width / shopCount * 0.9, 0.16, 0.72);
         push(shopSigns, building, x, 3.0, frontZ + 0.11, width / shopCount * 0.82, 0.24, 0.08);
+        // Recessed roller shutters and robust shop piers make the frontage read
+        // as a usable commercial building, not a single uninterrupted wall.
+        push(shopShutters, building, x, 1.28, frontZ + 0.13, width / shopCount * 0.62, 1.72, 0.1);
+        if (i > 0) push(entryColumns, building, -width / 2 + i * (width / shopCount), 1.65, frontZ + 0.28, 0.22, 3.3, 0.34);
+      }
+      push(entryColumns, building, -width / 2 + 0.18, 1.65, frontZ + 0.28, 0.26, 3.3, 0.34);
+      push(entryColumns, building, width / 2 - 0.18, 1.65, frontZ + 0.28, 0.26, 3.3, 0.34);
+    }
+
+    if (archetype === 'warehouse') {
+      const bayCount = Math.max(1, Math.min(5, Math.floor(width / 6.2)));
+      for (let bay = 0; bay < bayCount; bay++) {
+        const x = -width * 0.38 + (bay + 0.5) * (width * 0.76 / bayCount);
+        const bayW = width * 0.76 / bayCount * 0.72;
+        push(warehouseBays, building, x, Math.min(3.2, height * 0.28), frontZ + 0.12, bayW, Math.min(5.2, height * 0.48), 0.18);
       }
     }
 
@@ -219,4 +266,9 @@ export function addProceduralWorldFacadeDetail(
   add(new THREE.BoxGeometry(1, 1, 1), finMat, verticalFins);
   add(new THREE.BoxGeometry(1, 1, 1), portalMat, entrancePortals);
   add(new THREE.BoxGeometry(1, 1, 1), antennaMat, rooftopAntennas);
+  add(new THREE.BoxGeometry(1, 1, 1), parapetMat, parapetCaps);
+  add(new THREE.BoxGeometry(1, 1, 1), louverMat, verticalLouvers);
+  add(new THREE.BoxGeometry(1, 1, 1), columnMat, entryColumns);
+  add(new THREE.BoxGeometry(1, 1, 1), shutterMat, shopShutters);
+  add(new THREE.BoxGeometry(1, 1, 1), warehouseBayMat, warehouseBays);
 }
