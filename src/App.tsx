@@ -88,6 +88,7 @@ import { AchievementsStatsModal } from './components/AchievementsStatsModal';
 import { GraphicsDiagnosticsSnapshot, SettingsModal } from './components/SettingsModal';
 import { ChallengeLeaderboardModal } from './components/ChallengeLeaderboardModal';
 import { PhotoModeBar } from './components/PhotoModeBar';
+import { Police990Operations } from './components/Police990Operations';
 
 interface RunMetricsPayload {
   elapsedSec: number;
@@ -2008,6 +2009,31 @@ export default function App() {
           minimalHud={minimalHud}
           onToggleMinimalHud={() => setMinimalHud((v) => !v)}
           onDismissStarterHint={dismissStarterHint}
+        />
+      )}
+
+      {screen === 'playing' && telemetry?.playerRole === 'police' && (
+        <Police990Operations
+          telemetry={telemetry}
+          language={language}
+          onDispatch={() => {
+            const sent = engineRef.current?.triggerPolicePullOver();
+            if (sent && coopRoomRef.current?.mode === 'onlinePursuit') {
+              coopClientRef.current?.sendHazardCallout('pullOverOrder');
+            }
+          }}
+          onVerifyPlate={() => {
+            if (telemetry.scanTargetIsSuspect && telemetry.scanProgressPct >= 35) {
+              engineRef.current?.confirmScanPlate();
+            }
+          }}
+          onOrderStop={() => {
+            const sent = engineRef.current?.triggerPolicePullOver();
+            if (sent && coopRoomRef.current?.mode === 'onlinePursuit') {
+              coopClientRef.current?.sendHazardCallout('pullOverOrder');
+            }
+          }}
+          onSecureScene={() => engineRef.current?.tryInteractContext()}
         />
       )}
 
