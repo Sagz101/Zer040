@@ -146,7 +146,7 @@ import {
 } from './trafficSimulation';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
-import { getGradeSeparatedRoadSample, isAboveGroundRoadLevel } from './gradeSeparatedInterchanges';
+import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
 import { buildAnprOverlayPayload, CH1_LOCATIONS, evaluateCh1Beat } from './ch1Mission';
 import {
@@ -8829,13 +8829,10 @@ export class MalawiEngine {
     radius: number,
     elevation = 0,
   ): { x: number; z: number; hit: boolean; nx: number; nz: number } {
-    if (isAboveGroundRoadLevel(elevation)) {
-      return { x, z, hit: false, nx: 0, nz: 0 };
-    }
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       return { x, z, hit: false, nx: 0, nz: 0 };
     }
-    return resolveCircleStaticColliders(x, z, radius, this.staticColliders);
+    return resolveCircleStaticColliders(x, z, radius, this.staticColliders, elevation, 0.9);
   }
 
   private sweepStaticColliders(
@@ -8846,13 +8843,10 @@ export class MalawiEngine {
     radius: number,
     elevation = 0,
   ): { x: number; z: number; hit: boolean; nx: number; nz: number } {
-    if (isAboveGroundRoadLevel(elevation)) {
-      return { x: x1, z: z1, hit: false, nx: 0, nz: 0 };
-    }
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       return { x: x1, z: z1, hit: false, nx: 0, nz: 0 };
     }
-    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders);
+    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders, elevation, 0.9);
   }
 
   private stepSimulation(dt: number): void {
@@ -14265,6 +14259,17 @@ export class MalawiEngine {
         t.z = profile.centerZ + t.laneOffset;
         t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), 0);
         const deckSample = getGradeSeparatedRoadSample(t.x, t.z);
+        const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
+        const flyoverRadius = Math.hypot(flyoverSpec.halfW, flyoverSpec.halfL) * 0.84;
+        const flyoverStaticHit = this.sweepStaticColliders(
+          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, deckSample?.elevation ?? 0,
+        );
+        if (flyoverStaticHit.hit) {
+          t.x = flyoverStaticHit.x + flyoverStaticHit.nx * 0.06;
+          t.z = flyoverStaticHit.z + flyoverStaticHit.nz * 0.06;
+          t.curSpeed = 0;
+          t.stunTimer = Math.max(t.stunTimer, 0.55);
+        }
         const bodyIndex = this.trafficObbIdx[idx];
         if (bodyIndex >= 0) {
           const body = this.solidObbScratch[bodyIndex];
