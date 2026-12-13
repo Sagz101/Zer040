@@ -291,14 +291,14 @@ export class CityTrafficControl {
     return bestId;
   }
 
-  getRouteDirection(route: CityTrafficRoute, currentNodeId: string): 1 | -1 | null {
+  getRouteDirection(route: CityTrafficRoute, currentNodeId: string, axis: 'x' | 'z'): 1 | -1 | null {
     const next = this.getRouteNextNode(route, currentNodeId);
     const current = this.nodes.get(currentNodeId);
     if (!next || !current) return null;
     const dx = next.x - current.x;
     const dz = next.z - current.z;
-    if (Math.abs(dx) > Math.abs(dz)) return dx >= 0 ? 1 : -1;
-    return dz >= 0 ? 1 : -1;
+    if (axis === 'x') return Math.abs(dx) > Math.abs(dz) ? (dx >= 0 ? 1 : -1) : null;
+    return Math.abs(dz) >= Math.abs(dx) ? (dz >= 0 ? 1 : -1) : null;
   }
 
   getRouteNextNode(route: CityTrafficRoute, currentNodeId: string): DistrictNode | null {
