@@ -11,9 +11,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx scripts/verifyCapitalCivicArchitecture.ts && tsx scripts/verifyAll.ts && tsx scripts/verifyRoadLighting.ts && tsx scripts/verifyDistrictArchitecture.ts && tsx scripts/verifyVisualQuality.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyCityTrafficControl.ts && tsx scripts/verifyTrafficWaypointNavigation.ts && tsx scripts/verifyTrafficEmergencyResponse.ts && tsx scripts/verifyTrafficJunctionControl.ts",
+    "test": "tsx scripts/verifyPedestrianCrossing.ts && tsx scripts/verifyCapitalCivicArchitecture.ts && tsx scripts/verifyAll.ts && tsx scripts/verifyRoadLighting.ts && tsx scripts/verifyDistrictArchitecture.ts && tsx scripts/verifyVisualQuality.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyCityTrafficControl.ts && tsx scripts/verifyTrafficWaypointNavigation.ts && tsx scripts/verifyTrafficEmergencyResponse.ts && tsx scripts/verifyTrafficJunctionControl.ts",
     "test:phase4-5": "tsx scripts/testPhase4And5.ts",
-    "test:all": "tsx scripts/verifyCapitalCivicArchitecture.ts && tsx scripts/verifyAll.ts && tsx scripts/verifyRoadLighting.ts && tsx scripts/verifyDistrictArchitecture.ts && tsx scripts/verifyVisualQuality.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyLilongwe2063.ts && tsx scripts/verifyUiRedesign.ts && tsx scripts/testPhase4And5.ts && tsx scripts/verifyTrafficWaypointNavigation.ts && tsx scripts/verifyTrafficEmergencyResponse.ts && tsx scripts/verifyTrafficJunctionControl.ts"
+    "test:all": "tsx scripts/verifyPedestrianCrossing.ts && tsx scripts/verifyCapitalCivicArchitecture.ts && tsx scripts/verifyAll.ts && tsx scripts/verifyRoadLighting.ts && tsx scripts/verifyDistrictArchitecture.ts && tsx scripts/verifyVisualQuality.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyLilongwe2063.ts && tsx scripts/verifyUiRedesign.ts && tsx scripts/testPhase4And5.ts && tsx scripts/verifyTrafficWaypointNavigation.ts && tsx scripts/verifyTrafficEmergencyResponse.ts && tsx scripts/verifyTrafficJunctionControl.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
