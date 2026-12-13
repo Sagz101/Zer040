@@ -89,7 +89,6 @@ export const DISTRICT_GRAPH_EDGES: DistrictEdge[] = [
   { from: 'southBypassCentre', to: 'southBypassEast', route: 'market' },
   { from: 'southBypassEast', to: 'eastOuterSouth', route: 'market' },
   { from: 'westRailNorth', to: 'northWestOuter', route: 'service' },
-  { from: 'm1Merge', to: 'northEastOuter', route: 'market' },
   { from: 'northWestOuter', to: 'northRingWest', route: 'service' },
   { from: 'northRingWest', to: 'northRingEast', route: 'boulevard' },
   { from: 'northRingEast', to: 'northEastOuter', route: 'market' },
