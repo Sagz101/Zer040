@@ -141,6 +141,7 @@ import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
   getTrafficCollisionCenterElevation,
+  getPedestrianApproachSpeedLimit,
   headingFromVelocityXZ,
   LaneObstacleRef,
   planTrafficLaneAndOvertake,
@@ -14614,13 +14615,24 @@ export class MalawiEngine {
       t.laneOffset = THREE.MathUtils.damp(t.laneOffset, t.targetLaneOffset, 3.4, dt);
       const latVel = (t.laneOffset - prevLaneOffset) / Math.max(0.004, dt);
 
+      const pedestrianSpeedLimit = getPedestrianApproachSpeedLimit(
+        { x: t.x, z: t.z, heading: t.heading, speed: t.curSpeed },
+        this.pedestrians.filter((pedestrian) => pedestrian.active).map((pedestrian) => ({
+          x: pedestrian.x,
+          z: pedestrian.z,
+          active: pedestrian.active,
+        })),
+        VEHICLE_BOX_SPECS[t.kind].halfW,
+        VEHICLE_BOX_SPECS[t.kind].halfL,
+        plan.targetSpeed,
+      );
       const targetSpeed =
         roundaboutYield || roadblockStop || shuttleStopYield || t.stunTimer > 0
           ? 0
           : Math.min(
               approachingRed ? signalSpeedLimit : Infinity,
               emergencyYieldDirective ? emergencyYieldDirective.speedLimit : Infinity,
-              plan.targetSpeed,
+              pedestrianSpeedLimit,
             );
       const prevTrafficSpeed = t.curSpeed;
       t.curSpeed = THREE.MathUtils.damp(t.curSpeed, targetSpeed, targetSpeed === 0 ? 6.0 : 2.8, dt);
