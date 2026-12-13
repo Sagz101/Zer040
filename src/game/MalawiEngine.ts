@@ -14242,6 +14242,37 @@ export class MalawiEngine {
         t.laneChangeCooldown = Math.max(0, t.laneChangeCooldown - dt);
       }
 
+      if (t.flyoverId) {
+        // Flyover traffic follows a dedicated X-axis lane at the deck's actual
+        // elevation. It bypasses ground-level signals, obstacles and corridor wrapping.
+        const profile = t.flyoverId === 'northern-gateway-flyover'
+          ? { minX: -102, maxX: 102, centerZ: 45 }
+          : { minX: -96, maxX: 88, centerZ: 185 };
+        t.curSpeed = THREE.MathUtils.damp(t.curSpeed, t.speed, 2.2, dt);
+        t.x += t.dir * t.curSpeed * dt;
+        if (t.dir > 0 && t.x > profile.maxX - 3) t.x = profile.minX + 7;
+        else if (t.dir < 0 && t.x < profile.minX + 3) t.x = profile.maxX - 7;
+        t.z = profile.centerZ + t.laneOffset;
+        t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), 0);
+        const deckSample = getGradeSeparatedRoadSample(t.x, t.z);
+        const bodyIndex = this.trafficObbIdx[idx];
+        if (bodyIndex >= 0) {
+          const body = this.solidObbScratch[bodyIndex];
+          body.x = t.x;
+          body.z = t.z;
+          body.heading = t.heading;
+          body.speed = t.curSpeed;
+          body.elevation = (deckSample?.elevation ?? 0) + 0.9;
+          body.halfHeight = 0.9;
+        }
+        if (t.wheels) {
+          const wheelRadius = t.kind === 'truck' || t.kind === 'shuttle' ? 0.5 : 0.42;
+          const wheelStep = (t.curSpeed * dt) / wheelRadius;
+          for (const wheel of t.wheels) wheel.rotation.x -= wheelStep * ((wheel.userData.wheelSpinSign as number) ?? 1);
+        }
+        continue;
+      }
+
       const tCorridor = t.corridor ?? 'main';
       const isXAxis = (t.axis ?? (this.isRouteXAxis(tCorridor) ? 'x' : 'z')) === 'x';
       const alongNow = isXAxis ? t.x : t.z;
