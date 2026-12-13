@@ -3093,7 +3093,7 @@ export class MalawiEngine {
                       ? idx % 2 === 0 ? createMinibus(this.textures) : createTruck(this.textures)
                       : createAutonomousShuttle(this.textures);
       const laneSlot: 0 | 1 = td.laneSlot ?? ((idx % 2) as 0 | 1);
-      const axis = this.isRouteXAxis(td.corridor) ? 'x' : 'z';
+      const axis = td.flyoverId ? 'x' : this.isRouteXAxis(td.corridor) ? 'x' : 'z';
       const laneMag =
         td.kind === 'bicycle' || td.kind === 'kabaza'
           ? td.corridor === 'main'
@@ -3130,7 +3130,7 @@ export class MalawiEngine {
         axis === 'x'
           ? headingFromVelocityXZ(td.dir * 2, td.dir * dLatRoad)
           : headingFromVelocityXZ(td.dir * dLatRoad, td.dir * 2);
-      const active = idx < 18 || (Boolean(td.lockedCorridor) && !td.rushHourOnly);
+      const active = Boolean(td.flyoverId) || idx < 18 || (Boolean(td.lockedCorridor) && !td.rushHourOnly);
       const spawnFlyover = td.flyoverId ? getGradeSeparatedRoadSample(tx, tz) : null;
       mesh.position.set(tx, spawnFlyover?.elevation ?? groundHeightAt(tx, tz), tz);
       mesh.rotation.y = heading;
