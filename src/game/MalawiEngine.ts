@@ -14263,7 +14263,6 @@ export class MalawiEngine {
           ? { minX: -102, maxX: 102, centerZ: 45 }
           : { minX: -96, maxX: 88, centerZ: 185 };
         const previousDeckSample = getGradeSeparatedRoadSample(t.x, t.z);
-        let flyoverWrapped = false;
         t.curSpeed = THREE.MathUtils.damp(t.curSpeed, t.speed, 2.2, dt);
         if ((t.laneChangeCooldown ?? 0) <= 0) {
           const outerLane = t.flyoverId === 'northern-gateway-flyover' ? 4.8 : 4.2;
@@ -14328,10 +14327,6 @@ export class MalawiEngine {
           continue;
         }
         t.z = profile.centerZ + t.laneOffset;
-        if (flyoverWrapped) {
-          t.prevX = t.x;
-          t.prevZ = t.z;
-        }
         t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), lateralVelocity);
         let deckSample = getGradeSeparatedRoadSample(t.x, t.z);
         const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
