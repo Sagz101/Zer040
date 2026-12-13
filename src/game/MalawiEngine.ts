@@ -14946,6 +14946,7 @@ export class MalawiEngine {
         t.x = body.x;
         t.z = body.z;
         t.curSpeed = body.speed;
+        if (body.staticCollisionResolved) t.stunTimer = Math.max(t.stunTimer, 0.55);
       }
       const trafficSurfaceY = t.flyoverId
         ? (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z))
