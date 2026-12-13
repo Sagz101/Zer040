@@ -10,6 +10,12 @@ const result = spawnSync(
 );
 
 if (result.error?.code === 'ENOENT') {
+  if (process.env.ZERO40_REQUIRE_BLENDER === '1' || process.env.CI === 'true') {
+    throw new Error(
+      '[ZERO40] Blender is required for this production build but was not found. ' +
+      'Install Blender 3.6+ or set BLENDER_BIN to its executable path.',
+    );
+  }
   console.warn(
     '[ZERO40] Blender was not found. Using the Three.js-generated fallback GLBs. ' +
     'Install Blender 3.6+ or set BLENDER_BIN to enable the higher-detail Blender hero-asset pipeline.',
