@@ -239,3 +239,60 @@ export function addLilongweGradeSeparatedInterchanges(
 
   parent.add(group);
 }
+
+
+export interface ElevatedRoadSample {
+  roadId: 'northern-gateway-flyover' | 'capital-centre-flyover';
+  elevation: number;
+  width: number;
+  minX: number;
+  maxX: number;
+  centerZ: number;
+}
+
+const ELEVATED_ROAD_PROFILES: readonly ElevatedRoadSample[] = [
+  { roadId: 'northern-gateway-flyover', centerZ: 45, width: 15.5, minX: -102, maxX: 102, elevation: 0 },
+  { roadId: 'capital-centre-flyover', centerZ: 185, width: 14.5, minX: -96, maxX: 88, elevation: 0 },
+];
+
+const ELEVATED_ROAD_HEIGHTS: Record<ElevatedRoadSample['roadId'], readonly (readonly [number, number])[]> = {
+  'northern-gateway-flyover': [
+    [-102, 0.12], [-82, 0.55], [-58, 2.35], [-32, 5.0], [0, 5.35],
+    [32, 5.0], [58, 2.35], [82, 0.55], [102, 0.12],
+  ],
+  'capital-centre-flyover': [
+    [-96, 0.12], [-74, 0.5], [-50, 2.25], [-24, 4.65], [0, 4.95],
+    [22, 4.65], [46, 2.25], [68, 0.5], [88, 0.12],
+  ],
+};
+
+/** Returns the designed road-deck elevation when a point lies on a flyover. */
+export function getGradeSeparatedRoadSample(x: number, z: number): ElevatedRoadSample | null {
+  for (const profile of ELEVATED_ROAD_PROFILES) {
+    if (x < profile.minX || x > profile.maxX || Math.abs(z - profile.centerZ) > profile.width * 0.5 + 0.8) continue;
+    const points = ELEVATED_ROAD_HEIGHTS[profile.roadId];
+    let segment = 0;
+    while (segment < points.length - 2 && x > points[segment + 1][0]) segment++;
+    const [x0, y0] = points[segment];
+    const [x1, y1] = points[segment + 1];
+    const t = THREE.MathUtils.clamp((x - x0) / (x1 - x0), 0, 1);
+    const prev = points[Math.max(0, segment - 1)];
+    const next = points[Math.min(points.length - 1, segment + 2)];
+    const m0 = segment === 0 ? (y1 - y0) / (x1 - x0) : (y1 - prev[1]) / (x1 - prev[0]);
+    const m1 = segment + 1 === points.length - 1 ? (y1 - y0) / (x1 - x0) : (next[1] - y0) / (next[0] - x0);
+    const dx = x1 - x0;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const elevation = (2 * t3 - 3 * t2 + 1) * y0
+      + (t3 - 2 * t2 + t) * dx * m0
+      + (-2 * t3 + 3 * t2) * y1
+      + (t3 - t2) * dx * m1;
+    return { ...profile, elevation };
+  }
+  return null;
+}
+
+/** True when a vehicle is on a deck high enough to clear ground-level objects. */
+export function isAboveGroundRoadLevel(elevation: number): boolean {
+  return elevation > 2.15;
+}

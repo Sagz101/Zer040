@@ -146,6 +146,7 @@ import {
 } from './trafficSimulation';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
+import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
 import { buildAnprOverlayPayload, CH1_LOCATIONS, evaluateCh1Beat } from './ch1Mission';
 import {
@@ -415,6 +416,8 @@ interface TrafficActor {
   mesh: THREE.Group;
   kind: 'minibus' | 'truck' | 'bicycle' | 'kabaza' | 'ev' | 'shuttle' | 'sedan' | 'emergency';
   corridor?: TrafficCorridorId;
+  flyoverId?: 'northern-gateway-flyover' | 'capital-centre-flyover';
+  flyoverCenterZ?: number;
   axis?: 'z' | 'x';
   lockedCorridor?: boolean;
   rushHourOnly?: boolean;
@@ -2972,6 +2975,8 @@ export class MalawiEngine {
       corridor: TrafficCorridorId;
       lockedCorridor?: boolean;
       rushHourOnly?: boolean;
+      flyoverId?: 'northern-gateway-flyover' | 'capital-centre-flyover';
+      flyoverCenterZ?: number;
       z: number;
       dir: 1 | -1;
       laneSlot?: 0 | 1;
@@ -2998,6 +3003,11 @@ export class MalawiEngine {
       // Emergency services are visible in the live traffic pool: ambulance and fire appliance.
       { kind: 'emergency', corridor: 'main', z: 102, dir: -1, laneSlot: 1 },
       { kind: 'emergency', corridor: 'westRail', z: 38, dir: 1, laneSlot: 0 },
+      // Dedicated traffic streams use the flyover's own X-axis route and elevation.
+      { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: -72, dir: 1, laneSlot: 0 },
+      { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: 72, dir: -1, laneSlot: 0 },
+      { kind: 'minibus', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: -62, dir: 1, laneSlot: 0 },
+      { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: 62, dir: -1, laneSlot: 0 },
       // Capital Centre rush-hour multi-lane waves & cross-corridor cars
       { kind: 'ev', corridor: 'main', z: 195, dir: -1, laneSlot: 1 },
       { kind: 'sedan', corridor: 'main', z: 222, dir: -1, laneSlot: 1 },
@@ -3083,7 +3093,7 @@ export class MalawiEngine {
                       ? idx % 2 === 0 ? createMinibus(this.textures) : createTruck(this.textures)
                       : createAutonomousShuttle(this.textures);
       const laneSlot: 0 | 1 = td.laneSlot ?? ((idx % 2) as 0 | 1);
-      const axis = this.isRouteXAxis(td.corridor) ? 'x' : 'z';
+      const axis = td.flyoverId ? 'x' : this.isRouteXAxis(td.corridor) ? 'x' : 'z';
       const laneMag =
         td.kind === 'bicycle' || td.kind === 'kabaza'
           ? td.corridor === 'main'
@@ -3111,17 +3121,18 @@ export class MalawiEngine {
                   : td.kind === 'sedan'
                     ? 16.2
                     : 14.5;
-      const centerCoord = this.corridorCenterX(td.corridor, td.z);
+      const centerCoord = td.flyoverId ? (td.flyoverCenterZ ?? td.z) : this.corridorCenterX(td.corridor, td.z);
       const tx = axis === 'x' ? td.z : centerCoord + laneOffset;
-      const tz = axis === 'x' ? centerCoord + laneOffset : td.z;
+      const tz = axis === 'x' ? (td.flyoverCenterZ ?? centerCoord) + laneOffset : td.z;
       const dLatRoad =
         this.corridorCenterX(td.corridor, td.z + 1) - this.corridorCenterX(td.corridor, td.z - 1);
       const heading =
         axis === 'x'
           ? headingFromVelocityXZ(td.dir * 2, td.dir * dLatRoad)
           : headingFromVelocityXZ(td.dir * dLatRoad, td.dir * 2);
-      const active = idx < 18 || (Boolean(td.lockedCorridor) && !td.rushHourOnly);
-      mesh.position.set(tx, groundHeightAt(tx, tz), tz);
+      const active = Boolean(td.flyoverId) || idx < 18 || (Boolean(td.lockedCorridor) && !td.rushHourOnly);
+      const spawnFlyover = td.flyoverId ? getGradeSeparatedRoadSample(tx, tz) : null;
+      mesh.position.set(tx, spawnFlyover?.elevation ?? groundHeightAt(tx, tz), tz);
       mesh.rotation.y = heading;
       mesh.visible = active;
       this.scene.add(mesh);
@@ -3129,6 +3140,8 @@ export class MalawiEngine {
         mesh,
         kind: td.kind,
         corridor: td.corridor,
+        flyoverId: td.flyoverId,
+        flyoverCenterZ: td.flyoverCenterZ,
         axis,
         lockedCorridor: td.lockedCorridor,
         rushHourOnly: td.rushHourOnly,
@@ -4120,6 +4133,11 @@ export class MalawiEngine {
     for (let idx = 0; idx < this.trafficActors.length; idx++) {
       const t = this.trafficActors[idx];
       t.speed = t.baseSpeed * profile.speedScale * densitySnap.speedScaleMultiplier;
+      if (t.flyoverId) {
+        t.active = true;
+        t.mesh.visible = true;
+        continue;
+      }
       if (!t.lockedCorridor && t.active) coreActiveCount++;
       if (instant) {
         const corridor = t.lockedCorridor ? (t.corridor ?? 'westOuter') : this.pickTrafficCorridor(idx, profile);
@@ -4136,6 +4154,11 @@ export class MalawiEngine {
       let coreRank = 0;
       for (let idx = 0; idx < this.trafficActors.length; idx++) {
         const t = this.trafficActors[idx];
+        if (t.flyoverId) {
+          t.active = true;
+          t.mesh.visible = true;
+          continue;
+        }
         const shouldBeActive = t.lockedCorridor
           ? !t.rushHourOnly || (rushOuterActive && isMajorTrafficCorridor(t.corridor ?? 'main'))
           : coreRank++ < targetCount;
@@ -8804,11 +8827,12 @@ export class MalawiEngine {
     x: number,
     z: number,
     radius: number,
+    elevation = 0,
   ): { x: number; z: number; hit: boolean; nx: number; nz: number } {
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       return { x, z, hit: false, nx: 0, nz: 0 };
     }
-    return resolveCircleStaticColliders(x, z, radius, this.staticColliders);
+    return resolveCircleStaticColliders(x, z, radius, this.staticColliders, elevation, 0.9);
   }
 
   private sweepStaticColliders(
@@ -8817,11 +8841,12 @@ export class MalawiEngine {
     x1: number,
     z1: number,
     radius: number,
+    elevation = 0,
   ): { x: number; z: number; hit: boolean; nx: number; nz: number } {
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       return { x: x1, z: z1, hit: false, nx: 0, nz: 0 };
     }
-    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders);
+    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders, elevation, 0.9);
   }
 
   private stepSimulation(dt: number): void {
@@ -10438,6 +10463,7 @@ export class MalawiEngine {
         nextX,
         nextZ,
         pColSpec.sweptRadius,
+        (getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
       );
       if (resolved.hit) {
         const impactSpeedKmh = Math.abs(this.playerSpeed) * 3.6;
@@ -10477,7 +10503,7 @@ export class MalawiEngine {
     }
 
     this.prevPlayerY = this.playerY;
-    this.playerY = groundHeightAt(this.playerX, this.playerZ);
+    this.playerY = getGradeSeparatedRoadSample(this.playerX, this.playerZ)?.elevation ?? groundHeightAt(this.playerX, this.playerZ);
 
     const wobbleRoll = this.wobbleTimer > 0 ? Math.sin(this.elapsed * 24) * 0.06 * this.wobbleTimer : 0;
     if (hoverRig) {
@@ -14132,6 +14158,8 @@ export class MalawiEngine {
         dir: t.dir,
         corridor: t.corridor ?? 'main',
         laneOffset: t.laneOffset,
+        elevation: (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z)) + 0.9,
+        halfHeight: 0.9,
       });
     }
     this.policeObbIdx.length = this.policeActors.length;
@@ -14197,6 +14225,8 @@ export class MalawiEngine {
         speed: Math.abs(this.playerSpeed),
         customHalfW: pColSpec.halfW,
         customHalfL: pColSpec.halfL,
+        elevation: this.playerY + 0.9,
+        halfHeight: 0.9,
       });
     }
 
@@ -14214,6 +14244,48 @@ export class MalawiEngine {
       }
       if (t.laneChangeCooldown && t.laneChangeCooldown > 0) {
         t.laneChangeCooldown = Math.max(0, t.laneChangeCooldown - dt);
+      }
+
+      if (t.flyoverId) {
+        // Flyover traffic follows a dedicated X-axis lane at the deck's actual
+        // elevation. It bypasses ground-level signals, obstacles and corridor wrapping.
+        const profile = t.flyoverId === 'northern-gateway-flyover'
+          ? { minX: -102, maxX: 102, centerZ: 45 }
+          : { minX: -96, maxX: 88, centerZ: 185 };
+        t.curSpeed = THREE.MathUtils.damp(t.curSpeed, t.speed, 2.2, dt);
+        t.x += t.dir * t.curSpeed * dt;
+        if (t.dir > 0 && t.x > profile.maxX - 3) t.x = profile.minX + 7;
+        else if (t.dir < 0 && t.x < profile.minX + 3) t.x = profile.maxX - 7;
+        t.z = profile.centerZ + t.laneOffset;
+        t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), 0);
+        const deckSample = getGradeSeparatedRoadSample(t.x, t.z);
+        const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
+        const flyoverRadius = Math.hypot(flyoverSpec.halfW, flyoverSpec.halfL) * 0.84;
+        const flyoverStaticHit = this.sweepStaticColliders(
+          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, (deckSample?.elevation ?? 0) + 0.9,
+        );
+        if (flyoverStaticHit.hit) {
+          t.x = flyoverStaticHit.x + flyoverStaticHit.nx * 0.06;
+          t.z = flyoverStaticHit.z + flyoverStaticHit.nz * 0.06;
+          t.curSpeed = 0;
+          t.stunTimer = Math.max(t.stunTimer, 0.55);
+        }
+        const bodyIndex = this.trafficObbIdx[idx];
+        if (bodyIndex >= 0) {
+          const body = this.solidObbScratch[bodyIndex];
+          body.x = t.x;
+          body.z = t.z;
+          body.heading = t.heading;
+          body.speed = t.curSpeed;
+          body.elevation = (deckSample?.elevation ?? 0) + 0.9;
+          body.halfHeight = 0.9;
+        }
+        if (t.wheels) {
+          const wheelRadius = t.kind === 'truck' || t.kind === 'shuttle' ? 0.5 : 0.42;
+          const wheelStep = (t.curSpeed * dt) / wheelRadius;
+          for (const wheel of t.wheels) wheel.rotation.x -= wheelStep * ((wheel.userData.wheelSpinSign as number) ?? 1);
+        }
+        continue;
       }
 
       const tCorridor = t.corridor ?? 'main';
@@ -14472,6 +14544,8 @@ export class MalawiEngine {
         body.heading = t.heading;
         body.speed = t.curSpeed;
         body.laneOffset = t.laneOffset;
+        body.elevation = (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z)) + 0.9;
+        body.halfHeight = 0.9;
       }
     }
 
@@ -14481,7 +14555,7 @@ export class MalawiEngine {
       const playerPush = resolvePlayerObbPush(this.solidObbScratch, playerBodyIndex);
       if (playerPush.hitCount > 0) {
         const pBody = this.solidObbScratch[playerBodyIndex];
-        const safePos = this.resolveStaticColliders(pBody.x, pBody.z, pColSpec.sweptRadius);
+        const safePos = this.resolveStaticColliders(pBody.x, pBody.z, pColSpec.sweptRadius, this.playerY + 0.9);
         this.playerX = safePos.x;
         this.playerZ = safePos.z;
       }
@@ -14498,14 +14572,17 @@ export class MalawiEngine {
         t.z = body.z;
         t.curSpeed = body.speed;
       }
-      t.mesh.position.set(t.x, groundHeightAt(t.x, t.z), t.z);
+      const roadSample = getGradeSeparatedRoadSample(t.x, t.z);
+      t.mesh.position.set(t.x, roadSample?.elevation ?? groundHeightAt(t.x, t.z), t.z);
       t.mesh.rotation.y = t.heading;
 
       if (t.mesh.visible && this.running && !this.paused && !this.rocketActive && (this.vehicleMode === 'car' || this.vehicleMode === 'truck')) {
         const tSpec = VEHICLE_BOX_SPECS[t.kind];
         const hitRadius = (pColSpec.halfW + tSpec.halfW) * 0.78 + (t.kind === 'bicycle' ? 0.4 : 0.7);
+        const trafficSurfaceY = getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z);
+        const verticallyOverlapping = Math.abs((this.playerY + 0.9) - (trafficSurfaceY + 0.9)) < 1.8;
         const tSeg = closestPointOnSegmentXZ(this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, t.x, t.z);
-        if (tSeg.distSq < hitRadius * hitRadius && t.hitCooldown <= 0) {
+        if (verticallyOverlapping && tSeg.distSq < hitRadius * hitRadius && t.hitCooldown <= 0) {
           const dx = tSeg.x - t.x;
           const dz = tSeg.z - t.z;
           const d = Math.hypot(dx, dz);

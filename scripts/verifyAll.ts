@@ -47,6 +47,43 @@ import { isFlipSidesUnlocked } from '../src/game/roleProgression';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 import { shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from '../src/game/landingGuidance';
 import { testVehicleObbOverlap } from '../src/game/trafficSimulation';
+import { getGradeSeparatedRoadSample, isAboveGroundRoadLevel } from '../src/game/gradeSeparatedInterchanges';
+import { resolveCircleStaticColliders } from '../src/game/collisionPhysics';
+
+function testVerticalStaticWorldCollision(): void {
+  const groundProp = { minX: -2, maxX: 2, minZ: -2, maxZ: 2, maxY: 2.2, label: 'ground-prop' };
+  const tallBuilding = { minX: -2, maxX: 2, minZ: -2, maxZ: 2, maxY: 18, label: 'tall-building' };
+  assert.equal(
+    resolveCircleStaticColliders(0, 0, 0.8, [groundProp], 6.2, 0.9).hit,
+    false,
+    'A vehicle on the flyover must clear ground-level props underneath it',
+  );
+  assert.equal(
+    resolveCircleStaticColliders(0, 0, 0.8, [groundProp], 0.9, 0.9).hit,
+    true,
+    'Ground vehicles must still collide with ground-level props',
+  );
+  assert.equal(
+    resolveCircleStaticColliders(0, 0, 0.8, [tallBuilding], 6.2, 0.9).hit,
+    true,
+    'Elevated vehicles must still collide with tall structures reaching the deck',
+  );
+}
+
+function testFlyoverRoadProfiles(): void {
+  const northernCrest = getGradeSeparatedRoadSample(0, 45);
+  assert.ok(northernCrest, 'Northern Gateway deck should resolve to a road elevation');
+  assert.equal(northernCrest.roadId, 'northern-gateway-flyover');
+  assert.ok(Math.abs(northernCrest.elevation - 5.35) < 0.05, 'Northern Gateway crest elevation should match the built deck');
+  const capitalCrest = getGradeSeparatedRoadSample(0, 185);
+  assert.ok(capitalCrest, 'Capital Centre deck should resolve to a road elevation');
+  assert.ok(Math.abs(capitalCrest.elevation - 4.95) < 0.05, 'Capital Centre crest elevation should match the built deck');
+  const ramp = getGradeSeparatedRoadSample(-58, 45);
+  assert.ok(ramp && ramp.elevation > 1.5 && ramp.elevation < 3.1, 'Flyover ramp should provide a smooth intermediate elevation');
+  assert.equal(getGradeSeparatedRoadSample(0, 60), null, 'Points outside the deck width must remain at ground level');
+  assert.equal(isAboveGroundRoadLevel(northernCrest.elevation), true);
+  assert.equal(isAboveGroundRoadLevel(0.12), false, 'Low ramp approaches must retain ground-level obstacle checks');
+}
 
 function testMultiLevelVehicleCollision(): void {
   const groundVehicle = {
@@ -528,6 +565,8 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testVerticalStaticWorldCollision();
+testFlyoverRoadProfiles();
 testMultiLevelVehicleCollision();
 testPoliceCareerOperations();
 testLandingGuidance();

@@ -133,6 +133,9 @@ export interface StaticCollider {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Vertical extent of the obstacle; omitted values use a low roadside-prop profile. */
+  minY?: number;
+  maxY?: number;
   label: string;
 }
 
