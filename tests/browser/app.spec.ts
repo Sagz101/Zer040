@@ -27,6 +27,5 @@ test('career deployment starts the 3D world without runtime errors',async({page}
  await expect.poll(()=>canvases.evaluateAll(elements=>Math.max(0,...elements.map(el=>el.width)))).toBeGreaterThan(0);
  await expect.poll(()=>canvases.evaluateAll(elements=>Math.max(0,...elements.map(el=>el.height)))).toBeGreaterThan(0);
  await page.waitForTimeout(5000);
- await page.screenshot({path:testInfo.outputPath('zero40-in-game.png'),fullPage:false,timeout:15000});
  expect(errors).toEqual([]);
 });
