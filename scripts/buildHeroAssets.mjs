@@ -10,7 +10,8 @@ const result = spawnSync(
 );
 
 if (result.error?.code === 'ENOENT') {
-  if (process.env.ZERO40_REQUIRE_BLENDER === '1' || process.env.CI === 'true') {
+  if (process.env.ZERO40_REQUIRE_BLENDER === '1' ||
+      (process.env.CI === 'true' && process.env.ZERO40_ALLOW_BLENDER_FALLBACK !== '1')) {
     throw new Error(
       '[ZERO40] Blender is required for this production build but was not found. ' +
       'Install Blender 3.6+ or set BLENDER_BIN to its executable path.',

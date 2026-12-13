@@ -23,7 +23,7 @@ jobs:
       - name: Verify Blender-independent hero asset fallbacks
         run: |
           bun scripts/buildGlbModels.mjs
-          BLENDER_BIN=/zero40-test/no-blender bun scripts/buildHeroAssets.mjs
+          BLENDER_BIN=/zero40-test/no-blender ZERO40_ALLOW_BLENDER_FALLBACK=1 bun scripts/buildHeroAssets.mjs
       - name: TypeScript check
         run: bun run lint
       - name: Gameplay regression tests
