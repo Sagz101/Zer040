@@ -1817,7 +1817,7 @@ export function upgradeDirectorate040WithGlb(
  */
 
 /** Adds restrained, shared-spec vehicle trim that improves silhouette readability at road distance. */
-function addTrafficVehicleDetail(wrapper: THREE.Group, bounds: NormalizedBounds): void {
+function addTrafficVehicleDetail(wrapper: THREE.Group, bounds: NormalizedBounds, sceneKey: string): void {
   const halfW = Math.max(0.72, bounds.bumperHalfW);
   const frontZ = bounds.bumperMinZ;
   const rearZ = bounds.bumperMaxZ;
@@ -1867,6 +1867,26 @@ function addTrafficVehicleDetail(wrapper: THREE.Group, bounds: NormalizedBounds)
       const z = frontZ * 0.18 + rearZ * 0.18 + (door === 0 ? -0.22 : 0.62);
       add(new THREE.BoxGeometry(1, 1, 1), chrome, side * (halfW + 0.025), height * 0.53, z, 0.035, 0.045, 0.18);
     }
+  }
+
+  // Vehicle-family-specific silhouettes: roof rails for 4x4s, pickup bed rails and bus destination boards.
+  if (sceneKey === 'car_ranger_4x4' || sceneKey === 'car_scout_4x4' || sceneKey === 'car_suv') {
+    const railLength = Math.max(1.8, (rearZ - frontZ) * 0.62);
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(1, 1, 1), dark, side * halfW * 0.62, height * 0.91, midZ, 0.055, 0.055, railLength);
+      add(new THREE.BoxGeometry(1, 1, 1), chrome, side * halfW * 0.62, height * 0.91 + 0.045, midZ, 0.035, 0.035, railLength * 0.92);
+    }
+  }
+  if (sceneKey === 'car_pickup' || sceneKey === 'car_truck') {
+    const bedStart = frontZ + (rearZ - frontZ) * 0.43;
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(1, 1, 1), dark, side * halfW * 0.84, height * 0.54, (bedStart + rearZ) * 0.5, 0.075, height * 0.26, Math.max(0.8, (rearZ - bedStart) * 0.9));
+      add(new THREE.BoxGeometry(1, 1, 1), chrome, side * halfW * 0.84, height * 0.69, (bedStart + rearZ) * 0.5, 0.045, 0.035, Math.max(0.8, (rearZ - bedStart) * 0.88));
+    }
+  }
+  if (sceneKey === 'car_bus') {
+    add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.9, frontZ - 0.08, halfW * 1.18, height * 0.18, 0.12);
+    add(new THREE.BoxGeometry(1, 1, 1), chrome, 0, height * 0.9, frontZ - 0.15, halfW * 0.78, height * 0.075, 0.035);
   }
 
   // Rear registration plate and exhaust outlets are deliberately small and shared-material.
@@ -1947,7 +1967,7 @@ export function upgradeTrafficActorWithGlb(
     matCache: bundle.getBaseMaterialCache(),
   });
   const bounds = wrapper.userData.bounds as NormalizedBounds;
-  addTrafficVehicleDetail(wrapper, bounds);
+  addTrafficVehicleDetail(wrapper, bounds, sceneKey);
 
   if (hiaceMatolaProportion) {
     // Blue/emerald Malawian Matola minibus waist stripe wrapped cleanly around the white Hiace body

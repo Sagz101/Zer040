@@ -170,6 +170,36 @@ function addRoundaboutCrossings(parent: THREE.Group, x: number, z: number, radiu
   parent.add(group);
 }
 
+
+/** Raised splitter islands and tactile kerb noses make the roundabout entries read as engineered junctions. */
+function addSplitterIslands(parent: THREE.Group, x: number, z: number, radius: number, label: string): void {
+  const group = new THREE.Group();
+  group.name = `${label}-splitter-islands`;
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x9b9a8d, roughness: 0.9 });
+  const kerb = new THREE.MeshStandardMaterial({ color: 0xe3ded0, roughness: 0.86 });
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x343b40, roughness: 0.9 });
+  const planting = new THREE.MeshStandardMaterial({ color: 0x526f4a, roughness: 0.96 });
+  for (let arm = 0; arm < 4; arm++) {
+    const angle = arm * Math.PI / 2;
+    const island = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.05, 5.8, 3, 8), concrete);
+    body.rotation.x = Math.PI / 2;
+    body.position.set(0, 0.22, 0);
+    island.add(body);
+    const top = new THREE.Mesh(new THREE.CapsuleGeometry(0.82, 5.35, 3, 8), planting);
+    top.rotation.x = Math.PI / 2;
+    top.position.set(0, 0.39, 0);
+    island.add(top);
+    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.82, 10), kerb);
+    bollard.position.set(0, 0.78, 0);
+    island.add(bollard);
+    island.position.set(x + Math.cos(angle) * (radius + 7.0), 0, z + Math.sin(angle) * (radius + 7.0));
+    island.rotation.y = -angle;
+    group.add(island);
+  }
+  parent.add(group);
+}
+
 function addDirectionalSign(parent: THREE.Group, x: number, z: number, yaw: number, title: string, subtitle: string): void {
   const sign = new THREE.Group();
   sign.name = `road-sign-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
@@ -315,6 +345,9 @@ export function addLilongweRoadNetworkDetail(parent: THREE.Group): void {
   addRoundaboutCrossings(group, 0, 260, 17, 'Capital-Centre-Roundabout');
   addRoundaboutCrossings(group, 0, 330, 13.5, 'Old-Town-Market-Roundabout');
   addRoundaboutCrossings(group, 0, 45, 15, 'Northern-Gateway-Roundabout');
+  addSplitterIslands(group, 0, 260, 17, 'Capital-Centre-Roundabout');
+  addSplitterIslands(group, 0, 330, 13.5, 'Old-Town-Market-Roundabout');
+  addSplitterIslands(group, 0, 45, 15, 'Northern-Gateway-Roundabout');
 
   addBridgeEngineering(group);
   addHighwayLaneGuidance(group);
