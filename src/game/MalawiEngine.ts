@@ -14562,13 +14562,17 @@ export class MalawiEngine {
       if (wrapCheck.wrapped) {
         const routeOrigin = t.cityRoute ? this.cityTrafficControl.getNearestRouteNode(t.cityRoute, t.x, t.z) : '';
         const routeNext = t.cityRoute ? this.cityTrafficControl.getRouteNextNode(t.cityRoute, routeOrigin) : null;
-        const routedCorridor: NonNullable<TrafficActor['corridor']> | null = routeNext?.routeHint === 'market'
-          ? 'eastbank'
-          : routeNext?.routeHint === 'service'
-            ? 'westRail'
-            : routeNext?.routeHint === 'boulevard'
-              ? 'main'
-              : null;
+        const routeCorridorHint = routeNext?.corridorHint;
+        const routedCorridor: NonNullable<TrafficActor['corridor']> | null =
+          routeCorridorHint && routeCorridorHint in OUTER_CORRIDOR_DEFS
+            ? routeCorridorHint as NonNullable<TrafficActor['corridor']>
+            : routeNext?.routeHint === 'market'
+              ? 'eastbank'
+              : routeNext?.routeHint === 'service'
+                ? 'westRail'
+                : routeNext?.routeHint === 'boulevard'
+                  ? 'main'
+                  : null;
         const nextCorridor = t.lockedCorridor ? tCorridor : routedCorridor ?? this.pickTrafficCorridor(idx, activeProfile);
         const nextIsX = this.isRouteXAxis(nextCorridor);
         const nextLaneOffset = this.resolveTrafficLaneOffset(t.kind, t.dir, nextCorridor, t.laneSlot, activeProfile);
