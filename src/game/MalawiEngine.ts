@@ -14580,7 +14580,7 @@ export class MalawiEngine {
         const nextCorridor = this.isRouteXAxis(corridorCandidate) === isXAxis ? corridorCandidate : tCorridor;
         const nextIsX = this.isRouteXAxis(nextCorridor);
         const routeDirection = routeNext && this.isRouteXAxis(nextCorridor) === isXAxis
-          ? this.cityTrafficControl.getRouteDirection(t.cityRoute!, routeOrigin)
+          ? this.cityTrafficControl.getRouteDirection(t.cityRoute!, routeOrigin, isXAxis ? 'x' : 'z')
           : null;
         const nextDir = routeDirection ?? t.dir;
         const nextLaneOffset = this.resolveTrafficLaneOffset(t.kind, nextDir, nextCorridor, t.laneSlot, activeProfile);
