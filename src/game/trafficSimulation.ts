@@ -487,7 +487,7 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
       // right, consistent with left-hand-traffic junction conventions.
       const arrivesFirst = otherEta + 0.9 < ownEta;
       const nearSimultaneous = Math.abs(otherEta - ownEta) <= 0.9;
-      const otherIsOnRight = (ox * ownForwardZ - oz * ownForwardX) > 0;
+      const otherIsOnRight = (oz * ownForwardX - ox * ownForwardZ) > 0;
       if (arrivesFirst || (nearSimultaneous && otherIsOnRight)) {
         mustYield = true;
       }
