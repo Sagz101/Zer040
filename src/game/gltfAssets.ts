@@ -1850,6 +1850,10 @@ export function upgradeDirectorate040WithGlb(
  * Upgrades civilian TrafficActor vehicles with real free 3D GLB car/SUV/pickup/taxi/bus models.
  */
 
+function darkEmergencyTrim(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: 0x202a30, roughness: 0.46, metalness: 0.62 });
+}
+
 /** Adds restrained, shared-spec vehicle trim that improves silhouette readability at road distance. */
 function addTrafficVehicleDetail(wrapper: THREE.Group, bounds: NormalizedBounds, sceneKey: string): void {
   const halfW = Math.max(0.72, bounds.bumperHalfW);
@@ -1957,6 +1961,10 @@ export function upgradeTrafficActorWithGlb(
   } else if (trafficKind === 'ev') {
     sceneKey = index % 2 === 0 ? 'car_hatchback' : 'car_suv';
     targetLen = 4.35;
+  } else if (trafficKind === 'emergency') {
+    // Use the SUV GLB for an ambulance and the heavy truck GLB for a fire appliance.
+    sceneKey = index % 2 === 0 ? 'car_suv' : 'car_truck';
+    targetLen = sceneKey === 'car_truck' ? 6.1 : 4.95;
   } else if (trafficKind === 'sedan') {
     const sedanPool = ['car_sedan', 'car_taxi', 'car_muscle', 'car_hatchback', 'car_ranger_4x4', 'car_scout_4x4', 'car_gt3', 'car_pickup'];
     sceneKey = sedanPool[index % sedanPool.length];
@@ -1988,7 +1996,9 @@ export function upgradeTrafficActorWithGlb(
           ? [0.88, 0.92, 1.0]
           : undefined;
 
-  const applyTint = sceneKey === 'car_taxi' ? undefined : hiaceMatolaProportion ? 0xf8fafc : tintHex;
+  const isEmergency = trafficKind === 'emergency';
+  const isFireAppliance = isEmergency && sceneKey === 'car_truck';
+  const applyTint = isEmergency ? (isFireAppliance ? 0xb91c1c : 0xf8fafc) : sceneKey === 'car_taxi' ? undefined : hiaceMatolaProportion ? 0xf8fafc : tintHex;
   const wrapper = buildNormalizedGlbWrapper(src, {
     rotY: Math.PI,
     targetMaxHoriz: targetLen,
@@ -2002,6 +2012,48 @@ export function upgradeTrafficActorWithGlb(
   });
   const bounds = wrapper.userData.bounds as NormalizedBounds;
   addTrafficVehicleDetail(wrapper, bounds, sceneKey);
+
+  if (isEmergency) {
+    const halfW = Math.max(0.82, bounds.bumperHalfW);
+    const height = Math.max(1.4, bounds.maxY - bounds.minY);
+    const midZ = (bounds.bumperMinZ + bounds.bumperMaxZ) * 0.5;
+    const redLivery = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.42 });
+    const whiteLivery = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+    const yellowLivery = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38, metalness: 0.12 });
+    const beaconRed = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xff2020, emissiveIntensity: 1.6, roughness: 0.22 });
+    const beaconBlue = new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x2563eb, emissiveIntensity: 1.6, roughness: 0.22 });
+    const beaconBase = new THREE.Mesh(new THREE.BoxGeometry(halfW * 0.9, 0.08, 0.3), darkEmergencyTrim());
+    beaconBase.position.set(0, height * 0.96, midZ - 0.08);
+    const beaconL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.26), beaconRed);
+    beaconL.position.set(-halfW * 0.28, height * 0.99, midZ - 0.08);
+    const beaconR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.26), beaconBlue);
+    beaconR.position.set(halfW * 0.28, height * 0.99, midZ - 0.08);
+    wrapper.add(beaconBase, beaconL, beaconR);
+
+    for (const side of [-1, 1]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.19, Math.max(1.3, bounds.bumperMaxZ - bounds.bumperMinZ) * 0.48), isFireAppliance ? yellowLivery : redLivery);
+      stripe.position.set(side * (halfW + 0.025), height * 0.43, midZ);
+      wrapper.add(stripe);
+      if (!isFireAppliance) {
+        const patch = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.62, 0.62), redLivery);
+        patch.position.set(side * (halfW + 0.04), height * 0.55, midZ);
+        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.42, 0.13), whiteLivery);
+        crossV.position.set(side * (halfW + 0.08), height * 0.55, midZ);
+        const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.13, 0.42), whiteLivery);
+        crossH.position.set(side * (halfW + 0.08), height * 0.55, midZ);
+        wrapper.add(patch, crossV, crossH);
+      } else {
+        // Fire appliance roof ladder and rear equipment lockers.
+        const ladderRail = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.08, 2.35), darkEmergencyTrim());
+        ladderRail.position.set(side * halfW * 0.48, height * 0.94, midZ);
+        wrapper.add(ladderRail);
+        const locker = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.9), darkEmergencyTrim());
+        locker.position.set(side * (halfW + 0.02), height * 0.56, bounds.bumperMaxZ - 0.72);
+        wrapper.add(locker);
+      }
+    }
+    wrapper.userData.emergencyBeaconMats = [beaconRed, beaconBlue];
+  }
 
   if (hiaceMatolaProportion) {
     // Blue/emerald Malawian Matola minibus waist stripe wrapped cleanly around the white Hiace body
@@ -2045,6 +2097,7 @@ export function upgradeTrafficActorWithGlb(
   );
   root.userData.headlightMat = headlightMat;
   root.userData.brakeMat = trBrakeMat;
+  if (wrapper.userData.emergencyBeaconMats) root.userData.emergencyBeaconMats = wrapper.userData.emergencyBeaconMats;
   root.add(wrapper);
 
   const found = collectPolyforkWheels(wrapper);
