@@ -150,6 +150,7 @@ import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWa
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
 import { getNextJunctionMovement, getJunctionSignalDirective } from './trafficJunctionControl';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
+import { applySceneVisualQuality } from './visualQuality';
 import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
 import { buildAnprOverlayPayload, CH1_LOCATIONS, evaluateCh1Beat } from './ch1Mission';
@@ -1266,6 +1267,7 @@ export class MalawiEngine {
     this.initRendererAndScene();
     this.buildWorld();
     this.buildActors();
+    applySceneVisualQuality(this.scene, this.renderer, this.graphicsPreset);
     this.buildRainSystem();
     this.updateRainBudget();
     this.applyAtmosphere();
@@ -3908,6 +3910,7 @@ export class MalawiEngine {
     this.upgradeAllTrafficAndPoliceWithBundle(bundle);
     this.applyLoadedAircraftGlbs(bundle);
     this.attachLandmarkGlbs(bundle);
+    applySceneVisualQuality(this.scene, this.renderer, this.graphicsPreset);
   }
 
   public setGraphicsPreset(preset: GraphicsPreset): void {
@@ -3924,7 +3927,8 @@ export class MalawiEngine {
       const allowShadows = preset !== 'low' && this.renderPipeline.governor.getSnapshot().allowShadows;
       this.renderer.shadowMap.enabled = allowShadows;
       this.sunLight.castShadow = allowShadows;
-      const targetShadowSize = preset === 'high' ? 2048 : 1536;
+      const targetShadowSize = preset === 'high' ? 3072 : 1536;
+      this.sunLight.shadow.radius = preset === 'high' ? 2.5 : 1.5;
       if (preset !== 'low' && this.sunLight.shadow.mapSize.width !== targetShadowSize) {
         this.sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
         this.sunLight.shadow.map?.dispose();
