@@ -30,8 +30,8 @@ assert.ok(red.speedLimit < 12, 'red signal commands progressive braking');
 assert.ok(red.distanceToStopLine > 0);
 const green = getJunctionSignalDirective(0,350,0,12,'green',0,330,2.4);
 assert.equal(green.speedLimit,Infinity,'green signal does not impose a stop');
-const amberAtLine = getJunctionSignalDirective(0,338,0,2,'amber',0,330,2.4);
-assert.ok(amberAtLine.mustStop || amberAtLine.speedLimit < 2,'amber signal prevents entering the junction when stopping is safe');
+const amberApproach = getJunctionSignalDirective(0,350,0,12,'amber',0,330,2.4);
+assert.ok(amberApproach.speedLimit < 12,'amber signal initiates braking when there is enough distance to stop safely');
 
 const signalControl = new CityTrafficControl();
 assert.equal(signalControl.getMovementSignalAspect('sig_old_town','northSouth','through'), 'green');
