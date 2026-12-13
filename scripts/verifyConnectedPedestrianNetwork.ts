@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { buildBusinessSidewalkZones } from '../src/game/businessPedestrians';
+import { buildBusinessSidewalkZones, choosePedestrianDestinationConnection } from '../src/game/businessPedestrians';
+import type { BusinessSidewalkZone } from '../src/game/businessPedestrians';
 
 // Build the real authored sidewalk network with no optional procedural blockers.
 const zones = buildBusinessSidewalkZones([]);
@@ -47,4 +48,25 @@ while (frontier.length > 0) {
 assert.ok(reachable.has(south.index),
   'Old Town north and south market promenades should share a continuous pedestrian route');
 
-console.log(`ZERO40 connected pedestrian network passed: ${zones.length} zones, ${connectionCount} directed links.`);
+const makeZone = (id: string, kind: BusinessSidewalkZone['kind'], browseStops: BusinessSidewalkZone['browseStops']): BusinessSidewalkZone => ({
+  id, districtId: 'test', kind, centerX: 0, centerZ: 0,
+  waypoints: [{ x: 0, z: 0 }, { x: 1, z: 0 }],
+  safeNormalX: 0, safeNormalZ: 1, browseStops, densityWeight: 1,
+  loop: false, allowMarketPavement: false, connections: [],
+});
+const source = makeZone('source', 'commercialBlock', []);
+const residential = makeZone('residential', 'commercialBlock', []);
+const market = makeZone('market', 'marketPromenade', [{ x: 0, z: 0, faceHeading: 0, label: 'Market' }]);
+const intentZones = [source, residential, market];
+source.connections = [
+  { fromWaypointIndex: 1, toZoneIndex: 1, toWaypointIndex: 0, distance: 8 },
+  { fromWaypointIndex: 1, toZoneIndex: 2, toWaypointIndex: 0, distance: 8 },
+];
+assert.equal(choosePedestrianDestinationConnection(source, intentZones, 1, 'windowBrowse', 0.7)?.toZoneIndex, 2,
+  'Window shoppers should favour connected commercial destinations');
+assert.equal(choosePedestrianDestinationConnection(source, intentZones, 1, 'sidewalkStroll', 0.5)?.toZoneIndex, 1,
+  'General walkers should favour non-commercial walking destinations');
+assert.equal(choosePedestrianDestinationConnection(source, intentZones, 0, 'sidewalkStroll'), null,
+  'A pedestrian must not select a destination from a non-connected endpoint');
+
+console.log(`ZERO40 connected pedestrian network passed: ${zones.length} zones, ${connectionCount} directed links; destination intent verified.`);
