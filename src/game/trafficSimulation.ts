@@ -108,6 +108,10 @@ export interface SolidObbBody {
   isStaticObstacle?: boolean;
   customHalfW?: number;
   customHalfL?: number;
+  /** Vertical centre of the vehicle collision volume in world metres. */
+  elevation?: number;
+  /** Half-height of the collision volume; defaults to a road-vehicle profile. */
+  halfHeight?: number;
 }
 
 export interface ObbOverlapResult {
@@ -129,6 +133,17 @@ export function testVehicleObbOverlap(
   padding = 0.08,
   out: ObbOverlapResult = _satResult,
 ): ObbOverlapResult {
+  // The road network now contains bridges and flyovers. Vehicles on separate
+  // vertical levels must not collide merely because their XZ projections overlap.
+  // Legacy bodies default to a shared ground-road collision centre.
+  const verticalGap = Math.abs((a.elevation ?? 0) - (b.elevation ?? 0));
+  const verticalReach = (a.halfHeight ?? 0.9) + (b.halfHeight ?? 0.9);
+  if (verticalGap >= verticalReach) {
+    out.collided = false;
+    out.penetration = 0;
+    return out;
+  }
+
   const specA = VEHICLE_BOX_SPECS[a.kind];
   const specB = VEHICLE_BOX_SPECS[b.kind];
   const hwA = (a.customHalfW ?? specA.halfW) + padding * 0.5;
