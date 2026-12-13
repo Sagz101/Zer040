@@ -6,6 +6,12 @@ export interface ProceduralTextureSet {
   marketRoad: THREE.CanvasTexture;
   gravel: THREE.CanvasTexture;
   runway: THREE.CanvasTexture;
+  runwayChisamba: THREE.CanvasTexture;
+  runwayLakeshore: THREE.CanvasTexture;
+  runwayHighland: THREE.CanvasTexture;
+  blastPad: THREE.CanvasTexture;
+  apronConcrete: THREE.CanvasTexture;
+  airfieldSign: THREE.CanvasTexture;
   terrain: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   helipadMain: THREE.CanvasTexture;
@@ -338,6 +344,208 @@ function makeRunwayTexture(anisotropy: number): THREE.CanvasTexture {
   }
 
   return finalizeColorTexture(c, anisotropy, 1, 8);
+}
+
+function makeIcaoRunwayTexture(
+  northNumeral: string,
+  southNumeral: string,
+  seed: number,
+  anisotropy: number,
+): THREE.CanvasTexture {
+  const rand = seededRand(seed);
+  const w = 512;
+  const h = 2048;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  // Weathered asphalt runway base with longitudinal paving strips
+  ctx.fillStyle = '#24292e';
+  ctx.fillRect(0, 0, w, h);
+  for (let lane = 0; lane < 4; lane++) {
+    ctx.fillStyle = lane % 2 === 0 ? 'rgba(255,255,255,0.015)' : 'rgba(0,0,0,0.04)';
+    ctx.fillRect(24 + lane * 116, 0, 116, h);
+  }
+
+  // Asphalt aggregate speckle
+  for (let i = 0; i < 16000; i++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const v = 28 + Math.floor(rand() * 28);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Sun-faded laterite red dust encroaching gently on outer runway shoulders
+  const dustL = ctx.createLinearGradient(0, 0, 34, 0);
+  dustL.addColorStop(0, 'rgba(148, 84, 52, 0.36)');
+  dustL.addColorStop(1, 'rgba(148, 84, 52, 0)');
+  ctx.fillStyle = dustL;
+  ctx.fillRect(0, 0, 34, h);
+  const dustR = ctx.createLinearGradient(w, 0, w - 34, 0);
+  dustR.addColorStop(0, 'rgba(148, 84, 52, 0.36)');
+  dustR.addColorStop(1, 'rgba(148, 84, 52, 0)');
+  ctx.fillStyle = dustR;
+  ctx.fillRect(w - 34, 0, 34, h);
+
+  // Tyre-rubber touchdown skid deposits around both touchdown zones
+  const drawSkids = (cy: number, dir: number) => {
+    for (let i = 0; i < 42; i++) {
+      const sx = 175 + rand() * 162;
+      const sy = cy + dir * (rand() * 220);
+      const len = 36 + rand() * 90;
+      const alpha = 0.08 + rand() * 0.14;
+      ctx.fillStyle = `rgba(10, 12, 14, ${alpha.toFixed(3)})`;
+      ctx.fillRect(sx - 2, sy, 3 + rand() * 3, len);
+    }
+  };
+  drawSkids(360, 1);
+  drawSkids(h - 560, 1);
+
+  // Crisp aviation markings paint
+  ctx.fillStyle = '#f2f0e8';
+
+  // Continuous side edge stripes
+  ctx.fillRect(18, 0, 11, h);
+  ctx.fillRect(w - 29, 0, 11, h);
+
+  // Transverse threshold stop bars & 8-stripe piano keys at both ends
+  const drawThresholdEnd = (isNorthEnd: boolean) => {
+    ctx.save();
+    if (isNorthEnd) {
+      // Northbound view vs Southbound approach: rotate 180 deg so Southbound approach sees upright numerals
+      ctx.translate(w, h);
+      ctx.rotate(Math.PI);
+    }
+    const baseY = h;
+    // End transverse threshold line
+    ctx.fillRect(18, baseY - 22, w - 36, 12);
+
+    // 8 crisp piano-key stripes (4 left, 4 right of centerline)
+    const keys = [56, 102, 148, 194, w - 218, w - 172, w - 126, w - 80];
+    for (const kx of keys) {
+      ctx.fillRect(kx, baseY - 156, 24, 116);
+    }
+
+    // Bold runway designator numerals (e.g., 18 / 36 / 05 / 23)
+    const label = isNorthEnd ? northNumeral : southNumeral;
+    ctx.fillStyle = '#f5f4ee';
+    ctx.font = '900 108px "Chakra Petch", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, w / 2, baseY - 246);
+
+    // Twin 1000ft aiming-point blocks
+    ctx.fillRect(108, baseY - 452, 40, 118);
+    ctx.fillRect(w - 148, baseY - 452, 40, 118);
+
+    // Touchdown-zone pairs
+    for (const dx of [136, 154, 172]) {
+      ctx.fillRect(dx, baseY - 620, 11, 56);
+      ctx.fillRect(w - dx - 11, baseY - 620, 11, 56);
+    }
+    for (const dx of [144, 162]) {
+      ctx.fillRect(dx, baseY - 760, 11, 56);
+      ctx.fillRect(w - dx - 11, baseY - 760, 11, 56);
+    }
+    ctx.restore();
+  };
+
+  drawThresholdEnd(true);
+  drawThresholdEnd(false);
+
+  // Dashed white runway centerline between designator zones
+  ctx.fillStyle = '#f2f0e8';
+  for (let y = 370; y < h - 380; y += 84) {
+    ctx.fillRect(w / 2 - 7, y, 14, 48);
+  }
+
+  return finalizeColorTexture(c, anisotropy, 1, 1);
+}
+
+function makeBlastPadTexture(anisotropy: number): THREE.CanvasTexture {
+  const rand = seededRand(8802);
+  const w = 512;
+  const h = 512;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  // Light weathered concrete blast pad slab
+  ctx.fillStyle = '#c8c4bc';
+  ctx.fillRect(0, 0, w, h);
+
+  // Concrete aggregate & subtle oil weathering
+  for (let i = 0; i < 4800; i++) {
+    const v = 172 + Math.floor(rand() * 44);
+    ctx.fillStyle = `rgb(${v},${v - 2},${v - 5})`;
+    ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2 + rand() * 3);
+  }
+
+  // Expansion joint grid lines
+  ctx.strokeStyle = 'rgba(72, 74, 76, 0.35)';
+  ctx.lineWidth = 3;
+  for (let gx = 64; gx < w; gx += 64) {
+    ctx.beginPath();
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, h);
+    ctx.stroke();
+  }
+  for (let gy = 64; gy < h; gy += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(w, gy);
+    ctx.stroke();
+  }
+
+  // Crisp concrete edge lines
+  ctx.fillStyle = '#e7e4dc';
+  ctx.fillRect(16, 0, 10, h);
+  ctx.fillRect(w - 26, 0, 10, h);
+
+  // Bold yellow ICAO overrun chevrons pointing toward runway end
+  ctx.strokeStyle = '#eab308';
+  ctx.lineWidth = 20;
+  ctx.lineCap = 'butt';
+  for (let cy = 110; cy < h - 30; cy += 128) {
+    ctx.beginPath();
+    ctx.moveTo(48, cy + 96);
+    ctx.lineTo(w / 2, cy);
+    ctx.lineTo(w - 48, cy + 96);
+    ctx.stroke();
+  }
+
+  return finalizeColorTexture(c, anisotropy, 1, 1);
+}
+
+function makeApronConcreteTexture(anisotropy: number): THREE.CanvasTexture {
+  const rand = seededRand(8804);
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#9b9890';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 4200; i++) {
+    const v = 132 + Math.floor(rand() * 44);
+    ctx.fillStyle = `rgb(${v},${v - 1},${v - 3})`;
+    ctx.fillRect(rand() * 512, rand() * 512, 2 + rand() * 2, 2 + rand() * 2);
+  }
+  ctx.strokeStyle = 'rgba(54, 56, 60, 0.35)';
+  ctx.lineWidth = 2;
+  for (let p = 64; p < 512; p += 64) {
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(512, p);
+    ctx.stroke();
+  }
+  return finalizeColorTexture(c, anisotropy, 4, 6);
 }
 
 function makeTerrainTexture(anisotropy: number): THREE.CanvasTexture {
@@ -1375,6 +1583,19 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     marketRoad: makeAsphaltTexture(anisotropy, true),
     gravel: makeGravelTexture(anisotropy),
     runway: makeRunwayTexture(anisotropy),
+    runwayChisamba: makeIcaoRunwayTexture('18', '36', 6124, anisotropy),
+    runwayLakeshore: makeIcaoRunwayTexture('05', '23', 6125, anisotropy),
+    runwayHighland: makeIcaoRunwayTexture('09', '27', 6126, anisotropy),
+    blastPad: makeBlastPadTexture(anisotropy),
+    apronConcrete: makeApronConcreteTexture(anisotropy),
+    airfieldSign: makeHandPaintedShopSign(
+      'CHISAMBA AIRFIELD',
+      'RWY 18 / 36 · ELEV 1,142M',
+      '#0f2942',
+      '#facc15',
+      '#f8fafc',
+      anisotropy,
+    ),
     terrain: makeTerrainTexture(anisotropy),
     teaField: makeTeaFieldTexture(anisotropy),
     contactShadow: makeContactShadowTexture(),

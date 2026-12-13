@@ -660,27 +660,154 @@ function buildDornier228Glb() {
   bodyTilt.name = 'bodyTilt';
   root.add(bodyTilt);
 
-  const whiteMat = new THREE.MeshStandardMaterial({ name: 'dornier_white', color: 0xf2f2ed, roughness: 0.34, metalness: 0.12 });
-  const greenMat = new THREE.MeshStandardMaterial({ name: 'dornier_green', color: 0x166534, roughness: 0.44, metalness: 0.1 });
-  const darkMat = new THREE.MeshStandardMaterial({ name: 'dornier_dark', color: 0x20262b, roughness: 0.38, metalness: 0.72 });
-  const glassMat = new THREE.MeshStandardMaterial({ name: 'cockpit_glass', color: 0x8cc3df, roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.34 });
+  const whiteMat = new THREE.MeshPhysicalMaterial({
+    name: 'dornier_white',
+    color: 0xf4f5f0,
+    roughness: 0.22,
+    metalness: 0.18,
+    clearcoat: 0.68,
+    clearcoatRoughness: 0.14,
+  });
+  const navyMat = new THREE.MeshPhysicalMaterial({
+    name: 'dornier_navy',
+    color: 0x0f2544,
+    roughness: 0.28,
+    metalness: 0.28,
+    clearcoat: 0.56,
+    clearcoatRoughness: 0.16,
+  });
+  const greenMat = new THREE.MeshPhysicalMaterial({
+    name: 'dornier_green',
+    color: 0x166534,
+    roughness: 0.34,
+    metalness: 0.18,
+    clearcoat: 0.38,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    name: 'dornier_gold',
+    color: 0xfacc15,
+    roughness: 0.32,
+    metalness: 0.45,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ name: 'dornier_dark', color: 0x1d242a, roughness: 0.38, metalness: 0.76 });
+  const chromeMat = new THREE.MeshStandardMaterial({ name: 'dornier_chrome', color: 0xe2e8f0, roughness: 0.16, metalness: 0.92 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    name: 'cockpit_glass',
+    color: 0x7ab8d9,
+    roughness: 0.06,
+    metalness: 0.18,
+    clearcoat: 0.95,
+    transparent: true,
+    opacity: 0.36,
+  });
+  const cabinWinMat = new THREE.MeshStandardMaterial({ name: 'dornier_cabin_glass', color: 0x0f2230, roughness: 0.08, metalness: 0.85 });
 
-  // Tapered nose/fuselage + cabin windows + high tapered wings
-  const fuselage = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.85, 8.2), whiteMat);
-  fuselage.position.set(0, 1.5, 0.3);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.79, 0.28, 8.1), greenMat);
-  stripe.position.set(0, 1.35, 0.3);
-  const cockpitDeck = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.85, 1.5), whiteMat);
-  cockpitDeck.position.set(0, 1.15, -4.4);
-  const cockpitGlass = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.76, 1.48), glassMat);
-  cockpitGlass.position.set(0, 1.94, -4.4);
-  const cockpitRoof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.12, 1.4), whiteMat);
-  cockpitRoof.position.set(0, 2.36, -4.35);
-  const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.65, 14), whiteMat);
-  noseCone.rotation.x = -Math.PI / 2;
-  noseCone.position.set(0, 1.28, -5.45);
-  bodyTilt.add(fuselage, stripe, cockpitDeck, cockpitGlass, cockpitRoof, noseCone);
+  // Exact Z-Y contour extrude helper (shape X -> +Z, shape Y -> +Y, centered on X = 0)
+  const extrudeSideZY = (pts, width, mat, bevel = 0.06) => {
+    const s = new THREE.Shape();
+    s.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+    s.closePath();
+    const innerW = Math.max(0.06, width - bevel * 2);
+    const geo = new THREE.ExtrudeGeometry(s, {
+      depth: innerW,
+      bevelEnabled: bevel > 0,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 3,
+      curveSegments: 8,
+    });
+    geo.translate(0, 0, -innerW * 0.5);
+    geo.rotateY(-Math.PI / 2);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  };
 
+  // Sculpted twin-turboprop fuselage (streamlined nose -> cabin -> upswept rear tailcone)
+  const fuselage = extrudeSideZY(
+    [
+      [-6.35, 1.18],
+      [-6.0, 1.42],
+      [-5.18, 1.58],
+      [-4.6, 2.28],
+      [-3.95, 2.48],
+      [2.15, 2.48],
+      [4.55, 2.24],
+      [5.55, 2.12],
+      [5.42, 1.72],
+      [2.55, 0.96],
+      [-4.95, 0.90],
+      [-6.12, 1.06],
+    ],
+    1.86,
+    whiteMat,
+    0.18,
+  );
+  bodyTilt.add(fuselage);
+
+  // Contoured Atlantic-navy underbelly shell & smooth wing-root saddle fairing
+  const belly = extrudeSideZY(
+    [
+      [-5.45, 1.02],
+      [-4.7, 1.28],
+      [2.3, 1.28],
+      [4.95, 1.78],
+      [2.5, 0.92],
+      [-4.85, 0.87],
+    ],
+    1.80,
+    navyMat,
+    0.12,
+  );
+  const noseRadome = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 14), darkMat);
+  noseRadome.scale.set(0.98, 0.8, 1.72);
+  noseRadome.position.set(0, 1.18, -6.02);
+  const wingFairing = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 3.6, 8, 14), whiteMat);
+  wingFairing.rotation.x = Math.PI / 2;
+  wingFairing.scale.set(1.65, 1.0, 0.52);
+  wingFairing.position.set(0, 2.45, -0.35);
+  bodyTilt.add(belly, noseRadome, wingFairing);
+
+  // Sweeping emerald-green & gold livery cheatlines + framed cabin passenger windows
+  for (const sx of [-0.95, 0.95]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.21, 8.95), greenMat);
+    stripe.position.set(sx, 1.4, -0.2);
+    const goldPin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.065, 8.85), goldMat);
+    goldPin.position.set(sx, 1.54, -0.2);
+    bodyTilt.add(stripe, goldPin);
+
+    for (let wz = -2.85; wz <= 1.95; wz += 0.78) {
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.40, 0.52), chromeMat);
+      bezel.position.set(sx, 1.84, wz);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.32, 0.44), cabinWinMat);
+      win.position.set(sx, 1.84, wz);
+      bodyTilt.add(bezel, win);
+    }
+  }
+
+  // Twin pitots & raked flight-deck glazing with mullions
+  for (const px of [-0.34, 0.34]) {
+    const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.45, 6), chromeMat);
+    pitot.rotation.x = Math.PI / 2;
+    pitot.position.set(px, 1.14, -6.28);
+    bodyTilt.add(pitot);
+  }
+  const cockpitGlass = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.64, 1.24), glassMat);
+  cockpitGlass.position.set(0, 1.98, -4.38);
+  cockpitGlass.rotation.x = 0.50;
+  const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.66, 0.08), darkMat);
+  centerMullion.position.set(0, 2.02, -4.82);
+  centerMullion.rotation.x = 0.55;
+  for (const sx of [-0.76, 0.76]) {
+    const sideMullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.64, 0.08), darkMat);
+    sideMullion.position.set(sx, 2.0, -4.58);
+    sideMullion.rotation.x = 0.52;
+    bodyTilt.add(sideMullion);
+  }
+  bodyTilt.add(cockpitGlass, centerMullion);
 
   const pilotSeatMount = new THREE.Group();
   pilotSeatMount.name = 'pilotSeatMount';
@@ -690,7 +817,6 @@ function buildDornier228Glb() {
   copilotSeatMount.position.set(-0.32, 1.25, -4.25);
   bodyTilt.add(pilotSeatMount, copilotSeatMount);
 
-  // Two-seat flight deck: upholstered seats, instrument coaming, avionics stack and dual control yokes.
   const seatMat = new THREE.MeshStandardMaterial({ name: 'dornier_seat_fabric', color: 0x26333a, roughness: 0.88 });
   const panelMat = new THREE.MeshStandardMaterial({ name: 'dornier_instrument_panel', color: 0x151d23, roughness: 0.72, metalness: 0.18 });
   const displayMat = new THREE.MeshStandardMaterial({ name: 'dornier_avionics_display', color: 0x173b43, emissive: 0x0b6670, emissiveIntensity: 0.55, roughness: 0.28 });
@@ -723,73 +849,211 @@ function buildDornier228Glb() {
     bodyTilt.add(yoke);
   }
 
-
   const cabinDoorPivot = new THREE.Group();
   cabinDoorPivot.name = 'cabinDoorPivot';
-  cabinDoorPivot.position.set(-0.9, 1.45, -3.5);
-  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.3, 0.88), greenMat);
+  cabinDoorPivot.position.set(-0.92, 1.45, -3.5);
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.3, 0.88), greenMat);
   doorPanel.position.set(0, 0, 0.44);
   cabinDoorPivot.add(doorPanel);
   bodyTilt.add(cabinDoorPivot);
 
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.22, 1.9), whiteMat);
-  wing.position.set(0, 2.52, -0.4);
-  const tipPodL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.85, 10), greenMat);
-  tipPodL.rotation.x = Math.PI / 2;
-  tipPodL.position.set(-6.62, 2.52, -0.4);
-  const tipPodR = tipPodL.clone();
-  tipPodR.position.x = 6.62;
-  const aileronL = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.45), greenMat);
-  aileronL.name = 'aileronL';
-  aileronL.position.set(-4.6, 2.48, 0.62);
-  const aileronR = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.45), greenMat);
-  aileronR.name = 'aileronR';
-  aileronR.position.set(4.6, 2.48, 0.62);
-  bodyTilt.add(wing, tipPodL, tipPodR, aileronL, aileronR);
+  // Tapered high supercritical wings (ExtrudeGeometry planform) + blended upturned winglets
+  const wingPlan = new THREE.Shape();
+  wingPlan.moveTo(-7.35, -0.35);
+  wingPlan.lineTo(-2.75, -1.25);
+  wingPlan.lineTo(2.75, -1.25);
+  wingPlan.lineTo(7.35, -0.35);
+  wingPlan.lineTo(7.35, 0.55);
+  wingPlan.lineTo(2.75, 0.85);
+  wingPlan.lineTo(-2.75, 0.85);
+  wingPlan.lineTo(-7.35, 0.55);
+  wingPlan.closePath();
+  const wingGeo = new THREE.ExtrudeGeometry(wingPlan, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelThickness: 0.045,
+    bevelSize: 0.055,
+    bevelSegments: 2,
+  });
+  wingGeo.rotateX(Math.PI / 2);
+  wingGeo.computeVertexNormals();
+  const mainWing = new THREE.Mesh(wingGeo, whiteMat);
+  mainWing.position.set(0, 2.58, -0.2);
+  mainWing.castShadow = true;
+  mainWing.receiveShadow = true;
+  bodyTilt.add(mainWing);
 
-  const hTail = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 1.1), whiteMat);
-  hTail.position.set(0, 1.95, 4.1);
-  const elevator = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.1, 0.45), greenMat);
+  for (const side of [-1, 1]) {
+    // Blended swept upturned winglet + leading-edge de-ice boot + flap track canoes
+    const winglet = extrudeSideZY(
+      [
+        [-0.38, 0.0],
+        [0.02, 0.82],
+        [0.52, 0.82],
+        [0.48, 0.0],
+      ],
+      0.10,
+      navyMat,
+      0.02,
+    );
+    winglet.position.set(side * 7.45, 2.56, 0.12);
+    winglet.rotation.z = side * -0.28;
+    bodyTilt.add(winglet);
+
+    for (const fx of [1.8, 3.9]) {
+      const canoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.65, 5, 8), navyMat);
+      canoe.rotation.x = Math.PI / 2;
+      canoe.position.set(side * fx, 2.40, 0.65);
+      bodyTilt.add(canoe);
+    }
+  }
+
+  const aileronL = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.09, 0.38), greenMat);
+  aileronL.name = 'aileron-l';
+  aileronL.position.set(-5.25, 2.50, 0.62);
+  const aileronR = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.09, 0.38), greenMat);
+  aileronR.name = 'aileron-r';
+  aileronR.position.set(5.25, 2.50, 0.62);
+
+  const flapL = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.09, 0.42), navyMat);
+  flapL.name = 'flap-l';
+  flapL.position.set(-2.2, 2.48, 0.72);
+  const flapR = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.09, 0.42), navyMat);
+  flapR.name = 'flap-r';
+  flapR.position.set(2.2, 2.48, 0.72);
+  bodyTilt.add(aileronL, aileronR, flapL, flapR);
+
+  // Swept horizontal tailplane & tall swept dorsal vertical fin with dynamic livery curve
+  const hTailPlan = new THREE.Shape();
+  hTailPlan.moveTo(-2.55, 0.25);
+  hTailPlan.lineTo(-0.45, -0.45);
+  hTailPlan.lineTo(0.45, -0.45);
+  hTailPlan.lineTo(2.55, 0.25);
+  hTailPlan.lineTo(2.55, 0.72);
+  hTailPlan.lineTo(-2.55, 0.72);
+  hTailPlan.closePath();
+  const hTailGeo = new THREE.ExtrudeGeometry(hTailPlan, {
+    depth: 0.10,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.04,
+    bevelSegments: 2,
+  });
+  hTailGeo.rotateX(Math.PI / 2);
+  const hTail = new THREE.Mesh(hTailGeo, whiteMat);
+  hTail.position.set(0, 2.08, 4.45);
+  hTail.castShadow = true;
+
+  const elevator = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.36), navyMat);
   elevator.name = 'elevator';
-  elevator.position.set(0, 1.95, 4.75);
-  const vTail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.3, 1.5), greenMat);
-  vTail.position.set(0, 3.05, 4.0);
-  const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.1, 0.55), whiteMat);
-  rudder.name = 'rudder';
-  rudder.position.set(0, 3.05, 4.92);
-  bodyTilt.add(hTail, elevator, vTail, rudder);
+  elevator.position.set(0, 2.04, 5.18);
 
-  for (const [px, pName] of [[-2.9, 'propL'], [2.9, 'propR']]) {
-    const nac = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.1, 12), darkMat);
+  const vTail = extrudeSideZY(
+    [
+      [2.65, 2.38],
+      [4.28, 4.55],
+      [5.35, 4.55],
+      [5.18, 2.08],
+    ],
+    0.20,
+    navyMat,
+    0.035,
+  );
+  const vTailStripe = extrudeSideZY(
+    [
+      [3.35, 2.42],
+      [4.45, 4.20],
+      [4.92, 4.20],
+      [4.12, 2.35],
+    ],
+    0.22,
+    greenMat,
+    0.02,
+  );
+  const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.25, 0.48), whiteMat);
+  rudder.name = 'rudder';
+  rudder.position.set(0, 3.35, 5.42);
+  bodyTilt.add(hTail, elevator, vTail, vTailStripe, rudder);
+
+  // Contoured Garrett TPE331 nacelles, chrome intake lip rings, chin scoops & 4-blade props
+  for (const [px, pName] of [[-2.92, 'prop-left'], [2.92, 'prop-right']]) {
+    const nac = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 2.25, 8, 14), whiteMat);
     nac.rotation.x = Math.PI / 2;
-    nac.position.set(px, 2.28, -0.9);
-    bodyTilt.add(nac);
+    nac.scale.set(0.95, 1, 1.08);
+    nac.position.set(px, 2.24, -0.95);
+    nac.castShadow = true;
+
+    const nacStripe = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 2.1), navyMat);
+    nacStripe.position.set(px, 2.18, -0.95);
+
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 18), chromeMat);
+    lip.position.set(px, 2.24, -2.18);
+    const chinScoop = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.44), darkMat);
+    chinScoop.position.set(px, 1.96, -1.96);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.48, 10), darkMat);
+    exhaust.rotation.x = Math.PI / 2 + 0.15;
+    exhaust.position.set(px, 2.10, 0.36);
+    bodyTilt.add(nac, nacStripe, lip, chinScoop, exhaust);
 
     const prop = new THREE.Group();
     prop.name = pName;
-    prop.position.set(px, 2.28, -2.0);
-    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.48, 10), whiteMat);
+    prop.position.set(px, 2.26, -2.35);
+    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.50, 14), chromeMat);
     spinner.rotation.x = -Math.PI / 2;
-    spinner.position.z = -0.22;
+    spinner.position.z = -0.20;
     prop.add(spinner);
     for (let i = 0; i < 4; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.65, 0.04), darkMat);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.72, 0.032), darkMat);
       blade.rotation.z = (i * Math.PI) / 2;
+      blade.rotation.y = 0.24;
       prop.add(blade);
     }
     bodyTilt.add(prop);
   }
 
+  // Retractable tricycle landing gear named for discoverAircraftAnimNodes animation + rolling wheels
   const gearGroup = new THREE.Group();
   gearGroup.name = 'gearGroup';
-  const tyreMat = new THREE.MeshStandardMaterial({ name: 'gear_tyre', color: 0x16181c, roughness: 0.9 });
-  const rimMat = new THREE.MeshStandardMaterial({ name: 'gear_rim', color: 0xbac4ce, roughness: 0.3, metalness: 0.8 });
-  for (const [wx, wz] of [[-1.1, 0.4], [1.1, 0.4], [0, -3.7]]) {
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 8), darkMat);
-    strut.position.set(wx, 0.62, wz);
-    const w = makeDetailedWheel(0.35, 0.22, tyreMat, rimMat);
-    w.position.set(wx, 0.35, wz);
-    gearGroup.add(strut, w);
+  const tyreMat = new THREE.MeshStandardMaterial({ name: 'gear_tyre', color: 0x16181c, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ name: 'gear_rim', color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+
+  const gearConfigs = [
+    { name: 'gear-nose', wheelName: 'wheel-nose', x: 0, pivotY: 0.94, z: -4.2, r: 0.26, w: 0.15, twin: true },
+    { name: 'gear-main-l', wheelName: 'wheel-main-l', x: -1.24, pivotY: 0.98, z: 0.42, r: 0.35, w: 0.22, twin: false },
+    { name: 'gear-main-r', wheelName: 'wheel-main-r', x: 1.24, pivotY: 0.98, z: 0.42, r: 0.35, w: 0.22, twin: false },
+  ];
+
+  for (const cfg of gearConfigs) {
+    const pivot = new THREE.Group();
+    pivot.name = cfg.name;
+    pivot.position.set(cfg.x, cfg.pivotY, cfg.z);
+    const dropLen = cfg.pivotY - cfg.r;
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.06, dropLen * 0.62, 10), darkMat);
+    upper.position.y = -dropLen * 0.31;
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, dropLen * 0.56, 10), chromeMat);
+    piston.position.y = -dropLen + dropLen * 0.28;
+    const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, dropLen * 0.68, 8), darkMat);
+    brace.position.set(0, -dropLen * 0.36, cfg.name === 'gear-nose' ? 0.14 : -0.14);
+    brace.rotation.x = cfg.name === 'gear-nose' ? 0.36 : -0.36;
+
+    const wheelGroup = new THREE.Group();
+    wheelGroup.name = cfg.wheelName;
+    wheelGroup.position.set(0, -dropLen, 0);
+    const offsets = cfg.twin ? [-cfg.w * 0.66, cfg.w * 0.66] : [0];
+    for (const ox of offsets) {
+      const w = makeDetailedWheel(cfg.r, cfg.w, tyreMat, rimMat);
+      w.position.x = ox;
+      wheelGroup.add(w);
+    }
+    pivot.add(upper, piston, brace, wheelGroup);
+    gearGroup.add(pivot);
+  }
+
+  for (const sx of [-1.14, 1.14]) {
+    const sponson = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 1.18, 6, 10), navyMat);
+    sponson.rotation.x = Math.PI / 2;
+    sponson.position.set(sx, 0.95, 0.42);
+    gearGroup.add(sponson);
   }
   bodyTilt.add(gearGroup);
 
@@ -940,15 +1204,27 @@ function buildLilongweLandmarksGlb() {
     b(mats.limestone, 0, 2.2, 15.6, 18, 0.45, 1.0);
   });
   const hangar = makeBuilding('chisamba_hangar', (b) => {
-    b(mats.apron, 0, 0.12, 0, 48, 0.24, 44);
-    b(mats.concrete, 0, 7, 0, 34, 14, 27);
-    b(mats.roof, 0, 14.5, 0, 36, 1, 29);
-    b(mats.metal, 0, 6.7, -13.7, 22, 12.5, 0.5);
-    for (const x of [-16, -8, 0, 8, 16]) b(mats.metal, x, 15.25, 0, 0.22, 1.5, 29);
-    for (const x of [-9, -6, -3, 0, 3, 6, 9]) b(mats.glass, x, 6.7, -14, 2.45, 10.4, 0.1);
-    for (const x of [-12, 12]) b(mats.bronze, x, 7, -14, 0.35, 14, 0.35);
-    for (const x of [-14, -7, 0, 7, 14]) b(mats.marking, x, 0.26, -21, 0.18, 0.03, 8);
-    b(mats.metal, 0, 1.4, 14, 28, 0.6, 0.4);
+    // Concrete apron pad spanning hangar doorway onto aircraft bay (shifted -6m X so warbird at -34 clears doorway at -39)
+    b(mats.apron, -3, 0.11, 0, 26, 0.22, 34);
+    b(mats.concrete, -14.8, 4.5, 0, 0.5, 9, 27.6);
+    b(mats.concrete, -6, 4.5, -13.6, 17.8, 9, 0.5);
+    b(mats.concrete, -6, 4.5, 13.6, 17.8, 9, 0.5);
+    // Bay roof & structural trusses
+    b(mats.roof, -6, 9.5, 0, 19.6, 1.0, 29.2);
+    for (const z of [-10, -3.3, 3.3, 10]) {
+      b(mats.metal, -6, 8.6, z, 17.4, 0.45, 0.35);
+      b(mats.metal, -6, 10.25, z, 19.8, 0.24, 0.28);
+    }
+    // Open sliding doors & fascia girder on east face (x = +2.8 local -> -39.2 world)
+    b(mats.metal, 2.8, 8.3, 0, 0.65, 1.4, 27.8);
+    for (const dz of [-10.4, 10.4]) b(mats.metal, 2.85, 3.8, dz, 0.42, 7.6, 6.8);
+    for (const dz of [-10.4, 10.4]) b(mats.bronze, 2.9, 1.4, dz, 0.46, 0.36, 6.6);
+    // Clerestory glazing band & side annex
+    for (const z of [-9, -6, -3, 0, 3, 6, 9]) b(mats.glass, 2.95, 7.2, z, 0.12, 1.1, 2.5);
+    b(mats.limestone, -7.5, 2.1, 16.8, 10.5, 4.2, 6.4);
+    b(mats.roof, -7.5, 4.35, 16.8, 11.2, 0.3, 7.0);
+    // Apron yellow taxi stand guide lines
+    for (const bz of [-11, -5.5, 0, 5.5, 11]) b(mats.marking, 7.5, 0.24, bz, 6.5, 0.03, 0.2);
   });
   const waterfront = makeBuilding('waterfront_terminal', (b) => {
     b(mats.limestone, 0, 0.5, 0, 34, 1, 24);

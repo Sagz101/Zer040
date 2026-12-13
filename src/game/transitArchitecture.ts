@@ -66,30 +66,38 @@ export function addLilongweTransitShelters(parent: THREE.Group, stops: ShuttleSt
     add(binGeo, binMat, 2.15, 0.58, -0.82);
     add(postGeoSmall, steel, -2.95, 0.68, -1.0);
 
-    const signCanvas = document.createElement('canvas');
-    signCanvas.width = 512;
-    signCanvas.height = 192;
-    const ctx = signCanvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#12232b';
-      ctx.fillRect(0, 0, 512, 192);
-      ctx.fillStyle = '#f2ad3e';
-      ctx.fillRect(0, 0, 512, 12);
-      ctx.fillStyle = '#f4f1e8';
-      ctx.font = 'bold 31px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillText('LILONGWE TRANSIT', 256, 65);
-      ctx.fillStyle = '#f2ad3e';
-      ctx.font = 'bold 25px Arial';
-      ctx.fillText(stop.labelEn.toUpperCase(), 256, 111, 470);
-      ctx.fillStyle = '#cbd5d9';
-      ctx.font = '20px Arial';
-      ctx.fillText('ZERO40 SHUTTLE NETWORK', 256, 157);
+    let signTexture: THREE.CanvasTexture | null = null;
+    if (typeof document !== 'undefined') {
+      const signCanvas = document.createElement('canvas');
+      signCanvas.width = 512;
+      signCanvas.height = 192;
+      const ctx = signCanvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#12232b';
+        ctx.fillRect(0, 0, 512, 192);
+        ctx.fillStyle = '#f2ad3e';
+        ctx.fillRect(0, 0, 512, 12);
+        ctx.fillStyle = '#f4f1e8';
+        ctx.font = 'bold 31px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('LILONGWE TRANSIT', 256, 65);
+        ctx.fillStyle = '#f2ad3e';
+        ctx.font = 'bold 25px Arial';
+        ctx.fillText(stop.labelEn.toUpperCase(), 256, 111, 470);
+        ctx.fillStyle = '#cbd5d9';
+        ctx.font = '20px Arial';
+        ctx.fillText('ZERO40 SHUTTLE NETWORK', 256, 157);
+      }
+      signTexture = new THREE.CanvasTexture(signCanvas);
+      signTexture.colorSpace = THREE.SRGBColorSpace;
+      signTexture.anisotropy = 4;
     }
-    const signTexture = new THREE.CanvasTexture(signCanvas);
-    signTexture.colorSpace = THREE.SRGBColorSpace;
-    signTexture.anisotropy = 4;
-    const signMat = new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.62, metalness: 0.08 });
+    const signMat = new THREE.MeshStandardMaterial({
+      color: signTexture ? 0xffffff : 0x12232b,
+      map: signTexture,
+      roughness: 0.62,
+      metalness: 0.08,
+    });
     const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.82, 0.09), signMat);
     signBoard.position.set(-2.95, 2.55, -1.0);
     shelter.add(signBoard);

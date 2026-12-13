@@ -13,6 +13,11 @@ import {
 import { VFXSystem } from './vfxSystem';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from './vehicleDamage';
 import {
+  AirfieldComplexAnimationHooks,
+  buildChisambaAirfieldComplex,
+  buildDestinationRunwayComplex,
+} from './airfieldBuilder';
+import {
   AIRCRAFT_GLB_SPECS,
   createBaseAircraftRig,
   GenericAircraftRig,
@@ -984,6 +989,9 @@ export class MalawiEngine {
   private aircraftMarkerRing!: THREE.Mesh;
   private destinationRunwayGroup!: THREE.Group;
   private highlandRunwayGroup!: THREE.Group;
+  private proceduralHangar: THREE.Group | null = null;
+  private controlTowerRadar: THREE.Object3D | null = null;
+  private airfieldAnimHooks: AirfieldComplexAnimationHooks = { windsockPivots: [], windsockCones: [] };
   private getawayCarRig!: PlayerCarRig;
   private getawayBeacon!: THREE.Group;
   private getawayObstacleMesh!: THREE.Group;
@@ -1639,117 +1647,22 @@ export class MalawiEngine {
       airstripSec.add(teaPatch);
     }
 
-    // 6. Chisamba Airstrip (Airstrip Connector sector) & Destination Runways (Eastbank / West Rail)
-    const runway = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 240),
-      new THREE.MeshStandardMaterial({
-        map: this.textures.runway,
-        roughness: 0.82,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-    );
-    runway.rotation.x = -Math.PI / 2;
-    runway.position.set(0, 0.032, -490);
-    runway.receiveShadow = true;
-    airstripSec.add(runway);
+    // 6. Chisamba Airstrip (RWY 18/36), Destination Runways (Lakeshore 05/23 & Highland 09/27), Tower & Hangar
+    this.airfieldAnimHooks = { windsockPivots: [], windsockCones: [] };
+    buildChisambaAirfieldComplex(airstripSec, this.textures, tarmacRectMat, this.airfieldAnimHooks);
 
-    const apron = makeAsphaltRect(104, 120, 0, 0.024, -465, tarmacRectMat);
-    airstripSec.add(apron);
-
-    // Lakeshore Destination Runway (160m x 25m) with clear boundary bars & approach markers
+    // Lakeshore Destination Runway (160m x 25m, RWY 05/23) + Escape Road Corridor
     this.destinationRunwayGroup = new THREE.Group();
-    const shoreStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(LANDMARKS.lakeshoreStrip.halfW * 2, LANDMARKS.lakeshoreStrip.halfL * 2),
-      new THREE.MeshStandardMaterial({
-        map: this.textures.runway,
-        roughnessMap: this.textures.roadRoughness,
-        roughness: 0.84,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-    );
-    shoreStrip.rotation.x = -Math.PI / 2;
-    shoreStrip.position.set(LANDMARKS.lakeshoreStrip.x, 0.14, LANDMARKS.lakeshoreStrip.z);
-    shoreStrip.receiveShadow = true;
-    this.destinationRunwayGroup.add(shoreStrip);
-
-    const edgeLightMat = new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      emissive: 0x22c55e,
-      emissiveIntensity: 2.0,
-      roughness: 0.2,
-    });
-    const threshMat = new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 1.8,
-    });
-    for (let rz = -LANDMARKS.lakeshoreStrip.halfL; rz <= LANDMARKS.lakeshoreStrip.halfL; rz += 20) {
-      for (const side of [-1, 1]) {
-        const marker = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.7, 0.65), edgeLightMat);
-        marker.position.set(
-          LANDMARKS.lakeshoreStrip.x + side * (LANDMARKS.lakeshoreStrip.halfW + 0.6),
-          0.45,
-          LANDMARKS.lakeshoreStrip.z + rz,
-        );
-        this.destinationRunwayGroup.add(marker);
-      }
-    }
-    for (const endZ of [-LANDMARKS.lakeshoreStrip.halfL, LANDMARKS.lakeshoreStrip.halfL]) {
-      const threshBar = new THREE.Mesh(
-        new THREE.BoxGeometry(LANDMARKS.lakeshoreStrip.halfW * 2, 0.25, 1.4),
-        threshMat,
-      );
-      threshBar.position.set(LANDMARKS.lakeshoreStrip.x, 0.24, LANDMARKS.lakeshoreStrip.z + endZ);
-      this.destinationRunwayGroup.add(threshBar);
-    }
-    // Lakeshore getaway tarmac road connecting runway apron (112,-185) -> car (74,-120) -> north_interchange_neg18 (70,-15)
+    buildDestinationRunwayComplex('lakeside', this.destinationRunwayGroup, this.textures, this.airfieldAnimHooks);
     const lakesideExitRoad = makeAsphaltRect(15, 134, 70, 0.125, -75, tarmacRectMat);
     const lakesideApronLink = makeTerrainAsphaltStrip(112, -185, 70, -135, 7.0, 12, 0.03, tarmacRectMat);
     this.destinationRunwayGroup.add(lakesideExitRoad, lakesideApronLink);
     eastbankSec.add(this.destinationRunwayGroup);
 
-    // Highland Plateau Destination Runway (104m x 21m at y = 13.5m)
+    // Highland Plateau Destination Runway (104m x 21m at y = 13.5m, RWY 09/27) + Escape Road & Descent Ramp
     this.highlandRunwayGroup = new THREE.Group();
     const hlSite = LANDING_SITES.highland;
-    const hlStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(hlSite.halfW * 2, hlSite.halfL * 2),
-      new THREE.MeshStandardMaterial({
-        map: this.textures.runway,
-        roughnessMap: this.textures.roadRoughness,
-        roughness: 0.84,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-    );
-    hlStrip.rotation.x = -Math.PI / 2;
-    hlStrip.position.set(hlSite.x, hlSite.elevationY + 0.04, hlSite.z);
-    hlStrip.receiveShadow = true;
-    this.highlandRunwayGroup.add(hlStrip);
-
-    const hlEdgeMat = new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 2.0,
-      roughness: 0.2,
-    });
-    for (let rz = -hlSite.halfL; rz <= hlSite.halfL; rz += 17) {
-      for (const side of [-1, 1]) {
-        const marker = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.7, 0.65), hlEdgeMat);
-        marker.position.set(hlSite.x + side * (hlSite.halfW + 0.6), hlSite.elevationY + 0.35, hlSite.z + rz);
-        this.highlandRunwayGroup.add(marker);
-      }
-    }
-    for (const endZ of [-hlSite.halfL, hlSite.halfL]) {
-      const threshBar = new THREE.Mesh(new THREE.BoxGeometry(hlSite.halfW * 2, 0.25, 1.4), threshMat);
-      threshBar.position.set(hlSite.x, hlSite.elevationY + 0.14, hlSite.z + endZ);
-      this.highlandRunwayGroup.add(threshBar);
-    }
-    // Highland getaway tarmac road + apron link + sloped ridge descent ramp to north_interchange_neg18 (z = -18)
+    buildDestinationRunwayComplex('highland', this.highlandRunwayGroup, this.textures, this.airfieldAnimHooks);
     const highlandExitRoad = makeAsphaltRect(15, 132, -135, hlSite.elevationY + 0.03, -74, tarmacRectMat);
     const highlandApronLink = makeTerrainAsphaltStrip(-148, -140, -135, -118, 7.0, 8, 0.03, tarmacRectMat);
     const highlandDescentRamp = makeTerrainAsphaltStrip(-142, -18, -104, -18, 7.8, 18, 0.04, tarmacRectMat);
@@ -1765,12 +1678,14 @@ export class MalawiEngine {
       padTarget.add(padMesh);
     }
 
-    const tower = createControlTower();
+    const tower = createControlTower(this.textures);
     tower.position.set(-40, 0, -412);
+    this.controlTowerRadar = (tower.userData.radarSpinner as THREE.Object3D | undefined) ?? null;
     airstripSec.add(tower);
 
-    const hangar = createHangar();
+    const hangar = createHangar(this.textures);
     hangar.position.set(-42, 0, -455);
+    this.proceduralHangar = hangar;
     airstripSec.add(hangar);
 
     // 7. Landmarks: Garages, Fuel Stops, Bus Stops, Fishing Boats (streamed per district sector)
@@ -3816,6 +3731,9 @@ export class MalawiEngine {
         mesh.castShadow = !this.isSoftwareGl;
         mesh.receiveShadow = true;
       });
+      if (placement.name === 'chisamba_hangar' && this.proceduralHangar) {
+        this.proceduralHangar.visible = false;
+      }
       this.cityWorld.getSector(placement.sector).add(model);
     }
   }
@@ -9624,6 +9542,19 @@ export class MalawiEngine {
               : 0
             : undefined,
         });
+      }
+    }
+
+    if (this.controlTowerRadar) {
+      this.controlTowerRadar.rotation.y += dt * 1.15;
+    }
+    for (let i = 0; i < this.airfieldAnimHooks.windsockPivots.length; i++) {
+      const pivot = this.airfieldAnimHooks.windsockPivots[i];
+      const cone = this.airfieldAnimHooks.windsockCones[i];
+      const gust = Math.sin(this.elapsed * 2.1 + i * 1.3) * 0.14 + Math.sin(this.elapsed * 5.4 + i) * 0.05;
+      pivot.rotation.y = 0.55 + gust;
+      if (cone) {
+        cone.rotation.x = 0.14 + Math.cos(this.elapsed * 3.8 + i) * 0.06;
       }
     }
 

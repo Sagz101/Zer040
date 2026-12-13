@@ -145,10 +145,10 @@ export const AIRCRAFT_GLB_SPECS: Record<
   dornier228: {
     sceneKey: 'dornier_228',
     targetMaxSpanOrLen: 15.8,
-    rotY: Math.PI,
+    rotY: 0,
     shadowW: 11.5,
     shadowL: 12.5,
-    pilotPos: [0.42, 1.35, -3.9],
+    pilotPos: [0.32, 1.25, -4.25],
     propSpinAxis: 'z',
   },
   cessna: {
@@ -3094,8 +3094,11 @@ export function createBaseAircraftRig(
   shieldBubble.visible = false;
   bodyTilt.add(shieldBubble);
 
-  // Clean lightweight placeholder silhouette visible only until async GLB resolves
+  // High-detail fallback silhouette (visible headless or before GLB stream completes)
   const isHeli = spec.propSpinAxis === 'y';
+  const spanScale = spec.targetMaxSpanOrLen;
+  const fuseLen = isHeli ? spanScale * 0.56 : spanScale * 0.72;
+  const fuseRadius = isHeli ? 0.85 : THREE.MathUtils.clamp(spanScale * 0.056, 0.52, 1.05);
   const bodyMat = new THREE.MeshStandardMaterial({
     color:
       kind === 'fighterJet'
@@ -3104,22 +3107,33 @@ export function createBaseAircraftRig(
           ? 0xf8fafc
           : kind === 'evtol' || kind === 'heavyDrone'
             ? 0x0f172a
-            : 0xe2e8f0,
+            : 0xf1f5f9,
+    roughness: 0.24,
+    metalness: 0.32,
+  });
+  const bellyNavyMat = new THREE.MeshStandardMaterial({
+    color: kind === 'fighterJet' ? 0x334155 : 0x0f2544,
     roughness: 0.3,
-    metalness: 0.4,
+    metalness: 0.35,
   });
   const accentMat = new THREE.MeshStandardMaterial({
-    color: kind === 'medevacHeli' ? 0xdc2626 : kind === 'evtol' ? 0x38bdf8 : 0xf59e0b,
+    color: kind === 'medevacHeli' ? 0xdc2626 : kind === 'evtol' ? 0x38bdf8 : 0x166534,
     roughness: 0.32,
     metalness: 0.35,
   });
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0x0f2230,
+    roughness: 0.08,
+    metalness: 0.84,
+  });
+  const intakeChromeMat = getSharedChromeMat();
 
   const fuse = new THREE.Mesh(
-    new THREE.CapsuleGeometry(isHeli ? 0.85 : 0.72, spec.targetMaxSpanOrLen * 0.52, 6, 12),
+    new THREE.CapsuleGeometry(fuseRadius, fuseLen, 8, 14),
     bodyMat,
   );
   fuse.rotation.x = Math.PI / 2;
-  fuse.position.set(0, isHeli ? 1.35 : 1.55, 0);
+  fuse.position.set(0, isHeli ? 1.35 : 1.58, 0);
   fuse.castShadow = true;
   bodyTilt.add(fuse);
 
@@ -3131,12 +3145,106 @@ export function createBaseAircraftRig(
   const rollingWheels: RollingWheelBinding[] = [];
 
   if (!isHeli) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(spec.targetMaxSpanOrLen * 0.9, 0.16, 1.65), bodyMat);
-    wing.position.set(0, 1.72, 0);
+    const halfSpan = spanScale * 0.48;
+    const belly = new THREE.Mesh(
+      new THREE.CapsuleGeometry(fuseRadius * 0.92, fuseLen * 0.88, 6, 12),
+      bellyNavyMat,
+    );
+    belly.rotation.x = Math.PI / 2;
+    belly.position.set(0, 1.46, 0.1);
+    const noseCone = new THREE.Mesh(
+      new THREE.ConeGeometry(fuseRadius * 0.92, fuseRadius * 2.2, 14),
+      bodyMat,
+    );
+    noseCone.rotation.x = -Math.PI / 2;
+    noseCone.position.set(0, 1.56, -(fuseLen * 0.5 + fuseRadius * 1.1));
+    const cockpitVisor = new THREE.Mesh(
+      new THREE.BoxGeometry(fuseRadius * 1.25, fuseRadius * 0.42, fuseRadius * 1.2),
+      canopyMat,
+    );
+    cockpitVisor.position.set(0, 1.58 + fuseRadius * 0.56, -(fuseLen * 0.42));
+    cockpitVisor.rotation.x = 0.45;
+    bodyTilt.add(belly, noseCone, cockpitVisor);
+
+    // Swept tapered ExtrudeGeometry wing planform + upturned winglets
+    const sweepBack = kind === 'glider' ? 0.5 : halfSpan * 0.28;
+    const rootHalfChord = THREE.MathUtils.clamp(fuseLen * 0.14, 0.65, 1.65);
+    const tipHalfChord = rootHalfChord * 0.38;
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(-halfSpan, sweepBack - tipHalfChord);
+    wingShape.lineTo(-fuseRadius * 0.65, -rootHalfChord);
+    wingShape.lineTo(fuseRadius * 0.65, -rootHalfChord);
+    wingShape.lineTo(halfSpan, sweepBack - tipHalfChord);
+    wingShape.lineTo(halfSpan, sweepBack + tipHalfChord);
+    wingShape.lineTo(fuseRadius * 0.65, rootHalfChord * 0.85);
+    wingShape.lineTo(-fuseRadius * 0.65, rootHalfChord * 0.85);
+    wingShape.lineTo(-halfSpan, sweepBack + tipHalfChord);
+    wingShape.closePath();
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.04,
+      bevelSegments: 2,
+    });
+    wingGeo.rotateX(Math.PI / 2);
+    wingGeo.computeVertexNormals();
+    const wing = new THREE.Mesh(wingGeo, bodyMat);
+    const wingY = kind === 'cessna' || kind === 'dornier228' || kind === 'cargoPlane' ? 1.58 + fuseRadius * 0.72 : 1.52;
+    wing.position.set(0, wingY, -0.35);
     wing.castShadow = true;
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.7, 1.2), accentMat);
-    tail.position.set(0, 2.38, spec.targetMaxSpanOrLen * 0.28);
-    bodyTilt.add(wing, tail);
+    bodyTilt.add(wing);
+
+    for (const side of [-1, 1]) {
+      const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, tipHalfChord * 1.9), bellyNavyMat);
+      winglet.position.set(side * (halfSpan + 0.06), wingY + 0.34, sweepBack - 0.12);
+      winglet.rotation.z = side * -0.26;
+      winglet.rotation.y = side * -0.14;
+      bodyTilt.add(winglet);
+
+      if (kind !== 'glider' && kind !== 'cessna' && kind !== 'warbird') {
+        const podX = kind === 'businessJet' ? side * (fuseRadius * 1.35) : side * (halfSpan * 0.36);
+        const podY = kind === 'businessJet' ? 2.05 : wingY - 0.42;
+        const podZ = kind === 'businessJet' ? fuseLen * 0.34 : -0.55;
+        const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.5, 6, 10), bodyMat);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(podX, podY, podZ);
+        const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 6, 14), intakeChromeMat);
+        intakeRing.position.set(podX, podY, podZ - 0.92);
+        bodyTilt.add(pod, intakeRing);
+      }
+    }
+
+    // Swept dorsal tailfin + swept horizontal stabilizer
+    const tailZ = fuseLen * 0.46;
+    const hTailSpan = halfSpan * 0.36;
+    const hShape = new THREE.Shape();
+    hShape.moveTo(-hTailSpan, 0.42);
+    hShape.lineTo(-0.35, -0.35);
+    hShape.lineTo(0.35, -0.35);
+    hShape.lineTo(hTailSpan, 0.42);
+    hShape.lineTo(hTailSpan, 0.85);
+    hShape.lineTo(-hTailSpan, 0.85);
+    hShape.closePath();
+    const hGeo = new THREE.ExtrudeGeometry(hShape, { depth: 0.09, bevelEnabled: false });
+    hGeo.rotateX(Math.PI / 2);
+    const hTail = new THREE.Mesh(hGeo, bodyMat);
+    hTail.position.set(0, 1.82, tailZ);
+    const vTailShape = new THREE.Shape();
+    vTailShape.moveTo(0, 0);
+    vTailShape.lineTo(1.2, 2.25);
+    vTailShape.lineTo(2.05, 2.25);
+    vTailShape.lineTo(1.65, 0);
+    vTailShape.closePath();
+    const vTailGeo = new THREE.ExtrudeGeometry(vTailShape, { depth: 0.14, bevelEnabled: false });
+    vTailGeo.translate(0, 0, -0.07);
+    vTailGeo.rotateY(-Math.PI / 2);
+    const tail = new THREE.Mesh(vTailGeo, bellyNavyMat);
+    tail.position.set(0, 1.85, tailZ - 0.85);
+    const tailAccent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 0.55), accentMat);
+    tailAccent.position.set(0, 2.95, tailZ + 0.42);
+    tailAccent.rotation.x = 0.42;
+    bodyTilt.add(hTail, tail, tailAccent);
 
     const gScale = THREE.MathUtils.clamp(spec.targetMaxSpanOrLen / 14, 0.72, 1.3);
     const noseZ = -spec.targetMaxSpanOrLen * 0.26;
@@ -3154,6 +3262,7 @@ export function createBaseAircraftRig(
         z: leg.z,
         wheelRadius: leg.r,
         wheelWidth: leg.w,
+        twinWheels: kind === 'airliner' || kind === 'cargoPlane',
         doorSide: leg.door,
       });
       bodyTilt.add(built.pivot);
