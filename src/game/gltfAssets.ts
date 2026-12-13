@@ -1397,12 +1397,25 @@ function buildNormalizedGlbWrapper(
   return inner;
 }
 
+const HERO_NEG_Z_GROUND_KEYS = new Set(['police_990', 'directorate_040', 'player_car']);
+
+function getGroundGlbRotY(sceneKey: string): number {
+  return HERO_NEG_Z_GROUND_KEYS.has(sceneKey) ? 0 : Math.PI;
+}
+
+const _wheelRootInvQuat = new THREE.Quaternion();
+const _wheelWorldQuat = new THREE.Quaternion();
+const _wheelAxisX = new THREE.Vector3();
+
 function collectPolyforkWheels(root: THREE.Object3D): {
   wheels: THREE.Mesh[];
   frontSteerPivots: THREE.Group[];
 } {
   const wheels: THREE.Mesh[] = [];
   const frontSteerPivots: THREE.Group[] = [];
+  root.updateMatrixWorld(true);
+  root.getWorldQuaternion(_wheelRootInvQuat).invert();
+
   for (const name of ['steer-fl', 'steer-fr', 'frontSteerPivot_0', 'frontSteerPivot_1']) {
     const piv = root.getObjectByName(name) as THREE.Group | undefined;
     if (piv && !frontSteerPivots.includes(piv)) frontSteerPivots.push(piv);
@@ -1410,7 +1423,10 @@ function collectPolyforkWheels(root: THREE.Object3D): {
   for (const name of ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr', 'wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR']) {
     const w = root.getObjectByName(name);
     if (w && !wheels.includes(w as THREE.Mesh)) {
-      w.userData.wheelSpinSign = -1;
+      w.getWorldQuaternion(_wheelWorldQuat);
+      _wheelWorldQuat.premultiply(_wheelRootInvQuat);
+      _wheelAxisX.set(1, 0, 0).applyQuaternion(_wheelWorldQuat);
+      w.userData.wheelSpinSign = _wheelAxisX.x >= 0 ? 1 : -1;
       wheels.push(w as THREE.Mesh);
     }
   }
@@ -1435,7 +1451,8 @@ export function upgradePlayerCarWithGlb(
         : 'car_gt3'
       : carModelOrMuscle;
   const spec = getPlayerCarSpec(carId);
-  const src = bundle.scenes[carId] ?? bundle.scenes.car_gt3;
+  const resolvedKey = bundle.scenes[carId] ? carId : 'car_gt3';
+  const src = bundle.scenes[resolvedKey];
   if (!src) return false;
 
   const existing = rig.root.getObjectByName('glb_visual');
@@ -1470,7 +1487,7 @@ export function upgradePlayerCarWithGlb(
 
   const applyTint = carId === 'car_taxi' ? undefined : paintHex;
   const wrapper = buildNormalizedGlbWrapper(src, {
-    rotY: Math.PI,
+    rotY: getGroundGlbRotY(resolvedKey),
     targetMaxHoriz: spec.targetHorizM,
     aspectScale,
     groundOnZero: true,
@@ -1547,7 +1564,7 @@ export function upgradeTruckWithGlb(
   }
 
   const wrapper = buildNormalizedGlbWrapper(src, {
-    rotY: Math.PI,
+    rotY: getGroundGlbRotY('car_truck'),
     targetMaxHoriz: 6.4,
     aspectScale: [0.88, 0.92, 1.0],
     groundOnZero: true,
@@ -1580,13 +1597,15 @@ export function upgradeTruckWithGlb(
 }
 
 /**
- * Upgrades Malawi Police 990 patrol vehicle with real free Police Cruiser GLB + 990 markings & dual blue beacons.
+ * Upgrades Malawi Police 990 patrol vehicle with dedicated Police 990 4x4 GLB (or car_police fallback) + 990 markings & dual blue beacons.
  */
 export function upgradePolice990WithGlb(
   rig: PoliceCarRig,
   bundle: GlbAssetBundle,
   textures: ProceduralTextureSet,
 ): boolean {
+  const usingHeroGlb = Boolean(bundle.scenes.police_990);
+  const srcKey = usingHeroGlb ? 'police_990' : 'car_police';
   const src = bundle.scenes.police_990 || bundle.scenes.car_police;
   if (!src) return false;
 
@@ -1602,7 +1621,7 @@ export function upgradePolice990WithGlb(
   }
 
   const wrapper = buildNormalizedGlbWrapper(src, {
-    rotY: Math.PI,
+    rotY: getGroundGlbRotY(srcKey),
     targetMaxHoriz: 4.95,
     groundOnZero: true,
     paintMode: 0,
@@ -1612,31 +1631,34 @@ export function upgradePolice990WithGlb(
   });
 
   const bounds = wrapper.userData.bounds as NormalizedBounds;
-  const sideX = Math.max(0.92, bounds.bumperHalfW + 0.01);
-  const roofY = Math.max(1.5, bounds.maxY - 0.02);
+  const sideX = usingHeroGlb ? 0.995 : Math.max(0.92, bounds.bumperHalfW + 0.01);
+  const lightbarY = usingHeroGlb ? 1.88 : Math.max(1.5, bounds.maxY - 0.02);
+  const lightbarZ = usingHeroGlb ? -0.25 : -0.18;
 
-  // Patrol-specific front protection: a tubular grille guard and reinforced bumper.
-  const policeGuardMat = new THREE.MeshStandardMaterial({ color: 0x202a30, roughness: 0.42, metalness: 0.74 });
-  const guardBar = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.72, 0.12, 0.12), policeGuardMat);
-  guardBar.position.set(0, 0.38, bounds.bumperMinZ - 0.16);
-  const guardTop = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.42, 0.1, 0.1), policeGuardMat);
-  guardTop.position.set(0, 0.76, bounds.bumperMinZ - 0.2);
-  const guardL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 0.12), policeGuardMat);
-  guardL.position.set(-sideX * 0.68, 0.57, bounds.bumperMinZ - 0.2);
-  const guardR = guardL.clone();
-  guardR.position.x = sideX * 0.68;
-  const bumperCore = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.92, 0.2, 0.16), policeGuardMat);
-  bumperCore.position.set(0, 0.24, bounds.bumperMinZ - 0.12);
-  wrapper.add(guardBar, guardTop, guardL, guardR, bumperCore);
+  if (!usingHeroGlb) {
+    // Patrol-specific front protection for generic sedan fallback (hero police_990.glb includes its own sculpted bullbar).
+    const policeGuardMat = new THREE.MeshStandardMaterial({ color: 0x202a30, roughness: 0.42, metalness: 0.74 });
+    const guardBar = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.72, 0.12, 0.12), policeGuardMat);
+    guardBar.position.set(0, 0.38, bounds.bumperMinZ - 0.16);
+    const guardTop = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.42, 0.1, 0.1), policeGuardMat);
+    guardTop.position.set(0, 0.76, bounds.bumperMinZ - 0.2);
+    const guardL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 0.12), policeGuardMat);
+    guardL.position.set(-sideX * 0.68, 0.57, bounds.bumperMinZ - 0.2);
+    const guardR = guardL.clone();
+    guardR.position.x = sideX * 0.68;
+    const bumperCore = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.92, 0.2, 0.16), policeGuardMat);
+    bumperCore.position.set(0, 0.24, bounds.bumperMinZ - 0.12);
+    wrapper.add(guardBar, guardTop, guardL, guardR, bumperCore);
+  }
 
   // Flush Malawi Police 990 livery panels, roof crest, rear plate, and active blue beacons
   const sideMat = new THREE.MeshStandardMaterial({ map: textures.policeSideLivery, roughness: 0.32 });
-  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.44), sideMat);
+  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(usingHeroGlb ? 2.15 : 2.3, usingHeroGlb ? 0.4 : 0.44), sideMat);
   sideL.rotation.y = -Math.PI / 2;
-  sideL.position.set(-sideX, 0.72, -0.05);
-  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.44), sideMat);
+  sideL.position.set(-sideX, usingHeroGlb ? 0.88 : 0.72, usingHeroGlb ? 0.22 : -0.05);
+  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(usingHeroGlb ? 2.15 : 2.3, usingHeroGlb ? 0.4 : 0.44), sideMat);
   sideR.rotation.y = Math.PI / 2;
-  sideR.position.set(sideX, 0.72, -0.05);
+  sideR.position.set(sideX, usingHeroGlb ? 0.88 : 0.72, usingHeroGlb ? 0.22 : -0.05);
 
   const badgeMat = new THREE.MeshStandardMaterial({
     map: textures.policeCanopy990,
@@ -1646,11 +1668,11 @@ export function upgradePolice990WithGlb(
   });
   const roof990 = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.62), badgeMat);
   roof990.rotation.x = -Math.PI / 2;
-  roof990.position.set(0, roofY - 0.01, 0.26);
+  roof990.position.set(0, usingHeroGlb ? 1.93 : lightbarY - 0.01, usingHeroGlb ? 1.48 : 0.26);
 
   const plateMat = new THREE.MeshStandardMaterial({ map: textures.platePolice, roughness: 0.4 });
   const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.2), plateMat);
-  rearPlate.position.set(0, 0.62, bounds.bumperMaxZ + 0.018);
+  rearPlate.position.set(0, usingHeroGlb ? 0.72 : 0.62, bounds.bumperMaxZ + 0.018);
 
   rig.blueBeaconL.userData.sharedMat = true;
   rig.blueBeaconR.userData.sharedMat = true;
@@ -1659,13 +1681,13 @@ export function upgradePolice990WithGlb(
     new THREE.BoxGeometry(1.22, 0.06, 0.22),
     getSharedDarkTrimMat(),
   );
-  barBase.position.set(0, roofY, -0.18);
+  barBase.position.set(0, lightbarY, lightbarZ);
   const domeL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.2), rig.blueBeaconL);
-  domeL.position.set(-0.34, roofY + 0.065, -0.18);
+  domeL.position.set(-0.34, lightbarY + 0.065, lightbarZ);
   const domeR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.2), rig.blueBeaconR);
-  domeR.position.set(0.34, roofY + 0.065, -0.18);
+  domeR.position.set(0.34, lightbarY + 0.065, lightbarZ);
 
-  const { headlightMat } = attachVehicleLights(wrapper, bounds, 0.68, rig.brakeLights, { dualExhaust: true });
+  const { headlightMat } = attachVehicleLights(wrapper, bounds, usingHeroGlb ? 0.98 : 0.68, rig.brakeLights, { dualExhaust: true });
   rig.root.userData.headlightMat = headlightMat;
   wrapper.add(sideL, sideR, roof990, rearPlate, barBase, domeL, domeR);
   rig.root.add(wrapper);
@@ -1683,9 +1705,8 @@ export function upgradePolice990WithGlb(
 }
 
 /**
- * Upgrades Road Traffic Directorate 040 patrol unit with the real 3D 4x4 SUV GLB (`car_scout_4x4.glb`),
- * outfitted as a tactical white Land Rover 040 SUV with bonnet/door/roof/spare-wheel 040 crests,
- * 040 MG 001-003 plates, and dual-tone blue & amber-red LED lightbar + siren speaker.
+ * Upgrades Road Traffic Directorate 040 patrol unit with dedicated ANPR patrol sedan GLB (or car_scout_4x4 SUV fallback),
+ * outfitted with 040 markings, 040 MG 001-003 plates, and dual-tone blue & amber-red LED lightbar + siren speaker.
  */
 export function upgradeDirectorate040WithGlb(
   rig: DirectorateCarRig,
@@ -1693,6 +1714,8 @@ export function upgradeDirectorate040WithGlb(
   textures: ProceduralTextureSet,
   plate: DirectorateFleetId,
 ): boolean {
+  const usingHeroGlb = Boolean(bundle.scenes.directorate_040);
+  const srcKey = usingHeroGlb ? 'directorate_040' : 'car_scout_4x4';
   const src = bundle.scenes.directorate_040 || bundle.scenes.car_scout_4x4;
   if (!src) return false;
 
@@ -1707,40 +1730,42 @@ export function upgradeDirectorate040WithGlb(
     child.visible = false;
   }
 
-  // Selective paintMode = 2 turns olive Scout panels crisp tactical white while preserving black bars/lights/glass/interior
+  // Selective paintMode = 2 turns olive Scout fallback panels crisp tactical white; hero sedan already carries livery materials
   const wrapper = buildNormalizedGlbWrapper(src, {
-    rotY: Math.PI,
+    rotY: getGroundGlbRotY(srcKey),
     targetMaxHoriz: 4.58,
     groundOnZero: true,
-    paintMode: 2,
+    paintMode: usingHeroGlb ? 0 : 2,
     paintRoughness: 0.22,
     roughnessMap: textures.vehicleRoughness,
     matCache: bundle.getBaseMaterialCache(),
   });
 
   const bounds = wrapper.userData.bounds as NormalizedBounds;
-  const sideX = Math.max(0.95, bounds.bumperHalfW + 0.015);
-  const roofY = Math.max(1.88, bounds.maxY - 0.02);
+  const sideX = usingHeroGlb ? 0.945 : Math.max(0.95, bounds.bumperHalfW + 0.015);
+  const roofY = usingHeroGlb ? 1.50 : Math.max(1.88, bounds.maxY - 0.02);
 
-  // Directorate 040 off-road equipment: roof rack, raised side steps and snorkel.
-  const offroadSteel = new THREE.MeshStandardMaterial({ color: 0x26343b, roughness: 0.46, metalness: 0.68 });
-  const rackRailL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 2.35), offroadSteel);
-  rackRailL.position.set(-sideX * 0.56, roofY + 0.09, 0.02);
-  const rackRailR = rackRailL.clone();
-  rackRailR.position.x = sideX * 0.56;
-  const rackCrossFront = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.2, 0.075, 0.09), offroadSteel);
-  rackCrossFront.position.set(0, roofY + 0.09, -0.82);
-  const rackCrossRear = rackCrossFront.clone();
-  rackCrossRear.position.z = 0.82;
-  const stepL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 2.25), offroadSteel);
-  stepL.position.set(-sideX * 1.02, 0.31, 0.02);
-  const stepR = stepL.clone();
-  stepR.position.x = sideX * 1.02;
-  const snorkel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.05, 8), offroadSteel);
-  snorkel.position.set(sideX * 0.86, 1.32, bounds.bumperMinZ * 0.48);
-  const snorkelHead = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), offroadSteel);
-  snorkelHead.position.set(sideX * 0.86, 1.88, bounds.bumperMinZ * 0.48);
-  wrapper.add(rackRailL, rackRailR, rackCrossFront, rackCrossRear, stepL, stepR, snorkel, snorkelHead);
+  if (!usingHeroGlb) {
+    // Directorate 040 off-road equipment for the car_scout_4x4 SUV fallback.
+    const offroadSteel = new THREE.MeshStandardMaterial({ color: 0x26343b, roughness: 0.46, metalness: 0.68 });
+    const rackRailL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 2.35), offroadSteel);
+    rackRailL.position.set(-sideX * 0.56, roofY + 0.09, 0.02);
+    const rackRailR = rackRailL.clone();
+    rackRailR.position.x = sideX * 0.56;
+    const rackCrossFront = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.2, 0.075, 0.09), offroadSteel);
+    rackCrossFront.position.set(0, roofY + 0.09, -0.82);
+    const rackCrossRear = rackCrossFront.clone();
+    rackCrossRear.position.z = 0.82;
+    const stepL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 2.25), offroadSteel);
+    stepL.position.set(-sideX * 1.02, 0.31, 0.02);
+    const stepR = stepL.clone();
+    stepR.position.x = sideX * 1.02;
+    const snorkel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.05, 8), offroadSteel);
+    snorkel.position.set(sideX * 0.86, 1.32, bounds.bumperMinZ * 0.48);
+    const snorkelHead = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), offroadSteel);
+    snorkelHead.position.set(sideX * 0.86, 1.88, bounds.bumperMinZ * 0.48);
+    wrapper.add(rackRailL, rackRailR, rackCrossFront, rackCrossRear, stepL, stepR, snorkel, snorkelHead);
+  }
 
   // Side 040 ROAD TRAFFIC battenburg livery panels
   const sideMat = new THREE.MeshStandardMaterial({
@@ -1749,41 +1774,50 @@ export function upgradeDirectorate040WithGlb(
     emissive: 0x0f172a,
     emissiveIntensity: 0.16,
   });
-  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 0.52), sideMat);
+  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(usingHeroGlb ? 1.75 : 2.15, usingHeroGlb ? 0.34 : 0.52), sideMat);
   sideL.rotation.y = -Math.PI / 2;
-  sideL.position.set(-sideX, 0.84, 0.02);
-  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 0.52), sideMat);
+  sideL.position.set(-sideX, usingHeroGlb ? 0.68 : 0.84, usingHeroGlb ? 0.12 : 0.02);
+  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(usingHeroGlb ? 1.75 : 2.15, usingHeroGlb ? 0.34 : 0.52), sideMat);
   sideR.rotation.y = Math.PI / 2;
-  sideR.position.set(sideX, 0.84, 0.02);
+  sideR.position.set(sideX, usingHeroGlb ? 0.68 : 0.84, usingHeroGlb ? 0.12 : 0.02);
 
-  // Prominent 040 bonnet, roof, and real spare-tire-centered crests
+  // Prominent 040 bonnet and roof crests (plus rear spare-wheel crest when using SUV fallback)
   const crestMat = new THREE.MeshStandardMaterial({
     map: textures.directorate040Badge,
     roughness: 0.26,
     emissive: 0x1e293b,
     emissiveIntensity: 0.22,
   });
-  const bonnet040 = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.8), crestMat);
-  bonnet040.rotation.x = -Math.PI / 2 + 0.04;
-  bonnet040.position.set(0, 1.32, -1.36);
+  const bonnet040 = new THREE.Mesh(
+    new THREE.PlaneGeometry(usingHeroGlb ? 0.95 : 1.12, usingHeroGlb ? 0.62 : 0.8),
+    crestMat,
+  );
+  bonnet040.rotation.x = -Math.PI / 2 + (usingHeroGlb ? 0.08 : 0.04);
+  bonnet040.position.set(0, usingHeroGlb ? 0.91 : 1.32, usingHeroGlb ? -1.16 : -1.36);
 
-  const roof040 = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.86), crestMat);
+  const roof040 = new THREE.Mesh(
+    new THREE.PlaneGeometry(usingHeroGlb ? 0.95 : 1.2, usingHeroGlb ? 0.42 : 0.86),
+    crestMat,
+  );
   roof040.rotation.x = -Math.PI / 2;
-  roof040.position.set(0, roofY, 0.5);
+  roof040.position.set(0, usingHeroGlb ? roofY + 0.008 : roofY, usingHeroGlb ? 0.60 : 0.5);
 
-  wrapper.updateMatrixWorld(true);
-  const spareObj = wrapper.getObjectByName('spare') ?? wrapper.getObjectByName('spare-wheel');
-  const spareCenter = new THREE.Vector3(0, 1.12, bounds.maxZ - 0.15);
-  let spareRadius = 0.39;
-  if (spareObj) {
-    const sb = new THREE.Box3().setFromObject(spareObj);
-    sb.getCenter(spareCenter);
-    spareRadius = Math.max(0.32, (sb.max.y - sb.min.y) * 0.48);
-    spareCenter.z = sb.max.z + 0.02;
+  if (!usingHeroGlb) {
+    wrapper.updateMatrixWorld(true);
+    const spareObj = wrapper.getObjectByName('spare') ?? wrapper.getObjectByName('spare-wheel');
+    const spareCenter = new THREE.Vector3(0, 1.12, bounds.maxZ - 0.15);
+    let spareRadius = 0.39;
+    if (spareObj) {
+      const sb = new THREE.Box3().setFromObject(spareObj);
+      sb.getCenter(spareCenter);
+      spareRadius = Math.max(0.32, (sb.max.y - sb.min.y) * 0.48);
+      spareCenter.z = sb.max.z + 0.02;
+    }
+    const spareCover = new THREE.Mesh(new THREE.CylinderGeometry(spareRadius, spareRadius, 0.08, 20), crestMat);
+    spareCover.rotation.x = Math.PI / 2;
+    spareCover.position.copy(spareCenter);
+    wrapper.add(spareCover);
   }
-  const spareCover = new THREE.Mesh(new THREE.CylinderGeometry(spareRadius, spareRadius, 0.08, 20), crestMat);
-  spareCover.rotation.x = Math.PI / 2;
-  spareCover.position.copy(spareCenter);
 
   const plateTex =
     plate === '040 MG 001'
@@ -1799,23 +1833,24 @@ export function upgradeDirectorate040WithGlb(
   });
   const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.23), plateMat);
   frontPlate.rotation.y = Math.PI;
-  frontPlate.position.set(0, 0.54, bounds.bumperMinZ - 0.02);
+  frontPlate.position.set(0, usingHeroGlb ? 0.42 : 0.54, bounds.bumperMinZ - 0.02);
   const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.23), plateMat);
-  rearPlate.position.set(0, 0.54, bounds.bumperMaxZ + 0.02);
+  rearPlate.position.set(0, usingHeroGlb ? 0.52 : 0.54, bounds.bumperMaxZ + 0.02);
 
   // Dual-tone LED Lightbar + Siren Horn Pod bound to rig.blueBeacon & rig.amberBeacon
   rig.blueBeacon.userData.sharedMat = true;
   if (rig.amberBeacon) rig.amberBeacon.userData.sharedMat = true;
   rig.brakeLights.userData.sharedMat = true;
+  const barZ = usingHeroGlb ? 0.18 : -0.22;
   const barFrame = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.07, 0.26), getSharedDarkTrimMat());
-  barFrame.position.set(0, roofY + 0.03, -0.22);
+  barFrame.position.set(0, roofY + 0.03, barZ);
   const beaconL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.23), rig.blueBeacon);
-  beaconL.position.set(-0.37, roofY + 0.1, -0.22);
+  beaconL.position.set(-0.37, roofY + 0.1, barZ);
   const beaconRMat = rig.amberBeacon ?? rig.blueBeacon;
   const beaconR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.23), beaconRMat);
-  beaconR.position.set(0.37, roofY + 0.1, -0.22);
+  beaconR.position.set(0.37, roofY + 0.1, barZ);
   const sirenHorn = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.21), getSharedChromeMat());
-  sirenHorn.position.set(0, roofY + 0.09, -0.22);
+  sirenHorn.position.set(0, roofY + 0.09, barZ);
 
   const { headlightMat } = attachVehicleLights(wrapper, bounds, 0.74, rig.brakeLights, { dualExhaust: true });
   rig.root.userData.headlightMat = headlightMat;
@@ -1824,7 +1859,6 @@ export function upgradeDirectorate040WithGlb(
     sideR,
     bonnet040,
     roof040,
-    spareCover,
     frontPlate,
     rearPlate,
     barFrame,
@@ -2000,7 +2034,7 @@ export function upgradeTrafficActorWithGlb(
   const isFireAppliance = isEmergency && sceneKey === 'car_truck';
   const applyTint = isEmergency ? (isFireAppliance ? 0xb91c1c : 0xf8fafc) : sceneKey === 'car_taxi' ? undefined : hiaceMatolaProportion ? 0xf8fafc : tintHex;
   const wrapper = buildNormalizedGlbWrapper(src, {
-    rotY: Math.PI,
+    rotY: getGroundGlbRotY(sceneKey),
     targetMaxHoriz: targetLen,
     aspectScale,
     groundOnZero: true,

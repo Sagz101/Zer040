@@ -2724,7 +2724,9 @@ export class MalawiEngine {
     for (const p of policeStarts) {
       const rig = createPoliceCar(this.textures);
       const px = this.resolvePatrolRouteX(p.route, p.z) + (p.dir === -1 ? -3.5 : 3.5);
+      const polHeading = p.dir === -1 ? 0 : Math.PI;
       rig.root.position.set(px, groundHeightAt(px, p.z), p.z);
+      rig.root.rotation.y = polHeading;
       this.scene.add(rig.root);
       this.policeActors.push({
         rig,
@@ -2732,8 +2734,8 @@ export class MalawiEngine {
         z: p.z,
         prevX: px,
         prevZ: p.z,
-        heading: p.dir === -1 ? 0 : Math.PI,
-        prevHeading: p.dir === -1 ? 0 : Math.PI,
+        heading: polHeading,
+        prevHeading: polHeading,
         speed: 13.0,
         curSpeed: 13.0,
         stunTimer: 0,
@@ -2781,9 +2783,10 @@ export class MalawiEngine {
       const dir: 1 | -1 = idx % 2 === 1 ? -1 : 1;
       const centerX = this.resolvePatrolRouteX(cfg.route, midZ);
       const dx = centerX + (dir === -1 ? -3.5 : 3.5);
-      rig.root.position.set(dx, groundHeightAt(dx, midZ), midZ);
-      this.scene.add(rig.root);
       const dirHeading = dir === -1 ? 0 : Math.PI;
+      rig.root.position.set(dx, groundHeightAt(dx, midZ), midZ);
+      rig.root.rotation.y = dirHeading;
+      this.scene.add(rig.root);
       this.directorateActors.push({
         rig,
         x: dx,
