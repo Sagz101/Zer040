@@ -198,8 +198,10 @@ export class CityTrafficControl {
   requestEmergencyPriority(junctionId: string, approach: CityTrafficApproach, durationSeconds = 12): void {
     if (!CITY_SIGNAL_JUNCTIONS.some((junction) => junction.id === junctionId)) return;
     const existing = this.emergencyRequests.get(junctionId);
-    if (existing?.approach === approach && existing.expiresAt > this.simulationSeconds) {
-      existing.expiresAt = Math.max(existing.expiresAt, this.simulationSeconds + Math.max(2, durationSeconds));
+    if (existing && existing.expiresAt > this.simulationSeconds) {
+      if (existing.approach === approach) {
+        existing.expiresAt = Math.max(existing.expiresAt, this.simulationSeconds + Math.max(2, durationSeconds));
+      }
       return;
     }
     this.emergencyRequests.set(junctionId, { approach, requestedAt: this.simulationSeconds, expiresAt: this.simulationSeconds + Math.max(2, durationSeconds) });
@@ -246,7 +248,7 @@ export class CityTrafficControl {
       const tangentZ = -ox / Math.max(0.01, otherRadius);
       const forwardX = -Math.sin(vehicle.heading);
       const forwardZ = -Math.cos(vehicle.heading);
-      if (forwardX * tangentX + forwardZ * tangentZ > 0.18) return true;
+      if (Math.abs(forwardX * tangentX + forwardZ * tangentZ) > 0.18) return true;
     }
     return false;
   }
