@@ -274,7 +274,9 @@ export class CityTrafficControl {
       }
       const measured = clamp((count - 1) / 5, 0, 1);
       const previous = this.congestion.get(edge.key) ?? 0;
-      this.congestion.set(edge.key, previous * 0.62 + measured * 0.38);
+      const next = previous * 0.62 + measured * 0.38;
+      this.congestion.set(edge.key, next);
+      if (Math.abs(next - previous) > 0.22) this.routeRevision++;
     }
   }
 
@@ -295,5 +297,6 @@ export class CityTrafficControl {
     return index >= 0 && index + 1 < route.nodeIds.length ? this.nodes.get(route.nodeIds[index + 1]) ?? null : null;
   }
 
+  getRouteRevision(): number { return this.routeRevision; }
   getCurrentTimeSeconds(): number { return this.simulationSeconds; }
 }
