@@ -3008,6 +3008,10 @@ export class MalawiEngine {
       { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: 72, dir: -1, laneSlot: 0 },
       { kind: 'minibus', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: -62, dir: 1, laneSlot: 0 },
       { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: 62, dir: -1, laneSlot: 0 },
+      { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: -36, dir: 1, laneSlot: 1 },
+      { kind: 'minibus', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: 36, dir: -1, laneSlot: 1 },
+      { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: -28, dir: 1, laneSlot: 1 },
+      { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: 28, dir: -1, laneSlot: 1 },
       // Capital Centre rush-hour multi-lane waves & cross-corridor cars
       { kind: 'ev', corridor: 'main', z: 195, dir: -1, laneSlot: 1 },
       { kind: 'sedan', corridor: 'main', z: 222, dir: -1, laneSlot: 1 },
@@ -3106,7 +3110,9 @@ export class MalawiEngine {
             : laneSlot === 1
               ? 6.8
               : 3.5;
-      const laneOffset = (axis === 'x' ? -td.dir : td.dir) * laneMag;
+      const flyoverOuterLane = td.flyoverId === 'northern-gateway-flyover' ? 4.8 : 4.2;
+      const flyoverInnerLane = td.flyoverId === 'northern-gateway-flyover' ? 1.7 : 1.5;
+      const laneOffset = (axis === 'x' ? -td.dir : td.dir) * (td.flyoverId ? (laneSlot === 1 ? flyoverOuterLane : flyoverInnerLane) : laneMag);
       const baseSpeed =
         td.kind === 'bicycle'
           ? 5.2
@@ -8842,11 +8848,12 @@ export class MalawiEngine {
     z1: number,
     radius: number,
     elevation = 0,
+    elevationEnd = elevation,
   ): { x: number; z: number; hit: boolean; nx: number; nz: number } {
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       return { x: x1, z: z1, hit: false, nx: 0, nz: 0 };
     }
-    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders, elevation, 0.9);
+    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders, elevation, 0.9, elevationEnd);
   }
 
   private stepSimulation(dt: number): void {
@@ -10463,6 +10470,7 @@ export class MalawiEngine {
         nextX,
         nextZ,
         pColSpec.sweptRadius,
+        this.playerY + 0.9,
         (getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
       );
       if (resolved.hit) {
@@ -14252,23 +14260,61 @@ export class MalawiEngine {
         const profile = t.flyoverId === 'northern-gateway-flyover'
           ? { minX: -102, maxX: 102, centerZ: 45 }
           : { minX: -96, maxX: 88, centerZ: 185 };
+        const previousDeckSample = getGradeSeparatedRoadSample(t.x, t.z);
+        let flyoverWrapped = false;
         t.curSpeed = THREE.MathUtils.damp(t.curSpeed, t.speed, 2.2, dt);
+        if ((t.laneChangeCooldown ?? 0) <= 0) {
+          const outerLane = t.flyoverId === 'northern-gateway-flyover' ? 4.8 : 4.2;
+          const innerLane = t.flyoverId === 'northern-gateway-flyover' ? 1.7 : 1.5;
+          const homeLane = -t.dir * (t.laneSlot === 1 ? outerLane : innerLane);
+          const passingLane = -t.dir * (t.laneSlot === 1 ? innerLane : outerLane);
+          let leaderGap = Infinity;
+          let passingLaneClear = true;
+          for (const other of this.trafficActors) {
+            if (other === t || !other.active || other.flyoverId !== t.flyoverId || other.dir !== t.dir) continue;
+            const gap = (other.x - t.x) * t.dir;
+            if (gap > 0 && gap < 28 && Math.abs(other.laneOffset - t.laneOffset) < 1.25) leaderGap = Math.min(leaderGap, gap);
+            if (Math.abs(other.laneOffset - passingLane) < 1.25 && Math.abs(gap) < 24) passingLaneClear = false;
+          }
+          if (leaderGap < 24 && passingLaneClear) {
+            t.targetLaneOffset = passingLane;
+            t.laneChangeCooldown = 4.8;
+          } else if (Math.abs(t.laneOffset - homeLane) > 0.7 && leaderGap > 36) {
+            t.targetLaneOffset = homeLane;
+            t.laneChangeCooldown = 3.2;
+          }
+        }
+        const previousFlyoverLane = t.laneOffset;
+        t.laneOffset = THREE.MathUtils.damp(t.laneOffset, t.targetLaneOffset ?? t.laneOffset, 2.8, dt);
+        const lateralVelocity = (t.laneOffset - previousFlyoverLane) / Math.max(0.004, dt);
         t.x += t.dir * t.curSpeed * dt;
-        if (t.dir > 0 && t.x > profile.maxX - 3) t.x = profile.minX + 7;
-        else if (t.dir < 0 && t.x < profile.minX + 3) t.x = profile.maxX - 7;
+        if (t.dir > 0 && t.x > profile.maxX - 3) {
+          t.x = profile.minX + 7;
+          flyoverWrapped = true;
+        } else if (t.dir < 0 && t.x < profile.minX + 3) {
+          t.x = profile.maxX - 7;
+          flyoverWrapped = true;
+        }
         t.z = profile.centerZ + t.laneOffset;
-        t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), 0);
-        const deckSample = getGradeSeparatedRoadSample(t.x, t.z);
+        if (flyoverWrapped) {
+          t.prevX = t.x;
+          t.prevZ = t.z;
+        }
+        t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), lateralVelocity);
+        let deckSample = getGradeSeparatedRoadSample(t.x, t.z);
         const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
         const flyoverRadius = Math.hypot(flyoverSpec.halfW, flyoverSpec.halfL) * 0.84;
         const flyoverStaticHit = this.sweepStaticColliders(
-          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, (deckSample?.elevation ?? 0) + 0.9,
+          t.prevX, t.prevZ, t.x, t.z, flyoverRadius,
+          (previousDeckSample?.elevation ?? 0) + 0.9,
+          (deckSample?.elevation ?? 0) + 0.9,
         );
         if (flyoverStaticHit.hit) {
           t.x = flyoverStaticHit.x + flyoverStaticHit.nx * 0.06;
           t.z = flyoverStaticHit.z + flyoverStaticHit.nz * 0.06;
           t.curSpeed = 0;
           t.stunTimer = Math.max(t.stunTimer, 0.55);
+          deckSample = getGradeSeparatedRoadSample(t.x, t.z);
         }
         const bodyIndex = this.trafficObbIdx[idx];
         if (bodyIndex >= 0) {

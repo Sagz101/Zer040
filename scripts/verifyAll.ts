@@ -48,7 +48,7 @@ import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation
 import { shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from '../src/game/landingGuidance';
 import { testVehicleObbOverlap } from '../src/game/trafficSimulation';
 import { getGradeSeparatedRoadSample, isAboveGroundRoadLevel } from '../src/game/gradeSeparatedInterchanges';
-import { resolveCircleStaticColliders } from '../src/game/collisionPhysics';
+import { resolveCircleStaticColliders, sweepCircleStaticColliders } from '../src/game/collisionPhysics';
 
 function testVerticalStaticWorldCollision(): void {
   const groundProp = { minX: -2, maxX: 2, minZ: -2, maxZ: 2, maxY: 2.2, label: 'ground-prop' };
@@ -67,6 +67,12 @@ function testVerticalStaticWorldCollision(): void {
     resolveCircleStaticColliders(0, 0, 0.8, [tallBuilding], 6.2, 0.9).hit,
     true,
     'Elevated vehicles must still collide with tall structures reaching the deck',
+  );
+  const rampProp = { minX: 7, maxX: 9, minZ: -2, maxZ: 2, maxY: 2.2, label: 'ramp-prop' };
+  assert.equal(
+    sweepCircleStaticColliders(0, 0, 10, 0, 0.8, [rampProp], 6.2, 0.9, 0.9).hit,
+    true,
+    'A descending vehicle must begin colliding with ground obstacles as its ramp height falls',
   );
 }
 
