@@ -413,7 +413,7 @@ export interface EngineCallbacks {
 
 interface TrafficActor {
   mesh: THREE.Group;
-  kind: 'minibus' | 'truck' | 'bicycle' | 'kabaza' | 'ev' | 'shuttle' | 'sedan';
+  kind: 'minibus' | 'truck' | 'bicycle' | 'kabaza' | 'ev' | 'shuttle' | 'sedan' | 'emergency';
   corridor?: TrafficCorridorId;
   axis?: 'z' | 'x';
   lockedCorridor?: boolean;
@@ -2968,7 +2968,7 @@ export class MalawiEngine {
     // Left-hand Civilian & 2063 Mixed Traffic Pool (dynamic major-corridor pool + outer avenue fleet):
     // Northbound (-1) drives on -X, Southbound (+1) drives on +X
     const trafficDefs: Array<{
-      kind: 'minibus' | 'truck' | 'bicycle' | 'kabaza' | 'ev' | 'shuttle' | 'sedan';
+      kind: 'minibus' | 'truck' | 'bicycle' | 'kabaza' | 'ev' | 'shuttle' | 'sedan' | 'emergency';
       corridor: TrafficCorridorId;
       lockedCorridor?: boolean;
       rushHourOnly?: boolean;
@@ -2995,6 +2995,9 @@ export class MalawiEngine {
       // 2063 Autonomous Transit Shuttles (larger safe headway & station stops)
       { kind: 'shuttle', corridor: 'main', z: 245, dir: -1, laneSlot: 0 },
       { kind: 'shuttle', corridor: 'eastbank', z: 165, dir: 1, laneSlot: 0 },
+      // Emergency services are visible in the live traffic pool: ambulance and fire appliance.
+      { kind: 'emergency', corridor: 'main', z: 102, dir: -1, laneSlot: 1 },
+      { kind: 'emergency', corridor: 'westRail', z: 38, dir: 1, laneSlot: 0 },
       // Capital Centre rush-hour multi-lane waves & cross-corridor cars
       { kind: 'ev', corridor: 'main', z: 195, dir: -1, laneSlot: 1 },
       { kind: 'sedan', corridor: 'main', z: 222, dir: -1, laneSlot: 1 },
@@ -3076,7 +3079,9 @@ export class MalawiEngine {
                         `MZ ${410 + sedanIdx * 17}`,
                         sedanColors[sedanIdx++ % sedanColors.length],
                       )
-                    : createAutonomousShuttle(this.textures);
+                    : td.kind === 'emergency'
+                      ? idx % 2 === 0 ? createMinibus(this.textures) : createTruck(this.textures)
+                      : createAutonomousShuttle(this.textures);
       const laneSlot: 0 | 1 = td.laneSlot ?? ((idx % 2) as 0 | 1);
       const axis = this.isRouteXAxis(td.corridor) ? 'x' : 'z';
       const laneMag =
@@ -3099,11 +3104,13 @@ export class MalawiEngine {
             ? 11.5
             : td.kind === 'shuttle'
               ? 12.2
-              : td.kind === 'ev'
-                ? 17.5
-                : td.kind === 'sedan'
-                  ? 16.2
-                  : 14.5;
+              : td.kind === 'emergency'
+                ? 16.8
+                : td.kind === 'ev'
+                  ? 17.5
+                  : td.kind === 'sedan'
+                    ? 16.2
+                    : 14.5;
       const centerCoord = this.corridorCenterX(td.corridor, td.z);
       const tx = axis === 'x' ? td.z : centerCoord + laneOffset;
       const tz = axis === 'x' ? centerCoord + laneOffset : td.z;
