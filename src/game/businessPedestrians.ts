@@ -922,6 +922,7 @@ export function createBusinessPedestrianPool(
       rngState: (seed + i * 7919) >>> 0 || 1,
       transferZoneIndex: -1,
       transferWaypointIndex: -1,
+      journeyDestinationZoneIndex: -1,
     });
   }
   return pool;
@@ -978,6 +979,7 @@ function assignAgentToZone(
   agent.active = true;
   agent.transferZoneIndex = -1;
   agent.transferWaypointIndex = -1;
+  agent.journeyDestinationZoneIndex = -1;
   agent.zoneId = zone.id;
   agent.zoneIndex = zoneIdx;
   agent.pattern = pattern;
@@ -1467,6 +1469,7 @@ export function stepBusinessPedestrians(
         ag.z = destination.z;
         ag.zoneIndex = ag.transferZoneIndex;
         ag.zoneId = destinationZone.id;
+        ag.journeyDestinationZoneIndex = -1;
         ag.transferZoneIndex = -1;
         const endIndex = ag.transferWaypointIndex;
         ag.transferWaypointIndex = -1;
