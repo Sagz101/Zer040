@@ -137,7 +137,6 @@ import {
   stepBusinessPedestrians,
 } from './businessPedestrians';
 import { buildSignalisedCrosswalkSpawns, stepSignalisedCrossing } from './pedestrianCrossing';
-import { CITY_SIGNAL_JUNCTIONS } from './cityNetwork';
 import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
@@ -15117,6 +15116,7 @@ export class MalawiEngine {
           this.cityTrafficControl.getSignalAspect(
             p.crossingJunctionId ?? 'sig_old_town',
             'northSouth',
+            CITY_SIGNAL_JUNCTIONS.find((junction) => junction.id === p.crossingJunctionId)?.phaseOffsetSec ?? 0,
           ),
           dt,
         );
