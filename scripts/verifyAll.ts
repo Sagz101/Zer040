@@ -48,6 +48,27 @@ import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation
 import { shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from '../src/game/landingGuidance';
 import { testVehicleObbOverlap } from '../src/game/trafficSimulation';
 import { getGradeSeparatedRoadSample, isAboveGroundRoadLevel } from '../src/game/gradeSeparatedInterchanges';
+import { resolveCircleStaticColliders } from '../src/game/collisionPhysics';
+
+function testVerticalStaticWorldCollision(): void {
+  const groundProp = { minX: -2, maxX: 2, minZ: -2, maxZ: 2, maxY: 2.2, label: 'ground-prop' };
+  const tallBuilding = { minX: -2, maxX: 2, minZ: -2, maxZ: 2, maxY: 18, label: 'tall-building' };
+  assert.equal(
+    resolveCircleStaticColliders(0, 0, 0.8, [groundProp], 6.2, 0.9).hit,
+    false,
+    'A vehicle on the flyover must clear ground-level props underneath it',
+  );
+  assert.equal(
+    resolveCircleStaticColliders(0, 0, 0.8, [groundProp], 0.9, 0.9).hit,
+    true,
+    'Ground vehicles must still collide with ground-level props',
+  );
+  assert.equal(
+    resolveCircleStaticColliders(0, 0, 0.8, [tallBuilding], 6.2, 0.9).hit,
+    true,
+    'Elevated vehicles must still collide with tall structures reaching the deck',
+  );
+}
 
 function testFlyoverRoadProfiles(): void {
   const northernCrest = getGradeSeparatedRoadSample(0, 45);
@@ -544,6 +565,7 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testVerticalStaticWorldCollision();
 testFlyoverRoadProfiles();
 testMultiLevelVehicleCollision();
 testPoliceCareerOperations();
