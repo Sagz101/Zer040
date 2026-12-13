@@ -14654,11 +14654,7 @@ export class MalawiEngine {
           t.cityRouteRevision = -1;
           t.cityWaypointState = undefined;
         } else {
-          t.cityWaypointState = {
-            revision: t.cityRoute?.revision ?? -1,
-            nodeIndex: waypointStep.nodeIndex,
-            active: waypointStep.active,
-          };
+          t.cityWaypointState = waypointStep.state;
           t.x = waypointStep.x;
           t.z = waypointStep.z;
           t.curSpeed = Math.min(t.curSpeed, waypointStep.speedLimit);

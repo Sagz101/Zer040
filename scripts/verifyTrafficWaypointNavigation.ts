@@ -37,4 +37,34 @@ const revised = stepTrafficWaypointNavigation({ ...route, revision: 5 }, 0, 260,
 assert.ok(revised);
 assert.equal(revised!.nodeIndex, 0, 'a route revision safely resets waypoint progress');
 
+
+const roundaboutRoute: CityTrafficRoute = {
+  origin: 'oldTownCross',
+  destination: 'eastMarketExit',
+  nodeIds: ['oldTownCross', 'capitalRoundabout', 'eastMarketExit'],
+  distance: 110,
+  estimatedSeconds: 11,
+  revision: 9,
+};
+let roundabout = stepTrafficWaypointNavigation(
+  roundaboutRoute, 0, 283, 0, 6, 8, 1 / 30,
+  { revision: 9, nodeIndex: 1, active: true },
+);
+assert.ok(roundabout);
+assert.ok(roundabout!.x > 0 && roundabout!.z < 283, 'roundabout traffic circulates clockwise from the southern entry');
+let roundaboutFrames = 0;
+while (!roundabout!.state.roundaboutExited && roundaboutFrames < 240) {
+  roundabout = stepTrafficWaypointNavigation(
+    roundaboutRoute, roundabout!.x, roundabout!.z, roundabout!.heading, 6, 8, 1 / 30, roundabout!.state,
+  );
+  assert.ok(roundabout, 'roundabout circulation remains active until the selected exit');
+  roundaboutFrames++;
+}
+assert.ok(roundabout!.state.roundaboutExited, 'vehicle reaches the route-selected roundabout exit');
+const roundaboutExit = stepTrafficWaypointNavigation(
+  roundaboutRoute, roundabout!.x, roundabout!.z, roundabout!.heading, 6, 8, 1 / 30, roundabout!.state,
+);
+assert.ok(roundaboutExit);
+assert.equal(roundaboutExit!.state.roundaboutActive, false, 'vehicle leaves the circulating path after its exit');
+
 console.log('ZERO40 traffic waypoint navigation checks passed.');
