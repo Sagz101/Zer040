@@ -12,7 +12,7 @@ const directLink = traffic.planRoute('m1Merge', 'southgateMain');
 assert.equal(directLink?.nodeIds.length, 2, 'the M1-to-Southgate connection should initially be direct');
 traffic.setRoadClosure('m1Merge', 'southgateMain', 2);
 assert.equal(traffic.planRoute('m1Merge', 'southgateMain'), null, 'closed links must be excluded from routing');
-traffic.step(2.1);
+for (let i = 0; i < 9; i++) traffic.step(0.25);
 assert.ok(traffic.planRoute('m1Merge', 'southgateMain'), 'expired closures should reopen the road link');
 
 assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'green');
