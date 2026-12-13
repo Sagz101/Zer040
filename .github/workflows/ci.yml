@@ -17,6 +17,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Install Blender for production hero assets
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+          blender --background --python-expr "import bpy, numpy; assert bpy.app.version >= (3, 6, 0), bpy.app.version_string; print('ZERO40 Blender:', bpy.app.version_string, '| NumPy:', numpy.__version__)"
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -31,5 +37,7 @@ jobs:
       - name: Run verification suite
         run: bun run test
 
-      - name: Build production client
+      - name: Build production client with Blender-authored hero assets
         run: bun run build
+        env:
+          ZERO40_REQUIRE_BLENDER: '1'

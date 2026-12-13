@@ -13,6 +13,7 @@ A 3D arcade pursuit game set in a futuristic Lilongwe, Malawi. The player is fra
 ## Requirements
 
 - Bun (use the version available in the project environment)
+- Blender 3.6+ for the higher-detail Police 990, Directorate 040, Gazelle helicopter and Lilongwe landmark assets (set `BLENDER_BIN` if Blender is not on PATH)
 - A modern browser with WebGL support
 - Node.js compatible with the installed Bun/TypeScript toolchain for server execution
 
@@ -30,7 +31,7 @@ Open the local URL printed by Vite/Express.
 | Command | Purpose |
 | --- | --- |
 | `bun run dev` | Start the Express + Vite development server |
-| `bun run build` | Build the production web client |
+| `bun run build` | Build the production web client; uses Blender-authored hero assets when Blender is installed |
 | `bun run start` | Start the server in production mode |
 | `bun run preview` | Preview the Vite production build |
 | `bun run lint` | Run the TypeScript compiler without emitting files |
@@ -63,7 +64,7 @@ bun run test:phase4-5
 bun run build
 ```
 
-The GitHub Actions workflow runs the core typecheck, verification suite and production build on pushes and pull requests.
+The GitHub Actions workflow installs Blender and requires the Blender-authored hero assets for production builds, in addition to running the typecheck and verification suite. On Windows, install Blender 3.6+ and ensure `blender.exe` is on PATH, or set `BLENDER_BIN` to its full path. Without Blender, local builds retain the lower-detail Three.js fallback assets and print a warning.
 
 ## Multiplayer deployment note
 
