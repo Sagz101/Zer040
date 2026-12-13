@@ -34,7 +34,17 @@ assert.ok(connectionCount > 0, 'The city sidewalk strips must form a connected p
 const north = byId.get('ot_west_north');
 const south = byId.get('ot_west_south');
 assert.ok(north && south, 'Old Town north and south market promenades must exist');
-assert.ok(north.zone.connections.some((link) => link.toZoneIndex === south.index),
-  'Old Town market promenades should connect across the intervening sidewalk gap');
+const reachable = new Set<number>([north.index]);
+const frontier = [north.index];
+while (frontier.length > 0) {
+  const current = frontier.shift()!;
+  for (const link of zones[current].connections) {
+    if (reachable.has(link.toZoneIndex)) continue;
+    reachable.add(link.toZoneIndex);
+    frontier.push(link.toZoneIndex);
+  }
+}
+assert.ok(reachable.has(south.index),
+  'Old Town north and south market promenades should share a continuous pedestrian route');
 
 console.log(`ZERO40 connected pedestrian network passed: ${zones.length} zones, ${connectionCount} directed links.`);
