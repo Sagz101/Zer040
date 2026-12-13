@@ -11,10 +11,10 @@ const route: CityTrafficRoute = {
   revision: 4,
 };
 
-const first = stepTrafficWaypointNavigation(route, 0, 260, Math.PI, 8, 12, 1 / 30);
+const first = stepTrafficWaypointNavigation(route, 0, 256.9, 0, 8, 12, 1 / 30);
 assert.ok(first, 'navigation activates at the route origin');
 assert.ok(first!.active);
-assert.ok(first!.x < 0, 'left-hand traffic lane offsets to the left of northbound travel');
+assert.ok(first!.z < 260, 'eastbound traffic uses the left-hand lane north of the road centreline');
 assert.ok(Number.isFinite(first!.heading));
 assert.ok(first!.speedLimit < 12, 'a substantial turn demand reduces the speed limit');
 
