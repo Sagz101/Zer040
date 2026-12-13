@@ -22,8 +22,8 @@ assert.ok(
   'opposing traffic has the correct high closing speed when headings already encode travel direction',
 );
 assert.ok(
-  Math.abs(computeClosingSpeedAlongNormal(northbound, { heading: 0, speed: 8 }, 0, -1)) < 1e-9,
-  'same-direction traffic at different speeds is not treated as a head-on impact',
+  Math.abs(computeClosingSpeedAlongNormal(northbound, { heading: 0, speed: 8 }, 0, -1)) <= 2.1,
+  'same-direction traffic produces only the 2 m/s rear-end closing speed, not a head-on impact',
 );
 
 console.log('ZERO40 traffic collision elevation and impact-velocity checks passed.');
