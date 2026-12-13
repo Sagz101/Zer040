@@ -147,6 +147,7 @@ import {
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
 import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
+import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
@@ -14467,6 +14468,58 @@ export class MalawiEngine {
       t.targetLaneOffset = plan.targetLaneOffset;
       t.overtaking = plan.overtaking;
 
+      // A same-direction emergency vehicle approaching from behind triggers a
+      // controlled pull-left manoeuvre. The shoulder-side lane is used only
+      // after checking nearby vehicle bodies and static lane obstacles.
+      let emergencyYieldDirective: ReturnType<typeof getEmergencyYieldDirective> = null;
+      if (t.kind !== 'emergency') {
+        for (let emergencyIndex = 0; emergencyIndex < this.trafficActors.length; emergencyIndex++) {
+          const emergency = this.trafficActors[emergencyIndex];
+          if (
+            emergency === t || !emergency.active || emergency.kind !== 'emergency' ||
+            emergency.corridor !== tCorridor || emergency.dir !== t.dir ||
+            (emergency.axis ?? (this.isRouteXAxis(emergency.corridor ?? 'main') ? 'x' : 'z')) !== (isXAxis ? 'x' : 'z')
+          ) continue;
+          const dx = emergency.x - t.x;
+          const dz = emergency.z - t.z;
+          const distance = Math.hypot(dx, dz);
+          if (distance > 34) continue;
+          const aheadDot = dx * -Math.sin(t.heading) + dz * -Math.cos(t.heading);
+          const headingDifference = shortestAngleDelta(emergency.heading, t.heading);
+          const yieldLaneOffset = laneSign * (multiLaneCorr ? 6.8 : 5.4);
+          const yieldCenter = this.corridorCenterX(tCorridor, alongNow);
+          const targetLateral = yieldCenter + yieldLaneOffset;
+          const occupiedByVehicle = this.solidObbScratch.some((body, bodyIndex) => {
+            if (bodyIndex === this.trafficObbIdx[idx] || body.id === `tr_${emergencyIndex}` || body.corridor !== tCorridor) return false;
+            const longitudinalGap = isXAxis ? body.x - t.x : body.z - t.z;
+            const lateralGap = isXAxis ? body.z - targetLateral : body.x - targetLateral;
+            return Math.abs(longitudinalGap) < 18 && Math.abs(lateralGap) < 1.9;
+          });
+          const blockedByObstacle = this.laneObstacleScratch.some((obstacle) => {
+            if (!obstacle.blocksLane) return false;
+            const longitudinalGap = isXAxis ? obstacle.x - t.x : obstacle.z - t.z;
+            const lateralGap = isXAxis ? obstacle.z - targetLateral : obstacle.x - targetLateral;
+            return Math.abs(longitudinalGap) < 18 && Math.abs(lateralGap) < obstacle.radius + 1.5;
+          });
+          emergencyYieldDirective = getEmergencyYieldDirective({
+            distance,
+            aheadDot,
+            headingDifference,
+            laneSign,
+            currentLaneOffset: t.laneOffset,
+            multiLane: multiLaneCorr,
+            laneClear: !occupiedByVehicle && !blockedByObstacle,
+            cruiseSpeed: plan.targetSpeed,
+          });
+          if (emergencyYieldDirective) break;
+        }
+      }
+      if (emergencyYieldDirective) {
+        t.targetLaneOffset = emergencyYieldDirective.targetLaneOffset;
+        t.laneChangeCooldown = Math.max(t.laneChangeCooldown ?? 0, 1.1);
+        t.overtaking = false;
+      }
+
       const prevLaneOffset = t.laneOffset;
       t.laneOffset = THREE.MathUtils.damp(t.laneOffset, t.targetLaneOffset, 3.4, dt);
       const latVel = (t.laneOffset - prevLaneOffset) / Math.max(0.004, dt);
@@ -14474,7 +14527,9 @@ export class MalawiEngine {
       const targetSpeed =
         approachingRed || roundaboutYield || roadblockStop || shuttleStopYield || t.stunTimer > 0
           ? 0
-          : plan.targetSpeed;
+          : emergencyYieldDirective
+            ? emergencyYieldDirective.speedLimit
+            : plan.targetSpeed;
       const prevTrafficSpeed = t.curSpeed;
       t.curSpeed = THREE.MathUtils.damp(t.curSpeed, targetSpeed, targetSpeed === 0 ? 6.0 : 2.8, dt);
 
