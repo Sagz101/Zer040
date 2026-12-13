@@ -136,6 +136,7 @@ import {
   rebalanceBusinessPedestrians,
   stepBusinessPedestrians,
 } from './businessPedestrians';
+import { stepSignalisedCrossing } from './pedestrianCrossing';
 import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
@@ -487,6 +488,8 @@ interface PedestrianActor {
   baseZ: number;
   phase: number;
   crosswalk: boolean;
+  crossingSideX?: number;
+  crossedThisSignalPhase?: boolean;
   stepAsideTimer: number;
   active: boolean;
   poolIndex?: number;
@@ -3158,6 +3161,8 @@ export class MalawiEngine {
         baseZ: pz,
         phase: idx * 1.3,
         crosswalk: true,
+        crossingSideX: px,
+        crossedThisSignalPhase: false,
         stepAsideTimer: 0,
         active: true,
         headLookYaw: 0,
@@ -15103,8 +15108,18 @@ export class MalawiEngine {
         }
       } else {
         p.phase += dt * 1.4;
-        if (this.lightState === 'red') p.x = Math.sin(p.phase * 0.7) * 8.5;
-        else p.x = THREE.MathUtils.damp(p.x, p.baseX, 3, dt);
+        const crossing = stepSignalisedCrossing(
+          {
+            x: p.x,
+            sideX: p.crossingSideX ?? p.baseX,
+            crossedThisPhase: p.crossedThisSignalPhase ?? false,
+          },
+          this.lightState,
+          dt,
+        );
+        p.x = crossing.x;
+        p.crossingSideX = crossing.sideX;
+        p.crossedThisSignalPhase = crossing.crossedThisPhase;
         p.reactionKind = cwHasFocus ? 'headTurn' : 'none';
       }
       p.mesh.position.set(p.x, 0, p.z);
