@@ -14093,7 +14093,9 @@ export class MalawiEngine {
     this.cityTrafficControl.step(dt);
     this.trafficNetworkLoadTimer -= dt;
     if (this.trafficNetworkLoadTimer <= 0) {
-      this.cityTrafficControl.updateCongestionFromBodies(this.trafficActors.filter((actor) => actor.active));
+      this.cityTrafficControl.updateCongestionFromBodies(this.trafficActors.filter((actor) => actor.active).map((actor) => ({
+        x: actor.x, z: actor.z, heading: actor.heading, speed: actor.curSpeed,
+      })));
       this.trafficNetworkLoadTimer = 2.0;
     }
     if (this.roadblockActive && !this.roadblockBreached) {
@@ -14266,7 +14268,7 @@ export class MalawiEngine {
       if (t.laneChangeCooldown && t.laneChangeCooldown > 0) {
         t.laneChangeCooldown = Math.max(0, t.laneChangeCooldown - dt);
       }
-      if (!t.cityRoute || t.cityRouteRevision !== t.cityRoute.revision) this.refreshTrafficActorRoute(t);
+      if (!t.cityRoute || t.cityRouteRevision !== this.cityTrafficControl.getRouteRevision()) this.refreshTrafficActorRoute(t);
 
       if (t.flyoverId) {
         // Flyover traffic follows a dedicated X-axis lane at the deck's actual
