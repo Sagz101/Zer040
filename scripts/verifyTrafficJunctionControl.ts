@@ -37,7 +37,7 @@ const signalControl = new CityTrafficControl();
 assert.equal(signalControl.getMovementSignalAspect('sig_old_town','northSouth','through'), 'green');
 assert.equal(signalControl.getMovementSignalAspect('sig_old_town','northSouth','left'), 'red',
   'left-turn traffic waits for its protected arrow even while through traffic has green');
-signalControl.step(9.5);
+for (let i = 0; i < 38; i++) signalControl.step(0.25);
 assert.equal(signalControl.getMovementSignalAspect('sig_old_town','northSouth','left'), 'green',
   'protected left-turn phase opens after through traffic');
 
