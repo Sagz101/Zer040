@@ -145,6 +145,7 @@ import {
   VEHICLE_BOX_SPECS,
 } from './trafficSimulation';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
+import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
@@ -441,6 +442,8 @@ interface TrafficActor {
   hitCooldown: number;
   stopPauseTimer?: number;
   lastStopId?: string;
+  cityRoute?: CityTrafficRoute;
+  cityRouteRevision?: number;
   wheels?: THREE.Mesh[];
 }
 
@@ -651,6 +654,8 @@ export class MalawiEngine {
   private weather: WeatherMode = 'clear';
   private timeOfDay: TimeOfDay = 'day';
   private trafficDensityManager = new TimeOfDayDensityManager('day', true, 0.45);
+  private cityTrafficControl = new CityTrafficControl();
+  private trafficNetworkLoadTimer = 0;
   private lastTrafficDensitySnapshot: TimeOfDayDensitySnapshot | null = null;
   private weatherController = new DynamicWeatherController();
   private lastAppliedWeatherMods: WeatherVisualModifiers = this.weatherController.getVisualModifiers('clear', 'day', false);
@@ -4067,6 +4072,15 @@ export class MalawiEngine {
     return false;
   }
 
+  private refreshTrafficActorRoute(t: TrafficActor): void {
+    const district = getDistrictAt(t.x, t.z).id;
+    const period = this.lastTrafficDensitySnapshot?.period ?? 'midday';
+    t.cityRoute = this.cityTrafficControl.planFromPosition(
+      t.x, t.z, district, period, t.mesh.id || 1, t.kind === 'emergency',
+    ) ?? undefined;
+    t.cityRouteRevision = t.cityRoute?.revision ?? this.cityTrafficControl.getCurrentTimeSeconds();
+  }
+
   private placeTrafficActorCleanly(
     t: TrafficActor,
     coordCandidate: number,
@@ -4103,6 +4117,7 @@ export class MalawiEngine {
     t.stunTimer = 0;
     t.hitCooldown = 0;
     t.lastStopId = undefined;
+    this.refreshTrafficActorRoute(t);
     t.active = true;
     t.mesh.visible = true;
     t.mesh.position.set(tx, groundHeightAt(tx, tz), tz);
@@ -4123,7 +4138,9 @@ export class MalawiEngine {
       this.assistSettings.slowerHazards,
       Math.max(1, corePoolCapacity),
     );
-    const { targetCount, profile } = densitySnap;
+    const { targetCount: profileTargetCount, profile } = densitySnap;
+    const districtDemand = this.cityTrafficControl.getDistrictDemandMultiplier(districtId, densitySnap.period);
+    const targetCount = Math.max(1, Math.min(corePoolCapacity, Math.round(profileTargetCount * districtDemand)));
     this.lastTrafficDensitySnapshot = densitySnap;
     this.currentTrafficDistrict = districtId;
     this.targetTrafficCount = targetCount;
@@ -10045,25 +10062,10 @@ export class MalawiEngine {
   }
 
   private updateTrafficLight(dt: number): void {
-    // Protected two-axis cycle with an all-red clearance interval between phases.
     this.lightTimer += dt;
-    const cycle = this.lightTimer % 28;
-    if (cycle < 11) {
-      this.lightState = 'green';
-      this.crossLightState = 'red';
-    } else if (cycle < 13) {
-      this.lightState = 'amber';
-      this.crossLightState = 'red';
-    } else if (cycle < 15) {
-      this.lightState = 'red';
-      this.crossLightState = 'red';
-    } else if (cycle < 26) {
-      this.lightState = 'red';
-      this.crossLightState = 'green';
-    } else {
-      this.lightState = 'red';
-      this.crossLightState = 'amber';
-    }
+    // The rendered Old Town signal uses the same controller as every connected junction.
+    this.lightState = this.cityTrafficControl.getSignalAspect('sig_old_town', 'northSouth');
+    this.crossLightState = this.cityTrafficControl.getSignalAspect('sig_old_town', 'eastWest');
 
     const applyAspect = (rig: TrafficLightRig, state: 'green' | 'amber' | 'red') => {
       rig.greenMat.emissiveIntensity = state === 'green' ? 2.8 : 0;
@@ -14088,6 +14090,15 @@ export class MalawiEngine {
   }
 
   private updateTrafficAndPeds(dt: number): void {
+    this.cityTrafficControl.step(dt);
+    this.trafficNetworkLoadTimer -= dt;
+    if (this.trafficNetworkLoadTimer <= 0) {
+      this.cityTrafficControl.updateCongestionFromBodies(this.trafficActors.filter((actor) => actor.active));
+      this.trafficNetworkLoadTimer = 2.0;
+    }
+    if (this.roadblockActive && !this.roadblockBreached) {
+      this.cityTrafficControl.setRoadClosureNear(this.roadblockX, this.roadblockZ, 22, 2.5);
+    }
     const hazardSlowFactor = this.assistSettings.slowerHazards ? 0.78 : 1.0;
     const playerDistrict = getDistrictAt(this.playerX, this.playerZ).id;
     const steppedTimeOfDay = this.trafficDensityManager.step(
@@ -14255,6 +14266,7 @@ export class MalawiEngine {
       if (t.laneChangeCooldown && t.laneChangeCooldown > 0) {
         t.laneChangeCooldown = Math.max(0, t.laneChangeCooldown - dt);
       }
+      if (!t.cityRoute || t.cityRouteRevision !== t.cityRoute.revision) this.refreshTrafficActorRoute(t);
 
       if (t.flyoverId) {
         // Flyover traffic follows a dedicated X-axis lane at the deck's actual
@@ -14366,23 +14378,27 @@ export class MalawiEngine {
       const alongNow = isXAxis ? t.x : t.z;
       const centerNowLat = this.corridorCenterX(tCorridor, alongNow);
 
-      // Both signalised approaches obey their own rendered aspect; amber is a stop phase.
+      // Each connected junction has its own offset phase. Emergency units request
+      // a protected all-red clearance before their approach receives priority.
       let approachingRed = false;
-      const approachSignalState = isXAxis ? this.crossLightState : this.lightState;
-      if (approachSignalState !== 'green') {
-        for (const sig of CITY_SIGNAL_JUNCTIONS) {
-          if (Math.abs(t.x - sig.x) > 16 && Math.abs(t.z - sig.z) > 16) continue;
-          const along = isXAxis ? t.x : t.z;
-          const junctionAlong = isXAxis ? sig.x : sig.z;
-          const approaching = t.dir === -1
-            ? along > junctionAlong + 6 && along < junctionAlong + 26
-            : along < junctionAlong - 6 && along > junctionAlong - 26;
-          if (approaching) {
-            approachingRed = true;
-            break;
-          }
+      for (const sig of CITY_SIGNAL_JUNCTIONS) {
+        if (Math.abs(t.x - sig.x) > 30 || Math.abs(t.z - sig.z) > 30) continue;
+        const along = isXAxis ? t.x : t.z;
+        const junctionAlong = isXAxis ? sig.x : sig.z;
+        const approaching = t.dir === -1
+          ? along > junctionAlong + 5 && along < junctionAlong + 34
+          : along < junctionAlong - 5 && along > junctionAlong - 34;
+        if (!approaching) continue;
+        const approach = isXAxis ? 'eastWest' : 'northSouth';
+        if (t.kind === 'emergency') this.cityTrafficControl.requestEmergencyPriority(sig.id, approach, 10);
+        if (this.cityTrafficControl.getSignalAspect(sig.id, approach, sig.phaseOffsetSec) !== 'green') {
+          approachingRed = true;
+          break;
         }
       }
+      const roundaboutYield = this.cityTrafficControl.shouldYieldAtRoundabout(
+        t.x, t.z, t.heading, this.solidObbScratch, this.trafficObbIdx[idx],
+      );
 
       // Autonomous Shuttles yield cleanly at shuttle stops
       let shuttleStopYield = (t.stopPauseTimer ?? 0) > 0;
@@ -14451,7 +14467,7 @@ export class MalawiEngine {
       const latVel = (t.laneOffset - prevLaneOffset) / Math.max(0.004, dt);
 
       const targetSpeed =
-        approachingRed || roadblockStop || shuttleStopYield || t.stunTimer > 0
+        approachingRed || roundaboutYield || roadblockStop || shuttleStopYield || t.stunTimer > 0
           ? 0
           : plan.targetSpeed;
       const prevTrafficSpeed = t.curSpeed;
@@ -14542,7 +14558,16 @@ export class MalawiEngine {
         windowRadius: 220,
       });
       if (wrapCheck.wrapped) {
-        const nextCorridor = t.lockedCorridor ? tCorridor : this.pickTrafficCorridor(idx, activeProfile);
+        const routeOrigin = t.cityRoute ? this.cityTrafficControl.getNearestRouteNode(t.cityRoute, t.x, t.z) : '';
+        const routeNext = t.cityRoute ? this.cityTrafficControl.getRouteNextNode(t.cityRoute, routeOrigin) : null;
+        const routedCorridor: NonNullable<TrafficActor['corridor']> | null = routeNext?.routeHint === 'market'
+          ? 'eastbank'
+          : routeNext?.routeHint === 'service'
+            ? 'westRail'
+            : routeNext?.routeHint === 'boulevard'
+              ? 'main'
+              : null;
+        const nextCorridor = t.lockedCorridor ? tCorridor : routedCorridor ?? this.pickTrafficCorridor(idx, activeProfile);
         const nextIsX = this.isRouteXAxis(nextCorridor);
         const nextLaneOffset = this.resolveTrafficLaneOffset(t.kind, t.dir, nextCorridor, t.laneSlot, activeProfile);
         const nextBounds = this.getCorridorBoundsZ(nextCorridor, activeProfile);
