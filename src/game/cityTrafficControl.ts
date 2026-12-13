@@ -259,6 +259,37 @@ export class CityTrafficControl {
     return Number(clamp(activity * periodFactor, 0.25, 1.55).toFixed(3));
   }
 
+  updateCongestionFromBodies(vehicles: readonly CityTrafficBody[]): void {
+    for (const edge of this.edges) {
+      const a = this.nodes.get(edge.from)!;
+      const b = this.nodes.get(edge.to)!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lengthSq = dx * dx + dz * dz || 1;
+      let count = 0;
+      for (const vehicle of vehicles) {
+        const t = clamp(((vehicle.x - a.x) * dx + (vehicle.z - a.z) * dz) / lengthSq, 0, 1);
+        const distance = Math.hypot(vehicle.x - (a.x + dx * t), vehicle.z - (a.z + dz * t));
+        if (distance < 8.5 && vehicle.speed < 18) count++;
+      }
+      const measured = clamp((count - 1) / 5, 0, 1);
+      const previous = this.congestion.get(edge.key) ?? 0;
+      this.congestion.set(edge.key, previous * 0.62 + measured * 0.38);
+    }
+  }
+
+  getNearestRouteNode(route: CityTrafficRoute, x: number, z: number): string {
+    let bestId = route.nodeIds[0] ?? route.origin;
+    let bestDistance = Infinity;
+    for (const id of route.nodeIds) {
+      const node = this.nodes.get(id);
+      if (!node) continue;
+      const distance = (node.x - x) ** 2 + (node.z - z) ** 2;
+      if (distance < bestDistance) { bestDistance = distance; bestId = id; }
+    }
+    return bestId;
+  }
+
   getRouteNextNode(route: CityTrafficRoute, currentNodeId: string): DistrictNode | null {
     const index = route.nodeIds.indexOf(currentNodeId);
     return index >= 0 && index + 1 < route.nodeIds.length ? this.nodes.get(route.nodeIds[index + 1]) ?? null : null;
