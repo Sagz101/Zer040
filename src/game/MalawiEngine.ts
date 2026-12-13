@@ -136,7 +136,8 @@ import {
   rebalanceBusinessPedestrians,
   stepBusinessPedestrians,
 } from './businessPedestrians';
-import { stepSignalisedCrossing } from './pedestrianCrossing';
+import { buildSignalisedCrosswalkSpawns, stepSignalisedCrossing } from './pedestrianCrossing';
+import { CITY_SIGNAL_JUNCTIONS } from './cityNetwork';
 import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
@@ -488,6 +489,7 @@ interface PedestrianActor {
   baseZ: number;
   phase: number;
   crosswalk: boolean;
+  crossingJunctionId?: string;
   crossingSideX?: number;
   crossedThisSignalPhase?: boolean;
   stepAsideTimer: number;
@@ -3145,11 +3147,8 @@ export class MalawiEngine {
 
     // Signalized Market Crosswalk Pedestrians + Dynamic Business-Sidewalk Pedestrian Pool
     const pedColors = [0xd94e28, 0x2563eb, 0xf59e0b, 0x10b981, 0x9333ea, 0xe11d48];
-    const crosswalkPositions: Array<[number, number]> = [
-      [-7.5, LANDMARKS.townCrossroadsZ + 11],
-      [7.5, LANDMARKS.townCrossroadsZ - 11],
-    ];
-    crosswalkPositions.forEach(([px, pz], idx) => {
+    const crosswalkPositions = buildSignalisedCrosswalkSpawns(CITY_SIGNAL_JUNCTIONS);
+    crosswalkPositions.forEach(({ x: px, z: pz, junctionId }, idx) => {
       const mesh = createPedestrian(pedColors[idx % pedColors.length], idx);
       mesh.position.set(px, 0, pz);
       this.scene.add(mesh);
@@ -3161,6 +3160,7 @@ export class MalawiEngine {
         baseZ: pz,
         phase: idx * 1.3,
         crosswalk: true,
+        crossingJunctionId: junctionId,
         crossingSideX: px,
         crossedThisSignalPhase: false,
         stepAsideTimer: 0,
@@ -15114,7 +15114,10 @@ export class MalawiEngine {
             sideX: p.crossingSideX ?? p.baseX,
             crossedThisPhase: p.crossedThisSignalPhase ?? false,
           },
-          this.lightState,
+          this.cityTrafficControl.getSignalAspect(
+            p.crossingJunctionId ?? 'sig_old_town',
+            'northSouth',
+          ),
           dt,
         );
         p.x = crossing.x;

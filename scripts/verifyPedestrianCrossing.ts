@@ -1,5 +1,22 @@
 import assert from 'node:assert/strict';
-import { stepSignalisedCrossing } from '../src/game/pedestrianCrossing';
+import { buildSignalisedCrosswalkSpawns, stepSignalisedCrossing } from '../src/game/pedestrianCrossing';
+
+const junctions = [
+  { id: 'sig_old_town', x: 0, z: 330 },
+  { id: 'sig_capital_south', x: 0, z: 210 },
+  { id: 'sig_capital_north', x: 0, z: 125 },
+  { id: 'sig_west_rail', x: -96, z: 145 },
+];
+const spawns = buildSignalisedCrosswalkSpawns(junctions);
+assert.equal(spawns.length, 8, 'Every configured signal junction should receive two crossing agents');
+for (const junction of junctions) {
+  const local = spawns.filter((spawn) => spawn.junctionId === junction.id);
+  assert.equal(local.length, 2, `${junction.id} should have two opposing crossing agents`);
+  assert.deepEqual(local.map((spawn) => [spawn.x, spawn.z]), [
+    [junction.x - 7.5, junction.z + 11],
+    [junction.x + 7.5, junction.z - 11],
+  ]);
+}
 
 let state = { x: -7.5, sideX: -7.5, crossedThisPhase: false };
 for (let i = 0; i < 100; i++) {

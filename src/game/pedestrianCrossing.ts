@@ -48,3 +48,27 @@ export function stepSignalisedCrossing(
     crossedThisPhase: false,
   };
 }
+
+export interface SignalisedCrosswalkJunction {
+  id: string;
+  x: number;
+  z: number;
+}
+
+export interface SignalisedCrosswalkSpawn {
+  x: number;
+  z: number;
+  junctionId: string;
+}
+
+/** Two opposing kerb-side waiting positions for each configured signal junction. */
+export function buildSignalisedCrosswalkSpawns(
+  junctions: readonly SignalisedCrosswalkJunction[],
+  lateralOffset = 7.5,
+  longitudinalOffset = 11,
+): SignalisedCrosswalkSpawn[] {
+  return junctions.flatMap((junction) => [
+    { x: junction.x - lateralOffset, z: junction.z + longitudinalOffset, junctionId: junction.id },
+    { x: junction.x + lateralOffset, z: junction.z - longitudinalOffset, junctionId: junction.id },
+  ]);
+}
