@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildBusinessSidewalkZones, choosePedestrianDestinationConnection, choosePedestrianJourneyConnection } from '../src/game/businessPedestrians';
+import { buildBusinessSidewalkZones, choosePedestrianDestinationConnection, choosePedestrianJourneyConnection, isPedestrianCrossingPermitted } from '../src/game/businessPedestrians';
 import type { BusinessSidewalkZone } from '../src/game/businessPedestrians';
 
 // Build the real authored sidewalk network with no optional procedural blockers.
@@ -31,6 +31,22 @@ for (let zi = 0; zi < zones.length; zi++) {
   }
 }
 assert.ok(connectionCount > 0, 'The city sidewalk strips must form a connected pedestrian network');
+const signalisedLinks = zones.flatMap((zone, sourceIndex) => zone.connections
+  .filter((link) => link.crossingJunctionId)
+  .map((link) => ({ sourceIndex, link })));
+assert.ok(signalisedLinks.length >= 2, 'At least one pair of sidewalk strips must connect through a signalised crosswalk');
+for (const { sourceIndex, link } of signalisedLinks) {
+  const reverse = zones[link.toZoneIndex].connections.find((candidate) =>
+    candidate.crossingJunctionId === link.crossingJunctionId &&
+    candidate.toZoneIndex === sourceIndex &&
+    candidate.fromWaypointIndex === link.toWaypointIndex &&
+    candidate.toWaypointIndex === link.fromWaypointIndex);
+  assert.ok(reverse, 'Signalised crosswalk links must be bidirectional');
+}
+assert.equal(isPedestrianCrossingPermitted('red'), true, 'Pedestrians may enter when conflicting traffic is stopped');
+assert.equal(isPedestrianCrossingPermitted('amber'), false, 'Amber must not release pedestrians into traffic');
+assert.equal(isPedestrianCrossingPermitted('green'), false, 'Pedestrians must wait while conflicting traffic has green');
+assert.equal(isPedestrianCrossingPermitted(undefined), false, 'Missing signal state must fail safe');
 
 const north = byId.get('ot_west_north');
 const south = byId.get('ot_west_south');
@@ -90,4 +106,4 @@ const journey = choosePedestrianJourneyConnection(source, routeZones, 1, 'sidewa
 assert.equal(journey?.destinationZoneIndex, 4, 'Pedestrian journey should retain its selected destination');
 assert.equal(journey?.connection.toZoneIndex, 2, 'Pedestrian should choose the shortest connected route to its destination');
 
-console.log(`ZERO40 connected pedestrian network passed: ${zones.length} zones, ${connectionCount} directed links; destination intent verified.`);
+console.log(`ZERO40 pedestrian network passed: ${zones.length} zones, ${connectionCount} sidewalk links, ${signalisedLinks.length} signalised crossing links; destination intent and signal gating verified.`);
