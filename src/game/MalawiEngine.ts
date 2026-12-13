@@ -140,6 +140,7 @@ import { buildSignalisedCrosswalkSpawns, stepSignalisedCrossing } from './pedest
 import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
+  getTrafficCollisionCenterElevation,
   headingFromVelocityXZ,
   LaneObstacleRef,
   planTrafficLaneAndOvertake,
@@ -14410,7 +14411,9 @@ export class MalawiEngine {
             body.dir = exitDir;
             body.corridor = exitCorridor;
             body.laneOffset = exitLane;
-            body.elevation = groundHeightAt(t.x, t.z) + 0.9;
+            const collisionGroundY = groundHeightAt(t.x, t.z);
+        const collisionDeckY = t.flyoverId ? getGradeSeparatedRoadSample(t.x, t.z)?.elevation : undefined;
+        body.elevation = getTrafficCollisionCenterElevation(collisionGroundY, collisionDeckY);
             body.halfHeight = 0.9;
           }
           continue;
