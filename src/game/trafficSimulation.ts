@@ -136,6 +136,48 @@ export function computeClosingSpeedAlongNormal(
   return (aVx - bVx) * nx + (aVz - bVz) * nz;
 }
 
+
+
+export interface PedestrianHazardPosition {
+  x: number;
+  z: number;
+  active?: boolean;
+}
+
+/**
+ * Calculates a safe approach speed for a road vehicle when a pedestrian is
+ * directly ahead in its swept path. Sidewalk users outside the vehicle corridor
+ * do not trigger braking. The returned value never exceeds the requested speed.
+ */
+export function getPedestrianApproachSpeedLimit(
+  vehicle: Pick<SolidObbBody, 'x' | 'z' | 'heading' | 'speed'>,
+  pedestrians: readonly PedestrianHazardPosition[],
+  halfWidth: number,
+  halfLength: number,
+  requestedSpeed: number,
+  deceleration = 5.2,
+  lateralClearance = 0.85,
+  standOffDistance = 1.25,
+): number {
+  const forwardX = -Math.sin(vehicle.heading);
+  const forwardZ = -Math.cos(vehicle.heading);
+  let speedLimit = Math.max(0, requestedSpeed);
+  for (const pedestrian of pedestrians) {
+    if (pedestrian.active === false) continue;
+    const dx = pedestrian.x - vehicle.x;
+    const dz = pedestrian.z - vehicle.z;
+    const forwardDistance = dx * forwardX + dz * forwardZ;
+    if (forwardDistance <= 0) continue;
+    const lateralDistance = Math.abs(dx * forwardZ - dz * forwardX);
+    if (lateralDistance > halfWidth + lateralClearance) continue;
+    const availableStoppingDistance = forwardDistance - halfLength - standOffDistance;
+    const safeSpeed = Math.sqrt(Math.max(0, 2 * Math.max(0.1, deceleration) * availableStoppingDistance));
+    speedLimit = Math.min(speedLimit, safeSpeed);
+    if (speedLimit <= 0.05) return 0;
+  }
+  return speedLimit;
+}
+
 export interface ObbOverlapResult {
   collided: boolean;
   nx: number;
