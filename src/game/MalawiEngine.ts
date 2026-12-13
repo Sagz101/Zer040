@@ -3110,7 +3110,9 @@ export class MalawiEngine {
             : laneSlot === 1
               ? 6.8
               : 3.5;
-      const laneOffset = (axis === 'x' ? -td.dir : td.dir) * (td.flyoverId ? (laneSlot === 1 ? 5.3 : 2.1) : laneMag);
+      const flyoverOuterLane = td.flyoverId === 'northern-gateway-flyover' ? 4.8 : 4.2;
+      const flyoverInnerLane = td.flyoverId === 'northern-gateway-flyover' ? 1.7 : 1.5;
+      const laneOffset = (axis === 'x' ? -td.dir : td.dir) * (td.flyoverId ? (laneSlot === 1 ? flyoverOuterLane : flyoverInnerLane) : laneMag);
       const baseSpeed =
         td.kind === 'bicycle'
           ? 5.2
@@ -14258,8 +14260,10 @@ export class MalawiEngine {
           : { minX: -96, maxX: 88, centerZ: 185 };
         t.curSpeed = THREE.MathUtils.damp(t.curSpeed, t.speed, 2.2, dt);
         if ((t.laneChangeCooldown ?? 0) <= 0) {
-          const homeLane = -t.dir * (t.laneSlot === 1 ? 5.3 : 2.1);
-          const passingLane = -t.dir * (t.laneSlot === 1 ? 2.1 : 5.3);
+          const outerLane = t.flyoverId === 'northern-gateway-flyover' ? 4.8 : 4.2;
+          const innerLane = t.flyoverId === 'northern-gateway-flyover' ? 1.7 : 1.5;
+          const homeLane = -t.dir * (t.laneSlot === 1 ? outerLane : innerLane);
+          const passingLane = -t.dir * (t.laneSlot === 1 ? innerLane : outerLane);
           let leaderGap = Infinity;
           let passingLaneClear = true;
           for (const other of this.trafficActors) {
@@ -14276,13 +14280,15 @@ export class MalawiEngine {
             t.laneChangeCooldown = 3.2;
           }
         }
+        const previousFlyoverLane = t.laneOffset;
         t.laneOffset = THREE.MathUtils.damp(t.laneOffset, t.targetLaneOffset ?? t.laneOffset, 2.8, dt);
+        const lateralVelocity = (t.laneOffset - previousFlyoverLane) / Math.max(0.004, dt);
         t.x += t.dir * t.curSpeed * dt;
         if (t.dir > 0 && t.x > profile.maxX - 3) t.x = profile.minX + 7;
         else if (t.dir < 0 && t.x < profile.minX + 3) t.x = profile.maxX - 7;
         t.z = profile.centerZ + t.laneOffset;
-        t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), 0);
-        const deckSample = getGradeSeparatedRoadSample(t.x, t.z);
+        t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), lateralVelocity);
+        let deckSample = getGradeSeparatedRoadSample(t.x, t.z);
         const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
         const flyoverRadius = Math.hypot(flyoverSpec.halfW, flyoverSpec.halfL) * 0.84;
         const flyoverStaticHit = this.sweepStaticColliders(
@@ -14293,6 +14299,7 @@ export class MalawiEngine {
           t.z = flyoverStaticHit.z + flyoverStaticHit.nz * 0.06;
           t.curSpeed = 0;
           t.stunTimer = Math.max(t.stunTimer, 0.55);
+          deckSample = getGradeSeparatedRoadSample(t.x, t.z);
         }
         const bodyIndex = this.trafficObbIdx[idx];
         if (bodyIndex >= 0) {
