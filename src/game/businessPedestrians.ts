@@ -864,9 +864,7 @@ export function connectBusinessSidewalkZones(
     const sourceEnds = [0, source.waypoints.length - 1];
     for (const sourceEnd of sourceEnds) {
       const a = source.waypoints[sourceEnd];
-      let bestZone = -1;
-      let bestWaypoint = -1;
-      let bestDistance = Infinity;
+      const candidates: Array<{ zoneIndex: number; waypointIndex: number; distance: number }> = [];
       for (let tj = 0; tj < zones.length; tj++) {
         if (tj === zi) continue;
         const target = zones[tj];
@@ -876,16 +874,17 @@ export function connectBusinessSidewalkZones(
           const dx = b.x - a.x;
           const dz = b.z - a.z;
           const distanceSq = dx * dx + dz * dz;
-          if (distanceSq < 9 || distanceSq > maxDistanceSq || distanceSq >= bestDistance * bestDistance) continue;
+          if (distanceSq < 9 || distanceSq > maxDistanceSq) continue;
           const allowMarket = source.allowMarketPavement && target.allowMarketPavement;
           if (!isSegmentSafe(a.x, a.z, b.x, b.z, staticColliders, allowMarket)) continue;
-          bestZone = tj;
-          bestWaypoint = targetEnd;
-          bestDistance = Math.sqrt(distanceSq);
+          candidates.push({ zoneIndex: tj, waypointIndex: targetEnd, distance: Math.sqrt(distanceSq) });
         }
       }
-      if (bestZone >= 0) {
-        source.connections.push({ fromWaypointIndex: sourceEnd, toZoneIndex: bestZone, toWaypointIndex: bestWaypoint, distance: bestDistance });
+      // Retain several safe alternatives so destination intent can shape pedestrian flows.
+      candidates.sort((left, right) => left.distance - right.distance);
+      for (let candidateIndex = 0; candidateIndex < Math.min(3, candidates.length); candidateIndex++) {
+        const candidate = candidates[candidateIndex];
+        source.connections.push({ fromWaypointIndex: sourceEnd, toZoneIndex: candidate.zoneIndex, toWaypointIndex: candidate.waypointIndex, distance: candidate.distance });
       }
     }
   }
