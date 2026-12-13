@@ -8848,11 +8848,12 @@ export class MalawiEngine {
     z1: number,
     radius: number,
     elevation = 0,
+    elevationEnd = elevation,
   ): { x: number; z: number; hit: boolean; nx: number; nz: number } {
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       return { x: x1, z: z1, hit: false, nx: 0, nz: 0 };
     }
-    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders, elevation, 0.9);
+    return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders, elevation, 0.9, elevationEnd);
   }
 
   private stepSimulation(dt: number): void {
@@ -10469,7 +10470,8 @@ export class MalawiEngine {
         nextX,
         nextZ,
         pColSpec.sweptRadius,
-        Math.max(this.playerY, getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
+        this.playerY + 0.9,
+        (getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
       );
       if (resolved.hit) {
         const impactSpeedKmh = Math.abs(this.playerSpeed) * 3.6;
@@ -14303,7 +14305,9 @@ export class MalawiEngine {
         const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
         const flyoverRadius = Math.hypot(flyoverSpec.halfW, flyoverSpec.halfL) * 0.84;
         const flyoverStaticHit = this.sweepStaticColliders(
-          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, Math.max(previousDeckSample?.elevation ?? 0, deckSample?.elevation ?? 0) + 0.9,
+          t.prevX, t.prevZ, t.x, t.z, flyoverRadius,
+          (previousDeckSample?.elevation ?? 0) + 0.9,
+          (deckSample?.elevation ?? 0) + 0.9,
         );
         if (flyoverStaticHit.hit) {
           t.x = flyoverStaticHit.x + flyoverStaticHit.nx * 0.06;
