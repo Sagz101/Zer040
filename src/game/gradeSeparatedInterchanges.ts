@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { StaticCollider } from './models';
 
 interface RampPath {
   name: string;
@@ -111,6 +112,7 @@ function addLaneDashes(parent: THREE.Group, curve: THREE.Curve<THREE.Vector3>, m
 export function addLilongweGradeSeparatedInterchanges(
   parent: THREE.Group,
   roadMaterial: THREE.Material,
+  staticColliders: StaticCollider[],
 ): void {
   const group = new THREE.Group();
   group.name = 'lilongwe-grade-separated-interchanges';
@@ -172,6 +174,32 @@ export function addLilongweGradeSeparatedInterchanges(
     addCurveRails(group, curve, flyover.width, steelMat);
     addLaneDashes(group, curve, markingMat);
 
+    // Guardrail collision volumes follow the deck's vertical profile. Cars can
+    // brush the rails, but cannot pass through them or fall off the flyover.
+    for (const sideSign of [-1, 1]) {
+      for (let i = 0; i < 28; i++) {
+        const t0 = i / 28;
+        const t1 = (i + 1) / 28;
+        const p0 = curve.getPointAt(t0);
+        const p1 = curve.getPointAt(t1);
+        const tangent = curve.getTangentAt((t0 + t1) * 0.5).normalize();
+        const lateral = new THREE.Vector3().crossVectors(tangent, new THREE.Vector3(0, 1, 0)).normalize();
+        const x = (p0.x + p1.x) * 0.5 + lateral.x * (flyover.width * 0.5) * sideSign;
+        const z = (p0.z + p1.z) * 0.5 + lateral.z * (flyover.width * 0.5) * sideSign;
+        const segmentLength = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+        const deckY = Math.min(p0.y, p1.y);
+        staticColliders.push({
+          minX: x - segmentLength * 0.5 - 0.12,
+          maxX: x + segmentLength * 0.5 + 0.12,
+          minZ: z - 0.28,
+          maxZ: z + 0.28,
+          minY: deckY + 0.78,
+          maxY: Math.max(p0.y, p1.y) + 1.2,
+          label: flyover.name + '-guardrail',
+        });
+      }
+    }
+
     // Continuous amber edge line makes the ramp profile legible at night and in rain.
     for (const side of [-1, 1]) {
       const edgePoints: THREE.Vector3[] = [];
@@ -194,6 +222,15 @@ export function addLilongweGradeSeparatedInterchanges(
       pier.castShadow = true;
       pier.receiveShadow = true;
       group.add(pier);
+      staticColliders.push({
+        minX: p.x - 0.85,
+        maxX: p.x + 0.85,
+        minZ: p.z - 0.95,
+        maxZ: p.z + 0.95,
+        minY: 0,
+        maxY: p.y - 0.45,
+        label: flyover.name + '-support-pier',
+      });
       const cap = new THREE.Mesh(new THREE.BoxGeometry(flyover.width + 1.8, 0.48, 2.3), deckMat);
       cap.position.set(p.x, p.y - 0.38, p.z);
       group.add(cap);
