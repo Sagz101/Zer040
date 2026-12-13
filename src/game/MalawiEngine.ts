@@ -14522,6 +14522,8 @@ export class MalawiEngine {
           body.heading = t.heading;
           body.speed = t.curSpeed;
           body.dir = t.dir;
+          body.corridor = t.corridor ?? 'main';
+          body.laneOffset = laneOffset;
           body.elevation = (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? 0) + 0.9;
           body.halfHeight = 0.9;
         }
