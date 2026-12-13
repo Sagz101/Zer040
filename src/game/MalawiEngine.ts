@@ -148,6 +148,7 @@ import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadG
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
 import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
+import { getNextJunctionMovement, getJunctionSignalDirective } from './trafficJunctionControl';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
@@ -14386,19 +14387,33 @@ export class MalawiEngine {
 
       // Each connected junction has its own offset phase. Emergency units request
       // a protected all-red clearance before their approach receives priority.
+      const movementLaneSign: 1 | -1 = isXAxis ? (t.dir === 1 ? -1 : 1) : t.dir;
+      const junctionMovement = !t.lockedCorridor
+        ? getNextJunctionMovement(t.cityRoute, t.cityWaypointState?.nodeIndex ?? 0, t.x, t.z, movementLaneSign)
+        : null;
       let approachingRed = false;
+      let signalSpeedLimit = Infinity;
       for (const sig of CITY_SIGNAL_JUNCTIONS) {
-        if (Math.abs(t.x - sig.x) > 30 || Math.abs(t.z - sig.z) > 30) continue;
+        if (Math.abs(t.x - sig.x) > 38 || Math.abs(t.z - sig.z) > 38) continue;
         const along = isXAxis ? t.x : t.z;
         const junctionAlong = isXAxis ? sig.x : sig.z;
         const approaching = t.dir === -1
-          ? along > junctionAlong + 5 && along < junctionAlong + 34
-          : along < junctionAlong - 5 && along > junctionAlong - 34;
+          ? along > junctionAlong + 5 && along < junctionAlong + 42
+          : along < junctionAlong - 5 && along > junctionAlong - 42;
         if (!approaching) continue;
-        const approach = isXAxis ? 'eastWest' : 'northSouth';
+        const movementForSignal = junctionMovement?.junctionId === sig.id ? junctionMovement : null;
+        const approach = movementForSignal?.approach ?? (isXAxis ? 'eastWest' : 'northSouth');
         if (t.kind === 'emergency') this.cityTrafficControl.requestEmergencyPriority(sig.id, approach, 10);
-        if (this.cityTrafficControl.getSignalAspect(sig.id, approach, sig.phaseOffsetSec) !== 'green') {
+        const aspect = this.cityTrafficControl.getMovementSignalAspect(
+          sig.id,
+          approach,
+          movementForSignal?.movement ?? 'through',
+          sig.phaseOffsetSec,
+        );
+        const directive = getJunctionSignalDirective(t.x, t.z, t.heading, t.curSpeed, aspect, sig.x, sig.z);
+        if (aspect !== 'green' && directive.distanceToStopLine > -2) {
           approachingRed = true;
+          signalSpeedLimit = Math.min(signalSpeedLimit, directive.speedLimit);
           break;
         }
       }
@@ -14525,11 +14540,13 @@ export class MalawiEngine {
       const latVel = (t.laneOffset - prevLaneOffset) / Math.max(0.004, dt);
 
       const targetSpeed =
-        approachingRed || roundaboutYield || roadblockStop || shuttleStopYield || t.stunTimer > 0
+        roundaboutYield || roadblockStop || shuttleStopYield || t.stunTimer > 0
           ? 0
-          : emergencyYieldDirective
-            ? emergencyYieldDirective.speedLimit
-            : plan.targetSpeed;
+          : Math.min(
+              approachingRed ? signalSpeedLimit : Infinity,
+              emergencyYieldDirective ? emergencyYieldDirective.speedLimit : Infinity,
+              plan.targetSpeed,
+            );
       const prevTrafficSpeed = t.curSpeed;
       t.curSpeed = THREE.MathUtils.damp(t.curSpeed, targetSpeed, targetSpeed === 0 ? 6.0 : 2.8, dt);
 
