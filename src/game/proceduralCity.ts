@@ -8,6 +8,8 @@ import {
   lingadziStreamZ,
   railwayTrackX,
   westernFreightX,
+  getDistrictAt,
+  type CityDistrictId,
 } from './cityNetwork';
 import { StaticCollider } from './collisionPhysics';
 
@@ -37,6 +39,35 @@ export interface ProceduralBuildingSpec {
   rotY: number;
   colorHex: number;
   trimHex: number;
+}
+
+export interface LilongweArchitectureProfile {
+  districtId: CityDistrictId;
+  archetypeWeights: [number, number, number, number];
+  footprintScale: number;
+  heightScale: number;
+}
+
+/** District-specific building mix and massing keeps Lilongwe from reading as one generic skyline. */
+export function getLilongweArchitectureProfile(x: number, z: number): LilongweArchitectureProfile {
+  const districtId = getDistrictAt(x, z).id;
+  switch (districtId) {
+    case 'capitalCentre':
+      return { districtId, archetypeWeights: [0.44, 0.46, 0.01, 0.09], footprintScale: 1.12, heightScale: 1.24 };
+    case 'oldTown':
+      return { districtId, archetypeWeights: [0.01, 0.25, 0.02, 0.72], footprintScale: 1.02, heightScale: 0.92 };
+    case 'eastbank':
+      return { districtId, archetypeWeights: [0.06, 0.66, 0.01, 0.27], footprintScale: 1.1, heightScale: 1.08 };
+    case 'westRail':
+      return { districtId, archetypeWeights: [0.12, 0.38, 0.24, 0.26], footprintScale: 1.08, heightScale: 1.02 };
+    case 'southgate':
+      return { districtId, archetypeWeights: [0.01, 0.18, 0.02, 0.79], footprintScale: 1.08, heightScale: 0.94 };
+    case 'chisamba':
+      return { districtId, archetypeWeights: [0.01, 0.08, 0.48, 0.43], footprintScale: 1.22, heightScale: 0.98 };
+    case 'northernGateway':
+    default:
+      return { districtId, archetypeWeights: [0.08, 0.28, 0.28, 0.36], footprintScale: 1.08, heightScale: 1.0 };
+  }
 }
 
 export interface ProceduralCityResult {
@@ -443,10 +474,10 @@ export function generateProceduralBuildings(
   void westernFreightX;
   void eastbankRouteX;
 
-  const skyColors = [0x1e293b, 0x0f172a, 0x263445, 0x1a2737];
-  const midColors = [0x334155, 0x475569, 0x64748b, 0x3f4e5d, 0x52525b];
-  const wareColors = [0x475569, 0x57534e, 0x3b4252, 0x6b7280];
-  const urbanColors = [0xd6d3d1, 0xcbd5e1, 0xd9a773, 0xc97b53, 0xe2e8f0];
+  const skyColors = [0x263b4a, 0x354b58, 0x455b66, 0x263746, 0x52636b];
+  const midColors = [0xb7b0a1, 0x9caaad, 0x7e9298, 0xc0b39e, 0x8b9995, 0x687e88];
+  const wareColors = [0x777b76, 0x8a8172, 0x59646a, 0x9a9588];
+  const urbanColors = [0xd8cbb4, 0xc9b89c, 0xb77e5d, 0xd9d4c8, 0xa8aa96, 0xe0d8c7, 0x9d8b79];
 
   let bIdx = 0;
   for (const zSpec of zones) {
@@ -460,36 +491,34 @@ export function generateProceduralBuildings(
         const cz = gz + (rng() - 0.5) * (zSpec.stepZ * 0.36);
 
         const roll = rng();
-        const [wSky, wMid, wWare] = zSpec.archetypeWeights;
+        const districtProfile = getLilongweArchitectureProfile(cx, cz);
+        const [wSky, wMid, wWare] = districtProfile.archetypeWeights;
         let archetype: ProceduralBuildingSpec['archetype'] = 'urbanBlock';
         if (roll < wSky) archetype = 'skyscraper';
         else if (roll < wSky + wMid) archetype = 'midrise';
         else if (roll < wSky + wMid + wWare) archetype = 'warehouse';
 
-        const width =
-          archetype === 'skyscraper'
-            ? 11 + rng() * 5
-            : archetype === 'warehouse'
-              ? 13 + rng() * 6
-              : archetype === 'midrise'
-                ? 10 + rng() * 5
-                : 8 + rng() * 4;
-        const depth =
-          archetype === 'skyscraper'
-            ? 11 + rng() * 5
-            : archetype === 'warehouse'
-              ? 14 + rng() * 6
-              : archetype === 'midrise'
-                ? 10 + rng() * 5
-                : 8 + rng() * 4;
-        const height =
-          archetype === 'skyscraper'
-            ? 24 + rng() * 34
+        const width = (archetype === 'skyscraper'
+          ? 16 + rng() * 9
+          : archetype === 'warehouse'
+            ? 17 + rng() * 12
             : archetype === 'midrise'
-              ? 10 + rng() * 11
-              : archetype === 'warehouse'
-                ? 6.5 + rng() * 4.5
-                : 5.0 + rng() * 5.5;
+              ? 13 + rng() * 8
+              : 9 + rng() * 6) * districtProfile.footprintScale;
+        const depth = (archetype === 'skyscraper'
+          ? 15 + rng() * 8
+          : archetype === 'warehouse'
+            ? 16 + rng() * 11
+            : archetype === 'midrise'
+              ? 12 + rng() * 8
+              : 9 + rng() * 6) * districtProfile.footprintScale;
+        const height = (archetype === 'skyscraper'
+          ? 42 + rng() * 55
+          : archetype === 'midrise'
+            ? 16 + rng() * 25
+            : archetype === 'warehouse'
+              ? 8 + rng() * 7
+              : 5 + rng() * 8) * districtProfile.heightScale;
 
         if (!canPlace(cx, cz, width, depth)) continue;
 
@@ -511,14 +540,12 @@ export function generateProceduralBuildings(
 
         const trimHex =
           archetype === 'skyscraper'
-            ? rng() > 0.35
-              ? 0x38bdf8
-              : 0xf59e0b
+            ? rng() > 0.45 ? 0x9bb8c2 : 0xc1a77e
             : archetype === 'midrise'
-              ? 0x22d3ee
+              ? rng() > 0.5 ? 0x687f83 : 0xb58a63
               : archetype === 'warehouse'
-                ? 0xfbbf24
-                : 0xb45309;
+                ? 0xc39a4d
+                : 0x96704f;
 
         const useHalfTurn = Math.abs(width - depth) < 1.2 && bIdx % 3 === 1;
         const rotY = useHalfTurn ? (cx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5) : bIdx % 2 === 0 ? 0 : Math.PI;
