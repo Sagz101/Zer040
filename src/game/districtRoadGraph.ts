@@ -6,6 +6,7 @@ export interface DistrictNode {
   z: number;
   label: string;
   routeHint: Ch1EscapeRouteId;
+  corridorHint?: string;
 }
 
 export interface DistrictEdge {
@@ -24,6 +25,27 @@ export const DISTRICT_GRAPH_NODES: DistrictNode[] = [
   { id: 'anprGantry', x: 0, z: 205, label: 'M1 ANPR Gantry', routeHint: 'boulevard' },
   { id: 'boulevardNorth', x: 0, z: 125, label: 'Capital Boulevard North', routeHint: 'boulevard' },
   { id: 'm1Merge', x: 0, z: 45, label: 'Northern M1 Merge', routeHint: 'boulevard' },
+
+  // Citywide arterial and ring-road network. Coordinates follow the existing
+  // corridor centre-lines in districtLife.ts rather than decorative shortcuts.
+  { id: 'southgateMain', x: 0, z: 458, label: 'Southgate M1 Interchange', routeHint: 'boulevard', corridorHint: 'southM1' },
+  { id: 'southgateWest', x: -285, z: 458, label: 'Southgate Western Link', routeHint: 'service', corridorHint: 'southgate458' },
+  { id: 'southgateEast', x: 220, z: 458, label: 'Southgate Eastern Link', routeHint: 'market', corridorHint: 'southgate458' },
+  { id: 'westOuterSouth', x: -285, z: 540, label: 'Western Bypass South', routeHint: 'service', corridorHint: 'westOuter' },
+  { id: 'westOuterCross', x: -285, z: 260, label: 'Western Ring Market Junction', routeHint: 'service', corridorHint: 'westOuter' },
+  { id: 'westFarCross', x: -465, z: 260, label: 'Far Western Freight Junction', routeHint: 'service', corridorHint: 'westOuterFar' },
+  { id: 'westFarSouth', x: -465, z: 540, label: 'Far Western Southern Bypass', routeHint: 'service', corridorHint: 'westOuterFar' },
+  { id: 'eastCapitalSouth', x: 220, z: 540, label: 'Eastern Capital Southern Link', routeHint: 'market', corridorHint: 'eastCapital' },
+  { id: 'eastCapitalCross', x: 220, z: 260, label: 'Eastern Capital Crossroads', routeHint: 'market', corridorHint: 'eastCross260' },
+  { id: 'eastOuterCross', x: 365, z: 260, label: 'Eastern Outer Boulevard Junction', routeHint: 'market', corridorHint: 'eastCross260' },
+  { id: 'eastOuterSouth', x: 365, z: 540, label: 'Eastern Outer Southern Link', routeHint: 'market', corridorHint: 'eastCapitalOuter' },
+  { id: 'southBypassWest', x: -285, z: 690, label: 'Western Outer Ring South', routeHint: 'service', corridorHint: 'southOuterRing' },
+  { id: 'southBypassCentre', x: 0, z: 690, label: 'Southern Outer Ring Centre', routeHint: 'boulevard', corridorHint: 'southOuterRing' },
+  { id: 'southBypassEast', x: 365, z: 690, label: 'Eastern Outer Ring South', routeHint: 'market', corridorHint: 'southOuterRing' },
+  { id: 'northWestOuter', x: -145, z: -355, label: 'Northern Western Avenue', routeHint: 'service', corridorHint: 'northWestAvenue' },
+  { id: 'northEastOuter', x: 140, z: -355, label: 'Northern Eastern Avenue', routeHint: 'market', corridorHint: 'northEastAvenue' },
+  { id: 'northRingWest', x: -145, z: -760, label: 'Northern Ring Western Junction', routeHint: 'service', corridorHint: 'northRing' },
+  { id: 'northRingEast', x: 140, z: -760, label: 'Northern Ring Eastern Junction', routeHint: 'market', corridorHint: 'northRing' },
 
   // Market Street Route (tight urban corners & eastbank connectors)
   { id: 'marketAlleyMid', x: 30.3, z: 292, label: 'Market Street Alley', routeHint: 'market' },
@@ -49,6 +71,28 @@ export const DISTRICT_GRAPH_EDGES: DistrictEdge[] = [
   { from: 'anprGantry', to: 'courierCrossEast', route: 'boulevard' },
   { from: 'courierCrossEast', to: 'boulevardNorth', route: 'boulevard' },
   { from: 'boulevardNorth', to: 'm1Merge', route: 'boulevard' },
+  { from: 'm1Merge', to: 'southgateMain', route: 'boulevard' },
+  { from: 'southgateMain', to: 'southgateWest', route: 'service' },
+  { from: 'southgateMain', to: 'southgateEast', route: 'market' },
+  { from: 'southgateWest', to: 'westOuterSouth', route: 'service' },
+  { from: 'westOuterSouth', to: 'westOuterCross', route: 'service' },
+  { from: 'westOuterCross', to: 'westFarCross', route: 'service' },
+  { from: 'westFarCross', to: 'westFarSouth', route: 'service' },
+  { from: 'westOuterSouth', to: 'westFarSouth', route: 'service', weightScale: 1.08 },
+  { from: 'southgateEast', to: 'eastCapitalSouth', route: 'market' },
+  { from: 'eastCapitalSouth', to: 'eastCapitalCross', route: 'market' },
+  { from: 'eastCapitalCross', to: 'eastOuterCross', route: 'market' },
+  { from: 'eastOuterCross', to: 'eastOuterSouth', route: 'market' },
+  { from: 'eastCapitalSouth', to: 'eastOuterSouth', route: 'market', weightScale: 1.08 },
+  { from: 'westOuterSouth', to: 'southBypassWest', route: 'service' },
+  { from: 'southBypassWest', to: 'southBypassCentre', route: 'boulevard' },
+  { from: 'southBypassCentre', to: 'southBypassEast', route: 'market' },
+  { from: 'southBypassEast', to: 'eastOuterSouth', route: 'market' },
+  { from: 'westRailNorth', to: 'northWestOuter', route: 'service' },
+  { from: 'northWestOuter', to: 'northRingWest', route: 'service' },
+  { from: 'northRingWest', to: 'northRingEast', route: 'boulevard' },
+  { from: 'northRingEast', to: 'northEastOuter', route: 'market' },
+  { from: 'northWestOuter', to: 'northEastOuter', route: 'boulevard', weightScale: 1.15 },
 
   // Market Street tight urban path & cross-connectors
   { from: 'oldTownMarket', to: 'marketAlleyMid', route: 'market' },
