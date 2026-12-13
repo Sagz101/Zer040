@@ -441,12 +441,13 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     // junctions that are clear; approach speed is governed by stopping distance.
     const distanceToLine = Math.max(0, along - stopLine);
     const comfortableDecel = 5.2;
-    const approachSpeed = Math.sqrt(2 * comfortableDecel * distanceToLine);
-    targetSpeed = Math.min(targetSpeed, approachSpeed);
+    if (distanceToLine > 0.25) {
+      const approachSpeed = Math.sqrt(2 * comfortableDecel * distanceToLine);
+      targetSpeed = Math.min(targetSpeed, approachSpeed);
+    }
 
     const ownEta = Math.max(0, along - junction.radius) / Math.max(2.2, input.currentSpeed);
     let mustYield = false;
-    let earliestConflictEta = Infinity;
 
     for (let i = 0; i < vehicles.length; i++) {
       if (i === selfIndex) continue;
@@ -467,7 +468,6 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
         // Never enter while a crossing vehicle occupies the shared conflict box.
         if (crossTraffic || distanceToCentre < junction.radius * 0.78) {
           mustYield = true;
-          earliestConflictEta = 0;
           break;
         }
         continue;
@@ -490,7 +490,6 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
       const otherIsOnRight = (ox * ownForwardZ - oz * ownForwardX) > 0;
       if (arrivesFirst || (nearSimultaneous && otherIsOnRight)) {
         mustYield = true;
-        earliestConflictEta = Math.min(earliestConflictEta, otherEta);
       }
     }
 
