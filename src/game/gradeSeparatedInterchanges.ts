@@ -127,7 +127,7 @@ export function addLilongweGradeSeparatedInterchanges(
       width: 15.5,
       deck: true,
       points: [
-        new THREE.Vector3(-108, 0.12, 45),
+        new THREE.Vector3(-102, 0.12, 45),
         new THREE.Vector3(-82, 0.55, 45),
         new THREE.Vector3(-58, 2.35, 45),
         new THREE.Vector3(-32, 5.0, 45),
@@ -135,7 +135,7 @@ export function addLilongweGradeSeparatedInterchanges(
         new THREE.Vector3(32, 5.0, 45),
         new THREE.Vector3(58, 2.35, 45),
         new THREE.Vector3(82, 0.55, 45),
-        new THREE.Vector3(108, 0.12, 45),
+        new THREE.Vector3(102, 0.12, 45),
       ],
     },
     {
@@ -143,15 +143,15 @@ export function addLilongweGradeSeparatedInterchanges(
       width: 14.5,
       deck: true,
       points: [
-        new THREE.Vector3(-102, 0.12, 185),
-        new THREE.Vector3(-78, 0.5, 185),
-        new THREE.Vector3(-54, 2.25, 185),
-        new THREE.Vector3(-28, 4.65, 185),
+        new THREE.Vector3(-96, 0.12, 185),
+        new THREE.Vector3(-74, 0.5, 185),
+        new THREE.Vector3(-50, 2.25, 185),
+        new THREE.Vector3(-24, 4.65, 185),
         new THREE.Vector3(0, 4.95, 185),
-        new THREE.Vector3(28, 4.65, 185),
-        new THREE.Vector3(54, 2.25, 185),
-        new THREE.Vector3(78, 0.5, 185),
-        new THREE.Vector3(102, 0.12, 185),
+        new THREE.Vector3(22, 4.65, 185),
+        new THREE.Vector3(46, 2.25, 185),
+        new THREE.Vector3(68, 0.5, 185),
+        new THREE.Vector3(88, 0.12, 185),
       ],
     },
   ];
@@ -187,7 +187,7 @@ export function addLilongweGradeSeparatedInterchanges(
     }
 
     // Concrete piers under the elevated central span, outside the running lanes.
-    for (const t of [0.34, 0.5, 0.66]) {
+    for (const t of [0.34, 0.66]) {
       const p = curve.getPointAt(t);
       const pier = new THREE.Mesh(new THREE.BoxGeometry(1.65, p.y - 0.45, 1.9), pierMat);
       pier.position.set(p.x, (p.y - 0.45) * 0.5, p.z);
