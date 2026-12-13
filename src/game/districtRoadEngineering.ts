@@ -132,24 +132,53 @@ export function addLilongweRoadLighting(parent: THREE.Group): THREE.Group {
     emissiveIntensity: 2.1,
     roughness: 0.28,
   });
+  // Continuous lighting coverage now extends beyond the central boulevard into
+  // Old Town, Southgate and the Eastbank connector. Positions remain on the
+  // established roadside verges rather than in carriageways.
   const positions: Array<[number, number, number]> = [
     [-15, 230, 0], [15, 230, Math.PI], [-15, 205, 0], [15, 205, Math.PI],
     [-15, 180, 0], [15, 180, Math.PI], [-15, 150, 0], [15, 150, Math.PI],
     [-15, 115, 0], [15, 115, Math.PI], [-15, 75, 0], [15, 75, Math.PI],
     [-15, 30, 0], [15, 30, Math.PI], [105, 145, Math.PI / 2], [105, 105, Math.PI / 2],
     [92, 45, Math.PI / 2], [92, 5, Math.PI / 2],
+    ...[255, 280, 305, 330, 355, 380, 405, 430].flatMap((z): Array<[number, number, number]> => [
+      [-15, z, 0], [15, z, Math.PI],
+    ]),
+    [105, -35, Math.PI / 2], [105, -75, Math.PI / 2], [105, -115, Math.PI / 2],
+    [-15, 455, 0], [15, 455, Math.PI], [-15, 480, 0], [15, 480, Math.PI],
   ];
   for (const [x, z, yaw] of positions) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 6.4, 7), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 6.4, 9), poleMat);
     pole.position.set(x, 3.2, z);
     pole.castShadow = true;
     poles.add(pole);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.18, 10), poleMat);
+    base.position.set(x, 0.09, z);
+    poles.add(base);
+    const accessPanel = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.52, 0.12), poleMat);
+    accessPanel.position.set(x + 0.13, 1.0, z);
+    poles.add(accessPanel);
+    const reflectiveBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.119, 0.125, 0.12, 9),
+      new THREE.MeshStandardMaterial({ color: 0xd8d1b9, roughness: 0.46, metalness: 0.12 }),
+    );
+    reflectiveBand.position.set(x, 1.45, z);
+    poles.add(reflectiveBand);
     const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.12), poleMat);
     arm.position.set(x + Math.cos(yaw) * 1.05, 6.28, z + Math.sin(yaw) * 1.05);
     arm.rotation.y = yaw;
     poles.add(arm);
-    const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.34), lampMat);
-    fixture.position.set(x + Math.cos(yaw) * 2.0, 6.16, z + Math.sin(yaw) * 2.0);
+    const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.15, 7), poleMat);
+    brace.position.set(x + Math.cos(yaw) * 0.68, 5.88, z + Math.sin(yaw) * 0.68);
+    brace.rotation.z = -0.58;
+    brace.rotation.y = yaw;
+    poles.add(brace);
+    const fixtureHousing = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.16, 0.48), poleMat);
+    fixtureHousing.position.set(x + Math.cos(yaw) * 2.0, 6.29, z + Math.sin(yaw) * 2.0);
+    fixtureHousing.rotation.y = yaw;
+    poles.add(fixtureHousing);
+    const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.045, 0.34), lampMat);
+    fixture.position.set(x + Math.cos(yaw) * 2.0, 6.18, z + Math.sin(yaw) * 2.0);
     fixture.rotation.y = yaw;
     activeGlow.add(fixture);
     const light = new THREE.PointLight(0xffc879, 2.15, 32, 2);
