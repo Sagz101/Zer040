@@ -851,6 +851,128 @@ export function choosePedestrianDestinationConnection(zone: BusinessSidewalkZone
   }
   return null;
 }
+
+export interface PedestrianJourneyChoice {
+  connection: SidewalkZoneConnection;
+  destinationZoneIndex: number;
+}
+
+/**
+ * Choose a multi-zone pedestrian journey and its next safe connector.
+ * A breadth-first search keeps walkers moving toward a persistent destination
+ * instead of randomly bouncing between adjacent sidewalk strips.
+ */
+export function choosePedestrianJourneyConnection(
+  zone: BusinessSidewalkZone,
+  zones: ReadonlyArray<BusinessSidewalkZone>,
+  fromWaypointIndex: number,
+  pattern: PedestrianPattern,
+  destinationZoneIndex = -1,
+  roll = 0,
+): PedestrianJourneyChoice | null {
+  const startIndex = zones.indexOf(zone);
+  if (startIndex < 0 || zones.length < 2) return null;
+
+  const distances = new Int32Array(zones.length);
+  distances.fill(-1);
+  const queue = new Int32Array(zones.length);
+  let head = 0;
+  let tail = 0;
+
+  // When no destination is assigned, select a reachable activity zone several
+  // blocks away so the journey has a meaningful direction.
+  if (destinationZoneIndex < 0 || destinationZoneIndex >= zones.length || destinationZoneIndex === startIndex) {
+    distances[startIndex] = 0;
+    queue[tail++] = startIndex;
+    while (head < tail) {
+      const current = queue[head++];
+      for (const link of zones[current].connections) {
+        if (link.toZoneIndex < 0 || link.toZoneIndex >= zones.length || distances[link.toZoneIndex] >= 0) continue;
+        distances[link.toZoneIndex] = distances[current] + 1;
+        queue[tail++] = link.toZoneIndex;
+      }
+    }
+
+    let totalWeight = 0;
+    for (let i = 0; i < zones.length; i++) {
+      const distance = distances[i];
+      if (distance < 2 || distance > 5) continue;
+      const candidate = zones[i];
+      const commercial = candidate.browseStops.length > 0;
+      const plaza = candidate.kind === 'marketPromenade' || candidate.kind === 'vendorPlaza';
+      const intent = pattern === 'windowBrowse' && commercial ? 2.2
+        : pattern === 'plazaMingle' && plaza ? 2.4
+        : pattern === 'sidewalkStroll' && !commercial ? 1.35 : 1;
+      totalWeight += Math.max(0.1, candidate.densityWeight) * intent / (1 + distance * 0.18);
+    }
+    if (totalWeight <= 0) return choosePedestrianDestinationConnection(zone, zones, fromWaypointIndex, pattern, roll)
+      ? { connection: choosePedestrianDestinationConnection(zone, zones, fromWaypointIndex, pattern, roll)!, destinationZoneIndex: -1 }
+      : null;
+
+    let pick = Math.min(0.999999, Math.max(0, roll)) * totalWeight;
+    destinationZoneIndex = -1;
+    for (let i = 0; i < zones.length; i++) {
+      const distance = distances[i];
+      if (distance < 2 || distance > 5) continue;
+      const candidate = zones[i];
+      const commercial = candidate.browseStops.length > 0;
+      const plaza = candidate.kind === 'marketPromenade' || candidate.kind === 'vendorPlaza';
+      const intent = pattern === 'windowBrowse' && commercial ? 2.2
+        : pattern === 'plazaMingle' && plaza ? 2.4
+        : pattern === 'sidewalkStroll' && !commercial ? 1.35 : 1;
+      pick -= Math.max(0.1, candidate.densityWeight) * intent / (1 + distance * 0.18);
+      if (pick < 0) {
+        destinationZoneIndex = i;
+        break;
+      }
+    }
+    if (destinationZoneIndex < 0) return null;
+  }
+
+  // Search outward from the destination. The best outgoing connector from the
+  // current endpoint is the one that reduces remaining graph distance most.
+  distances.fill(-1);
+  head = 0;
+  tail = 0;
+  distances[destinationZoneIndex] = 0;
+  queue[tail++] = destinationZoneIndex;
+  while (head < tail) {
+    const current = queue[head++];
+    for (const link of zones[current].connections) {
+      if (link.toZoneIndex < 0 || link.toZoneIndex >= zones.length || distances[link.toZoneIndex] >= 0) continue;
+      distances[link.toZoneIndex] = distances[current] + 1;
+      queue[tail++] = link.toZoneIndex;
+    }
+  }
+
+  let bestDistance = Infinity;
+  let totalWeight = 0;
+  for (const link of zone.connections) {
+    if (link.fromWaypointIndex !== fromWaypointIndex) continue;
+    const remaining = distances[link.toZoneIndex];
+    if (remaining < 0) continue;
+    if (remaining < bestDistance) {
+      bestDistance = remaining;
+      totalWeight = 0;
+    }
+    if (remaining === bestDistance) {
+      const target = zones[link.toZoneIndex];
+      totalWeight += Math.max(0.1, target.densityWeight) / (1 + link.distance / 38);
+    }
+  }
+  if (!Number.isFinite(bestDistance)) return null;
+
+  let pick = Math.min(0.999999, Math.max(0, roll)) * totalWeight;
+  for (const link of zone.connections) {
+    if (link.fromWaypointIndex !== fromWaypointIndex || distances[link.toZoneIndex] !== bestDistance) continue;
+    const target = zones[link.toZoneIndex];
+    pick -= Math.max(0.1, target.densityWeight) / (1 + link.distance / 38);
+    if (pick < 0) return { connection: link, destinationZoneIndex };
+  }
+  const fallback = zone.connections.find((link) => link.fromWaypointIndex === fromWaypointIndex && distances[link.toZoneIndex] === bestDistance);
+  return fallback ? { connection: fallback, destinationZoneIndex } : null;
+}
+
 /** Connect validated sidewalk-strip endpoints only where the complete link is walkable. */
 export function connectBusinessSidewalkZones(
   zones: BusinessSidewalkZone[],
