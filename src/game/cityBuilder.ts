@@ -30,6 +30,7 @@ import { addLilongweRoadVisuals } from './roadVisuals';
 import { addLilongweRoadNetworkDetail } from './roadNetworkDetail';
 import { addDistrictWorldLandmarks } from './districtWorldLandmarks';
 import { addCapitalCivicArchitecture } from './capitalCivicArchitecture';
+import { addEastbankWaterfrontDistrict } from './eastbankWaterfrontDistrict';
 import { addLilongweTransitShelters } from './transitArchitecture';
 import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
 import { addProceduralWorldFacadeDetail } from './worldFacadeDetail';
@@ -1498,6 +1499,7 @@ export function buildLilongwe2063City(
   // Permanent landmark architecture is built once and participates in static collision.
   addDistrictWorldLandmarks(infrastructureGroup);
   addCapitalCivicArchitecture(infrastructureGroup, staticColliders);
+  addEastbankWaterfrontDistrict(infrastructureGroup, staticColliders);
 
   // Expanded Metropolis: Procedural Random Roads + Dense Instanced Urban Buildings + Colliders
   const procAvoidPoints: Array<{ x: number; z: number; radius: number }> = [
@@ -1522,6 +1524,8 @@ export function buildLilongwe2063City(
     { x: -44, z: 210, radius: 23 },
     { x: 34, z: 214, radius: 25 },
     { x: -5, z: 239, radius: 38 },
+    { x: 126, z: -72, radius: 27 },
+    { x: 126, z: -98, radius: 38 },
   ];
   const procRoads = getActiveProceduralRoads();
   const procBuildings = generateProceduralBuildings(
