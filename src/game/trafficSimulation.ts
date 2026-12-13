@@ -114,6 +114,28 @@ export interface SolidObbBody {
   halfHeight?: number;
 }
 
+/** Collision volumes are centred above the road surface; flyover traffic must use deck height. */
+export function getTrafficCollisionCenterElevation(
+  groundElevation: number,
+  gradeSeparatedElevation?: number,
+): number {
+  return (gradeSeparatedElevation ?? groundElevation) + 0.9;
+}
+
+/** Vehicle headings already point in the direction of travel; do not apply dir a second time. */
+export function computeClosingSpeedAlongNormal(
+  a: Pick<SolidObbBody, 'heading' | 'speed'>,
+  b: Pick<SolidObbBody, 'heading' | 'speed'>,
+  nx: number,
+  nz: number,
+): number {
+  const aVx = -Math.sin(a.heading) * Math.max(0, a.speed);
+  const aVz = -Math.cos(a.heading) * Math.max(0, a.speed);
+  const bVx = -Math.sin(b.heading) * Math.max(0, b.speed);
+  const bVz = -Math.cos(b.heading) * Math.max(0, b.speed);
+  return (aVx - bVx) * nx + (aVz - bVz) * nz;
+}
+
 export interface ObbOverlapResult {
   collided: boolean;
   nx: number;
@@ -586,13 +608,7 @@ export function resolveSolidVehiclePairs(
         // collisions. The previous solver only damped same-direction rear-end hits,
         // allowing crossing vehicles to separate geometrically while keeping speed.
         if (!a.isStaticObstacle && !b.isStaticObstacle) {
-          const aDir = a.dir ?? 1;
-          const bDir = b.dir ?? 1;
-          const aVx = -Math.sin(a.heading) * a.speed * aDir;
-          const aVz = -Math.cos(a.heading) * a.speed * aDir;
-          const bVx = -Math.sin(b.heading) * b.speed * bDir;
-          const bVz = -Math.cos(b.heading) * b.speed * bDir;
-          const closingSpeed = (aVx - bVx) * res.nx + (aVz - bVz) * res.nz;
+          const closingSpeed = computeClosingSpeedAlongNormal(a, b, res.nx, res.nz);
           if (closingSpeed > 0.65) {
             const impactScale = Math.min(0.85, closingSpeed / 18);
             a.speed = Math.max(0, a.speed * (1 - impactScale * shareA * 1.8));
