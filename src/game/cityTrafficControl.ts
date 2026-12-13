@@ -53,7 +53,7 @@ export class CityTrafficControl {
   });
   private readonly congestion = new Map<string, number>();
   private readonly blockedUntil = new Map<string, number>();
-  private readonly emergencyRequests = new Map<string, { approach: CityTrafficApproach; expiresAt: number }>();
+  private readonly emergencyRequests = new Map<string, { approach: CityTrafficApproach; requestedAt: number; expiresAt: number }>();
   private routeRevision = 1;
   private simulationSeconds = 0;
 
@@ -78,7 +78,13 @@ export class CityTrafficControl {
   setRoadClosure(from: string, to: string, durationSeconds = 90): void {
     const key = edgeKey(from, to);
     if (!this.edges.some((edge) => edge.key === key)) return;
-    this.blockedUntil.set(key, this.simulationSeconds + Math.max(1, durationSeconds));
+    const existingExpiry = this.blockedUntil.get(key) ?? 0;
+    const nextExpiry = this.simulationSeconds + Math.max(1, durationSeconds);
+    if (existingExpiry > this.simulationSeconds) {
+      this.blockedUntil.set(key, Math.max(existingExpiry, nextExpiry));
+      return;
+    }
+    this.blockedUntil.set(key, nextExpiry);
     this.routeRevision++;
   }
 
@@ -191,12 +197,19 @@ export class CityTrafficControl {
 
   requestEmergencyPriority(junctionId: string, approach: CityTrafficApproach, durationSeconds = 12): void {
     if (!CITY_SIGNAL_JUNCTIONS.some((junction) => junction.id === junctionId)) return;
-    this.emergencyRequests.set(junctionId, { approach, expiresAt: this.simulationSeconds + Math.max(2, durationSeconds) });
+    const existing = this.emergencyRequests.get(junctionId);
+    if (existing?.approach === approach && existing.expiresAt > this.simulationSeconds) {
+      existing.expiresAt = Math.max(existing.expiresAt, this.simulationSeconds + Math.max(2, durationSeconds));
+      return;
+    }
+    this.emergencyRequests.set(junctionId, { approach, requestedAt: this.simulationSeconds, expiresAt: this.simulationSeconds + Math.max(2, durationSeconds) });
   }
 
   getSignalAspect(junctionId: string, approach: CityTrafficApproach, phaseOffsetSec = 0): CitySignalAspect {
     const request = this.emergencyRequests.get(junctionId);
     if (request && request.expiresAt > this.simulationSeconds) {
+      // A short all-red clearance precedes emergency pre-emption.
+      if (this.simulationSeconds - request.requestedAt < 1.5) return 'red';
       return request.approach === approach ? 'green' : 'red';
     }
     const phase = ((this.simulationSeconds + phaseOffsetSec) % SIGNAL_CYCLE_SECONDS + SIGNAL_CYCLE_SECONDS) % SIGNAL_CYCLE_SECONDS;
