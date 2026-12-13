@@ -10469,7 +10469,7 @@ export class MalawiEngine {
         nextX,
         nextZ,
         pColSpec.sweptRadius,
-        (getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
+        Math.max(this.playerY, getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
       );
       if (resolved.hit) {
         const impactSpeedKmh = Math.abs(this.playerSpeed) * 3.6;
@@ -14258,6 +14258,8 @@ export class MalawiEngine {
         const profile = t.flyoverId === 'northern-gateway-flyover'
           ? { minX: -102, maxX: 102, centerZ: 45 }
           : { minX: -96, maxX: 88, centerZ: 185 };
+        const previousDeckSample = getGradeSeparatedRoadSample(t.x, t.z);
+        let flyoverWrapped = false;
         t.curSpeed = THREE.MathUtils.damp(t.curSpeed, t.speed, 2.2, dt);
         if ((t.laneChangeCooldown ?? 0) <= 0) {
           const outerLane = t.flyoverId === 'northern-gateway-flyover' ? 4.8 : 4.2;
@@ -14284,15 +14286,24 @@ export class MalawiEngine {
         t.laneOffset = THREE.MathUtils.damp(t.laneOffset, t.targetLaneOffset ?? t.laneOffset, 2.8, dt);
         const lateralVelocity = (t.laneOffset - previousFlyoverLane) / Math.max(0.004, dt);
         t.x += t.dir * t.curSpeed * dt;
-        if (t.dir > 0 && t.x > profile.maxX - 3) t.x = profile.minX + 7;
-        else if (t.dir < 0 && t.x < profile.minX + 3) t.x = profile.maxX - 7;
+        if (t.dir > 0 && t.x > profile.maxX - 3) {
+          t.x = profile.minX + 7;
+          flyoverWrapped = true;
+        } else if (t.dir < 0 && t.x < profile.minX + 3) {
+          t.x = profile.maxX - 7;
+          flyoverWrapped = true;
+        }
         t.z = profile.centerZ + t.laneOffset;
+        if (flyoverWrapped) {
+          t.prevX = t.x;
+          t.prevZ = t.z;
+        }
         t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), lateralVelocity);
         let deckSample = getGradeSeparatedRoadSample(t.x, t.z);
         const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
         const flyoverRadius = Math.hypot(flyoverSpec.halfW, flyoverSpec.halfL) * 0.84;
         const flyoverStaticHit = this.sweepStaticColliders(
-          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, (deckSample?.elevation ?? 0) + 0.9,
+          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, Math.max(previousDeckSample?.elevation ?? 0, deckSample?.elevation ?? 0) + 0.9,
         );
         if (flyoverStaticHit.hit) {
           t.x = flyoverStaticHit.x + flyoverStaticHit.nx * 0.06;
