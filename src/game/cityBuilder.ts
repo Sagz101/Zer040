@@ -35,6 +35,7 @@ import { addProceduralWorldFacadeDetail } from './worldFacadeDetail';
 import { addDistrictSignatureArchitecture } from './districtSignatureArchitecture';
 import { addLilongweDistrictSkyline } from './districtSkyline';
 import { addLilongweRoadEngineering, addLilongweRoadLighting } from './districtRoadEngineering';
+import { addLilongweGradeSeparatedInterchanges } from './gradeSeparatedInterchanges';
 import { addLilongweDistrictLandscape } from './districtLandscape';
 import { addLilongweStreetLife } from './streetLife';
 import {
@@ -430,6 +431,7 @@ export function buildLilongwe2063City(
   addLilongweRoadVisuals(infrastructureGroup);
   addLilongweRoadNetworkDetail(infrastructureGroup);
   addLilongweRoadEngineering(infrastructureGroup);
+  addLilongweGradeSeparatedInterchanges(infrastructureGroup, arterialMat);
   const nightRoadGlow = addLilongweRoadLighting(infrastructureGroup);
   addDistrictWorldLandmarks(infrastructureGroup);
   addLilongweTransitShelters(infrastructureGroup, SHUTTLE_STOPS);
