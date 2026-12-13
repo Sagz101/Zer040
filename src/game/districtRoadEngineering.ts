@@ -20,13 +20,14 @@ function addInstances(parent: THREE.Group, geometry: THREE.BufferGeometry, mater
   parent.add(mesh);
 }
 
-function addBeam(parent: THREE.Group, start: THREE.Vector3, end: THREE.Vector3, radius: number, material: THREE.Material): void {
+function pushBeam(matrices: THREE.Matrix4[], start: THREE.Vector3, end: THREE.Vector3, radius: number): void {
   const delta = new THREE.Vector3().subVectors(end, start);
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, delta.length(), 6), material);
-  mesh.position.copy(start).add(end).multiplyScalar(0.5);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
-  mesh.castShadow = true;
-  parent.add(mesh);
+  const dummy = new THREE.Object3D();
+  dummy.position.copy(start).add(end).multiplyScalar(0.5);
+  dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.clone().normalize());
+  dummy.scale.set(radius, delta.length(), radius);
+  dummy.updateMatrix();
+  matrices.push(dummy.matrix.clone());
 }
 
 /**
@@ -44,6 +45,7 @@ export function addLilongweRoadEngineering(parent: THREE.Group): void {
   const whiteMarks: Mark[] = [];
   const amberMarks: Mark[] = [];
   const medianCurbs: Mark[] = [];
+  const trussBeams: THREE.Matrix4[] = [];
 
   for (const road of CROSS_CONNECTORS) {
     const halfWidth = road.tier === 'motorway' ? 8 : road.tier === 'local' ? 5.2 : 6.8;
@@ -89,25 +91,31 @@ export function addLilongweRoadEngineering(parent: THREE.Group): void {
       const startZ = bridge.z - bridge.halfSpanZ + 1.5;
       const endZ = bridge.z + bridge.halfSpanZ - 1.5;
       const topY = bridge.isSignatureEastbank ? 5.1 : 3.55;
-      addBeam(group, new THREE.Vector3(x, topY, startZ), new THREE.Vector3(x, topY, endZ), 0.18, steel);
+      pushBeam(trussBeams, new THREE.Vector3(x, topY, startZ), new THREE.Vector3(x, topY, endZ), 0.18);
       for (let z = startZ; z <= endZ; z += 4.2) {
-        addBeam(group, new THREE.Vector3(x, 1.05, z), new THREE.Vector3(x, topY, z), 0.105, steel);
+        pushBeam(trussBeams, new THREE.Vector3(x, 1.05, z), new THREE.Vector3(x, topY, z), 0.105);
         const nextZ = Math.min(endZ, z + 4.2);
         if (nextZ > z + 0.5) {
           const fromY = Math.floor((z - startZ) / 4.2) % 2 === 0 ? 1.1 : topY;
           const toY = fromY === 1.1 ? topY : 1.1;
-          addBeam(group, new THREE.Vector3(x, fromY, z), new THREE.Vector3(x, toY, nextZ), 0.075, steel);
+          pushBeam(trussBeams, new THREE.Vector3(x, fromY, z), new THREE.Vector3(x, toY, nextZ), 0.075);
         }
       }
     }
     // Portal beams frame each bridge entrance and visually signal a change in road structure.
     for (const endZ of [bridge.z - bridge.halfSpanZ + 1.5, bridge.z + bridge.halfSpanZ - 1.5]) {
-      addBeam(group, new THREE.Vector3(bridge.x - halfW + 0.8, 1.1, endZ), new THREE.Vector3(bridge.x - halfW + 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18, steel);
-      addBeam(group, new THREE.Vector3(bridge.x + halfW - 0.8, 1.1, endZ), new THREE.Vector3(bridge.x + halfW - 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18, steel);
-      addBeam(group, new THREE.Vector3(bridge.x - halfW + 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), new THREE.Vector3(bridge.x + halfW - 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18, steel);
+      pushBeam(trussBeams, new THREE.Vector3(bridge.x - halfW + 0.8, 1.1, endZ), new THREE.Vector3(bridge.x - halfW + 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18);
+      pushBeam(trussBeams, new THREE.Vector3(bridge.x + halfW - 0.8, 1.1, endZ), new THREE.Vector3(bridge.x + halfW - 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18);
+      pushBeam(trussBeams, new THREE.Vector3(bridge.x - halfW + 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), new THREE.Vector3(bridge.x + halfW - 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18);
     }
   }
 
+  const truss = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), steel, trussBeams.length);
+  trussBeams.forEach((matrix, index) => truss.setMatrixAt(index, matrix));
+  truss.instanceMatrix.needsUpdate = true;
+  truss.castShadow = true;
+  truss.computeBoundingSphere();
+  group.add(truss);
   addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), white, whiteMarks);
   addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), amber, amberMarks);
   addInstances(group, new THREE.BoxGeometry(1, 1, 1), concrete, medianCurbs);
