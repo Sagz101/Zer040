@@ -19,7 +19,7 @@ assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'green');
 assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'red');
 traffic.requestEmergencyPriority('sig_old_town', 'eastWest', 8);
 assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'red', 'emergency pre-emption must include an all-red clearance');
-traffic.step(1.6);
+for (let i = 0; i < 7; i++) traffic.step(0.25);
 assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'green', 'emergency approach should receive priority after clearance');
 assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'red', 'conflicting approach must remain red');
 
