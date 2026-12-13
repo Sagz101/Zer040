@@ -27,8 +27,8 @@ function turnMovement(ax:number,az:number,bx:number,bz:number): JunctionMovement
   if (dot < -0.55) return 'through';
   // With map Z increasing southwards, positive cross is a left turn in the
   // rendered coordinate frame. The threshold avoids classifying gentle bends.
-  if (cross > 0.18) return 'left';
-  if (cross < -0.18) return 'right';
+  if (cross > 0.18) return 'right';
+  if (cross < -0.18) return 'left';
   return 'through';
 }
 
