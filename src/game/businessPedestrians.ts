@@ -179,7 +179,9 @@ export function isSafeSidewalkPoint(
     z <= 406 &&
     absX >= 9.3 &&
     absX <= 13.4 &&
-    Math.abs(z - LANDMARKS.townCrossroadsZ) > 9.5 &&
+    // The west/east market footpaths continue past the signalised crossroads.
+    // Keep pedestrians on the raised sidewalk strip; do not reject the whole
+    // corridor merely because it passes the junction's centreline.
     Math.abs(z - LANDMARKS.roundaboutCenter.z) > 21.5;
   // Explicit walkable surface authored as the Eastbank promenade geometry.
   const onEastbankPromenade =
