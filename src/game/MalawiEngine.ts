@@ -3008,6 +3008,10 @@ export class MalawiEngine {
       { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: 72, dir: -1, laneSlot: 0 },
       { kind: 'minibus', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: -62, dir: 1, laneSlot: 0 },
       { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: 62, dir: -1, laneSlot: 0 },
+      { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: -36, dir: 1, laneSlot: 1 },
+      { kind: 'minibus', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: 36, dir: -1, laneSlot: 1 },
+      { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: -28, dir: 1, laneSlot: 1 },
+      { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: 28, dir: -1, laneSlot: 1 },
       // Capital Centre rush-hour multi-lane waves & cross-corridor cars
       { kind: 'ev', corridor: 'main', z: 195, dir: -1, laneSlot: 1 },
       { kind: 'sedan', corridor: 'main', z: 222, dir: -1, laneSlot: 1 },
@@ -3106,7 +3110,7 @@ export class MalawiEngine {
             : laneSlot === 1
               ? 6.8
               : 3.5;
-      const laneOffset = (axis === 'x' ? -td.dir : td.dir) * laneMag;
+      const laneOffset = (axis === 'x' ? -td.dir : td.dir) * (td.flyoverId ? (laneSlot === 1 ? 5.3 : 2.1) : laneMag);
       const baseSpeed =
         td.kind === 'bicycle'
           ? 5.2
@@ -14253,6 +14257,26 @@ export class MalawiEngine {
           ? { minX: -102, maxX: 102, centerZ: 45 }
           : { minX: -96, maxX: 88, centerZ: 185 };
         t.curSpeed = THREE.MathUtils.damp(t.curSpeed, t.speed, 2.2, dt);
+        if ((t.laneChangeCooldown ?? 0) <= 0) {
+          const homeLane = -t.dir * (t.laneSlot === 1 ? 5.3 : 2.1);
+          const passingLane = -t.dir * (t.laneSlot === 1 ? 2.1 : 5.3);
+          let leaderGap = Infinity;
+          let passingLaneClear = true;
+          for (const other of this.trafficActors) {
+            if (other === t || !other.active || other.flyoverId !== t.flyoverId || other.dir !== t.dir) continue;
+            const gap = (other.x - t.x) * t.dir;
+            if (gap > 0 && gap < 28 && Math.abs(other.laneOffset - t.laneOffset) < 1.25) leaderGap = Math.min(leaderGap, gap);
+            if (Math.abs(other.laneOffset - passingLane) < 1.25 && Math.abs(gap) < 24) passingLaneClear = false;
+          }
+          if (leaderGap < 24 && passingLaneClear) {
+            t.targetLaneOffset = passingLane;
+            t.laneChangeCooldown = 4.8;
+          } else if (Math.abs(t.laneOffset - homeLane) > 0.7 && leaderGap > 36) {
+            t.targetLaneOffset = homeLane;
+            t.laneChangeCooldown = 3.2;
+          }
+        }
+        t.laneOffset = THREE.MathUtils.damp(t.laneOffset, t.targetLaneOffset ?? t.laneOffset, 2.8, dt);
         t.x += t.dir * t.curSpeed * dt;
         if (t.dir > 0 && t.x > profile.maxX - 3) t.x = profile.minX + 7;
         else if (t.dir < 0 && t.x < profile.minX + 3) t.x = profile.maxX - 7;
