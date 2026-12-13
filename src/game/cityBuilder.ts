@@ -431,7 +431,7 @@ export function buildLilongwe2063City(
   addLilongweRoadVisuals(infrastructureGroup);
   addLilongweRoadNetworkDetail(infrastructureGroup);
   addLilongweRoadEngineering(infrastructureGroup);
-  addLilongweGradeSeparatedInterchanges(infrastructureGroup, arterialMat);
+  addLilongweGradeSeparatedInterchanges(infrastructureGroup, arterialMat, staticColliders);
   const nightRoadGlow = addLilongweRoadLighting(infrastructureGroup);
   addDistrictWorldLandmarks(infrastructureGroup);
   addLilongweTransitShelters(infrastructureGroup, SHUTTLE_STOPS);
