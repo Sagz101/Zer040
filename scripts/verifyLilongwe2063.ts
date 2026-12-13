@@ -923,10 +923,32 @@ assert.ok(
   expandedColliders.length >= 48,
   `Expected at least 48 city building/structure colliders across districts, got ${expandedColliders.length}`,
 );
-assert.ok(expandedColliders.some((c) => c.label === 'west-rail-warehouse'));
-assert.ok(expandedColliders.some((c) => c.label === 'northern-gateway-building'));
+assert.ok(
+  expandedColliders.filter((c) => c.label.startsWith('transit-shelter-')).length >= 5,
+  'All 5 kerbside transit shelters must have physical colliders',
+);
+assert.ok(
+  expandedColliders.some((c) => c.label === 'northern-gateway-flyover-support-pier') &&
+    expandedColliders.some((c) => c.label === 'capital-centre-flyover-support-pier'),
+  'Grade-separated flyovers must register off-carriageway straddle support pier colliders',
+);
+assert.ok(
+  expandedColliders.some((c) => c.label === 'highway-gantry-post') &&
+    expandedColliders.some((c) => c.label === 'ev-canopy-post') &&
+    expandedColliders.some((c) => c.label.startsWith('district-landmark-')),
+  'Gantries, EV canopy posts, and district landmarks must participate in static collision',
+);
 for (const c of expandedColliders) {
-  if (c.label === 'rail-overpass-pier' || c.label === 'weighbridge-booth') continue;
+  if (
+    c.label === 'rail-overpass-pier' ||
+    c.label === 'weighbridge-booth' ||
+    c.label === 'capital-roundabout-island' ||
+    c.label === 'capital-roundabout-splitter' ||
+    c.label === 'capital-boulevard-median' ||
+    c.label === 'bridge-guardrail' ||
+    c.label.endsWith('-flyover-guardrail') ||
+    c.label.endsWith('-flyover-support-pier')
+  ) continue;
   const cx = (c.minX + c.maxX) / 2;
   const cz = (c.minZ + c.maxZ) / 2;
   assert.equal(
@@ -1355,7 +1377,7 @@ for (const reqDist of [
 
 let totalBrowseStops = 0;
 for (const bz of bizZones) {
-  const allowCoreMarket = bz.id.startsWith('ot_');
+  const allowCoreMarket = bz.id.startsWith('ot_') || bz.id === 'eb_waterfront_market';
   for (const wp of bz.waypoints) {
     assert.equal(
       isSafeSidewalkPoint(wp.x, wp.z, bizPedColliders, allowCoreMarket),

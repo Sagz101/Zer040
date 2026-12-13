@@ -1654,11 +1654,11 @@ export function GameHUD({
   return (
     <div data-ui-screen="game-hud" className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between safe-area-hud select-none">
       {!minimalHud && (
-        <section data-hud-element="status-bar" aria-label="Mission status" className="z40-status-bar pointer-events-none">
+        <section aria-label="Mission status" className="z40-status-bar pointer-events-none">
           <div className="z40-status-brand"><span className="z40-status-mark">40</span><span><strong>ZERO40</strong><small> MALAWI PURSUIT</small></span></div>
           <div className="z40-status-location"><span className="z40-status-kicker">LOCATION</span><strong>{zoneName}</strong></div>
           <div className="z40-status-mission"><span className="z40-status-kicker">ACTIVE OBJECTIVE</span><strong>{getPrimaryObjectiveLine()}</strong></div>
-          <div className="z40-status-meta"><span className="z40-mode-chip" data-mode={interfaceMode.toLowerCase().replace(/\\s+/g, '-')}>{interfaceMode}</span><span className="z40-status-time">{interfaceClock}</span></div>
+          <div className="z40-status-meta"><span className="z40-mode-chip" data-mode={interfaceMode.toLowerCase().replace(/\s+/g, '-')}>{interfaceMode}</span><span className="z40-status-time">{interfaceClock}</span></div>
         </section>
       )}
       {minimalHud && (speeding || telemetry.stallWarning || telemetry.descentRateWarning || telemetry.policeAwareness === 'alerted' || telemetry.landingCallout) && (

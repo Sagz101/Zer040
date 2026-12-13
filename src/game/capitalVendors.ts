@@ -155,39 +155,36 @@ interface CandidateSlot {
 }
 
 const CANDIDATE_VENDOR_SLOTS: CandidateSlot[] = [
-  // Civic South & Tower West Promenade (facing boulevard east +Math.PI/2)
-  { id: 'cc_w_01', x: -18.4, z: 220, heading: Math.PI / 2 },
-  { id: 'cc_w_02', x: -18.6, z: 212, heading: Math.PI / 2 },
-  { id: 'cc_w_03', x: -18.4, z: 204, heading: Math.PI / 2 },
-  { id: 'cc_w_04', x: -18.5, z: 197, heading: Math.PI / 2 },
-  { id: 'cc_w_05', x: -18.5, z: 172, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
-  { id: 'cc_w_06', x: -18.2, z: 158, heading: Math.PI / 2 },
-  // Civic Tower Courtyard Inner Plaza (slightly inset toward tower steps)
-  { id: 'cc_plaza_01', x: -30.5, z: 226, heading: Math.PI * 0.35 },
-  { id: 'cc_plaza_02', x: -26.8, z: 198, heading: Math.PI * 0.42 },
-  { id: 'cc_plaza_03', x: -26.5, z: 173, heading: Math.PI * 0.55, preferredStyle: 'umbrellaKiosk' },
-  { id: 'cc_plaza_04', x: -26.2, z: 162, heading: Math.PI * 0.48 },
-  { id: 'cc_plaza_05', x: -32.0, z: 234, heading: Math.PI * 0.15, preferredStyle: 'umbrellaKiosk' },
+  // West Boulevard Promenade & Civic Tower Forecourt (facing boulevard east +Math.PI/2)
+  { id: 'cc_w_01', x: -22.5, z: 217, heading: Math.PI / 2 },
+  { id: 'cc_w_02', x: -18.5, z: 212, heading: Math.PI / 2 },
+  { id: 'cc_w_03', x: -22.5, z: 210, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_w_04', x: -22.5, z: 204, heading: Math.PI / 2 },
+  { id: 'cc_w_05', x: -18.5, z: 198, heading: Math.PI / 2 },
+  { id: 'cc_w_06', x: -22.5, z: 197, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_w_07', x: -22.5, z: 171, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_w_08', x: -22.5, z: 165, heading: Math.PI / 2 },
+  { id: 'cc_w_09', x: -18.5, z: 155, heading: Math.PI / 2 },
+  { id: 'cc_w_10', x: -22.5, z: 155, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
   // East Boulevard Commercial Sidewalk (facing boulevard west -Math.PI/2)
-  { id: 'cc_e_01', x: 18.6, z: 221, heading: -Math.PI / 2 },
-  { id: 'cc_e_02', x: 18.8, z: 214, heading: -Math.PI / 2 },
-  { id: 'cc_e_03', x: 18.6, z: 207, heading: -Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
-  { id: 'cc_e_04', x: 18.4, z: 199, heading: -Math.PI / 2 },
-  { id: 'cc_e_05', x: 18.6, z: 173, heading: -Math.PI / 2 },
-  { id: 'cc_e_06', x: 18.4, z: 167, heading: -Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
-  { id: 'cc_e_07', x: 18.6, z: 160, heading: -Math.PI / 2 },
-  { id: 'cc_e_08', x: 22.8, z: 201, heading: -Math.PI * 0.6 },
-  { id: 'cc_e_09', x: 22.8, z: 196, heading: -Math.PI * 0.6, preferredStyle: 'umbrellaKiosk' },
-  { id: 'cc_e_10', x: 23.0, z: 172, heading: -Math.PI * 0.45 },
+  { id: 'cc_e_01', x: 18.6, z: 196, heading: -Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_e_02', x: 18.6, z: 173, heading: -Math.PI / 2 },
+  { id: 'cc_e_03', x: 22.8, z: 172, heading: -Math.PI * 0.45 },
+  { id: 'cc_e_04', x: 18.4, z: 167, heading: -Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_e_05', x: 22.4, z: 166, heading: -Math.PI * 0.52 },
+  { id: 'cc_e_06', x: 18.6, z: 163, heading: -Math.PI / 2 },
+  { id: 'cc_e_07', x: 18.6, z: 155, heading: -Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_e_08', x: 22.4, z: 155, heading: -Math.PI * 0.48 },
   // North Capital Boulevard Approach (z = 112..133 along curving west plaza)
-  { id: 'cc_n_01', x: roadCenterX(132) - 18.4, z: 132, heading: Math.PI / 2 },
-  { id: 'cc_n_02', x: roadCenterX(125) - 18.6, z: 125, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
-  { id: 'cc_n_03', x: roadCenterX(118) - 18.4, z: 118, heading: Math.PI / 2 },
-  { id: 'cc_n_04', x: roadCenterX(112) - 18.6, z: 112, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
-  { id: 'cc_n_05', x: roadCenterX(129) - 23.8, z: 129, heading: Math.PI * 0.42 },
-  { id: 'cc_n_06', x: roadCenterX(116) - 23.6, z: 116, heading: Math.PI * 0.55 },
-  // Eastbank-facing sidewalk bays south of Civic Link (z = 113..133, east of roadCenterX)
-  { id: 'cc_ne_01', x: roadCenterX(131) + 18.2, z: 131, heading: -Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_n_01', x: roadCenterX(128) - 18.4, z: 128, heading: Math.PI / 2 },
+  { id: 'cc_n_02', x: roadCenterX(124) - 18.6, z: 124, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_n_03', x: roadCenterX(120) - 21.8, z: 120, heading: Math.PI / 2 },
+  { id: 'cc_n_04', x: roadCenterX(118) - 18.4, z: 118, heading: Math.PI / 2 },
+  { id: 'cc_n_05', x: roadCenterX(116) - 22.6, z: 116, heading: Math.PI * 0.55 },
+  { id: 'cc_n_06', x: roadCenterX(112) - 18.6, z: 112, heading: Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  // Eastbank-facing sidewalk bays south of Civic Link (z = 127..133, east of roadCenterX)
+  { id: 'cc_ne_01', x: roadCenterX(131) + 18.4, z: 131, heading: -Math.PI / 2, preferredStyle: 'umbrellaKiosk' },
+  { id: 'cc_ne_02', x: roadCenterX(129) + 22.6, z: 129, heading: -Math.PI / 2 },
 ];
 
 function normalizeForMerge(geo: THREE.BufferGeometry): THREE.BufferGeometry {

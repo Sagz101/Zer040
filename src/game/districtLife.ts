@@ -681,7 +681,7 @@ export const OUTER_VENDOR_SLOTS: OuterVendorSlot[] = [
   // West Rail & Blantyre Industrial
   { id: 'wr_1', x: -108, z: 140, heading: Math.PI / 2, style: 'canopyStall', region: 'westRail' },
   { id: 'wr_2', x: -108, z: 155, heading: Math.PI / 2, style: 'umbrellaKiosk', region: 'westRail' },
-  { id: 'wr_3', x: -77, z: 60, heading: -Math.PI / 2, style: 'umbrellaKiosk', region: 'blantyreIndustrial' },
+  { id: 'wr_3', x: -77, z: 74, heading: -Math.PI / 2, style: 'umbrellaKiosk', region: 'blantyreIndustrial' },
 
   // Lakeshore Fishing & Waterfront Market
   { id: 'ls_1', x: 164, z: 86, heading: -Math.PI / 2, style: 'canopyStall', region: 'lakeshoreVillage' },

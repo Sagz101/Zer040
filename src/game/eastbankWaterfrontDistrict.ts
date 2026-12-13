@@ -83,6 +83,6 @@ export function addEastbankWaterfrontDistrict(parent: THREE.Group, colliders: St
       promenade.add(post);
     }
   }
-  promenade.position.set(126, 0, -98);
+  promenade.position.set(140, 0, -98);
   parent.add(promenade);
 }

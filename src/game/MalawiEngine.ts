@@ -157,7 +157,7 @@ import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
 import { getNextJunctionMovement, getJunctionSignalDirective } from './trafficJunctionControl';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { applySceneVisualQuality } from './visualQuality';
-import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
+import { getGradeSeparatedRoadSample, resolveGradeSeparatedSurfaceElevation } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
 import { buildAnprOverlayPayload, CH1_LOCATIONS, evaluateCh1Beat } from './ch1Mission';
 import {
@@ -1686,22 +1686,64 @@ export class MalawiEngine {
     tower.position.set(-40, 0, -412);
     this.controlTowerRadar = (tower.userData.radarSpinner as THREE.Object3D | undefined) ?? null;
     airstripSec.add(tower);
+    this.staticColliders.push({
+      minX: -43.6,
+      maxX: -36.4,
+      minZ: -415.6,
+      maxZ: -408.4,
+      minY: 0,
+      maxY: 19.5,
+      label: 'chisamba-control-tower',
+    });
 
     const hangar = createHangar(this.textures);
     hangar.position.set(-42, 0, -455);
     this.proceduralHangar = hangar;
     airstripSec.add(hangar);
+    // Hangar interior bay opens east toward (-38, -455); register rear (-X) and +/-Z perimeter walls.
+    this.staticColliders.push(
+      { minX: -57.2, maxX: -56.4, minZ: -469.0, maxZ: -441.0, minY: 0, maxY: 8.8, label: 'chisamba-hangar-wall' },
+      { minX: -57.2, maxX: -39.0, minZ: -469.1, maxZ: -468.2, minY: 0, maxY: 8.8, label: 'chisamba-hangar-wall' },
+      { minX: -57.2, maxX: -39.0, minZ: -441.8, maxZ: -440.9, minY: 0, maxY: 8.8, label: 'chisamba-hangar-wall' },
+    );
 
     // 7. Landmarks: Garages, Fuel Stops, Bus Stops, Fishing Boats (streamed per district sector)
+    const addStationColliders = (sx: number, sz: number, kind: 'garage' | 'fuel', labelPrefix: string): void => {
+      const kioskHalfX = kind === 'fuel' ? 3.2 : 2.0;
+      this.staticColliders.push({
+        minX: sx - kioskHalfX,
+        maxX: sx + kioskHalfX,
+        minZ: sz - 1.7,
+        maxZ: sz + 1.7,
+        maxY: 3.2,
+        label: `${labelPrefix}-kiosk`,
+      });
+      for (const px of [-4.3, 4.3]) {
+        for (const pz of [-2.9, 2.9]) {
+          this.staticColliders.push({
+            minX: sx + px - 0.3,
+            maxX: sx + px + 0.3,
+            minZ: sz + pz - 0.3,
+            maxZ: sz + pz + 0.3,
+            maxY: 4.3,
+            label: `${labelPrefix}-post`,
+          });
+        }
+      }
+    };
     for (const g of LANDMARKS.garages) {
       const station = createGarageFuelStation('garage', this.textures);
-      station.position.set(g.x, groundHeightAt(g.x, g.z), g.z);
+      const sx = g.id === 'capitalGarage' ? 42 : g.x;
+      const sz = g.z;
+      station.position.set(sx, groundHeightAt(sx, sz), sz);
       (g.id === 'hillsGarage' ? westRailSec : oldTownSec).add(station);
+      addStationColliders(sx, sz, 'garage', g.id);
     }
     for (const f of LANDMARKS.fuelStops) {
       const station = createGarageFuelStation('fuel', this.textures);
       station.position.set(f.x, groundHeightAt(f.x, f.z), f.z);
       (f.id === 'shoreFuel' ? eastbankSec : northGatewaySec).add(station);
+      addStationColliders(f.x, f.z, 'fuel', f.id);
     }
     // Keep southern Hillside Bus Stop in West Rail sector; Market Bus Stop has Before/After variants
     const marketBus = LANDMARKS.busStops[0];
@@ -1709,8 +1751,9 @@ export class MalawiEngine {
     if (hillsBus) {
       const stop = createBusStop(this.textures, this.marketSharedCache);
       stop.position.set(hillsBus.x, groundHeightAt(hillsBus.x, hillsBus.z), hillsBus.z);
-      stop.rotation.y = Math.PI / 2;
+      stop.rotation.y = -Math.PI / 2;
       westRailSec.add(stop);
+      registerRotatedCollider(this.staticColliders, hillsBus.x, hillsBus.z, -Math.PI / 2, -2.25, 2.25, 0.15, 1.1, 'busStop');
     }
     for (let i = 0; i < 3; i++) {
       const boat = createFishingBoat();
@@ -1719,43 +1762,67 @@ export class MalawiEngine {
       eastbankSec.add(boat);
     }
 
-    // 8. Traffic Signal Gantry at Capital Crossroads (z = 330) & Speed Limit Signs
+    // 8. Traffic Signal Gantry at Capital Crossroads (z = 330) & Speed Limit Signs (all poles off tarmac)
+    const addPoleCollider = (px: number, pz: number, halfSpan: number, maxY: number, label: string): void => {
+      this.staticColliders.push({
+        minX: px - halfSpan,
+        maxX: px + halfSpan,
+        minZ: pz - halfSpan,
+        maxZ: pz + halfSpan,
+        maxY,
+        label,
+      });
+    };
     this.trafficLightRig = createTrafficLight();
-    this.trafficLightRig.root.position.set(0, 0, LANDMARKS.townCrossroadsZ);
+    this.trafficLightRig.root.position.set(0, 0, LANDMARKS.townCrossroadsZ + 7);
     oldTownSec.add(this.trafficLightRig.root);
+    addPoleCollider(-15.8, LANDMARKS.townCrossroadsZ + 7, 0.35, 6.2, 'traffic-signal-pole');
+    addPoleCollider(15.8, LANDMARKS.townCrossroadsZ + 7, 0.35, 6.2, 'traffic-signal-pole');
     // A second, perpendicular signal head serves the east-west approaches.
     this.crossTrafficLightRig = createTrafficLight();
-    this.crossTrafficLightRig.root.position.set(-6.5, 0, LANDMARKS.townCrossroadsZ + 1.5);
+    this.crossTrafficLightRig.root.position.set(-16.5, 0, LANDMARKS.townCrossroadsZ);
     this.crossTrafficLightRig.root.rotation.y = Math.PI / 2;
     oldTownSec.add(this.crossTrafficLightRig.root);
+    addPoleCollider(-16.5, LANDMARKS.townCrossroadsZ - 15.8, 0.35, 6.2, 'traffic-signal-pole');
+    addPoleCollider(-16.5, LANDMARKS.townCrossroadsZ + 15.8, 0.35, 6.2, 'traffic-signal-pole');
 
     const sign50 = createSpeedSign(this.textures.sign50);
-    sign50.position.set(-10.5, 0, 355); // Left-hand roadside!
+    sign50.position.set(-16, 0, 355); // Left-hand roadside!
     oldTownSec.add(sign50);
+    addPoleCollider(-16, 355, 0.25, 3.2, 'road-sign-post');
     const sign80 = createSpeedSign(this.textures.sign80);
-    sign80.position.set(-10.5, 0, 175);
+    sign80.position.set(-16, 0, 175);
     capitalSec.add(sign80);
+    addPoleCollider(-16, 175, 0.25, 3.2, 'road-sign-post');
+    const sign60X = hillsLoopX(110) - 9;
     const sign60 = createSpeedSign(this.textures.sign60);
-    sign60.position.set(hillsLoopX(110) - 9, groundHeightAt(hillsLoopX(110) - 9, 110), 110);
+    sign60.position.set(sign60X, groundHeightAt(sign60X, 110), 110);
     westRailSec.add(sign60);
+    addPoleCollider(sign60X, 110, 0.25, 3.2, 'road-sign-post');
 
     // Recognizable directional signboards at each major turn & Chisamba Airstrip approach
     const dSignMarket = createDirectionSignBoard(this.textures.dirSignMarket);
-    dSignMarket.position.set(14, 0, 275);
+    dSignMarket.position.set(19, 0, 282);
     capitalSec.add(dSignMarket);
+    addPoleCollider(19, 282, 0.35, 4.5, 'road-sign-post');
     const dSignHillside = createDirectionSignBoard(this.textures.dirSignHillside);
-    dSignHillside.position.set(-13, 0, 152);
+    dSignHillside.position.set(-16.5, 0, 158);
     westRailSec.add(dSignHillside);
+    addPoleCollider(-16.5, 158, 0.35, 4.5, 'road-sign-post');
+    const dSignBonusX = roadCenterX(-166) + 12.5;
     const dSignBonus = createDirectionSignBoard(this.textures.dirSignBonusBranch);
-    dSignBonus.position.set(roadCenterX(-166) + 12.5, 0, -166);
+    dSignBonus.position.set(dSignBonusX, 0, -166);
     dSignBonus.rotation.y = -0.3;
     northGatewaySec.add(dSignBonus);
+    addPoleCollider(dSignBonusX, -166, 0.35, 4.5, 'road-sign-post');
     const dSignAirstrip = createDirectionSignBoard(this.textures.dirSignAirstrip);
-    dSignAirstrip.position.set(-15, 0, -328);
+    dSignAirstrip.position.set(-16, 0, -328);
     const dSignRunway = createDirectionSignBoard(this.textures.dirSignRunway);
-    dSignRunway.position.set(-20, 0, -532);
+    dSignRunway.position.set(-54, 0, -532);
     dSignRunway.rotation.y = 0.35;
     airstripSec.add(dSignAirstrip, dSignRunway);
+    addPoleCollider(-16, -328, 0.35, 4.5, 'road-sign-post');
+    addPoleCollider(-54, -532, 0.35, 4.5, 'road-sign-post');
 
     // 9. Realistic Lilongwe Market Street (mounted inside Old Town sector; Legacy Group for Before/After comparison)
     oldTownSec.add(this.upgradedMarketGroup);
@@ -1905,14 +1972,14 @@ export class MalawiEngine {
     // Upgraded Market Minibus Shelter (and legacy counterpart for comparison)
     if (marketBus) {
       const upgradedBus = createBusStop(this.textures, this.marketSharedCache);
-      upgradedBus.position.set(marketBus.x, 0.16, marketBus.z);
-      upgradedBus.rotation.y = Math.PI / 2;
+      upgradedBus.position.set(marketBus.x, groundHeightAt(marketBus.x, marketBus.z), marketBus.z);
+      upgradedBus.rotation.y = -Math.PI / 2;
       this.upgradedMarketGroup.add(upgradedBus);
-      registerRotatedCollider(this.staticColliders, marketBus.x, marketBus.z, Math.PI / 2, -2.25, 2.25, 0.15, 1.1, 'busStop');
+      registerRotatedCollider(this.staticColliders, marketBus.x, marketBus.z, -Math.PI / 2, -2.25, 2.25, 0.15, 1.1, 'busStop');
 
       const legacyBus = createBusStop();
       legacyBus.position.set(marketBus.x, 0, marketBus.z);
-      legacyBus.rotation.y = Math.PI / 2;
+      legacyBus.rotation.y = -Math.PI / 2;
       this.legacyMarketGroup.add(legacyBus);
     }
 
@@ -2141,8 +2208,8 @@ export class MalawiEngine {
       col: number;
       sector: CitySectorId;
     }> = [
-      { x: -62, z: 260, w: 24, h: 16, d: 18, col: 0xe2d5c3, sector: 'capitalCentre' },
-      { x: -118, z: -42, w: 20, h: 10, d: 22, col: 0xb8a38c, sector: 'westRail' },
+      { x: -83, z: 284, w: 24, h: 16, d: 18, col: 0xe2d5c3, sector: 'capitalCentre' },
+      { x: -115, z: -42, w: 20, h: 10, d: 22, col: 0xb8a38c, sector: 'westRail' },
       { x: 126, z: -72, w: 14, h: 7, d: 14, col: 0xd4be9f, sector: 'eastbank' },
     ];
     for (const spec of outerBuildingSpecs) {
@@ -3721,7 +3788,7 @@ export class MalawiEngine {
     if (!source || !this.cityWorld) return;
     const placements: Array<{ name: string; sector: CitySectorId; x: number; z: number; heading?: number }> = [
       { name: 'civic_tower', sector: 'capitalCentre', x: -44, z: 210 },
-      { name: 'ministry_complex', sector: 'capitalCentre', x: -62, z: 260, heading: Math.PI },
+      { name: 'ministry_complex', sector: 'capitalCentre', x: -83, z: 284, heading: Math.PI },
       { name: 'chisamba_hangar', sector: 'airstripConnector', x: -42, z: -455 },
       { name: 'waterfront_terminal', sector: 'eastbank', x: 126, z: -72, heading: Math.PI },
     ];
@@ -9897,10 +9964,25 @@ export class MalawiEngine {
     const vz = -Math.cos(this.playerHeading) * this.playerSpeed;
     const clampedX = THREE.MathUtils.clamp(this.playerX + vx * dt, WORLD_BOUNDS.minX + 12, WORLD_BOUNDS.maxX - 18);
     const clampedZ = THREE.MathUtils.clamp(this.playerZ + vz * dt, WORLD_BOUNDS.minZ + 18, WORLD_BOUNDS.maxZ - 20);
-    const resolved = this.sweepStaticColliders(this.playerX, this.playerZ, clampedX, clampedZ, 0.42);
+    const footTargetSurface = resolveGradeSeparatedSurfaceElevation(
+      clampedX,
+      clampedZ,
+      this.playerY,
+      this.marketPavementFloorY(clampedX, clampedZ),
+    );
+    const resolved = this.sweepStaticColliders(
+      this.playerX,
+      this.playerZ,
+      clampedX,
+      clampedZ,
+      0.42,
+      this.playerY + 0.9,
+      footTargetSurface.elevation + 0.9,
+    );
     this.playerX = resolved.x;
     this.playerZ = resolved.z;
-    this.playerY = this.marketPavementFloorY(this.playerX, this.playerZ);
+    const pavementY = this.marketPavementFloorY(this.playerX, this.playerZ);
+    this.playerY = resolveGradeSeparatedSurfaceElevation(this.playerX, this.playerZ, this.playerY, pavementY).elevation;
     this.totalDistanceM += Math.abs(this.playerSpeed) * dt;
 
     charRig.root.position.set(this.playerX, this.playerY, this.playerZ);
@@ -10413,6 +10495,7 @@ export class MalawiEngine {
     if (nextX > 220 && nextZ < 215) {
       this.playerSpeed = 0;
     } else {
+      const nextSurface = resolveGradeSeparatedSurfaceElevation(nextX, nextZ, this.playerY, groundHeightAt(nextX, nextZ));
       const resolved = this.sweepStaticColliders(
         this.playerX,
         this.playerZ,
@@ -10420,7 +10503,7 @@ export class MalawiEngine {
         nextZ,
         pColSpec.sweptRadius,
         this.playerY + 0.9,
-        (getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
+        nextSurface.elevation + 0.9,
       );
       if (resolved.hit) {
         const impactSpeedKmh = Math.abs(this.playerSpeed) * 3.6;
@@ -10460,7 +10543,12 @@ export class MalawiEngine {
     }
 
     this.prevPlayerY = this.playerY;
-    this.playerY = getGradeSeparatedRoadSample(this.playerX, this.playerZ)?.elevation ?? groundHeightAt(this.playerX, this.playerZ);
+    this.playerY = resolveGradeSeparatedSurfaceElevation(
+      this.playerX,
+      this.playerZ,
+      this.playerY,
+      groundHeightAt(this.playerX, this.playerZ),
+    ).elevation;
 
     const wobbleRoll = this.wobbleTimer > 0 ? Math.sin(this.elapsed * 24) * 0.06 * this.wobbleTimer : 0;
     if (hoverRig) {
@@ -12534,7 +12622,9 @@ export class MalawiEngine {
         if (distToTarget > stopRadius) {
           const nextPx = p.x + -Math.sin(p.heading) * p.curSpeed * dt;
           const nextPz = p.z + -Math.cos(p.heading) * p.curSpeed * dt;
-          const resP = this.resolveStaticColliders(nextPx, nextPz, 1.3);
+          const pElev = p.rig.root.position.y || groundHeightAt(p.x, p.z);
+          const nextPElev = resolveGradeSeparatedSurfaceElevation(nextPx, nextPz, pElev, groundHeightAt(nextPx, nextPz)).elevation;
+          const resP = this.sweepStaticColliders(p.x, p.z, nextPx, nextPz, 1.3, pElev + 0.9, nextPElev + 0.9);
           p.x = resP.x;
           p.z = resP.z;
           if (resP.hit) {
@@ -12597,7 +12687,13 @@ export class MalawiEngine {
 
       // Solid swept player-vs-police car collision
       const polSeg = closestPointOnSegmentXZ(this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, p.x, p.z);
-      if (!onFoot && !this.rocketActive && p.hitCooldown <= 0 && polSeg.distSq < 2.65 * 2.65) {
+      const polSurfY = resolveGradeSeparatedSurfaceElevation(
+        p.x,
+        p.z,
+        p.rig.root.position.y || groundHeightAt(p.x, p.z),
+        groundHeightAt(p.x, p.z),
+      ).elevation;
+      if (!onFoot && !this.rocketActive && p.hitCooldown <= 0 && Math.abs(this.playerY - polSurfY) < 1.8 && polSeg.distSq < 2.65 * 2.65) {
         p.hitCooldown = 0.7;
         p.stunTimer = 1.1;
         p.curSpeed = 0;
@@ -12622,7 +12718,7 @@ export class MalawiEngine {
         this.vibrate(55);
       }
 
-      p.rig.root.position.set(p.x, groundHeightAt(p.x, p.z), p.z);
+      p.rig.root.position.set(p.x, polSurfY, p.z);
       p.rig.root.rotation.y = p.heading;
     }
 
@@ -12674,7 +12770,9 @@ export class MalawiEngine {
         if (distToTarget > stopRadius) {
           const nextDx = d.x + -Math.sin(d.heading) * d.curSpeed * dt;
           const nextDz = d.z + -Math.cos(d.heading) * d.curSpeed * dt;
-          const resD = this.resolveStaticColliders(nextDx, nextDz, 1.3);
+          const dElev = d.rig.root.position.y || groundHeightAt(d.x, d.z);
+          const nextDElev = resolveGradeSeparatedSurfaceElevation(nextDx, nextDz, dElev, groundHeightAt(nextDx, nextDz)).elevation;
+          const resD = this.sweepStaticColliders(d.x, d.z, nextDx, nextDz, 1.3, dElev + 0.9, nextDElev + 0.9);
           d.x = resD.x;
           d.z = resD.z;
           if (resD.hit) {
@@ -12728,12 +12826,18 @@ export class MalawiEngine {
         for (const w of d.rig.wheels) w.rotation.x -= ws * ((w.userData.wheelSpinSign as number) ?? 1);
       }
 
-      d.rig.root.position.set(d.x, groundHeightAt(d.x, d.z), d.z);
+      const dirSurfY = resolveGradeSeparatedSurfaceElevation(
+        d.x,
+        d.z,
+        d.rig.root.position.y || groundHeightAt(d.x, d.z),
+        groundHeightAt(d.x, d.z),
+      ).elevation;
+      d.rig.root.position.set(d.x, dirSurfY, d.z);
       d.rig.root.rotation.y = d.heading;
 
       // Aggressive swept collision with Road Traffic Directorate 040 Land Rover SUV
       const dirSeg = closestPointOnSegmentXZ(this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, d.x, d.z);
-      if (!onFoot && !this.rocketActive && d.hitCooldown <= 0 && dirSeg.distSq < 2.75 * 2.75) {
+      if (!onFoot && !this.rocketActive && d.hitCooldown <= 0 && Math.abs(this.playerY - dirSurfY) < 1.8 && dirSeg.distSq < 2.75 * 2.75) {
         d.hitCooldown = 0.45;
         d.stunTimer = 0.55;
         d.curSpeed *= 0.25;
@@ -12796,7 +12900,9 @@ export class MalawiEngine {
         if (distToTarget > (onFoot ? 9.5 : 2.6)) {
           const nextHx = hb.x + -Math.sin(hb.heading) * hb.curSpeed * dt;
           const nextHz = hb.z + -Math.cos(hb.heading) * hb.curSpeed * dt;
-          const resH = this.resolveStaticColliders(nextHx, nextHz, 0.72);
+          const hbElev = hb.rig.root.position.y || groundHeightAt(hb.x, hb.z);
+          const nextHbElev = resolveGradeSeparatedSurfaceElevation(nextHx, nextHz, hbElev, groundHeightAt(nextHx, nextHz)).elevation;
+          const resH = this.sweepStaticColliders(hb.x, hb.z, nextHx, nextHz, 0.72, hbElev + 0.9, nextHbElev + 0.9);
           hb.x = resH.x;
           hb.z = resH.z;
           if (resH.hit) {
@@ -12826,7 +12932,13 @@ export class MalawiEngine {
       }
 
       // Hover animation
-      hb.rig.root.position.set(hb.x, groundHeightAt(hb.x, hb.z), hb.z);
+      const hbSurfY = resolveGradeSeparatedSurfaceElevation(
+        hb.x,
+        hb.z,
+        hb.rig.root.position.y || groundHeightAt(hb.x, hb.z),
+        groundHeightAt(hb.x, hb.z),
+      ).elevation;
+      hb.rig.root.position.set(hb.x, hbSurfY, hb.z);
       hb.rig.root.rotation.y = hb.heading;
       hb.rig.chassisTilt.position.y = Math.sin(this.elapsed * 5.2 + hb.phase) * 0.085;
       hb.rig.chassisTilt.rotation.z = hb.bankRoll;
@@ -12835,7 +12947,7 @@ export class MalawiEngine {
 
       // Swept Hover Bike collision with player vehicle
       const hbSeg = closestPointOnSegmentXZ(this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, hb.x, hb.z);
-      if (!onFoot && !this.rocketActive && hb.hitCooldown <= 0 && hbSeg.distSq < 2.15 * 2.15) {
+      if (!onFoot && !this.rocketActive && hb.hitCooldown <= 0 && Math.abs(this.playerY - hbSurfY) < 1.8 && hbSeg.distSq < 2.15 * 2.15) {
         hb.hitCooldown = 0.6;
         hb.stunTimer = 0.8;
         hb.curSpeed *= 0.35;
@@ -12916,7 +13028,9 @@ export class MalawiEngine {
           if (fDist > 1.75) {
             const nextFx = fc.x + -Math.sin(fc.heading) * sprintSpeed * dt;
             const nextFz = fc.z + -Math.cos(fc.heading) * sprintSpeed * dt;
-            const resFoot = this.resolveStaticColliders(nextFx, nextFz, 0.42);
+            const fcElev = fc.rig.root.position.y || groundHeightAt(fc.x, fc.z);
+            const nextFcElev = resolveGradeSeparatedSurfaceElevation(nextFx, nextFz, fcElev, groundHeightAt(nextFx, nextFz)).elevation;
+            const resFoot = this.sweepStaticColliders(fc.x, fc.z, nextFx, nextFz, 0.42, fcElev + 0.9, nextFcElev + 0.9);
             fc.x = resFoot.x;
             fc.z = resFoot.z;
             fc.walkPhase += dt * (sprintSpeed * 1.24);
@@ -12926,7 +13040,13 @@ export class MalawiEngine {
             if (onFoot) playCharacterClip(fc.rig, 'arrest', 0.14);
             posePlayerCharacter(fc.rig, 'stand', this.elapsed * 2, 0, false);
           }
-          fc.rig.root.position.set(fc.x, groundHeightAt(fc.x, fc.z), fc.z);
+          const fcSurfY = resolveGradeSeparatedSurfaceElevation(
+            fc.x,
+            fc.z,
+            fc.rig.root.position.y || groundHeightAt(fc.x, fc.z),
+            groundHeightAt(fc.x, fc.z),
+          ).elevation;
+          fc.rig.root.position.set(fc.x, fcSurfY, fc.z);
           fc.rig.root.rotation.set(0, fc.heading, 0);
           if (fDist < minFootDist) minFootDist = fDist;
         }
@@ -14128,7 +14248,9 @@ export class MalawiEngine {
         dir: t.dir,
         corridor: t.corridor ?? 'main',
         laneOffset: t.laneOffset,
-        elevation: (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z)) + 0.9,
+        elevation: (t.flyoverId
+          ? (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z))
+          : groundHeightAt(t.x, t.z)) + 0.9,
         halfHeight: 0.9,
       });
     }
@@ -14147,6 +14269,8 @@ export class MalawiEngine {
         z: p.z,
         heading: p.heading,
         speed: p.curSpeed,
+        elevation: (p.rig.root.position.y || groundHeightAt(p.x, p.z)) + 0.9,
+        halfHeight: 0.9,
       });
     }
     this.dirObbIdx.length = this.directorateActors.length;
@@ -14164,6 +14288,8 @@ export class MalawiEngine {
         z: d.z,
         heading: d.heading,
         speed: d.curSpeed,
+        elevation: (d.rig.root.position.y || groundHeightAt(d.x, d.z)) + 0.9,
+        halfHeight: 0.9,
       });
     }
     const hbObbStart = this.solidObbScratch.length;
@@ -14176,6 +14302,8 @@ export class MalawiEngine {
         z: hb.z,
         heading: hb.heading,
         speed: hb.curSpeed,
+        elevation: (hb.rig.root.position.y || groundHeightAt(hb.x, hb.z)) + 0.9,
+        halfHeight: 0.9,
       });
     }
     const pColSpec = getPlayerCarCollisionSpec(
@@ -14686,7 +14814,15 @@ export class MalawiEngine {
       // using only half-width allowed long buses and trucks to clip their front/rear
       // corners through walls while the centre point remained clear.
       const trafficRadius = Math.hypot(trafficSpec.halfW, trafficSpec.halfL) * 0.84;
-      const staticHit = this.sweepStaticColliders(t.prevX, t.prevZ, t.x, t.z, trafficRadius);
+      const staticHit = this.sweepStaticColliders(
+        t.prevX,
+        t.prevZ,
+        t.x,
+        t.z,
+        trafficRadius,
+        groundHeightAt(t.prevX, t.prevZ) + 0.9,
+        groundHeightAt(t.x, t.z) + 0.9,
+      );
       if (staticHit.hit) {
         t.x = staticHit.x + staticHit.nx * 0.06;
         t.z = staticHit.z + staticHit.nz * 0.06;
@@ -14758,7 +14894,7 @@ export class MalawiEngine {
         body.heading = t.heading;
         body.speed = t.curSpeed;
         body.laneOffset = t.laneOffset;
-        body.elevation = (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z)) + 0.9;
+        body.elevation = groundHeightAt(t.x, t.z) + 0.9;
         body.halfHeight = 0.9;
       }
     }
@@ -14786,14 +14922,15 @@ export class MalawiEngine {
         t.z = body.z;
         t.curSpeed = body.speed;
       }
-      const roadSample = getGradeSeparatedRoadSample(t.x, t.z);
-      t.mesh.position.set(t.x, roadSample?.elevation ?? groundHeightAt(t.x, t.z), t.z);
+      const trafficSurfaceY = t.flyoverId
+        ? (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z))
+        : groundHeightAt(t.x, t.z);
+      t.mesh.position.set(t.x, trafficSurfaceY, t.z);
       t.mesh.rotation.y = t.heading;
 
       if (t.mesh.visible && this.running && !this.paused && !this.rocketActive && (this.vehicleMode === 'car' || this.vehicleMode === 'truck')) {
         const tSpec = VEHICLE_BOX_SPECS[t.kind];
         const hitRadius = (pColSpec.halfW + tSpec.halfW) * 0.78 + (t.kind === 'bicycle' ? 0.4 : 0.7);
-        const trafficSurfaceY = getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z);
         const verticallyOverlapping = Math.abs((this.playerY + 0.9) - (trafficSurfaceY + 0.9)) < 1.8;
         const tSeg = closestPointOnSegmentXZ(this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, t.x, t.z);
         if (verticallyOverlapping && tSeg.distSq < hitRadius * hitRadius && t.hitCooldown <= 0) {

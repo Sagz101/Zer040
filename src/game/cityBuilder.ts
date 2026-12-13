@@ -235,7 +235,7 @@ export function buildLilongwe2063City(
       landmarks: [
         { x: -44, z: 210, label: 'Civic Tower' },
         { x: 0, z: 260, label: 'Capital Roundabout' },
-        { x: -62, z: 260, label: 'Administrative Ministry' },
+        { x: -83, z: 284, label: 'Administrative Ministry' },
         { x: -12, z: 168, label: 'Civic Shuttle Interchange' },
       ],
       centerX: 0,
@@ -273,7 +273,7 @@ export function buildLilongwe2063City(
         { x: 74, z: lilongweRiverZ(74), label: 'Eastbank River Bridge' },
         { x: 88, z: 145, label: 'Eastbank Promenade' },
         { x: 84, z: lingadziStreamZ(84), label: 'Lingadzi Crossing' },
-        { x: 126, z: -72, label: 'Waterfront Market Hall' },
+        { x: 158, z: -72, label: 'Waterfront Market Hall' },
         { x: 122, z: -195, label: 'Lakeside Airstrip' },
       ],
       centerX: 96,
@@ -290,9 +290,9 @@ export function buildLilongwe2063City(
       group: new THREE.Group(),
       landmarks: [
         { x: 0, z: 20, label: 'ANPR Weighbridge' },
-        { x: 22, z: 48, label: 'EV Solar Canopy' },
-        { x: 18, z: 95, label: 'M1 Fuel Stop' },
-        { x: 0, z: -25, label: 'Motorway Exit 3' },
+        { x: 8, z: 66, label: 'EV Solar Canopy' },
+        { x: 36, z: 95, label: 'M1 Fuel Stop' },
+        { x: roadCenterX(-32), z: -32, label: 'Motorway Exit 3' },
         { x: roadCenterX(-166), z: -166, label: 'Bonus Branch Junction' },
       ],
       centerX: 0,
@@ -431,12 +431,11 @@ export function buildLilongwe2063City(
 
   // High-visibility road markings, zebra crossings and capital-centre streetlights.
   addLilongweRoadVisuals(infrastructureGroup);
-  addLilongweRoadNetworkDetail(infrastructureGroup);
+  addLilongweRoadNetworkDetail(infrastructureGroup, staticColliders);
   addLilongweRoadEngineering(infrastructureGroup);
   addLilongweGradeSeparatedInterchanges(infrastructureGroup, arterialMat, staticColliders);
   const nightRoadGlow = addLilongweRoadLighting(infrastructureGroup);
-  addDistrictWorldLandmarks(infrastructureGroup);
-  addLilongweTransitShelters(infrastructureGroup, SHUTTLE_STOPS);
+  addLilongweTransitShelters(infrastructureGroup, SHUTTLE_STOPS, staticColliders);
 
   // Lilongwe River & Lingadzi Tributary Water Ribbons
   const riverMesh = new THREE.Mesh(
@@ -518,25 +517,34 @@ export function buildLilongwe2063City(
       opacity: 0.88,
     });
     for (const canopyZ of [308, 336, 362]) {
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(24, 0.24, 16), solarPanelMat);
-      roof.position.set(22, 6.45, canopyZ);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(21.5, 0.24, 16), solarPanelMat);
+      roof.position.set(25.75, 6.45, canopyZ);
       roof.castShadow = true;
       ot.add(roof);
 
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(24.2, 0.14, 0.45), warmAmberGlowMat);
-      trim.position.set(22, 6.22, canopyZ + 7.8);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(21.7, 0.14, 0.45), warmAmberGlowMat);
+      trim.position.set(25.75, 6.22, canopyZ + 7.8);
       ot.add(trim);
 
-      for (const px of [12.5, 34.5]) {
-        for (const pz of [canopyZ - 6.5, canopyZ + 6.5]) {
+      const pzList = canopyZ === 336 ? [323.0, 338.0] : [canopyZ - 6.5, canopyZ + 6.5];
+      for (const px of [16.0, 35.5]) {
+        for (const pz of pzList) {
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 6.4, 8), steelMat);
           post.position.set(px, 3.2, pz);
           ot.add(post);
+          staticColliders.push({
+            minX: px - 0.3,
+            maxX: px + 0.3,
+            minZ: pz - 0.3,
+            maxZ: pz + 0.3,
+            maxY: 6.4,
+            label: 'oldtown-canopy-post',
+          });
         }
       }
     }
 
-    // Capital Garage mechanic awning & tool bay (x=34, z=350) + North Garage Entrance gantry (x=32, z=324)
+    // Capital Garage mechanic awning & tool bay (x=34, z=350) + North Garage Entrance gantry (x=30.3, z=318)
     const bayPadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78 });
     const bayStripeMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
     const bayPad = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.08, 12.0), bayPadMat);
@@ -549,25 +557,43 @@ export function buildLilongwe2063City(
     const garageAwning = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 7.6), solarPanelMat);
     garageAwning.position.set(34.2, 3.85, 350);
     ot.add(bayPad, bench, toolWall, garageAwning);
+    staticColliders.push({
+      minX: 36.2,
+      maxX: 38.0,
+      minZ: 347.4,
+      maxZ: 352.6,
+      maxY: 2.6,
+      label: 'capital-garage-toolwall',
+    });
 
-    // North Garage Entrance overhead return arch at (32, 324)
-    const archX = 32;
-    const archZ = 324;
-    const archApron = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.06, 9.6), bayPadMat);
+    // North Garage Entrance overhead return arch straddling Market Street alley at (30.3, 318)
+    const archX = 30.3;
+    const archZ = 318;
+    const archApron = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.06, 9.2), bayPadMat);
     archApron.position.set(archX, 0.03, archZ);
-    const archRing = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.07, 0.36), bayStripeMat);
-    archRing.position.set(archX, 0.04, archZ - 4.5);
+    const archRing = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.07, 0.36), bayStripeMat);
+    archRing.position.set(archX, 0.04, archZ - 4.3);
     const archRingBack = archRing.clone();
-    archRingBack.position.z = archZ + 4.5;
+    archRingBack.position.z = archZ + 4.3;
     const archPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 4.8, 8), steelMat);
-    archPostL.position.set(archX - 4.6, 2.4, archZ);
+    archPostL.position.set(archX - 4.7, 2.4, archZ);
     const archPostR = archPostL.clone();
-    archPostR.position.x = archX + 4.6;
-    const archBeam = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.55, 0.7), steelMat);
+    archPostR.position.x = archX + 4.7;
+    const archBeam = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.55, 0.7), steelMat);
     archBeam.position.set(archX, 4.85, archZ);
     const archSign = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.42, 0.76), coolCyanGlowMat);
     archSign.position.set(archX, 4.85, archZ);
     ot.add(archApron, archRing, archRingBack, archPostL, archPostR, archBeam, archSign);
+    for (const px of [archX - 4.7, archX + 4.7]) {
+      staticColliders.push({
+        minX: px - 0.3,
+        maxX: px + 0.3,
+        minZ: archZ - 0.3,
+        maxZ: archZ + 0.3,
+        maxY: 4.8,
+        label: 'north-garage-arch-post',
+      });
+    }
   }
 
   // B. SOUTHGATE NEIGHBOURHOODS (coupled into Old Town sector for seamless South Lilongwe streaming)
@@ -841,24 +867,11 @@ export function buildLilongwe2063City(
       offices.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
     );
 
-    // Autonomous Shuttle Bay Shelters along Capital & Gateway
-    for (const stop of SHUTTLE_STOPS) {
-      const bayPad = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.14, 7.6), concreteMat);
-      bayPad.position.set(stop.x, 0.07, stop.z);
-      const shelter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 6.2), glassTowerMat);
-      shelter.position.set(stop.x + (stop.x < 0 ? -0.9 : 0.9), 2.75, stop.z);
-      const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 5.8), coolCyanGlowMat);
-      beacon.position.set(stop.x + (stop.x < 0 ? -0.9 : 0.9), 2.6, stop.z);
-      const targetSector =
-        stop.z > 272 ? sectorMap.oldTown.group : stop.x > 55 ? sectorMap.eastbank.group : cc;
-      targetSector.add(bayPad, shelter, beacon);
-    }
-
-    // Capital Roundabout Directional Route Totems (Boulevard N · Market E · Rail Service W)
+    // Capital Roundabout Directional Route Totems on kerbside gravel (Boulevard N · Market E · Rail Service W)
     const totemSpecs: Array<{ x: number; z: number; mat: THREE.Material }> = [
-      { x: -13.5, z: 242, mat: coolCyanGlowMat },
-      { x: 16.5, z: 256, mat: warmAmberGlowMat },
-      { x: -17.5, z: 263, mat: railBeaconMat },
+      { x: -18, z: 236, mat: coolCyanGlowMat },
+      { x: 24, z: 240, mat: warmAmberGlowMat },
+      { x: -26, z: 274, mat: railBeaconMat },
     ];
     for (const ts of totemSpecs) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.8, 8), steelMat);
@@ -866,6 +879,14 @@ export function buildLilongwe2063City(
       const panel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.75, 0.24), ts.mat);
       panel.position.set(ts.x, 3.4, ts.z);
       cc.add(pole, panel);
+      staticColliders.push({
+        minX: ts.x - 0.4,
+        maxX: ts.x + 0.4,
+        minZ: ts.z - 0.4,
+        maxZ: ts.z + 0.4,
+        maxY: 3.8,
+        label: 'capital-route-totem',
+      });
     }
 
     // Courier Service Yard & Freight Log Terminal at (-74, 158)
@@ -912,7 +933,7 @@ export function buildLilongwe2063City(
       opacity: 0.42,
       side: THREE.DoubleSide,
     });
-    for (let pz = 122; pz <= 232; pz += 36) {
+    for (const pz of [110, 164, 225]) {
       const px = roadCenterX(pz);
       const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 10.6, 8), steelMat);
       pylon.position.set(px, 5.3, pz);
@@ -1276,16 +1297,17 @@ export function buildLilongwe2063City(
     const gantryConfigs: Array<{ z: number; tex: THREE.CanvasTexture; sector: CitySectorId }> = [
       { z: 205, tex: textures.gantryCapital, sector: 'capitalCentre' },
       { z: 80, tex: textures.gantryWestRail, sector: 'northernGateway' },
-      { z: -25, tex: textures.gantryChisamba, sector: 'northernGateway' },
+      { z: -32, tex: textures.gantryChisamba, sector: 'northernGateway' },
       { z: -310, tex: textures.gantryChisamba, sector: 'airstripConnector' },
     ];
     for (const gc of gantryConfigs) {
       const gx = roadCenterX(gc.z);
+      const halfSpan = gc.z === 205 ? 15.5 : 15.2;
       const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 7.6, 8), steelMat);
-      pillarL.position.set(gx - 12.2, 3.8, gc.z);
+      pillarL.position.set(gx - halfSpan, 3.8, gc.z);
       const pillarR = pillarL.clone();
-      pillarR.position.x = gx + 12.2;
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(25.2, 0.65, 0.65), steelMat);
+      pillarR.position.x = gx + halfSpan;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 2 + 0.8, 0.65, 0.65), steelMat);
       beam.position.set(gx, 7.4, gc.z);
       const board = new THREE.Mesh(
         new THREE.BoxGeometry(16.5, 3.2, 0.25),
@@ -1293,6 +1315,16 @@ export function buildLilongwe2063City(
       );
       board.position.set(gx, 6.4, gc.z);
       sectorMap[gc.sector].group.add(pillarL, pillarR, beam, board);
+      for (const px of [gx - halfSpan, gx + halfSpan]) {
+        staticColliders.push({
+          minX: px - 0.45,
+          maxX: px + 0.45,
+          minZ: gc.z - 0.45,
+          maxZ: gc.z + 0.45,
+          maxY: 7.6,
+          label: 'highway-gantry-post',
+        });
+      }
     }
 
     // Eastbank Bridge approach warning gantry
@@ -1326,16 +1358,26 @@ export function buildLilongwe2063City(
       label: 'weighbridge-booth',
     });
 
-    // 2063 Solar EV Fast-Charge Canopy at (22, 48)
+    // 2063 Solar EV Fast-Charge Canopy on roadside plaza at (8, 66)
     const evRoof = new THREE.Mesh(new THREE.BoxGeometry(12, 0.35, 10), steelMat);
-    evRoof.position.set(22, 4.8, 48);
+    evRoof.position.set(8, 4.8, 66);
     const evStrip = new THREE.Mesh(new THREE.BoxGeometry(12.1, 0.16, 10.1), coolCyanGlowMat);
-    evStrip.position.set(22, 4.6, 48);
+    evStrip.position.set(8, 4.6, 66);
     const evPost1 = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 4.8, 8), steelMat);
-    evPost1.position.set(17.5, 2.4, 48);
+    evPost1.position.set(3.5, 2.4, 66);
     const evPost2 = evPost1.clone();
-    evPost2.position.x = 26.5;
+    evPost2.position.x = 12.5;
     ng.add(evRoof, evStrip, evPost1, evPost2);
+    for (const px of [3.5, 12.5]) {
+      staticColliders.push({
+        minX: px - 0.4,
+        maxX: px + 0.4,
+        minZ: 66 - 0.4,
+        maxZ: 66 + 0.4,
+        maxY: 4.8,
+        label: 'ev-canopy-post',
+      });
+    }
 
     // Northern Gateway Logistics & Civic Tech Hubs flanking M1 Motorway
     const gatewayFacadeMat = new THREE.MeshStandardMaterial({
@@ -1348,7 +1390,7 @@ export function buildLilongwe2063City(
     });
     const gatewayBuildings: Array<[number, number, number, number, number]> = [
       [-10, 76, 14, 16, 14],
-      [56, 66, 14, 18, 14],
+      [48, 76, 12, 18, 12],
       [-14, 18, 12, 13, 12],
       [74, 22, 12, 14, 12],
       [-24, -58, 14, 12, 16],
@@ -1388,15 +1430,20 @@ export function buildLilongwe2063City(
   const lampCollarGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.12, 12);
   const warmPositions: Array<[number, number]> = [];
   for (let z = 420; z >= 275; z -= 34) {
-    warmPositions.push([-12.5, z], [12.5, z]);
+    for (const px of [-16.2, 16.2]) {
+      if (getRoadSurfaceAt(px, z) === 'gravel') warmPositions.push([px, z]);
+    }
   }
   const coolPositions: Array<[number, number]> = [];
   for (let z = 235; z >= -330; z -= 42) {
     const cx = roadCenterX(z);
-    coolPositions.push([cx - 14.5, z], [cx + 14.5, z]);
+    for (const px of [cx - 16.5, cx + 16.5]) {
+      if (getRoadSurfaceAt(px, z) === 'gravel') coolPositions.push([px, z]);
+    }
   }
   for (let z = 215; z >= 45; z -= 48) {
-    coolPositions.push([eastbankRouteX(z) + 8.5, z]);
+    const px = eastbankRouteX(z) + 9.8;
+    if (getRoadSurfaceAt(px, z) === 'gravel') coolPositions.push([px, z]);
   }
 
   const buildLampInstances = (pts: Array<[number, number]>, headMat: THREE.Material, target: THREE.Group) => {
@@ -1431,31 +1478,52 @@ export function buildLilongwe2063City(
   buildLampInstances(warmPositions, warmAmberGlowMat, infrastructureGroup);
   buildLampInstances(coolPositions, coolCyanGlowMat, infrastructureGroup);
 
-  // Planted Triple-Boulevard Medians (z = 112..238) + Date Palm Colonnade along Capital & Eastbank Villas (Ref #1, #8)
-  const medianPts: number[] = [];
-  for (let z = 115; z <= 235; z += 18) medianPts.push(z);
-  const medianBoxGeo = new THREE.BoxGeometry(1.5, 0.52, 11);
+  // Planted Triple-Boulevard Medians (placed between signalized crossroads) + Date Palm Colonnade
+  const medianPts: number[] = [110, 164, 225];
+  const medianBoxGeo = new THREE.BoxGeometry(1.5, 0.52, 7.5);
   const medianMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.88 });
   const medianInst = new THREE.InstancedMesh(medianBoxGeo, medianMat, medianPts.length);
   const tmpM = new THREE.Matrix4();
   medianPts.forEach((z, idx) => {
-    tmpM.makeTranslation(roadCenterX(z), 0.26, z);
+    const px = roadCenterX(z);
+    tmpM.makeTranslation(px, 0.26, z);
     medianInst.setMatrixAt(idx, tmpM);
+    staticColliders.push({
+      minX: px - 0.85,
+      maxX: px + 0.85,
+      minZ: z - 3.9,
+      maxZ: z + 3.9,
+      maxY: 10.6,
+      label: 'capital-boulevard-median',
+    });
   });
   medianInst.instanceMatrix.needsUpdate = true;
   infrastructureGroup.add(medianInst);
 
   // Sculpted Date Palms along Capital Centre medians & Eastbank villa courtyard strip (2 draw calls via InstancedMesh)
-  const palmSpots: Array<[number, number, number]> = [
-    ...medianPts.map((z, i): [number, number, number] => [roadCenterX(z), z, 0.9 + (i % 3) * 0.12]),
-    [70, 188, 1.15],
+  const eastbankPalmSpots: Array<[number, number, number]> = [
+    [70, 172, 1.15],
     [70, 166, 1.05],
-    [70, 144, 1.2],
+    [70, 130, 1.2],
     [70, 122, 1.1],
     [101, 184, 1.25],
     [101, 136, 1.18],
     [101, 90, 1.12],
-    [101, 54, 1.15],
+    [105, 66, 1.15],
+  ];
+  for (const [px, pz] of eastbankPalmSpots) {
+    staticColliders.push({
+      minX: px - 0.45,
+      maxX: px + 0.45,
+      minZ: pz - 0.45,
+      maxZ: pz + 0.45,
+      maxY: 6.5,
+      label: 'eastbank-palm-trunk',
+    });
+  }
+  const palmSpots: Array<[number, number, number]> = [
+    ...medianPts.map((z, i): [number, number, number] => [roadCenterX(z), z, 0.9 + (i % 3) * 0.12]),
+    ...eastbankPalmSpots,
   ];
   const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 6.2, 7).translate(0, 3.1, 0);
   const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.92 });
@@ -1497,8 +1565,18 @@ export function buildLilongwe2063City(
   // District-coded skyline silhouettes remain visible while nearby architecture streams.
   addLilongweDistrictSkyline(distantLodGroup);
   // Permanent landmark architecture is built once and participates in static collision.
-  addDistrictWorldLandmarks(infrastructureGroup);
+  addDistrictWorldLandmarks(infrastructureGroup, staticColliders);
   addCapitalCivicArchitecture(infrastructureGroup, staticColliders);
+  for (const wx of [-38, -22, 22, 36]) {
+    staticColliders.push({
+      minX: wx - 2.2,
+      maxX: wx + 2.2,
+      minZ: 239 - 2.2,
+      maxZ: 239 + 2.2,
+      maxY: 5.5,
+      label: 'capital-forecourt-planter',
+    });
+  }
   addEastbankWaterfrontDistrict(infrastructureGroup, staticColliders);
 
   // Expanded Metropolis: Procedural Random Roads + Dense Instanced Urban Buildings + Colliders
@@ -1521,11 +1599,14 @@ export function buildLilongwe2063City(
     ...OUTER_VENDOR_SLOTS.map((vs) => ({ x: vs.x, z: vs.z, radius: 6 })),
     { x: 52, z: 402, radius: 14 },
     { x: -56, z: 314, radius: 14 },
+    { x: 45, z: 310, radius: 18 },
     { x: -44, z: 210, radius: 23 },
     { x: 34, z: 214, radius: 25 },
     { x: -5, z: 239, radius: 38 },
+    { x: -83, z: 284, radius: 20 },
     { x: 126, z: -72, radius: 27 },
-    { x: 126, z: -98, radius: 38 },
+    { x: 158, z: -72, radius: 18 },
+    { x: 140, z: -98, radius: 38 },
   ];
   const procRoads = getActiveProceduralRoads();
   const procBuildings = generateProceduralBuildings(

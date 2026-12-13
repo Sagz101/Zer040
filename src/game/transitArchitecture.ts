@@ -1,12 +1,30 @@
 import * as THREE from 'three';
 import type { ShuttleStopSpec } from './cityNetwork';
+import type { StaticCollider } from './collisionPhysics';
+
+interface KerbsideShelterPlacement {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+const KERBSIDE_SHELTER_PLACEMENTS: Record<string, KerbsideShelterPlacement> = {
+  shuttle_oldtown: { x: 17.2, z: 298, yaw: Math.PI / 2 },
+  shuttle_civic_south: { x: -17.2, z: 222, yaw: -Math.PI / 2 },
+  shuttle_civic_tower: { x: -16.8, z: 168, yaw: -Math.PI / 2 },
+  shuttle_north_hub: { x: 13.8, z: 64, yaw: -Math.PI / 2 },
+  shuttle_eastbank: { x: 95.5, z: 158, yaw: Math.PI / 2 },
+};
 
 /**
  * District-scale transit shelters for Lilongwe's shuttle network.
- * The shelters are presentation-only: existing stop coordinates, traffic lanes,
- * pedestrian routing and collision remain unchanged.
+ * Placed cleanly on roadside kerbs off tarmac with solid physical colliders.
  */
-export function addLilongweTransitShelters(parent: THREE.Group, stops: ShuttleStopSpec[]): void {
+export function addLilongweTransitShelters(
+  parent: THREE.Group,
+  stops: ShuttleStopSpec[],
+  staticColliders: StaticCollider[] = [],
+): void {
   const steel = new THREE.MeshStandardMaterial({ color: 0x263943, roughness: 0.42, metalness: 0.72 });
   const roof = new THREE.MeshStandardMaterial({ color: 0x344a54, roughness: 0.48, metalness: 0.58 });
   const glass = new THREE.MeshPhysicalMaterial({
@@ -36,9 +54,13 @@ export function addLilongweTransitShelters(parent: THREE.Group, stops: ShuttleSt
   for (const stop of stops) {
     const shelter = new THREE.Group();
     shelter.name = `transit-shelter-${stop.id}`;
-    const lateral = stop.heading === Math.PI ? -1 : 1;
-    shelter.position.set(stop.x + lateral * 7.2, 0, stop.z);
-    shelter.rotation.y = stop.heading;
+    const placement = KERBSIDE_SHELTER_PLACEMENTS[stop.id] ?? {
+      x: stop.x + (stop.x < 0 ? -6.5 : 6.5),
+      z: stop.z,
+      yaw: stop.x < 0 ? -Math.PI / 2 : Math.PI / 2,
+    };
+    shelter.position.set(placement.x, 0, placement.z);
+    shelter.rotation.y = placement.yaw;
 
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
       const mesh = new THREE.Mesh(geometry, material);
@@ -102,5 +124,18 @@ export function addLilongweTransitShelters(parent: THREE.Group, stops: ShuttleSt
     signBoard.position.set(-2.95, 2.55, -1.0);
     shelter.add(signBoard);
     parent.add(shelter);
+
+    const isRotated90 = Math.abs(Math.sin(placement.yaw)) > 0.7;
+    const halfX = isRotated90 ? 1.6 : 2.95;
+    const halfZ = isRotated90 ? 2.95 : 1.6;
+    staticColliders.push({
+      minX: placement.x - halfX,
+      maxX: placement.x + halfX,
+      minZ: placement.z - halfZ,
+      maxZ: placement.z + halfZ,
+      minY: 0,
+      maxY: 3.3,
+      label: `transit-shelter-${stop.id}`,
+    });
   }
 }

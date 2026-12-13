@@ -18,7 +18,7 @@ type TowerSpec = {
 export function addLilongweDistrictSkyline(parent: THREE.Group): void {
   const specs: TowerSpec[] = [
     { x: -44, z: 210, width: 14, height: 52, depth: 14, district: 'civic', profile: 'tower' },
-    { x: -62, z: 260, width: 24, height: 16, depth: 18, district: 'civic', profile: 'slab' },
+    { x: -83, z: 284, width: 24, height: 16, depth: 18, district: 'civic', profile: 'slab' },
     { x: 34, z: 214, width: 16, height: 22, depth: 14, district: 'commercial', profile: 'slab' },
     { x: 52, z: 214, width: 14, height: 28, depth: 14, district: 'commercial', profile: 'setback' },
     { x: -34, z: 162, width: 14, height: 18, depth: 16, district: 'commercial', profile: 'slab' },
@@ -35,11 +35,7 @@ export function addLilongweDistrictSkyline(parent: THREE.Group): void {
     { x: -124, z: 140, width: 8, height: 12, depth: 16, district: 'industrial', profile: 'warehouse' },
     { x: -144, z: 165, width: 14, height: 9, depth: 22, district: 'industrial', profile: 'warehouse' },
     { x: -132, z: 216, width: 16, height: 9, depth: 18, district: 'industrial', profile: 'warehouse' },
-    { x: -108, z: 122, width: 22, height: 15, depth: 4, district: 'industrial', profile: 'warehouse' },
-    { x: 56, z: 66, width: 14, height: 18, depth: 14, district: 'residential', profile: 'compound' },
-    { x: -118, z: -42, width: 20, height: 10, depth: 22, district: 'industrial', profile: 'warehouse' },
-    { x: -40, z: -412, width: 9, height: 14, depth: 9, district: 'airfield', profile: 'tower' },
-    { x: -42, z: -455, width: 20, height: 9, depth: 24, district: 'airfield', profile: 'warehouse' },
+    { x: -115, z: -42, width: 20, height: 10, depth: 22, district: 'industrial', profile: 'warehouse' },
   ];
 
   const materials = {

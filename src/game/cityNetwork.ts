@@ -472,7 +472,7 @@ export const SHUTTLE_STOPS: ShuttleStopSpec[] = [
   { id: 'shuttle_oldtown', labelEn: 'Old Town Transit Bay', labelNy: 'Basi la Old Town', x: -11, z: 298, heading: 0 },
   { id: 'shuttle_civic_south', labelEn: 'Civic Plaza South Bay', labelNy: 'Plaza la Boma', x: -12, z: 222, heading: 0 },
   { id: 'shuttle_civic_tower', labelEn: 'Civic Tower Interchange', labelNy: 'Sitolo ya Civic Tower', x: -12, z: 168, heading: 0 },
-  { id: 'shuttle_north_hub', labelEn: 'Northern Gateway EV Hub', labelNy: 'Sitesi ya Kumpoto', x: 11, z: 54, heading: Math.PI },
+  { id: 'shuttle_north_hub', labelEn: 'Northern Gateway EV Hub', labelNy: 'Sitesi ya Kumpoto', x: 21.5, z: 64, heading: Math.PI },
   { id: 'shuttle_eastbank', labelEn: 'Eastbank Promenade Stop', labelNy: 'Malo a Eastbank', x: 82, z: 158, heading: Math.PI },
 ];
 

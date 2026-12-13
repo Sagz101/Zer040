@@ -3429,11 +3429,11 @@ export function createTrafficLight(): TrafficLightRig {
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c3238, roughness: 0.5, metalness: 0.7 });
 
   const poleL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6.2, 10), poleMat);
-  poleL.position.set(-10.5, 3.1, 0);
+  poleL.position.set(-15.8, 3.1, 0);
   poleL.castShadow = true;
   const poleR = poleL.clone();
-  poleR.position.x = 10.5;
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(22.0, 0.35, 0.35), poleMat);
+  poleR.position.x = 15.8;
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(33.0, 0.35, 0.35), poleMat);
   arm.position.set(0, 6.1, 0);
   root.add(poleL, poleR, arm);
 

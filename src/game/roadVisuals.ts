@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadCenterX, roadTangentAngle } from './worldData';
+import { getRoadSurfaceAt, groundHeightAt, roadCenterX, roadTangentAngle } from './worldData';
 
 type InstanceTransform = {
   x: number;
@@ -228,8 +228,9 @@ export function addLilongweRoadVisuals(parent: THREE.Group): void {
     const angle = roadTangentAngle(z);
     const cx = roadCenterX(z);
     for (const side of [-1, 1]) {
-      const px = cx + Math.cos(angle) * side * 15.8;
-      const pz = z - Math.sin(angle) * side * 15.8;
+      const px = cx + Math.cos(angle) * side * 16.4;
+      const pz = z - Math.sin(angle) * side * 16.4;
+      if (getRoadSurfaceAt(px, pz) !== 'gravel') continue;
       const armYaw = angle + (side > 0 ? Math.PI : 0);
       const lampOffset = 0.82;
       poles.push({ x: px, y: 3.15, z: pz });
@@ -330,6 +331,7 @@ export function addLilongweRoadVisuals(parent: THREE.Group): void {
       const offset = side * 22.8;
       const x = cx + Math.cos(angle) * offset;
       const tz = z - Math.sin(angle) * offset;
+      if (getRoadSurfaceAt(x, tz) !== 'gravel') continue;
       trunks.push({ x, y: 2.0, z: tz, scaleX: 0.78, scaleY: 1.0, scaleZ: 0.78 });
       canopies[i % 3].push({
         x, y: 4.35 + (i % 2) * 0.25, z: tz,
@@ -363,19 +365,24 @@ export function addLilongweRoadVisuals(parent: THREE.Group): void {
   for (const junction of signalLocations) {
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const x = junction.x + sx * 13.2;
-        const z = junction.z + sz * 10.2;
+        let z = junction.z + sz * 10.5;
+        let x = junction.x === 0 ? roadCenterX(z) + sx * 16.5 : junction.x + sx * 12.2;
+        for (let step = 0; step < 6 && getRoadSurfaceAt(x, z) !== 'gravel'; step++) {
+          x += sx * 2.0;
+          if (getRoadSurfaceAt(x, z) !== 'gravel') z += sz * 2.0;
+        }
+        if (getRoadSurfaceAt(x, z) !== 'gravel') continue;
         const assembly = new THREE.Group();
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 4.6, 8), signalPoleMat);
         pole.position.set(x, 2.3, z);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.09, 0.09), signalPoleMat);
-        arm.position.set(x + sx * 0.48, 4.45, z);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.09, 0.09), signalPoleMat);
+        arm.position.set(x - sx * 0.72, 4.45, z);
         const housing = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.22, 0.38), signalHousingMat);
-        housing.position.set(x + sx * 0.9, 3.78, z);
+        housing.position.set(x - sx * 1.42, 3.78, z);
         const lenses = [redLensMat, amberLensMat, greenLensMat];
         lenses.forEach((mat, index) => {
           const lens = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 6), mat);
-          lens.position.set(x + sx * 0.9, 4.16 - index * 0.38, z + 0.205);
+          lens.position.set(x - sx * 1.42, 4.16 - index * 0.38, z + 0.205);
           assembly.add(lens);
         });
         assembly.add(pole, arm, housing);

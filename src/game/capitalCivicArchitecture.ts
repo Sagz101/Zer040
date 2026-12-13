@@ -76,13 +76,14 @@ export function addCapitalCivicArchitecture(parent: THREE.Group, colliders: Stat
   parent.add(hall);
   colliders.push({ minX: 16, maxX: 52, minZ: 199, maxZ: 229, maxY: 17, label: 'capital-convention-hall' });
 
-  // Forecourt: hardscape, planted islands and low bollards around the public entrance.
+  // Forecourt: hardscape, planted islands and low bollards flanking each side of Capital Boulevard.
   const plaza = new THREE.Group();
   plaza.name = 'capital-civic-forecourt';
   const paving = new THREE.MeshStandardMaterial({ color: 0x827f72, roughness: 0.92 });
   const green = new THREE.MeshStandardMaterial({ color: 0x345d3d, roughness: 0.94 });
-  addBox(plaza, [74, 0.18, 14], [0, 0.09, 0], paving);
-  for (const x of [-28, -14, 14, 28]) {
+  addBox(plaza, [29.5, 0.18, 14], [-26.25, 0.09, 0], paving);
+  addBox(plaza, [27.5, 0.18, 14], [35.25, 0.09, 0], paving);
+  for (const x of [-33, -17, 27, 41]) {
     const planter = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 0.72, 12), green);
     planter.position.set(x, 0.45, 0);
     plaza.add(planter);

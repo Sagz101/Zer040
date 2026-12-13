@@ -174,8 +174,9 @@ export function addLilongweGradeSeparatedInterchanges(
     addCurveRails(group, curve, flyover.width, steelMat);
     addLaneDashes(group, curve, markingMat);
 
-    // Guardrail collision volumes follow the deck's vertical profile. Cars can
-    // brush the rails, but cannot pass through them or fall off the flyover.
+    // Guardrail collision volumes follow the deck's vertical profile. Where the
+    // ramp slopes upward as an embankment (0.65m <= deck < 3.1m), concrete side
+    // retaining walls prevent ground vehicles from passing sideways through the ramp.
     for (const sideSign of [-1, 1]) {
       for (let i = 0; i < 28; i++) {
         const t0 = i / 28;
@@ -188,12 +189,25 @@ export function addLilongweGradeSeparatedInterchanges(
         const z = (p0.z + p1.z) * 0.5 + lateral.z * (flyover.width * 0.5) * sideSign;
         const segmentLength = Math.hypot(p1.x - p0.x, p1.z - p0.z);
         const deckY = Math.min(p0.y, p1.y);
+        const avgDeckY = (p0.y + p1.y) * 0.5;
+        const isRampEmbankment = avgDeckY >= 0.65 && avgDeckY < 3.1;
+        if (isRampEmbankment) {
+          const wallHeight = Math.max(0.5, avgDeckY - 0.12);
+          const wall = new THREE.Mesh(
+            new THREE.BoxGeometry(segmentLength + 0.25, wallHeight, 0.34),
+            pierMat,
+          );
+          wall.position.set(x, wallHeight * 0.5, z);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          group.add(wall);
+        }
         staticColliders.push({
           minX: x - segmentLength * 0.5 - 0.12,
           maxX: x + segmentLength * 0.5 + 0.12,
           minZ: z - 0.28,
           maxZ: z + 0.28,
-          minY: deckY + 0.78,
+          minY: isRampEmbankment ? 0 : deckY + 0.78,
           maxY: Math.max(p0.y, p1.y) + 1.2,
           label: flyover.name + '-guardrail',
         });
@@ -214,26 +228,38 @@ export function addLilongweGradeSeparatedInterchanges(
       group.add(edge);
     }
 
-    // Concrete piers under the elevated central span, outside the running lanes.
-    for (const t of [0.34, 0.66]) {
-      const p = curve.getPointAt(t);
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.65, p.y - 0.45, 1.9), pierMat);
-      pier.position.set(p.x, (p.y - 0.45) * 0.5, p.z);
-      pier.castShadow = true;
-      pier.receiveShadow = true;
-      group.add(pier);
-      staticColliders.push({
-        minX: p.x - 0.85,
-        maxX: p.x + 0.85,
-        minZ: p.z - 0.95,
-        maxZ: p.z + 0.95,
-        minY: 0,
-        maxY: p.y - 0.45,
-        label: flyover.name + '-support-pier',
-      });
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(flyover.width + 1.8, 0.48, 2.3), deckMat);
-      cap.position.set(p.x, p.y - 0.38, p.z);
-      group.add(cap);
+    // Straddle portal bents place vertical columns on roadside gravel outside the
+    // ground cross-connectors and outside the north-south M1 highway.
+    const bentXs = flyover.name === 'northern-gateway-flyover' ? [-16, 16] : [-26, 24];
+    const centerZ = flyover.name === 'northern-gateway-flyover' ? 45 : 185;
+    for (const bx of bentXs) {
+      const sample = getGradeSeparatedRoadSample(bx, centerZ);
+      const deckY = sample ? sample.elevation : 4.65;
+      const colHeight = Math.max(2.6, deckY - 0.45);
+      for (const sideSign of [-1, 1]) {
+        const colZ = centerZ + sideSign * (flyover.width * 0.5 + 1.85);
+        const col = new THREE.Mesh(new THREE.BoxGeometry(1.65, colHeight, 1.7), pierMat);
+        col.position.set(bx, colHeight * 0.5, colZ);
+        col.castShadow = true;
+        col.receiveShadow = true;
+        group.add(col);
+        staticColliders.push({
+          minX: bx - 0.85,
+          maxX: bx + 0.85,
+          minZ: colZ - 0.88,
+          maxZ: colZ + 0.88,
+          minY: 0,
+          maxY: colHeight,
+          label: flyover.name + '-support-pier',
+        });
+      }
+      const crossBeam = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 0.72, flyover.width + 5.6),
+        deckMat,
+      );
+      crossBeam.position.set(bx, deckY - 0.48, centerZ);
+      crossBeam.castShadow = true;
+      group.add(crossBeam);
     }
 
     // Approach lamps on both sides at the transition to the elevated deck.
@@ -257,21 +283,37 @@ export function addLilongweGradeSeparatedInterchanges(
     }
   }
 
-  // Large advance direction gantries mark the two elevated routes.
-  for (const [x, z, label] of [[-4, 70, 'Northern Gateway Flyover'], [-4, 210, 'Capital Centre Flyover']] as const) {
+  // Large advance direction gantries centered on M1 with posts strictly off tarmac.
+  for (const [x, z, halfSpan, label] of [
+    [27.91, 66, 15.2, 'Northern Gateway Flyover'],
+    [0, 198, 15.2, 'Capital Centre Flyover'],
+  ] as const) {
     const gantry = new THREE.Group();
-    gantry.name = label.replace(/\s+/g, '-').toLowerCase() + '-gantry';
-    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.6, 0.28), steelMat);
-    postL.position.set(-9, 3.3, 0);
+    const gantryName = label.replace(/\s+/g, '-').toLowerCase() + '-gantry';
+    gantry.name = gantryName;
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.6, 0.32), steelMat);
+    postL.position.set(-halfSpan, 3.3, 0);
     const postR = postL.clone();
-    postR.position.x = 9;
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.3, 0.3), steelMat);
+    postR.position.x = halfSpan;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 2 + 0.8, 0.32, 0.32), steelMat);
     beam.position.y = 6.3;
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.7, 0.14), new THREE.MeshStandardMaterial({ color: 0x14533d, roughness: 0.58 }));
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.7, 0.14), new THREE.MeshStandardMaterial({ color: 0x14533d, roughness: 0.58 }));
     sign.position.set(0, 5.15, 0.22);
     gantry.add(postL, postR, beam, sign);
     gantry.position.set(x, 0, z);
     group.add(gantry);
+
+    for (const px of [x - halfSpan, x + halfSpan]) {
+      staticColliders.push({
+        minX: px - 0.32,
+        maxX: px + 0.32,
+        minZ: z - 0.32,
+        maxZ: z + 0.32,
+        minY: 0,
+        maxY: 6.6,
+        label: gantryName + '-post',
+      });
+    }
   }
 
   parent.add(group);
@@ -327,6 +369,26 @@ export function getGradeSeparatedRoadSample(x: number, z: number): ElevatedRoadS
     return { ...profile, elevation };
   }
   return null;
+}
+
+/**
+ * Resolves surface elevation continuously between ground roadways and flyover decks.
+ * Prevents ground vehicles driving underneath an elevated span from snapping +5m up onto the deck.
+ */
+export function resolveGradeSeparatedSurfaceElevation(
+  x: number,
+  z: number,
+  currentElevation: number,
+  groundElevation: number,
+): { elevation: number; onFlyover: boolean } {
+  const sample = getGradeSeparatedRoadSample(x, z);
+  if (!sample) {
+    return { elevation: groundElevation, onFlyover: false };
+  }
+  if (sample.elevation <= 0.65 || Math.abs(currentElevation - sample.elevation) <= 1.45) {
+    return { elevation: sample.elevation, onFlyover: true };
+  }
+  return { elevation: groundElevation, onFlyover: false };
 }
 
 /** True when a vehicle is on a deck high enough to clear ground-level objects. */

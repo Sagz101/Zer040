@@ -171,7 +171,13 @@ export function isSafeSidewalkPoint(
   staticColliders: ReadonlyArray<StaticCollider> = [],
   allowCoreMarketPavement = false,
 ): boolean {
-  if (!isOutsideAirfieldsAndLake(x, z, 18)) return false;
+  // Explicit walkable surface authored as the Eastbank promenade geometry (south of Lakeshore runway).
+  const onEastbankPromenade =
+    allowCoreMarketPavement &&
+    x >= 94.2 && x <= 157.8 &&
+    z >= -101.3 && z <= -94.7;
+
+  if (!onEastbankPromenade && !isOutsideAirfieldsAndLake(x, z, 18)) return false;
 
   const absX = Math.abs(x);
   const onOldTownPavement =
@@ -184,11 +190,6 @@ export function isSafeSidewalkPoint(
     // Keep pedestrians on the raised sidewalk strip; do not reject the whole
     // corridor merely because it passes the junction's centreline.
     Math.abs(z - LANDMARKS.roundaboutCenter.z) > 21.5;
-  // Explicit walkable surface authored as the Eastbank promenade geometry.
-  const onEastbankPromenade =
-    allowCoreMarketPavement &&
-    x >= 94.2 && x <= 157.8 &&
-    z >= -101.3 && z <= -94.7;
 
   if (!onOldTownPavement && !onEastbankPromenade) {
     if (getRoadSurfaceAt(x, z) !== 'gravel') return false;
@@ -707,14 +708,14 @@ export function buildBusinessSidewalkZones(
     districtId: 'northernGateway',
     kind: 'fuelPlaza',
     waypoints: [
-      { x: 25.5, z: 55 },
-      { x: 25.5, z: 48 },
-      { x: 25.5, z: 41 },
+      { x: 13.0, z: 69 },
+      { x: 13.0, z: 65 },
+      { x: 13.0, z: 61 },
     ],
     safeNormalX: 1,
     safeNormalZ: 0,
     browseStops: [
-      { x: 24.5, z: 48, faceHeading: Math.PI / 2, label: 'EV Solar Canopy' },
+      { x: 12.6, z: 65, faceHeading: -Math.PI / 2, label: 'EV Solar Canopy' },
     ],
     densityWeight: 1.25,
     loop: false,

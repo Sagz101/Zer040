@@ -47,8 +47,15 @@ import { isFlipSidesUnlocked } from '../src/game/roleProgression';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 import { shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from '../src/game/landingGuidance';
 import { testVehicleObbOverlap } from '../src/game/trafficSimulation';
-import { getGradeSeparatedRoadSample, isAboveGroundRoadLevel } from '../src/game/gradeSeparatedInterchanges';
+import {
+  addLilongweGradeSeparatedInterchanges,
+  getGradeSeparatedRoadSample,
+  isAboveGroundRoadLevel,
+  resolveGradeSeparatedSurfaceElevation,
+} from '../src/game/gradeSeparatedInterchanges';
 import { resolveCircleStaticColliders, sweepCircleStaticColliders } from '../src/game/collisionPhysics';
+import * as THREE from 'three';
+import type { StaticCollider } from '../src/game/models';
 
 function testVerticalStaticWorldCollision(): void {
   const groundProp = { minX: -2, maxX: 2, minZ: -2, maxZ: 2, maxY: 2.2, label: 'ground-prop' };
@@ -74,6 +81,23 @@ function testVerticalStaticWorldCollision(): void {
     true,
     'A descending vehicle must begin colliding with ground obstacles as its ramp height falls',
   );
+
+  // Generated flyover colliders: ground vehicles must clear high spans (x=0) but collide with ramp embankments (|x|~58)
+  const flyoverColliders: StaticCollider[] = [];
+  addLilongweGradeSeparatedInterchanges(new THREE.Group(), new THREE.MeshBasicMaterial(), flyoverColliders);
+  const rampGuardrails = flyoverColliders.filter((c) => c.label === 'northern-gateway-flyover-guardrail' && c.minX <= -54 && c.maxX >= -62);
+  assert.ok(rampGuardrails.length > 0, 'Expected northern gateway ramp retaining wall colliders');
+  assert.ok(
+    rampGuardrails.some((c) => resolveCircleStaticColliders((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, 0.9, [c], 0.9, 0.9).hit),
+    'Ground vehicles must collide with flyover ramp retaining walls',
+  );
+  const highSpanGuardrails = flyoverColliders.filter((c) => c.label === 'northern-gateway-flyover-guardrail' && c.minX <= 0 && c.maxX >= 0);
+  assert.ok(highSpanGuardrails.length > 0, 'Expected high-span guardrail colliders above M1');
+  assert.equal(
+    highSpanGuardrails.some((c) => resolveCircleStaticColliders(0, (c.minZ + c.maxZ) / 2, 0.9, [c], 0.9, 0.9).hit),
+    false,
+    'Ground traffic passing beneath high-span flyover decks must clear elevated guardrails',
+  );
 }
 
 function testFlyoverRoadProfiles(): void {
@@ -89,6 +113,22 @@ function testFlyoverRoadProfiles(): void {
   assert.equal(getGradeSeparatedRoadSample(0, 60), null, 'Points outside the deck width must remain at ground level');
   assert.equal(isAboveGroundRoadLevel(northernCrest.elevation), true);
   assert.equal(isAboveGroundRoadLevel(0.12), false, 'Low ramp approaches must retain ground-level obstacle checks');
+
+  // Ground vehicle passing underneath x=0, z=45 and x=0, z=185 must stay at ground level (0)
+  const underNorthern = resolveGradeSeparatedSurfaceElevation(0, 45, 0, 0);
+  assert.equal(underNorthern.onFlyover, false);
+  assert.equal(underNorthern.elevation, 0);
+  const underCapital = resolveGradeSeparatedSurfaceElevation(0, 185, 0, 0);
+  assert.equal(underCapital.onFlyover, false);
+  assert.equal(underCapital.elevation, 0);
+
+  // Vehicle already climbing/cruising the deck stays smoothly on the elevated deck
+  const onRamp = resolveGradeSeparatedSurfaceElevation(-58, 45, 2.0, 0);
+  assert.equal(onRamp.onFlyover, true);
+  assert.ok(onRamp.elevation > 1.8 && onRamp.elevation < 3.1);
+  const onDeck = resolveGradeSeparatedSurfaceElevation(0, 45, 4.8, 0);
+  assert.equal(onDeck.onFlyover, true);
+  assert.ok(Math.abs(onDeck.elevation - 5.35) < 0.05);
 }
 
 function testMultiLevelVehicleCollision(): void {

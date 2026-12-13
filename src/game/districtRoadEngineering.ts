@@ -84,7 +84,7 @@ export function addLilongweRoadEngineering(parent: THREE.Group): void {
     for (const side of [-1, 1]) {
       const x = bridge.x + side * (halfW - 0.9);
       const startZ = bridge.z - bridge.halfSpanZ + 1.5;
-      const endZ = bridge.z + bridge.halfSpanZ - 1.5;
+      const endZ = bridge.z > 200 ? Math.min(bridge.z + bridge.halfSpanZ - 1.5, 247.2) : bridge.z + bridge.halfSpanZ - 1.5;
       const topY = bridge.isSignatureEastbank ? 5.1 : 3.55;
       pushBeam(trussBeams, new THREE.Vector3(x, topY, startZ), new THREE.Vector3(x, topY, endZ), 0.18);
       for (let z = startZ; z <= endZ; z += 4.2) {
@@ -98,7 +98,8 @@ export function addLilongweRoadEngineering(parent: THREE.Group): void {
       }
     }
     // Portal beams frame each bridge entrance and visually signal a change in road structure.
-    for (const endZ of [bridge.z - bridge.halfSpanZ + 1.5, bridge.z + bridge.halfSpanZ - 1.5]) {
+    const northPortalZ = bridge.z > 200 ? Math.min(bridge.z + bridge.halfSpanZ - 1.5, 247.2) : bridge.z + bridge.halfSpanZ - 1.5;
+    for (const endZ of [bridge.z - bridge.halfSpanZ + 1.5, northPortalZ]) {
       pushBeam(trussBeams, new THREE.Vector3(bridge.x - halfW + 0.8, 1.1, endZ), new THREE.Vector3(bridge.x - halfW + 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18);
       pushBeam(trussBeams, new THREE.Vector3(bridge.x + halfW - 0.8, 1.1, endZ), new THREE.Vector3(bridge.x + halfW - 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18);
       pushBeam(trussBeams, new THREE.Vector3(bridge.x - halfW + 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), new THREE.Vector3(bridge.x + halfW - 0.8, bridge.isSignatureEastbank ? 5.1 : 3.55, endZ), 0.18);
@@ -136,16 +137,16 @@ export function addLilongweRoadLighting(parent: THREE.Group): THREE.Group {
   // Old Town, Southgate and the Eastbank connector. Positions remain on the
   // established roadside verges rather than in carriageways.
   const positions: Array<[number, number, number]> = [
-    [-15, 230, 0], [15, 230, Math.PI], [-15, 205, 0], [15, 205, Math.PI],
-    [-15, 180, 0], [15, 180, Math.PI], [-15, 150, 0], [15, 150, Math.PI],
-    [-15, 115, 0], [15, 115, Math.PI], [-15, 75, 0], [15, 75, Math.PI],
-    [-15, 30, 0], [15, 30, Math.PI], [105, 145, Math.PI / 2], [105, 105, Math.PI / 2],
-    [92, 45, Math.PI / 2], [92, 5, Math.PI / 2],
-    ...[255, 280, 305, 330, 355, 380, 405, 430].flatMap((z): Array<[number, number, number]> => [
-      [-15, z, 0], [15, z, Math.PI],
+    [-16.5, 228, 0], [16.5, 228, Math.PI], [-16.5, 202, 0], [16.5, 202, Math.PI],
+    [-16.5, 174, 0], [16.5, 174, Math.PI], [-16.5, 155, 0], [16.5, 155, Math.PI],
+    [-7.6, 108, 0], [25.4, 108, Math.PI], [7.9, 75, 0], [40.9, 75, Math.PI],
+    [15.4, 30, 0], [48.4, 30, Math.PI], [105, 145, Math.PI / 2], [105, 105, Math.PI / 2],
+    [105, 65, Math.PI / 2], [92, 5, Math.PI / 2],
+    ...[224, 296, 305, 320, 362, 380, 405, 430].flatMap((z): Array<[number, number, number]> => [
+      [-16.5, z, 0], [16.5, z, Math.PI],
     ]),
-    [105, -35, Math.PI / 2], [105, -75, Math.PI / 2], [105, -115, Math.PI / 2],
-    [-15, 455, 0], [15, 455, Math.PI], [-15, 480, 0], [15, 480, Math.PI],
+    [105, -35, Math.PI / 2], [95, -75, Math.PI / 2], [105, -115, Math.PI / 2],
+    [-16.5, 444, 0], [16.5, 444, Math.PI], [-16.5, 480, 0], [16.5, 480, Math.PI],
   ];
   for (const [x, z, yaw] of positions) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 6.4, 9), poleMat);

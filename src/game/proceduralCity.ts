@@ -278,6 +278,7 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   // Western Freight Connector and Eastbank approach. Their sampled segments are real
   // road-network surfaces and are visible to the procedural road occupancy tests.
   addBezierRamp([[-8, 45], [-28, 45], [-62, 82], [-96, 45]], 5.8, 'west_trumpet');
+  add(-8, 45, 8, 45, 5.8, 'arterial', 'ramp');
   addBezierRamp([[8, 45], [28, 45], [62, 82], [88, 45]], 5.8, 'east_trumpet');
 
   // 2. SEEDED RANDOM CITY STREETS, DIAGONAL BOULEVARDS & NEIGHBOURHOOD GRIDS (ALL SNAPPED TO INTERSECTIONS)
@@ -456,7 +457,7 @@ export function generateProceduralBuildings(
     budget: number; // max buildings for this zone so no district is starved by a global cap
   }> = [
     // Inner-city infill pockets (Old Town, Capital flanks, Eastbank backblocks)
-    { name: 'innerInfill', minX: -95, maxX: 195, minZ: 50, maxZ: 412, stepX: 20, stepZ: 20, archetypeWeights: [0.25, 0.45, 0.05, 0.25], budget: 125 },
+    { name: 'innerInfill', minX: -95, maxX: 195, minZ: 50, maxZ: 412, stepX: 12, stepZ: 12, archetypeWeights: [0.25, 0.45, 0.05, 0.25], budget: 125 },
     // West Metropolis Downtown & Financial Row
     { name: 'westMetro', minX: -570, maxX: -140, minZ: 25, maxZ: 485, stepX: 22, stepZ: 22, archetypeWeights: [0.24, 0.44, 0.14, 0.18], budget: 95 },
     // West Industrial & Highlands Foothills
@@ -464,7 +465,7 @@ export function generateProceduralBuildings(
     // Southgate Expanded Urban Grid
     { name: 'southUrban', minX: -505, maxX: 505, minZ: 440, maxZ: 745, stepX: 22, stepZ: 22, archetypeWeights: [0.12, 0.36, 0.1, 0.42], budget: 100 },
     // East Capital High-Rise & Waterfront Commercial Quarter (south of Lake Malawi)
-    { name: 'eastCapital', minX: 130, maxX: 505, minZ: 268, maxZ: 435, stepX: 14, stepZ: 14, archetypeWeights: [0.36, 0.43, 0.03, 0.18], budget: 75 },
+    { name: 'eastCapital', minX: 130, maxX: 540, minZ: 225, maxZ: 445, stepX: 8, stepZ: 8, archetypeWeights: [0.36, 0.43, 0.03, 0.18], budget: 75 },
     // Northern Gateway & Chisamba Outer Town (safely outside runway corridor)
     { name: 'northTown', minX: -275, maxX: 200, minZ: -820, maxZ: -110, stepX: 24, stepZ: 24, archetypeWeights: [0.08, 0.3, 0.38, 0.24], budget: 65 },
   ];

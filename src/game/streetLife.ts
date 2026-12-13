@@ -61,15 +61,23 @@ export function addLilongweStreetLife(parent: THREE.Group, buildings: Procedural
     if (usable.length < 2) continue;
 
     // A bench and a planter are placed on alternating frontage bays, leaving the shop entrances clear.
+    const isClear = (pt: { x: number; z: number }) =>
+      isOutsideAirfieldsAndLake(pt.x, pt.z, 2.2) &&
+      getRoadSurfaceAt(pt.x, pt.z) !== 'tarmac' &&
+      !isOnProceduralRoad(pt.x, pt.z, 1.8);
+
     const benchSlot = usable[(seed >>> 3) % usable.length];
     const bench = world(benchSlot.localX, frontage + 0.35);
-    const by = groundHeightAt(bench.x, bench.z);
-    matrices(benches, bench.x, by + 0.62, bench.z, 2.0, 0.13, 0.48, building.rotY);
-    matrices(benchBacks, bench.x, by + 1.02, bench.z + Math.cos(building.rotY) * 0.2, 2.0, 0.66, 0.12, building.rotY);
+    if (isClear(bench)) {
+      const by = groundHeightAt(bench.x, bench.z);
+      matrices(benches, bench.x, by + 0.62, bench.z, 2.0, 0.13, 0.48, building.rotY);
+      matrices(benchBacks, bench.x, by + 1.02, bench.z + Math.cos(building.rotY) * 0.2, 2.0, 0.66, 0.12, building.rotY);
+    }
 
     for (let i = 0; i < usable.length; i++) {
       const slot = usable[i];
       const p = world(slot.localX, frontage + 0.55);
+      if (!isClear(p)) continue;
       const y = groundHeightAt(p.x, p.z);
       if ((i + seed) % 3 === 0) {
         matrices(planters, p.x, y + 0.28, p.z, 1.35, 0.56, 0.72, building.rotY);

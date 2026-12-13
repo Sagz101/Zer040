@@ -381,7 +381,7 @@ export const LANDMARKS = {
     { id: 'hillsGarage', label: 'Blantyre Industrial Garage', x: -106, z: -45 },
   ],
   fuelStops: [
-    { id: 'm1Fuel', label: 'M1 Fuel Stop', x: 18, z: 95 },
+    { id: 'm1Fuel', label: 'M1 Fuel Stop', x: 36, z: 95 },
     { id: 'shoreFuel', label: 'Lakeshore Fuel Stop', x: 102, z: -155 },
   ],
   markets: [
@@ -389,8 +389,8 @@ export const LANDMARKS = {
     { id: 'shoreMarket', label: 'Waterfront Market', x: 112, z: -70 },
   ],
   busStops: [
-    { id: 'capitalBus', label: 'Capital Minibus Stop', x: -15, z: 298 },
-    { id: 'hillsBus', label: 'Hillside Bus Stop', x: -94, z: 58 },
+    { id: 'capitalBus', label: 'Capital Minibus Stop', x: -17.2, z: 298 },
+    { id: 'hillsBus', label: 'Hillside Bus Stop', x: -107, z: 58 },
   ],
   fishingVillage: { x: 118, z: 42 },
 
