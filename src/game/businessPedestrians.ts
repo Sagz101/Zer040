@@ -170,8 +170,13 @@ export function isSafeSidewalkPoint(
     absX <= 13.4 &&
     Math.abs(z - LANDMARKS.townCrossroadsZ) > 9.5 &&
     Math.abs(z - LANDMARKS.roundaboutCenter.z) > 21.5;
+  // Explicit walkable surface authored as the Eastbank promenade geometry.
+  const onEastbankPromenade =
+    allowCoreMarketPavement &&
+    x >= 94.2 && x <= 157.8 &&
+    z >= -101.3 && z <= -94.7;
 
-  if (!onOldTownPavement) {
+  if (!onOldTownPavement && !onEastbankPromenade) {
     if (getRoadSurfaceAt(x, z) !== 'gravel') return false;
     if (isOnProceduralRoad(x, z, 1.35)) return false;
   }
@@ -531,17 +536,21 @@ export function buildBusinessSidewalkZones(
     id: 'eb_waterfront_market',
     districtId: 'eastbank',
     kind: 'marketPromenade',
+    allowMarketPavement: true,
+    // The path follows the actual built promenade south of the market hall,
+    // not the hall's solid footprint as the previous waypoint set did.
     waypoints: [
-      { x: 112, z: -60 },
-      { x: 112, z: -72 },
-      { x: 112, z: -84 },
+      { x: 98, z: -98 },
+      { x: 112, z: -98 },
+      { x: 140, z: -98 },
+      { x: 154, z: -98 },
     ],
-    safeNormalX: 1,
-    safeNormalZ: 0,
+    safeNormalX: 0,
+    safeNormalZ: 1,
     browseStops: [
-      { x: 115, z: -72, faceHeading: -Math.PI / 2, label: 'Waterfront Market Hall' },
+      { x: 126, z: -96.4, faceHeading: 0, label: 'Waterfront Market Hall' },
     ],
-    densityWeight: 1.6,
+    densityWeight: 2.0,
     loop: false,
   });
 

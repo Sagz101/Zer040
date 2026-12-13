@@ -1021,14 +1021,15 @@ export function createLegacyPlayerCar(
 
   const wheels: THREE.Mesh[] = [];
   const frontSteerPivots: THREE.Group[] = [];
+  const legacyWheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.28, 12);
+  legacyWheelGeo.rotateZ(Math.PI / 2);
   for (const [wx, wy, wz, isFront] of [
     [-0.98, 0.42, -1.35, true],
     [0.98, 0.42, -1.35, true],
     [-0.98, 0.42, 1.35, false],
     [0.98, 0.42, 1.35, false],
   ] as Array<[number, number, number, boolean]>) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 12), trimMat);
-    w.rotation.z = Math.PI / 2;
+    const w = new THREE.Mesh(legacyWheelGeo, trimMat);
     wheels.push(w);
     if (isFront) {
       const p = new THREE.Group();
@@ -1573,14 +1574,15 @@ export function createLegacyPoliceCar(textures: ProceduralTextureSet): PoliceCar
   root.add(seatMount, steeringWheel, driverDoorPivot);
 
   const wheels: THREE.Mesh[] = [];
+  const legacyPoliceWheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 12);
+  legacyPoliceWheelGeo.rotateZ(Math.PI / 2);
   for (const [wx, wy, wz] of [
     [-1.02, 0.48, -1.55],
     [1.02, 0.48, -1.55],
     [-1.02, 0.48, 1.52],
     [1.02, 0.48, 1.52],
   ]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.32, 12), blackMat);
-    w.rotation.z = Math.PI / 2;
+    const w = new THREE.Mesh(legacyPoliceWheelGeo, blackMat);
     w.position.set(wx, wy, wz);
     wheels.push(w);
     root.add(w);
@@ -2242,14 +2244,15 @@ export function createLegacyDirectorateCar(
   root.add(seatMount, steeringWheel, driverDoorPivot);
 
   const wheels: THREE.Mesh[] = [];
+  const legacyDirWheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.25, 12);
+  legacyDirWheelGeo.rotateZ(Math.PI / 2);
   for (const [wx, wy, wz] of [
     [-0.96, 0.38, -1.42],
     [0.96, 0.38, -1.42],
     [-0.96, 0.38, 1.42],
     [0.96, 0.38, 1.42],
   ]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 12), glassMat);
-    w.rotation.z = Math.PI / 2;
+    const w = new THREE.Mesh(legacyDirWheelGeo, glassMat);
     w.position.set(wx, wy, wz);
     wheels.push(w);
     root.add(w);

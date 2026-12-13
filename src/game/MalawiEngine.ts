@@ -136,6 +136,7 @@ import {
   rebalanceBusinessPedestrians,
   stepBusinessPedestrians,
 } from './businessPedestrians';
+import { stepSignalisedCrossing } from './pedestrianCrossing';
 import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
@@ -487,6 +488,8 @@ interface PedestrianActor {
   baseZ: number;
   phase: number;
   crosswalk: boolean;
+  crossingSideX?: number;
+  crossedThisSignalPhase?: boolean;
   stepAsideTimer: number;
   active: boolean;
   poolIndex?: number;
@@ -2724,7 +2727,9 @@ export class MalawiEngine {
     for (const p of policeStarts) {
       const rig = createPoliceCar(this.textures);
       const px = this.resolvePatrolRouteX(p.route, p.z) + (p.dir === -1 ? -3.5 : 3.5);
+      const polHeading = p.dir === -1 ? 0 : Math.PI;
       rig.root.position.set(px, groundHeightAt(px, p.z), p.z);
+      rig.root.rotation.y = polHeading;
       this.scene.add(rig.root);
       this.policeActors.push({
         rig,
@@ -2732,8 +2737,8 @@ export class MalawiEngine {
         z: p.z,
         prevX: px,
         prevZ: p.z,
-        heading: p.dir === -1 ? 0 : Math.PI,
-        prevHeading: p.dir === -1 ? 0 : Math.PI,
+        heading: polHeading,
+        prevHeading: polHeading,
         speed: 13.0,
         curSpeed: 13.0,
         stunTimer: 0,
@@ -2781,9 +2786,10 @@ export class MalawiEngine {
       const dir: 1 | -1 = idx % 2 === 1 ? -1 : 1;
       const centerX = this.resolvePatrolRouteX(cfg.route, midZ);
       const dx = centerX + (dir === -1 ? -3.5 : 3.5);
-      rig.root.position.set(dx, groundHeightAt(dx, midZ), midZ);
-      this.scene.add(rig.root);
       const dirHeading = dir === -1 ? 0 : Math.PI;
+      rig.root.position.set(dx, groundHeightAt(dx, midZ), midZ);
+      rig.root.rotation.y = dirHeading;
+      this.scene.add(rig.root);
       this.directorateActors.push({
         rig,
         x: dx,
@@ -3155,6 +3161,8 @@ export class MalawiEngine {
         baseZ: pz,
         phase: idx * 1.3,
         crosswalk: true,
+        crossingSideX: px,
+        crossedThisSignalPhase: false,
         stepAsideTimer: 0,
         active: true,
         headLookYaw: 0,
@@ -15100,8 +15108,18 @@ export class MalawiEngine {
         }
       } else {
         p.phase += dt * 1.4;
-        if (this.lightState === 'red') p.x = Math.sin(p.phase * 0.7) * 8.5;
-        else p.x = THREE.MathUtils.damp(p.x, p.baseX, 3, dt);
+        const crossing = stepSignalisedCrossing(
+          {
+            x: p.x,
+            sideX: p.crossingSideX ?? p.baseX,
+            crossedThisPhase: p.crossedThisSignalPhase ?? false,
+          },
+          this.lightState,
+          dt,
+        );
+        p.x = crossing.x;
+        p.crossingSideX = crossing.sideX;
+        p.crossedThisSignalPhase = crossing.crossedThisPhase;
         p.reactionKind = cwHasFocus ? 'headTurn' : 'none';
       }
       p.mesh.position.set(p.x, 0, p.z);
