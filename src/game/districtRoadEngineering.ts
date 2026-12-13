@@ -40,11 +40,9 @@ export function addLilongweRoadEngineering(parent: THREE.Group): void {
   group.name = 'lilongwe-multilane-road-engineering';
   const white = new THREE.MeshBasicMaterial({ color: 0xf3f0e5 });
   const amber = new THREE.MeshBasicMaterial({ color: 0xf1c35c });
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x858f92, roughness: 0.86 });
   const steel = new THREE.MeshStandardMaterial({ color: 0x455963, roughness: 0.42, metalness: 0.76 });
   const whiteMarks: Mark[] = [];
   const amberMarks: Mark[] = [];
-  const medianCurbs: Mark[] = [];
   const trussBeams: THREE.Matrix4[] = [];
 
   for (const road of CROSS_CONNECTORS) {
@@ -65,9 +63,6 @@ export function addLilongweRoadEngineering(parent: THREE.Group): void {
     }
     for (const edge of [-1, 1]) {
       whiteMarks.push({ x: (road.minX + road.maxX) / 2, y: 0.112, z: road.z + edge * (halfWidth - 0.25), sx: road.maxX - road.minX, sy: 1, sz: 0.16 });
-    }
-    if (laneCount === 4) {
-      medianCurbs.push({ x: (road.minX + road.maxX) / 2, y: 0.17, z: road.z, sx: road.maxX - road.minX - 8, sy: 0.22, sz: 0.5 });
     }
   }
 
@@ -118,7 +113,6 @@ export function addLilongweRoadEngineering(parent: THREE.Group): void {
   group.add(truss);
   addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), white, whiteMarks);
   addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), amber, amberMarks);
-  addInstances(group, new THREE.BoxGeometry(1, 1, 1), concrete, medianCurbs);
   parent.add(group);
 }
 
