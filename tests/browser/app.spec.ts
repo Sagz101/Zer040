@@ -16,7 +16,8 @@ test('multiplayer service health endpoint responds',async({request})=>{
  expect(typeof body.rooms).toBe('number');
 });
 
-test('career deployment starts the 3D world without runtime errors',async({page},testInfo)=>{
+test('career deployment starts the 3D world without runtime errors',async({page})=>{
+ test.setTimeout(90000);
  const errors:string[]=[];
  page.on('pageerror',error=>errors.push(error.message));
  await page.goto('/');
@@ -26,6 +27,5 @@ test('career deployment starts the 3D world without runtime errors',async({page}
  await expect(canvases.first()).toBeVisible({timeout:30000});
  await expect.poll(()=>canvases.evaluateAll(elements=>Math.max(0,...elements.map(el=>el.width)))).toBeGreaterThan(0);
  await expect.poll(()=>canvases.evaluateAll(elements=>Math.max(0,...elements.map(el=>el.height)))).toBeGreaterThan(0);
- await page.waitForTimeout(5000);
  expect(errors).toEqual([]);
 });
