@@ -13,11 +13,18 @@ for (let zi = 0; zi < zones.length; zi++) {
   for (const link of zone.connections) {
     connectionCount++;
     assert.ok(link.toZoneIndex >= 0 && link.toZoneIndex < zones.length, 'Connector destination zone must exist');
-    assert.ok(link.fromWaypointIndex === 0 || link.fromWaypointIndex === zone.waypoints.length - 1,
-      'Connectors must attach only to sidewalk-strip endpoints');
     const target = zones[link.toZoneIndex];
-    assert.ok(link.toWaypointIndex === 0 || link.toWaypointIndex === target.waypoints.length - 1,
-      'Connector destination must be a sidewalk-strip endpoint');
+    if (!link.crossingJunctionId) {
+      assert.ok(link.fromWaypointIndex === 0 || link.fromWaypointIndex === zone.waypoints.length - 1,
+        'Ordinary connectors must attach only to sidewalk-strip endpoints');
+      assert.ok(link.toWaypointIndex === 0 || link.toWaypointIndex === target.waypoints.length - 1,
+        'Ordinary connector destination must be a sidewalk-strip endpoint');
+    } else {
+      assert.ok(link.fromWaypointIndex > 0 && link.fromWaypointIndex < zone.waypoints.length - 1,
+        'Signalised crosswalks should attach to inserted kerb waypoints within the sidewalk strip');
+      assert.ok(link.toWaypointIndex > 0 && link.toWaypointIndex < target.waypoints.length - 1,
+        'Signalised crosswalk destinations should attach to inserted kerb waypoints');
+    }
     const a = zone.waypoints[link.fromWaypointIndex];
     const b = target.waypoints[link.toWaypointIndex];
     assert.ok(Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - link.distance) < 0.01,
