@@ -1,0 +1,255 @@
+import {
+  CITY_SIGNAL_JUNCTIONS,
+  CityDistrictId,
+  DISTRICT_TRAFFIC_PROFILES,
+  TrafficTimePeriod,
+} from './cityNetwork';
+import { DISTRICT_GRAPH_EDGES, DISTRICT_GRAPH_NODES, DistrictEdge, DistrictNode, nearestDistrictNode } from './districtRoadGraph';
+
+export type CityTrafficApproach = 'northSouth' | 'eastWest';
+export type CitySignalAspect = 'green' | 'amber' | 'red';
+
+export interface CityTrafficRoute {
+  origin: string;
+  destination: string;
+  nodeIds: string[];
+  distance: number;
+  estimatedSeconds: number;
+  revision: number;
+}
+
+export interface CityTrafficBody {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+}
+
+interface RuntimeEdge extends DistrictEdge {
+  key: string;
+  distance: number;
+}
+
+const SIGNAL_CYCLE_SECONDS = 32;
+const SIGNAL_GREEN_SECONDS = 13;
+const SIGNAL_AMBER_SECONDS = 2;
+const SIGNAL_ALL_RED_SECONDS = 2;
+const ROUNDABOUT = { x: 0, z: 260, innerRadius: 9.5, outerRadius: 20.5, approachRadius: 29 };
+
+const edgeKey = (a: string, b: string): string => a < b ? `${a}|${b}` : `${b}|${a}`;
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+
+/**
+ * City-scale traffic control shared by ambient traffic and emergency fleets.
+ * Routes use the existing Lilongwe road graph; edge cost is travel time rather
+ * than geometric distance, so congestion and closures can change route choice.
+ */
+export class CityTrafficControl {
+  private readonly nodes = new Map<string, DistrictNode>(DISTRICT_GRAPH_NODES.map((n) => [n.id, n]));
+  private readonly edges: RuntimeEdge[] = DISTRICT_GRAPH_EDGES.map((edge) => {
+    const a = this.nodes.get(edge.from)!;
+    const b = this.nodes.get(edge.to)!;
+    return { ...edge, key: edgeKey(edge.from, edge.to), distance: Math.hypot(b.x - a.x, b.z - a.z) * (edge.weightScale ?? 1) };
+  });
+  private readonly congestion = new Map<string, number>();
+  private readonly blockedUntil = new Map<string, number>();
+  private readonly emergencyRequests = new Map<string, { approach: CityTrafficApproach; expiresAt: number }>();
+  private routeRevision = 1;
+  private simulationSeconds = 0;
+
+  step(dt: number): void {
+    this.simulationSeconds += clamp(dt, 0, 0.25);
+    for (const [key, expiry] of this.blockedUntil) {
+      if (expiry <= this.simulationSeconds) {
+        this.blockedUntil.delete(key);
+        this.routeRevision++;
+      }
+    }
+    for (const [id, request] of this.emergencyRequests) {
+      if (request.expiresAt <= this.simulationSeconds) this.emergencyRequests.delete(id);
+    }
+  }
+
+  setEdgeCongestion(from: string, to: string, level: number): void {
+    const key = edgeKey(from, to);
+    if (this.edges.some((edge) => edge.key === key)) this.congestion.set(key, clamp(level, 0, 1));
+  }
+
+  setRoadClosure(from: string, to: string, durationSeconds = 90): void {
+    const key = edgeKey(from, to);
+    if (!this.edges.some((edge) => edge.key === key)) return;
+    this.blockedUntil.set(key, this.simulationSeconds + Math.max(1, durationSeconds));
+    this.routeRevision++;
+  }
+
+  /** Close the graph edge nearest a physical roadblock or major obstruction. */
+  setRoadClosureNear(x: number, z: number, radius = 16, durationSeconds = 2): string | null {
+    let best: RuntimeEdge | null = null;
+    let bestDistance = Infinity;
+    for (const edge of this.edges) {
+      const a = this.nodes.get(edge.from)!;
+      const b = this.nodes.get(edge.to)!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lengthSq = dx * dx + dz * dz || 1;
+      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / lengthSq, 0, 1);
+      const distance = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+      if (distance < bestDistance) { bestDistance = distance; best = edge; }
+    }
+    if (!best || bestDistance > radius) return null;
+    this.setRoadClosure(best.from, best.to, durationSeconds);
+    return best.key;
+  }
+
+  isEdgeBlocked(from: string, to: string): boolean {
+    return (this.blockedUntil.get(edgeKey(from, to)) ?? 0) > this.simulationSeconds;
+  }
+
+  planRoute(originId: string, destinationId: string, emergency = false): CityTrafficRoute | null {
+    if (!this.nodes.has(originId) || !this.nodes.has(destinationId)) return null;
+    if (originId === destinationId) return { origin: originId, destination: destinationId, nodeIds: [originId], distance: 0, estimatedSeconds: 0, revision: this.routeRevision };
+
+    const costs = new Map<string, number>();
+    const distances = new Map<string, number>();
+    const previous = new Map<string, string>();
+    const pending = new Set(this.nodes.keys());
+    for (const id of pending) { costs.set(id, Infinity); distances.set(id, 0); }
+    costs.set(originId, 0);
+
+    while (pending.size) {
+      let current: string | null = null;
+      let currentCost = Infinity;
+      for (const id of pending) {
+        const cost = costs.get(id)!;
+        if (cost < currentCost) { current = id; currentCost = cost; }
+      }
+      if (!current || !Number.isFinite(currentCost)) break;
+      if (current === destinationId) break;
+      pending.delete(current);
+
+      for (const edge of this.edges) {
+        const next = edge.from === current ? edge.to : edge.to === current ? edge.from : null;
+        if (!next || !pending.has(next) || this.isEdgeBlocked(edge.from, edge.to)) continue;
+        const congestion = this.congestion.get(edge.key) ?? 0;
+        const trafficPenalty = emergency ? 1 + congestion * 0.25 : 1 + congestion * 2.8;
+        const speedMps = emergency ? 13.5 : 9.5;
+        const edgeSeconds = (edge.distance / speedMps) * trafficPenalty;
+        const candidate = currentCost + edgeSeconds;
+        if (candidate < costs.get(next)!) {
+          costs.set(next, candidate);
+          distances.set(next, distances.get(current)! + edge.distance);
+          previous.set(next, current);
+        }
+      }
+    }
+
+    if (!previous.has(destinationId)) return null;
+    const nodeIds = [destinationId];
+    let cursor = destinationId;
+    while (cursor !== originId) {
+      const parent = previous.get(cursor);
+      if (!parent) return null;
+      nodeIds.unshift(parent);
+      cursor = parent;
+    }
+    return {
+      origin: originId,
+      destination: destinationId,
+      nodeIds,
+      distance: distances.get(destinationId) ?? 0,
+      estimatedSeconds: costs.get(destinationId) ?? 0,
+      revision: this.routeRevision,
+    };
+  }
+
+  chooseDestination(originId: string, district: CityDistrictId, period: TrafficTimePeriod, seed: number): string {
+    const profile = DISTRICT_TRAFFIC_PROFILES[district];
+    const candidates = DISTRICT_GRAPH_NODES.filter((node) => node.id !== originId);
+    const weights = candidates.map((node) => {
+      const hintWeight = node.routeHint === 'market'
+        ? (district === 'oldTown' || period === 'morningRush' ? 1.65 : 1.05)
+        : node.routeHint === 'service'
+          ? (district === 'westRail' || period === 'nightQuiet' ? 1.45 : 0.9)
+          : (district === 'capitalCentre' || period === 'eveningRush' ? 1.55 : 1.0);
+      const activity = profile.densityTier === 'rushHour' ? 1.15 : profile.densityTier === 'minimal' ? 0.7 : 1;
+      return hintWeight * activity;
+    });
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    let cursor = ((Math.abs(seed * 0.61803398875) % 1) * total);
+    for (let i = 0; i < candidates.length; i++) {
+      cursor -= weights[i];
+      if (cursor <= 0) return candidates[i].id;
+    }
+    return candidates[candidates.length - 1]?.id ?? originId;
+  }
+
+  planFromPosition(x: number, z: number, district: CityDistrictId, period: TrafficTimePeriod, seed: number, emergency = false): CityTrafficRoute | null {
+    const origin = nearestDistrictNode(x, z);
+    const destination = this.chooseDestination(origin.id, district, period, seed);
+    return this.planRoute(origin.id, destination, emergency) ?? this.planRoute(origin.id, 'oldTownCross', emergency);
+  }
+
+  requestEmergencyPriority(junctionId: string, approach: CityTrafficApproach, durationSeconds = 12): void {
+    if (!CITY_SIGNAL_JUNCTIONS.some((junction) => junction.id === junctionId)) return;
+    this.emergencyRequests.set(junctionId, { approach, expiresAt: this.simulationSeconds + Math.max(2, durationSeconds) });
+  }
+
+  getSignalAspect(junctionId: string, approach: CityTrafficApproach, phaseOffsetSec = 0): CitySignalAspect {
+    const request = this.emergencyRequests.get(junctionId);
+    if (request && request.expiresAt > this.simulationSeconds) {
+      return request.approach === approach ? 'green' : 'red';
+    }
+    const phase = ((this.simulationSeconds + phaseOffsetSec) % SIGNAL_CYCLE_SECONDS + SIGNAL_CYCLE_SECONDS) % SIGNAL_CYCLE_SECONDS;
+    const mainGreenEnd = SIGNAL_GREEN_SECONDS;
+    const mainAmberEnd = mainGreenEnd + SIGNAL_AMBER_SECONDS;
+    const crossGreenStart = mainAmberEnd + SIGNAL_ALL_RED_SECONDS;
+    const crossGreenEnd = crossGreenStart + SIGNAL_GREEN_SECONDS;
+    const crossAmberEnd = crossGreenEnd + SIGNAL_AMBER_SECONDS;
+    if (approach === 'northSouth') {
+      if (phase < mainGreenEnd) return 'green';
+      if (phase < mainAmberEnd) return 'amber';
+      return 'red';
+    }
+    if (phase >= crossGreenStart && phase < crossGreenEnd) return 'green';
+    if (phase >= crossGreenEnd && phase < crossAmberEnd) return 'amber';
+    return 'red';
+  }
+
+  shouldYieldAtRoundabout(x: number, z: number, heading: number, vehicles: readonly CityTrafficBody[], selfIndex = -1): boolean {
+    const dx = x - ROUNDABOUT.x;
+    const dz = z - ROUNDABOUT.z;
+    const radius = Math.hypot(dx, dz);
+    if (radius < ROUNDABOUT.innerRadius || radius > ROUNDABOUT.approachRadius) return false;
+    // In Malawi's left-hand traffic environment, circulating traffic already
+    // on the roundabout has priority over entering traffic.
+    for (let i = 0; i < vehicles.length; i++) {
+      if (i === selfIndex) continue;
+      const vehicle = vehicles[i];
+      const ox = vehicle.x - ROUNDABOUT.x;
+      const oz = vehicle.z - ROUNDABOUT.z;
+      const otherRadius = Math.hypot(ox, oz);
+      if (otherRadius < ROUNDABOUT.innerRadius || otherRadius > ROUNDABOUT.outerRadius || vehicle.speed < 1.2) continue;
+      const tangentX = oz / Math.max(0.01, otherRadius);
+      const tangentZ = -ox / Math.max(0.01, otherRadius);
+      const forwardX = -Math.sin(vehicle.heading);
+      const forwardZ = -Math.cos(vehicle.heading);
+      if (forwardX * tangentX + forwardZ * tangentZ > 0.18) return true;
+    }
+    return false;
+  }
+
+  getDistrictDemandMultiplier(district: CityDistrictId, period: TrafficTimePeriod): number {
+    const profile = DISTRICT_TRAFFIC_PROFILES[district];
+    const tier = profile.densityTier;
+    const activity = tier === 'rushHour' ? 1.22 : tier === 'busy' ? 1.12 : tier === 'sparse' ? 0.72 : tier === 'minimal' ? 0.42 : 0.88;
+    const periodFactor = period === 'morningRush' || period === 'eveningRush' ? 1.2 : period === 'nightQuiet' ? profile.nightFactor : 1;
+    return Number(clamp(activity * periodFactor, 0.25, 1.55).toFixed(3));
+  }
+
+  getRouteNextNode(route: CityTrafficRoute, currentNodeId: string): DistrictNode | null {
+    const index = route.nodeIds.indexOf(currentNodeId);
+    return index >= 0 && index + 1 < route.nodeIds.length ? this.nodes.get(route.nodeIds[index + 1]) ?? null : null;
+  }
+
+  getCurrentTimeSeconds(): number { return this.simulationSeconds; }
+}
