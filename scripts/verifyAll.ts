@@ -46,6 +46,35 @@ import { CareerLevelId } from '../src/types/game';
 import { isFlipSidesUnlocked } from '../src/game/roleProgression';
 import { createPoliceOperation, completePoliceOperation, evaluatePoliceOperation, POLICE_OPERATIONS, stepPoliceOperation } from '../src/game/policeCareerOperations';
 import { shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from '../src/game/landingGuidance';
+import { testVehicleObbOverlap } from '../src/game/trafficSimulation';
+
+function testMultiLevelVehicleCollision(): void {
+  const groundVehicle = {
+    id: 'ground-car', kind: 'sedan' as const, x: 0, z: 0,
+    heading: 0, speed: 12, elevation: 0.9, halfHeight: 0.9,
+  };
+  const flyoverVehicle = {
+    id: 'flyover-car', kind: 'sedan' as const, x: 0, z: 0,
+    heading: 0, speed: 12, elevation: 6.2, halfHeight: 0.9,
+  };
+  assert.equal(
+    testVehicleObbOverlap(groundVehicle, flyoverVehicle).collided,
+    false,
+    'Vehicles at the same XZ position on separated bridge decks must not collide',
+  );
+  const sameDeck = { ...flyoverVehicle, id: 'flyover-car-2', elevation: 6.2 };
+  assert.equal(
+    testVehicleObbOverlap(flyoverVehicle, sameDeck).collided,
+    true,
+    'Vehicles occupying the same elevated deck must retain normal OBB collision',
+  );
+  const closeVertical = { ...flyoverVehicle, id: 'close-deck', elevation: 2.4 };
+  assert.equal(
+    testVehicleObbOverlap(groundVehicle, closeVertical).collided,
+    true,
+    'Overlapping vertical collision volumes must still collide',
+  );
+}
 
 function testLandingGuidance(): void {
   assert.equal(shouldGoAroundFixedWing({
@@ -499,6 +528,7 @@ function testWorldHazardsAndChallenges(): void {
   assert.equal(LANDING_SITES.lakeside.responseTimerSec, 42);
 }
 
+testMultiLevelVehicleCollision();
 testPoliceCareerOperations();
 testLandingGuidance();
 testLawEnforcementRoleUnlock();
