@@ -137,7 +137,6 @@ import {
   stepBusinessPedestrians,
 } from './businessPedestrians';
 import { buildSignalisedCrosswalkSpawns, stepSignalisedCrossing } from './pedestrianCrossing';
-import { CITY_SIGNAL_JUNCTIONS } from './cityNetwork';
 import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
