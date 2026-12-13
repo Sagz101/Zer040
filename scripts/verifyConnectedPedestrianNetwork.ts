@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildBusinessSidewalkZones, choosePedestrianDestinationConnection, choosePedestrianJourneyConnection, isPedestrianCrossingPermitted } from '../src/game/businessPedestrians';
+import { buildBusinessSidewalkZones, choosePedestrianDestinationConnection, choosePedestrianJourneyConnection, isPedestrianCrossingPermitted, shouldPedestrianWaitAtCrossing } from '../src/game/businessPedestrians';
 import type { BusinessSidewalkZone } from '../src/game/businessPedestrians';
 
 // Build the real authored sidewalk network with no optional procedural blockers.
@@ -54,6 +54,12 @@ assert.equal(isPedestrianCrossingPermitted('red'), true, 'Pedestrians may enter 
 assert.equal(isPedestrianCrossingPermitted('amber'), false, 'Amber must not release pedestrians into traffic');
 assert.equal(isPedestrianCrossingPermitted('green'), false, 'Pedestrians must wait while conflicting traffic has green');
 assert.equal(isPedestrianCrossingPermitted(undefined), false, 'Missing signal state must fail safe');
+assert.equal(shouldPedestrianWaitAtCrossing('green', false), true, 'Pedestrians must wait before entering on green');
+assert.equal(shouldPedestrianWaitAtCrossing('amber', false), true, 'Pedestrians must wait before entering on amber');
+assert.equal(shouldPedestrianWaitAtCrossing(undefined, false), true, 'Unknown signal state must keep pedestrians at the kerb');
+assert.equal(shouldPedestrianWaitAtCrossing('red', false), false, 'Red permits a pedestrian to begin crossing');
+assert.equal(shouldPedestrianWaitAtCrossing('green', true), false, 'A pedestrian already in the road must finish crossing after the signal changes');
+assert.equal(shouldPedestrianWaitAtCrossing('amber', true), false, 'An in-progress crossing must not stop mid-carriageway on amber');
 
 const north = byId.get('ot_west_north');
 const south = byId.get('ot_west_south');
