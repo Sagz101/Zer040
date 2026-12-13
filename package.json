@@ -11,9 +11,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyCityTrafficControl.ts",
+    "test": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyCityTrafficControl.ts && tsx scripts/verifyTrafficWaypointNavigation.ts",
     "test:phase4-5": "tsx scripts/testPhase4And5.ts",
-    "test:all": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyLilongwe2063.ts && tsx scripts/verifyUiRedesign.ts && tsx scripts/testPhase4And5.ts"
+    "test:all": "tsx scripts/verifyAll.ts && tsx scripts/verifyDeterminism.ts && tsx scripts/verifyLilongwe2063.ts && tsx scripts/verifyUiRedesign.ts && tsx scripts/testPhase4And5.ts && tsx scripts/verifyTrafficWaypointNavigation.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
