@@ -695,6 +695,7 @@ export function buildLilongwe2063City(
         maxX: hx + hw / 2,
         minZ: hz - hd / 2,
         maxZ: hz + hd / 2,
+        maxY: hh + 2.2,
         label: 'southgate-house',
       });
     }
@@ -723,7 +724,7 @@ export function buildLilongwe2063City(
     const crossHoriz = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.18), warmAmberGlowMat);
     crossHoriz.position.set(52, 17.35, 394.6);
     sg.add(nave, churchRoof, steepleTower, spireRoof, crossVert, crossHoriz);
-    staticColliders.push({ minX: 46.5, maxX: 57.5, minZ: 392.8, maxZ: 409.5, label: 'oldtown-church' });
+    staticColliders.push({ minX: 46.5, maxX: 57.5, minZ: 392.8, maxZ: 409.5, maxY: 18.5, label: 'oldtown-church' });
 
     // Area 2 Mosque with Emerald Dome & Twin Minarets (-41, 326) cleanly east of the West Service tarmac road
     const mosqueDomeMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.35, metalness: 0.25 });
@@ -741,14 +742,14 @@ export function buildLilongwe2063City(
     const minaretCapR = minaretCapL.clone();
     minaretCapR.position.set(-35.4, 14.5, 331.4);
     sg.add(prayerHall, dome, minaretL, minaretCapL, minaretR, minaretCapR);
-    staticColliders.push({ minX: -47.2, maxX: -34.5, minZ: 319.6, maxZ: 332.4, label: 'area2-mosque' });
+    staticColliders.push({ minX: -47.2, maxX: -34.5, minZ: 319.6, maxZ: 332.4, maxY: 16.0, label: 'area2-mosque' });
 
     // Southgate Community Hub & Bus Shelter at (-24, 408)
     const hub = new THREE.Mesh(new THREE.BoxGeometry(14, 5.2, 9), communityHubMat);
     hub.position.set(-28, 2.6, 406);
     hub.castShadow = true;
     sg.add(hub);
-    staticColliders.push({ minX: -35, maxX: -21, minZ: 401.5, maxZ: 410.5, label: 'southgate-hub' });
+    staticColliders.push({ minX: -35, maxX: -21, minZ: 401.5, maxZ: 410.5, maxY: 5.2, label: 'southgate-hub' });
   }
 
   // C. CAPITAL CENTRE: 58m Civic Tower, Shuttle Bays & Mid-Rise Glass Offices
@@ -795,6 +796,7 @@ export function buildLilongwe2063City(
       maxX: towerX + 10.2,
       minZ: towerZ - 10.2,
       maxZ: towerZ + 10.2,
+      maxY: 64,
       label: 'civic-tower',
     });
 
@@ -827,6 +829,7 @@ export function buildLilongwe2063City(
         maxX: ox + ow / 2,
         minZ: oz - od / 2,
         maxZ: oz + od / 2,
+        maxY: oh + 0.8,
         label: 'capital-office',
       });
     }
@@ -895,6 +898,7 @@ export function buildLilongwe2063City(
         maxX: kioskX + 1.0,
         minZ: kioskZ - 1.3,
         maxZ: kioskZ + 1.3,
+        maxY: 2.8,
         label: 'courier-terminal-kiosk',
       });
     }
@@ -965,6 +969,7 @@ export function buildLilongwe2063City(
         maxX: ox + 3.1,
         minZ: pz - 0.8,
         maxZ: pz + 0.8,
+        maxY: 6.6,
         label: 'rail-overpass-pier',
       });
     }
@@ -1004,6 +1009,7 @@ export function buildLilongwe2063City(
         maxX: cx + 3.1,
         minZ: cz - 6.1,
         maxZ: cz + 6.1,
+        maxY: 3.2,
         label: 'west-rail-container',
       });
     }
@@ -1042,6 +1048,7 @@ export function buildLilongwe2063City(
         maxX: wx + ww / 2,
         minZ: wz - wd / 2,
         maxZ: wz + wd / 2,
+        maxY: wh + 0.5,
         label: 'west-rail-warehouse',
       });
     }
@@ -1244,6 +1251,7 @@ export function buildLilongwe2063City(
         maxX: ax + aw / 2,
         minZ: az - ad / 2,
         maxZ: az + ad / 2,
+        maxY: ah + 0.8,
         label: 'eastbank-apt',
       });
     });
@@ -1312,6 +1320,7 @@ export function buildLilongwe2063City(
       maxX: wbBooth.position.x + 1.8,
       minZ: 17.8,
       maxZ: 22.2,
+      maxY: 3.2,
       label: 'weighbridge-booth',
     });
 
@@ -1360,6 +1369,7 @@ export function buildLilongwe2063City(
         maxX: gxB + gw / 2,
         minZ: gzB - gd / 2,
         maxZ: gzB + gd / 2,
+        maxY: gh + 0.5,
         label: 'northern-gateway-building',
       });
     }
