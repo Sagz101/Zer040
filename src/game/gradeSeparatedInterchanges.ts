@@ -22,7 +22,7 @@ function makeRoadRibbon(curve: THREE.Curve<THREE.Vector3>, width: number, segmen
     uvs.push(0, t * 18, 1, t * 18);
     if (i < segments) {
       const b = i * 2;
-      indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -114,7 +114,7 @@ export function addLilongweGradeSeparatedInterchanges(
 ): void {
   const group = new THREE.Group();
   group.name = 'lilongwe-grade-separated-interchanges';
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0x707b82, roughness: 0.86 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x707b82, roughness: 0.86, side: THREE.DoubleSide });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x354650, roughness: 0.42, metalness: 0.74 });
   const pierMat = new THREE.MeshStandardMaterial({ color: 0x9aa3a5, roughness: 0.9 });
   const markingMat = new THREE.MeshBasicMaterial({ color: 0xf5f2e8 });
