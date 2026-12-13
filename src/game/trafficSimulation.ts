@@ -274,6 +274,9 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
   } = input;
 
   const selfSpec = VEHICLE_BOX_SPECS[selfKind];
+  const selfBody = selfIndex >= 0 ? vehicles[selfIndex] : undefined;
+  const selfElevation = selfBody?.elevation ?? 0;
+  const selfHalfHeight = selfBody?.halfHeight ?? 0.9;
   const lookAheadDist = selfKind === 'truck' || selfKind === 'shuttle' ? 38 : 32;
   const isXAxis = axis === 'x';
 
@@ -306,6 +309,8 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
       if (i === selfIndex) continue;
       const other = vehicles[i];
       const oSpec = VEHICLE_BOX_SPECS[other.kind];
+      const verticalGap = Math.abs((other.elevation ?? 0) - selfElevation);
+      if (verticalGap >= selfHalfHeight + (other.halfHeight ?? 0.9)) continue;
       const lateral = Math.abs((isXAxis ? other.z : other.x) - candLatCoord);
       const safeLat = selfSpec.halfW + oSpec.halfW + 0.55;
       if (lateral > safeLat) continue;
