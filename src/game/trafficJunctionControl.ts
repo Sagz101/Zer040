@@ -22,11 +22,13 @@ const NODES = new Map(DISTRICT_GRAPH_NODES.map((node) => [node.id, node]));
 const clamp = (v:number,min:number,max:number) => Math.max(min,Math.min(max,v));
 
 function turnMovement(ax:number,az:number,bx:number,bz:number): JunctionMovement {
-  const cross = ax * bz - az * bx;
-  const dot = ax * bx + az * bz;
-  if (dot < -0.55) return 'through';
-  // With map Z increasing southwards, positive cross is a left turn in the
-  // rendered coordinate frame. The threshold avoids classifying gentle bends.
+  const aLength = Math.hypot(ax, az) || 1;
+  const bLength = Math.hypot(bx, bz) || 1;
+  const cross = (ax * bz - az * bx) / (aLength * bLength);
+  const dot = (ax * bx + az * bz) / (aLength * bLength);
+  if (dot < -0.72) return 'through';
+  // World Z increases southwards: positive cross is a right turn.
+  // Normalising avoids treating short urban links as near-180-degree turns.
   if (cross > 0.18) return 'right';
   if (cross < -0.18) return 'left';
   return 'through';
