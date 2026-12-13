@@ -10463,7 +10463,7 @@ export class MalawiEngine {
         nextX,
         nextZ,
         pColSpec.sweptRadius,
-        getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ),
+        (getGradeSeparatedRoadSample(nextX, nextZ)?.elevation ?? groundHeightAt(nextX, nextZ)) + 0.9,
       );
       if (resolved.hit) {
         const impactSpeedKmh = Math.abs(this.playerSpeed) * 3.6;
@@ -14262,7 +14262,7 @@ export class MalawiEngine {
         const flyoverSpec = VEHICLE_BOX_SPECS[t.kind];
         const flyoverRadius = Math.hypot(flyoverSpec.halfW, flyoverSpec.halfL) * 0.84;
         const flyoverStaticHit = this.sweepStaticColliders(
-          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, deckSample?.elevation ?? 0,
+          t.prevX, t.prevZ, t.x, t.z, flyoverRadius, (deckSample?.elevation ?? 0) + 0.9,
         );
         if (flyoverStaticHit.hit) {
           t.x = flyoverStaticHit.x + flyoverStaticHit.nx * 0.06;
@@ -14555,7 +14555,7 @@ export class MalawiEngine {
       const playerPush = resolvePlayerObbPush(this.solidObbScratch, playerBodyIndex);
       if (playerPush.hitCount > 0) {
         const pBody = this.solidObbScratch[playerBodyIndex];
-        const safePos = this.resolveStaticColliders(pBody.x, pBody.z, pColSpec.sweptRadius, this.playerY);
+        const safePos = this.resolveStaticColliders(pBody.x, pBody.z, pColSpec.sweptRadius, this.playerY + 0.9);
         this.playerX = safePos.x;
         this.playerZ = safePos.z;
       }
