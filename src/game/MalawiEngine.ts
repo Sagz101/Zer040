@@ -14425,7 +14425,7 @@ export class MalawiEngine {
         Math.abs(t.z - this.roadblockZ) < 22 &&
         Math.abs(t.x - this.roadblockX) < 15;
 
-      const laneSign = isXAxis ? -t.dir : t.dir;
+      const laneSign: 1 | -1 = isXAxis ? (t.dir === 1 ? -1 : 1) : t.dir;
       const multiLaneCorr =
         tCorridor === 'main' || Boolean(OUTER_CORRIDOR_DEFS[tCorridor]?.multiLane);
       const joeClearFastLane =
