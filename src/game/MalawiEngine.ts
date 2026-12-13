@@ -14466,7 +14466,9 @@ export class MalawiEngine {
         z: t.z,
         dir: t.dir,
         laneOffset: t.laneOffset,
-        targetLaneOffset: t.targetLaneOffset ?? t.laneOffset,
+        targetLaneOffset: junctionMovement && Math.hypot(t.x - junctionMovement.x, t.z - junctionMovement.z) < 52
+          ? junctionMovement.targetLaneOffset
+          : t.targetLaneOffset ?? t.laneOffset,
         desiredCruiseSpeed: desiredCruise,
         currentSpeed: t.curSpeed,
         laneChangeCooldown: t.laneChangeCooldown ?? 0,
