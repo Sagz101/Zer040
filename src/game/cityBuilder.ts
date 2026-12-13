@@ -29,6 +29,7 @@ import { CapitalVendorStats, populateCapitalVendors } from './capitalVendors';
 import { addLilongweRoadVisuals } from './roadVisuals';
 import { addLilongweRoadNetworkDetail } from './roadNetworkDetail';
 import { addDistrictWorldLandmarks } from './districtWorldLandmarks';
+import { addCapitalCivicArchitecture } from './capitalCivicArchitecture';
 import { addLilongweTransitShelters } from './transitArchitecture';
 import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
 import { addProceduralWorldFacadeDetail } from './worldFacadeDetail';
@@ -1494,6 +1495,9 @@ export function buildLilongwe2063City(
 
   // District-coded skyline silhouettes remain visible while nearby architecture streams.
   addLilongweDistrictSkyline(distantLodGroup);
+  // Permanent landmark architecture is built once and participates in static collision.
+  addDistrictWorldLandmarks(infrastructureGroup);
+  addCapitalCivicArchitecture(infrastructureGroup, staticColliders);
 
   // Expanded Metropolis: Procedural Random Roads + Dense Instanced Urban Buildings + Colliders
   const procAvoidPoints: Array<{ x: number; z: number; radius: number }> = [
@@ -1515,6 +1519,9 @@ export function buildLilongwe2063City(
     ...OUTER_VENDOR_SLOTS.map((vs) => ({ x: vs.x, z: vs.z, radius: 6 })),
     { x: 52, z: 402, radius: 14 },
     { x: -56, z: 314, radius: 14 },
+    { x: -44, z: 210, radius: 23 },
+    { x: 34, z: 214, radius: 25 },
+    { x: -5, z: 239, radius: 38 },
   ];
   const procRoads = getActiveProceduralRoads();
   const procBuildings = generateProceduralBuildings(
