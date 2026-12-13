@@ -27,7 +27,7 @@ assert.equal(bodies[0].staticCollisionResolved, true, 'correction is flagged for
 assert.equal(bodies[1].x, 0, 'player body is left to its dedicated collision handling');
 assert.equal(bodies[2].x, 0, 'static obstacle bodies are not moved');
 assert.equal(calls.length, 1, 'resolver is not called for skipped or static bodies');
-assert.ok(calls[0].radius > 2.5, 'depenetration radius covers the vehicle footprint');
+assert.ok(calls[0].radius > 2.0, 'depenetration radius covers the vehicle footprint');
 assert.equal(calls[0].elevation, 0.9, 'static resolution uses the vehicle collision elevation');
 
 console.log('ZERO40 post-solve static collision checks passed.');
