@@ -1615,6 +1615,20 @@ export function upgradePolice990WithGlb(
   const sideX = Math.max(0.92, bounds.bumperHalfW + 0.01);
   const roofY = Math.max(1.5, bounds.maxY - 0.02);
 
+  // Patrol-specific front protection: a tubular grille guard and reinforced bumper.
+  const policeGuardMat = new THREE.MeshStandardMaterial({ color: 0x202a30, roughness: 0.42, metalness: 0.74 });
+  const guardBar = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.72, 0.12, 0.12), policeGuardMat);
+  guardBar.position.set(0, 0.38, bounds.bumperMinZ - 0.16);
+  const guardTop = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.42, 0.1, 0.1), policeGuardMat);
+  guardTop.position.set(0, 0.76, bounds.bumperMinZ - 0.2);
+  const guardL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 0.12), policeGuardMat);
+  guardL.position.set(-sideX * 0.68, 0.57, bounds.bumperMinZ - 0.2);
+  const guardR = guardL.clone();
+  guardR.position.x = sideX * 0.68;
+  const bumperCore = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.92, 0.2, 0.16), policeGuardMat);
+  bumperCore.position.set(0, 0.24, bounds.bumperMinZ - 0.12);
+  wrapper.add(guardBar, guardTop, guardL, guardR, bumperCore);
+
   // Flush Malawi Police 990 livery panels, roof crest, rear plate, and active blue beacons
   const sideMat = new THREE.MeshStandardMaterial({ map: textures.policeSideLivery, roughness: 0.32 });
   const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.44), sideMat);
@@ -1707,6 +1721,26 @@ export function upgradeDirectorate040WithGlb(
   const bounds = wrapper.userData.bounds as NormalizedBounds;
   const sideX = Math.max(0.95, bounds.bumperHalfW + 0.015);
   const roofY = Math.max(1.88, bounds.maxY - 0.02);
+
+  // Directorate 040 off-road equipment: roof rack, raised side steps and snorkel.
+  const offroadSteel = new THREE.MeshStandardMaterial({ color: 0x26343b, roughness: 0.46, metalness: 0.68 });
+  const rackRailL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 2.35), offroadSteel);
+  rackRailL.position.set(-sideX * 0.56, roofY + 0.09, 0.02);
+  const rackRailR = rackRailL.clone();
+  rackRailR.position.x = sideX * 0.56;
+  const rackCrossFront = new THREE.Mesh(new THREE.BoxGeometry(sideX * 1.2, 0.075, 0.09), offroadSteel);
+  rackCrossFront.position.set(0, roofY + 0.09, -0.82);
+  const rackCrossRear = rackCrossFront.clone();
+  rackCrossRear.position.z = 0.82;
+  const stepL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 2.25), offroadSteel);
+  stepL.position.set(-sideX * 1.02, 0.31, 0.02);
+  const stepR = stepL.clone();
+  stepR.position.x = sideX * 1.02;
+  const snorkel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.05, 8), offroadSteel);
+  snorkel.position.set(sideX * 0.86, 1.32, bounds.bumperMinZ * 0.48);
+  const snorkelHead = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), offroadSteel);
+  snorkelHead.position.set(sideX * 0.86, 1.88, bounds.bumperMinZ * 0.48);
+  wrapper.add(rackRailL, rackRailR, rackCrossFront, rackCrossRear, stepL, stepR, snorkel, snorkelHead);
 
   // Side 040 ROAD TRAFFIC battenburg livery panels
   const sideMat = new THREE.MeshStandardMaterial({
