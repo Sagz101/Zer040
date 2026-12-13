@@ -76,6 +76,7 @@ export function sweepCircleStaticColliders(
   colliders: readonly StaticCollider[],
   elevation = 0,
   halfHeight = 0.9,
+  elevationEnd = elevation,
 ): CircleColliderResolution {
   const dx = x1 - x0;
   const dz = z1 - z0;
@@ -83,7 +84,7 @@ export function sweepCircleStaticColliders(
   const maxStep = Math.max(0.25, radius * 0.45);
 
   if (dist <= maxStep) {
-    return resolveCircleStaticColliders(x1, z1, radius, colliders, elevation, halfHeight);
+    return resolveCircleStaticColliders(x1, z1, radius, colliders, elevationEnd, halfHeight);
   }
 
   const steps = Math.min(12, Math.ceil(dist / maxStep));
@@ -97,7 +98,8 @@ export function sweepCircleStaticColliders(
   const stepDz = dz / steps;
 
   for (let s = 1; s <= steps; s++) {
-    const res = resolveCircleStaticColliders(curX + stepDx, curZ + stepDz, radius, colliders, elevation, halfHeight);
+    const stepElevation = elevation + (elevationEnd - elevation) * (s / steps);
+    const res = resolveCircleStaticColliders(curX + stepDx, curZ + stepDz, radius, colliders, stepElevation, halfHeight);
     curX = res.x;
     curZ = res.z;
     if (res.hit) {
