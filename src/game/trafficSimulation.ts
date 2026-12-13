@@ -112,6 +112,8 @@ export interface SolidObbBody {
   elevation?: number;
   /** Half-height of the collision volume; defaults to a road-vehicle profile. */
   halfHeight?: number;
+  /** Set when post-solve static depenetration had to correct this vehicle. */
+  staticCollisionResolved?: boolean;
 }
 
 /** Collision volumes are centred above the road surface; flyover traffic must use deck height. */
@@ -176,6 +178,44 @@ export function getPedestrianApproachSpeedLimit(
     if (speedLimit <= 0.05) return 0;
   }
   return speedLimit;
+}
+
+
+
+export interface StaticVehiclePositionResolution {
+  x: number;
+  z: number;
+  hit: boolean;
+}
+
+/**
+ * Revalidates dynamic vehicle-pair corrections against static world geometry.
+ * Pairwise separation can push a vehicle into a wall even when its own swept
+ * movement was clear, so every non-player body is conservatively depenetrated.
+ */
+export function resolveVehicleBodiesAgainstStaticColliders(
+  bodies: SolidObbBody[],
+  resolvePosition: (x: number, z: number, radius: number, elevation: number) => StaticVehiclePositionResolution,
+  skipIndex = -1,
+): number {
+  let corrected = 0;
+  for (let i = 0; i < bodies.length; i++) {
+    if (i === skipIndex) continue;
+    const body = bodies[i];
+    if (body.isStaticObstacle) continue;
+    const spec = VEHICLE_BOX_SPECS[body.kind];
+    const halfW = body.customHalfW ?? spec.halfW;
+    const halfL = body.customHalfL ?? spec.halfL;
+    const radius = Math.hypot(halfW, halfL) * 0.84;
+    const resolved = resolvePosition(body.x, body.z, radius, body.elevation ?? 0);
+    if (!resolved.hit) continue;
+    body.x = resolved.x;
+    body.z = resolved.z;
+    body.speed = 0;
+    body.staticCollisionResolved = true;
+    corrected++;
+  }
+  return corrected;
 }
 
 export interface ObbOverlapResult {

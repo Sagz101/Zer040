@@ -146,6 +146,7 @@ import {
   LaneObstacleRef,
   planTrafficLaneAndOvertake,
   resolvePlayerObbPush,
+  resolveVehicleBodiesAgainstStaticColliders,
   resolveSolidVehiclePairs,
   shortestAngleDelta,
   SolidObbBody,
@@ -14926,6 +14927,15 @@ export class MalawiEngine {
       }
     }
 
+    // Dynamic pair separation can push a vehicle into a wall after its movement
+    // sweep has already completed. Revalidate every AI body at its actual road/deck
+    // elevation before writing positions back to the simulation agents.
+    resolveVehicleBodiesAgainstStaticColliders(
+      this.solidObbScratch,
+      (x, z, radius, elevation) => this.resolveStaticColliders(x, z, radius, elevation),
+      playerBodyIndex,
+    );
+
     // Write back resolved non-overlapping positions & speeds and sync meshes
     for (let idx = 0; idx < this.trafficActors.length; idx++) {
       const t = this.trafficActors[idx];
@@ -14936,6 +14946,7 @@ export class MalawiEngine {
         t.x = body.x;
         t.z = body.z;
         t.curSpeed = body.speed;
+        if (body.staticCollisionResolved) t.stunTimer = Math.max(t.stunTimer, 0.55);
       }
       const trafficSurfaceY = t.flyoverId
         ? (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z))
@@ -15002,6 +15013,8 @@ export class MalawiEngine {
       if (!b) continue;
       p.x = b.x;
       p.z = b.z;
+      p.curSpeed = b.speed;
+      if (b.staticCollisionResolved) p.stunTimer = Math.max(p.stunTimer, 0.55);
       p.rig.root.position.set(p.x, groundHeightAt(p.x, p.z), p.z);
     }
     for (let i = 0; i < this.directorateActors.length; i++) {
@@ -15012,6 +15025,8 @@ export class MalawiEngine {
       if (!b) continue;
       d.x = b.x;
       d.z = b.z;
+      d.curSpeed = b.speed;
+      if (b.staticCollisionResolved) d.stunTimer = Math.max(d.stunTimer, 0.55);
       d.rig.root.position.set(d.x, groundHeightAt(d.x, d.z), d.z);
     }
     for (let i = 0; i < this.hoverBikeActors.length; i++) {
@@ -15020,6 +15035,8 @@ export class MalawiEngine {
       if (!b) continue;
       hb.x = b.x;
       hb.z = b.z;
+      hb.curSpeed = b.speed;
+      if (b.staticCollisionResolved) hb.stunTimer = Math.max(hb.stunTimer, 0.45);
       hb.rig.root.position.set(hb.x, groundHeightAt(hb.x, hb.z), hb.z);
     }
 
