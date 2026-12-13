@@ -246,7 +246,7 @@ function isSegmentSafe(
 }
 
 function makeValidatedZone(
-  raw: Omit<BusinessSidewalkZone, 'centerX' | 'centerZ'> & { allowMarketPavement?: boolean },
+  raw: Omit<BusinessSidewalkZone, 'centerX' | 'centerZ' | 'connections' | 'allowMarketPavement'> & { allowMarketPavement?: boolean },
   staticColliders: ReadonlyArray<StaticCollider>,
 ): BusinessSidewalkZone | null {
   const allowMarket = Boolean(raw.allowMarketPavement);
@@ -333,7 +333,7 @@ export function buildBusinessSidewalkZones(
   const zones: BusinessSidewalkZone[] = [];
 
   const pushZone = (
-    raw: Omit<BusinessSidewalkZone, 'centerX' | 'centerZ'> & { allowMarketPavement?: boolean },
+    raw: Omit<BusinessSidewalkZone, 'centerX' | 'centerZ' | 'connections' | 'allowMarketPavement'> & { allowMarketPavement?: boolean },
   ) => {
     const validated = makeValidatedZone(raw, staticColliders);
     if (validated) zones.push(validated);
