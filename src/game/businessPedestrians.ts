@@ -1565,8 +1565,9 @@ export function stepBusinessPedestrians(
       }
 
       // At a validated strip endpoint, some walkers continue onto a connected sidewalk.
-      const connector = zone.connections.find((link) => link.fromWaypointIndex === ag.waypointIndex);
-      if (connector && nextAgentRand(ag) < 0.38) {
+      const connector = choosePedestrianDestinationConnection(zone, zones, ag.waypointIndex, ag.pattern, nextAgentRand(ag));
+      if (connector) {
+        ag.journeyDestinationZoneIndex = connector.toZoneIndex;
         ag.transferZoneIndex = connector.toZoneIndex;
         ag.transferWaypointIndex = connector.toWaypointIndex;
         ag.actionState = 'walking';
