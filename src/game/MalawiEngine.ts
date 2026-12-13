@@ -14326,6 +14326,12 @@ export class MalawiEngine {
               ? 1.3
               : 0.35;
       }
+      const emergencyBeacons = t.mesh.userData.emergencyBeaconMats as THREE.MeshStandardMaterial[] | undefined;
+      if (emergencyBeacons?.length === 2) {
+        const pulse = Math.sin(this.elapsed * 13 + idx * 0.8);
+        emergencyBeacons[0].emissiveIntensity = pulse > 0 ? 2.7 : 0.18;
+        emergencyBeacons[1].emissiveIntensity = pulse <= 0 ? 2.7 : 0.18;
+      }
 
       const steppedAlong = alongNow + t.dir * t.curSpeed * dt;
       let finalAlong = steppedAlong;
