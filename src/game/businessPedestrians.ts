@@ -110,6 +110,7 @@ export interface BusinessPedestrianAgent {
   rngState: number;
   transferZoneIndex: number;
   transferWaypointIndex: number;
+  journeyDestinationZoneIndex: number;
 }
 
 export interface NearbyVehicleProbe {
@@ -825,6 +826,31 @@ export function buildBusinessSidewalkZones(
   return connectBusinessSidewalkZones(zones, staticColliders);
 }
 
+export function choosePedestrianDestinationConnection(zone: BusinessSidewalkZone, zones: ReadonlyArray<BusinessSidewalkZone>, fromWaypointIndex: number, pattern: PedestrianPattern, roll = 0): SidewalkZoneConnection | null {
+  let total = 0;
+  for (const link of zone.connections) {
+    if (link.fromWaypointIndex !== fromWaypointIndex) continue;
+    const target = zones[link.toZoneIndex];
+    if (!target) continue;
+    const commercial = target.browseStops.length > 0;
+    const plaza = target.kind === 'marketPromenade' || target.kind === 'vendorPlaza';
+    const intent = pattern === 'windowBrowse' && commercial ? 2.2 : pattern === 'plazaMingle' && plaza ? 2.4 : pattern === 'sidewalkStroll' && !commercial ? 1.35 : 1;
+    total += Math.max(0.1, target.densityWeight) * intent / (1 + link.distance / 38);
+  }
+  if (total <= 0) return null;
+  let choice = Math.min(0.999999, Math.max(0, roll)) * total;
+  for (const link of zone.connections) {
+    if (link.fromWaypointIndex !== fromWaypointIndex) continue;
+    const target = zones[link.toZoneIndex];
+    if (!target) continue;
+    const commercial = target.browseStops.length > 0;
+    const plaza = target.kind === 'marketPromenade' || target.kind === 'vendorPlaza';
+    const intent = pattern === 'windowBrowse' && commercial ? 2.2 : pattern === 'plazaMingle' && plaza ? 2.4 : pattern === 'sidewalkStroll' && !commercial ? 1.35 : 1;
+    choice -= Math.max(0.1, target.densityWeight) * intent / (1 + link.distance / 38);
+    if (choice < 0) return link;
+  }
+  return null;
+}
 /** Connect validated sidewalk-strip endpoints only where the complete link is walkable. */
 export function connectBusinessSidewalkZones(
   zones: BusinessSidewalkZone[],
@@ -838,9 +864,7 @@ export function connectBusinessSidewalkZones(
     const sourceEnds = [0, source.waypoints.length - 1];
     for (const sourceEnd of sourceEnds) {
       const a = source.waypoints[sourceEnd];
-      let bestZone = -1;
-      let bestWaypoint = -1;
-      let bestDistance = Infinity;
+      const candidates: Array<{ zoneIndex: number; waypointIndex: number; distance: number }> = [];
       for (let tj = 0; tj < zones.length; tj++) {
         if (tj === zi) continue;
         const target = zones[tj];
@@ -850,16 +874,17 @@ export function connectBusinessSidewalkZones(
           const dx = b.x - a.x;
           const dz = b.z - a.z;
           const distanceSq = dx * dx + dz * dz;
-          if (distanceSq < 9 || distanceSq > maxDistanceSq || distanceSq >= bestDistance * bestDistance) continue;
+          if (distanceSq < 9 || distanceSq > maxDistanceSq) continue;
           const allowMarket = source.allowMarketPavement && target.allowMarketPavement;
           if (!isSegmentSafe(a.x, a.z, b.x, b.z, staticColliders, allowMarket)) continue;
-          bestZone = tj;
-          bestWaypoint = targetEnd;
-          bestDistance = Math.sqrt(distanceSq);
+          candidates.push({ zoneIndex: tj, waypointIndex: targetEnd, distance: Math.sqrt(distanceSq) });
         }
       }
-      if (bestZone >= 0) {
-        source.connections.push({ fromWaypointIndex: sourceEnd, toZoneIndex: bestZone, toWaypointIndex: bestWaypoint, distance: bestDistance });
+      // Retain several safe alternatives so destination intent can shape pedestrian flows.
+      candidates.sort((left, right) => left.distance - right.distance);
+      for (let candidateIndex = 0; candidateIndex < Math.min(3, candidates.length); candidateIndex++) {
+        const candidate = candidates[candidateIndex];
+        source.connections.push({ fromWaypointIndex: sourceEnd, toZoneIndex: candidate.zoneIndex, toWaypointIndex: candidate.waypointIndex, distance: candidate.distance });
       }
     }
   }
@@ -921,6 +946,7 @@ export function createBusinessPedestrianPool(
       rngState: (seed + i * 7919) >>> 0 || 1,
       transferZoneIndex: -1,
       transferWaypointIndex: -1,
+      journeyDestinationZoneIndex: -1,
     });
   }
   return pool;
@@ -977,6 +1003,7 @@ function assignAgentToZone(
   agent.active = true;
   agent.transferZoneIndex = -1;
   agent.transferWaypointIndex = -1;
+  agent.journeyDestinationZoneIndex = -1;
   agent.zoneId = zone.id;
   agent.zoneIndex = zoneIdx;
   agent.pattern = pattern;
@@ -1466,6 +1493,7 @@ export function stepBusinessPedestrians(
         ag.z = destination.z;
         ag.zoneIndex = ag.transferZoneIndex;
         ag.zoneId = destinationZone.id;
+        ag.journeyDestinationZoneIndex = -1;
         ag.transferZoneIndex = -1;
         const endIndex = ag.transferWaypointIndex;
         ag.transferWaypointIndex = -1;
@@ -1536,8 +1564,9 @@ export function stepBusinessPedestrians(
       }
 
       // At a validated strip endpoint, some walkers continue onto a connected sidewalk.
-      const connector = zone.connections.find((link) => link.fromWaypointIndex === ag.waypointIndex);
-      if (connector && nextAgentRand(ag) < 0.38) {
+      const connector = choosePedestrianDestinationConnection(zone, zones, ag.waypointIndex, ag.pattern, nextAgentRand(ag));
+      if (connector) {
+        ag.journeyDestinationZoneIndex = connector.toZoneIndex;
         ag.transferZoneIndex = connector.toZoneIndex;
         ag.transferWaypointIndex = connector.toWaypointIndex;
         ag.actionState = 'walking';
