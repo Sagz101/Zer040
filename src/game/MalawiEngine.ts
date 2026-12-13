@@ -3004,10 +3004,10 @@ export class MalawiEngine {
       { kind: 'emergency', corridor: 'main', z: 102, dir: -1, laneSlot: 1 },
       { kind: 'emergency', corridor: 'westRail', z: 38, dir: 1, laneSlot: 0 },
       // Dedicated traffic streams use the flyover's own X-axis route and elevation.
-      { kind: 'sedan', corridor: 'main', flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: -72, dir: 1, laneSlot: 0 },
-      { kind: 'ev', corridor: 'main', flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: 72, dir: -1, laneSlot: 0 },
-      { kind: 'minibus', corridor: 'main', flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: -62, dir: 1, laneSlot: 0 },
-      { kind: 'sedan', corridor: 'main', flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: 62, dir: -1, laneSlot: 0 },
+      { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: -72, dir: 1, laneSlot: 0 },
+      { kind: 'ev', corridor: 'main', lockedCorridor: true, flyoverId: 'northern-gateway-flyover', flyoverCenterZ: 45, z: 72, dir: -1, laneSlot: 0 },
+      { kind: 'minibus', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: -62, dir: 1, laneSlot: 0 },
+      { kind: 'sedan', corridor: 'main', lockedCorridor: true, flyoverId: 'capital-centre-flyover', flyoverCenterZ: 185, z: 62, dir: -1, laneSlot: 0 },
       // Capital Centre rush-hour multi-lane waves & cross-corridor cars
       { kind: 'ev', corridor: 'main', z: 195, dir: -1, laneSlot: 1 },
       { kind: 'sedan', corridor: 'main', z: 222, dir: -1, laneSlot: 1 },
@@ -4133,6 +4133,11 @@ export class MalawiEngine {
     for (let idx = 0; idx < this.trafficActors.length; idx++) {
       const t = this.trafficActors[idx];
       t.speed = t.baseSpeed * profile.speedScale * densitySnap.speedScaleMultiplier;
+      if (t.flyoverId) {
+        t.active = true;
+        t.mesh.visible = true;
+        continue;
+      }
       if (!t.lockedCorridor && t.active) coreActiveCount++;
       if (instant) {
         const corridor = t.lockedCorridor ? (t.corridor ?? 'westOuter') : this.pickTrafficCorridor(idx, profile);
@@ -4149,6 +4154,11 @@ export class MalawiEngine {
       let coreRank = 0;
       for (let idx = 0; idx < this.trafficActors.length; idx++) {
         const t = this.trafficActors[idx];
+        if (t.flyoverId) {
+          t.active = true;
+          t.mesh.visible = true;
+          continue;
+        }
         const shouldBeActive = t.lockedCorridor
           ? !t.rushHourOnly || (rushOuterActive && isMajorTrafficCorridor(t.corridor ?? 'main'))
           : coreRank++ < targetCount;
