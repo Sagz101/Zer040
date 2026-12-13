@@ -826,6 +826,31 @@ export function buildBusinessSidewalkZones(
   return connectBusinessSidewalkZones(zones, staticColliders);
 }
 
+export function choosePedestrianDestinationConnection(zone: BusinessSidewalkZone, zones: ReadonlyArray<BusinessSidewalkZone>, fromWaypointIndex: number, pattern: PedestrianPattern, roll = 0): SidewalkZoneConnection | null {
+  let total = 0;
+  for (const link of zone.connections) {
+    if (link.fromWaypointIndex !== fromWaypointIndex) continue;
+    const target = zones[link.toZoneIndex];
+    if (!target) continue;
+    const commercial = target.browseStops.length > 0;
+    const plaza = target.kind === 'marketPromenade' || target.kind === 'vendorPlaza';
+    const intent = pattern === 'windowBrowse' && commercial ? 2.2 : pattern === 'plazaMingle' && plaza ? 2.4 : pattern === 'sidewalkStroll' && !commercial ? 1.35 : 1;
+    total += Math.max(0.1, target.densityWeight) * intent / (1 + link.distance / 38);
+  }
+  if (total <= 0) return null;
+  let choice = Math.min(0.999999, Math.max(0, roll)) * total;
+  for (const link of zone.connections) {
+    if (link.fromWaypointIndex !== fromWaypointIndex) continue;
+    const target = zones[link.toZoneIndex];
+    if (!target) continue;
+    const commercial = target.browseStops.length > 0;
+    const plaza = target.kind === 'marketPromenade' || target.kind === 'vendorPlaza';
+    const intent = pattern === 'windowBrowse' && commercial ? 2.2 : pattern === 'plazaMingle' && plaza ? 2.4 : pattern === 'sidewalkStroll' && !commercial ? 1.35 : 1;
+    choice -= Math.max(0.1, target.densityWeight) * intent / (1 + link.distance / 38);
+    if (choice < 0) return link;
+  }
+  return null;
+}
 /** Connect validated sidewalk-strip endpoints only where the complete link is walkable. */
 export function connectBusinessSidewalkZones(
   zones: BusinessSidewalkZone[],
