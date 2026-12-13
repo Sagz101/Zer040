@@ -46,7 +46,7 @@ if (result.status !== 0) {
 
 const generatedDir = path.resolve('public/models/blender-authored');
 const outputDir = path.resolve('public/models');
-const expected = ['police_990.glb', 'directorate_040.glb', 'heli_light.glb', 'lilongwe_landmarks.glb'];
+const expected = ['police_990.glb', 'directorate_040.glb', 'heli_light.glb', 'lilongwe_landmarks.glb', 'car_sedan.glb', 'car_suv.glb', 'car_bus.glb', 'car_truck.glb'];
 for (const filename of expected) {
   const source = path.join(generatedDir, filename);
   if (!fs.existsSync(source)) throw new Error('Blender did not export required hero asset: ' + filename);
