@@ -1,5 +1,6 @@
 import { StaticCollider } from './collisionPhysics';
 import {
+  CITY_SIGNAL_JUNCTIONS,
   lilongweRiverZ,
   lingadziStreamZ,
   railwayTrackX,
@@ -61,6 +62,8 @@ export interface SidewalkZoneConnection {
   toZoneIndex: number;
   toWaypointIndex: number;
   distance: number;
+  /** Present only for a deliberate, signal-controlled road crossing. */
+  crossingJunctionId?: string;
 }
 
 export interface BusinessSidewalkZone {
@@ -110,6 +113,7 @@ export interface BusinessPedestrianAgent {
   rngState: number;
   transferZoneIndex: number;
   transferWaypointIndex: number;
+  transferJunctionId: string;
   journeyDestinationZoneIndex: number;
 }
 
@@ -132,6 +136,8 @@ export interface PedestrianStepContext {
   playerHeading?: number;
   nearbyVehicles?: ReadonlyArray<NearbyVehicleProbe>;
   sirenOrBoostActive?: boolean;
+  /** Immutable per-frame signal snapshot; crossings enter only on red. */
+  crossingSignals?: Readonly<Record<string, 'green' | 'amber' | 'red'>>;
 }
 
 export interface BusinessPedestrianStats {
@@ -823,7 +829,10 @@ export function buildBusinessSidewalkZones(
     }
   }
 
-  return connectBusinessSidewalkZones(zones, staticColliders);
+  return connectSignalisedPedestrianCrossings(
+    connectBusinessSidewalkZones(zones, staticColliders),
+    staticColliders,
+  );
 }
 
 export function choosePedestrianDestinationConnection(zone: BusinessSidewalkZone, zones: ReadonlyArray<BusinessSidewalkZone>, fromWaypointIndex: number, pattern: PedestrianPattern, roll = 0): SidewalkZoneConnection | null {
@@ -1022,6 +1031,81 @@ export function connectBusinessSidewalkZones(
   return zones;
 }
 
+/**
+ * A pedestrian may enter a signalised crossing only after the conflicting
+ * vehicle approach has received a red aspect. Amber is deliberately not enough.
+ */
+export function isPedestrianCrossingPermitted(
+  aspect: 'green' | 'amber' | 'red' | undefined,
+): boolean {
+  return aspect === 'red';
+}
+
+/**
+ * Adds explicit crosswalk links between the two sidewalk edges of each
+ * signalised junction. Kerb endpoints are inserted into validated sidewalk
+ * strips; the road-spanning links are marked as signal controlled.
+ */
+export function connectSignalisedPedestrianCrossings(
+  zones: BusinessSidewalkZone[],
+  staticColliders: ReadonlyArray<StaticCollider> = [],
+): BusinessSidewalkZone[] {
+  for (const junction of CITY_SIGNAL_JUNCTIONS) {
+    const sides: Array<{ zoneIndex: number; waypointIndex: number }> = [];
+    for (const side of [-1, 1]) {
+      let best: { zoneIndex: number; segmentIndex: number; x: number; z: number; distance: number } | null = null;
+      for (let zi = 0; zi < zones.length; zi++) {
+        const zone = zones[zi];
+        for (let wi = 0; wi < zone.waypoints.length - 1; wi++) {
+          const a = zone.waypoints[wi];
+          const b = zone.waypoints[wi + 1];
+          const vx = b.x - a.x;
+          const vz = b.z - a.z;
+          const lengthSq = vx * vx + vz * vz || 1;
+          const t = Math.max(0, Math.min(1, ((junction.x - a.x) * vx + (junction.z - a.z) * vz) / lengthSq));
+          const x = a.x + vx * t;
+          const z = a.z + vz * t;
+          const signedX = (x - junction.x) * side;
+          if (signedX < 6 || signedX > 23 || Math.abs(z - junction.z) > 9) continue;
+          if (!isSafeSidewalkPoint(x, z, staticColliders, zone.allowMarketPavement)) continue;
+          const distance = Math.hypot(x - (junction.x + side * 12), z - junction.z);
+          if (!best || distance < best.distance) best = { zoneIndex: zi, segmentIndex: wi, x, z, distance };
+        }
+      }
+      if (!best) continue;
+      const zone = zones[best.zoneIndex];
+      let waypointIndex = zone.waypoints.findIndex((wp) => Math.hypot(wp.x - best!.x, wp.z - best!.z) < 0.35);
+      if (waypointIndex < 0) {
+        waypointIndex = best.segmentIndex + 1;
+        // Keep pre-existing sidewalk connector indices valid after insertion.
+        for (let ownerIndex = 0; ownerIndex < zones.length; ownerIndex++) {
+          for (const existing of zones[ownerIndex].connections) {
+            if (ownerIndex === best.zoneIndex && existing.fromWaypointIndex >= waypointIndex) existing.fromWaypointIndex++;
+            if (existing.toZoneIndex === best.zoneIndex && existing.toWaypointIndex >= waypointIndex) existing.toWaypointIndex++;
+          }
+        }
+        zone.waypoints.splice(waypointIndex, 0, { x: best.x, z: best.z });
+      }
+      sides.push({ zoneIndex: best.zoneIndex, waypointIndex });
+    }
+    if (sides.length !== 2) continue;
+    const [left, right] = sides;
+    const a = zones[left.zoneIndex].waypoints[left.waypointIndex];
+    const b = zones[right.zoneIndex].waypoints[right.waypointIndex];
+    const distance = Math.hypot(b.x - a.x, b.z - a.z);
+    if (distance < 12 || distance > 46) continue;
+    zones[left.zoneIndex].connections.push({
+      fromWaypointIndex: left.waypointIndex, toZoneIndex: right.zoneIndex,
+      toWaypointIndex: right.waypointIndex, distance, crossingJunctionId: junction.id,
+    });
+    zones[right.zoneIndex].connections.push({
+      fromWaypointIndex: right.waypointIndex, toZoneIndex: left.zoneIndex,
+      toWaypointIndex: left.waypointIndex, distance, crossingJunctionId: junction.id,
+    });
+  }
+  return zones;
+}
+
 export function computeBusinessPedestrianBudget(
   graphicsPreset: GraphicsPreset,
   timeOfDay: TimeOfDay,
@@ -1068,6 +1152,7 @@ export function createBusinessPedestrianPool(
       rngState: (seed + i * 7919) >>> 0 || 1,
       transferZoneIndex: -1,
       transferWaypointIndex: -1,
+      transferJunctionId: '',
       journeyDestinationZoneIndex: -1,
     });
   }
@@ -1125,6 +1210,7 @@ function assignAgentToZone(
   agent.active = true;
   agent.transferZoneIndex = -1;
   agent.transferWaypointIndex = -1;
+  agent.transferJunctionId = '';
   agent.journeyDestinationZoneIndex = -1;
   agent.zoneId = zone.id;
   agent.zoneIndex = zoneIdx;
@@ -1605,6 +1691,12 @@ export function stepBusinessPedestrians(
 
     // 3. Follow a validated pedestrian connector between adjacent sidewalk strips.
     if (ag.transferZoneIndex >= 0 && ag.transferZoneIndex < zones.length) {
+      if (ag.transferJunctionId && !isPedestrianCrossingPermitted(ctx.crossingSignals?.[ag.transferJunctionId])) {
+        // Wait at the kerb. Amber must not release pedestrians into traffic.
+        ag.isMoving = false;
+        ag.stridePhase += dt * 1.25;
+        continue;
+      }
       const destinationZone = zones[ag.transferZoneIndex];
       const destination = destinationZone.waypoints[ag.transferWaypointIndex];
       const dx = destination.x - ag.x;
@@ -1616,6 +1708,7 @@ export function stepBusinessPedestrians(
         ag.zoneIndex = ag.transferZoneIndex;
         ag.zoneId = destinationZone.id;
         ag.transferZoneIndex = -1;
+        ag.transferJunctionId = '';
         const endIndex = ag.transferWaypointIndex;
         ag.transferWaypointIndex = -1;
         ag.travelDir = endIndex === 0 ? 1 : -1;
@@ -1700,6 +1793,7 @@ export function stepBusinessPedestrians(
         ag.journeyDestinationZoneIndex = journey?.destinationZoneIndex ?? connector.toZoneIndex;
         ag.transferZoneIndex = connector.toZoneIndex;
         ag.transferWaypointIndex = connector.toWaypointIndex;
+        ag.transferJunctionId = connector.crossingJunctionId ?? '';
         ag.actionState = 'walking';
         ag.isMoving = false;
         continue;
