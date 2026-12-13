@@ -136,7 +136,7 @@ import {
   rebalanceBusinessPedestrians,
   stepBusinessPedestrians,
 } from './businessPedestrians';
-import { stepSignalisedCrossing } from './pedestrianCrossing';
+import { buildSignalisedCrosswalkSpawns, stepSignalisedCrossing } from './pedestrianCrossing';
 import { CITY_SIGNAL_JUNCTIONS } from './cityNetwork';
 import {
   computeWrappedCorridorZ,
@@ -3147,11 +3147,8 @@ export class MalawiEngine {
 
     // Signalized Market Crosswalk Pedestrians + Dynamic Business-Sidewalk Pedestrian Pool
     const pedColors = [0xd94e28, 0x2563eb, 0xf59e0b, 0x10b981, 0x9333ea, 0xe11d48];
-    const crosswalkPositions: Array<[number, number, string]> = CITY_SIGNAL_JUNCTIONS.flatMap((junction) => [
-      [junction.x - 7.5, junction.z + 11, junction.id] as [number, number, string],
-      [junction.x + 7.5, junction.z - 11, junction.id] as [number, number, string],
-    ]);
-    crosswalkPositions.forEach(([px, pz, junctionId], idx) => {
+    const crosswalkPositions = buildSignalisedCrosswalkSpawns(CITY_SIGNAL_JUNCTIONS);
+    crosswalkPositions.forEach(({ x: px, z: pz, junctionId }, idx) => {
       const mesh = createPedestrian(pedColors[idx % pedColors.length], idx);
       mesh.position.set(px, 0, pz);
       this.scene.add(mesh);
