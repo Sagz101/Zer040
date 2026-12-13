@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { CityTrafficControl } from '../src/game/cityTrafficControl';
+
+const traffic = new CityTrafficControl();
+
+const cityRoute = traffic.planRoute('capitalGarage', 'southBypassEast');
+assert.ok(cityRoute, 'a route should connect the city core to the southern outer ring');
+assert.ok(cityRoute.nodeIds.length >= 4, 'citywide route should traverse intermediate road links');
+assert.ok(cityRoute.distance > 0 && cityRoute.estimatedSeconds > 0, 'route should expose distance and travel-time estimates');
+
+const directLink = traffic.planRoute('m1Merge', 'southgateMain');
+assert.equal(directLink?.nodeIds.length, 2, 'the M1-to-Southgate connection should initially be direct');
+traffic.setRoadClosure('m1Merge', 'southgateMain', 2);
+assert.equal(traffic.planRoute('m1Merge', 'southgateMain'), null, 'closed links must be excluded from routing');
+traffic.step(2.1);
+assert.ok(traffic.planRoute('m1Merge', 'southgateMain'), 'expired closures should reopen the road link');
+
+assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'green');
+assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'red');
+traffic.requestEmergencyPriority('sig_old_town', 'eastWest', 8);
+assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'red', 'emergency pre-emption must include an all-red clearance');
+traffic.step(1.6);
+assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'green', 'emergency approach should receive priority after clearance');
+assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'red', 'conflicting approach must remain red');
+
+const circulating = [{ x: 15, z: 260, heading: 0, speed: 8 }];
+assert.equal(traffic.shouldYieldAtRoundabout(0, 285, 0, circulating), true, 'entering traffic must yield to circulating traffic');
+assert.ok(
+  traffic.getDistrictDemandMultiplier('capitalCentre', 'morningRush') >
+  traffic.getDistrictDemandMultiplier('chisamba', 'nightQuiet'),
+  'traffic demand should reflect district activity and time period',
+);
+
+const destinationRoute = traffic.planFromPosition(0, 340, 'oldTown', 'morningRush', 17);
+assert.ok(destinationRoute && destinationRoute.destination !== destinationRoute.origin, 'ambient vehicles should receive a destination route');
+
+console.log('City traffic control verification passed.');
