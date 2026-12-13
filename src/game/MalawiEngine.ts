@@ -14330,6 +14330,10 @@ export class MalawiEngine {
       });
     }
 
+    const activePedestrianHazards = this.pedestrians
+      .filter((pedestrian) => pedestrian.active)
+      .map((pedestrian) => ({ x: pedestrian.x, z: pedestrian.z, active: pedestrian.active }));
+
     // 3. Step traffic multi-lane planner, overtaking, forward velocity headings & wheel spins
     for (let idx = 0; idx < this.trafficActors.length; idx++) {
       const t = this.trafficActors[idx];
@@ -14617,11 +14621,7 @@ export class MalawiEngine {
 
       const pedestrianSpeedLimit = getPedestrianApproachSpeedLimit(
         { x: t.x, z: t.z, heading: t.heading, speed: t.curSpeed },
-        this.pedestrians.filter((pedestrian) => pedestrian.active).map((pedestrian) => ({
-          x: pedestrian.x,
-          z: pedestrian.z,
-          active: pedestrian.active,
-        })),
+        activePedestrianHazards,
         VEHICLE_BOX_SPECS[t.kind].halfW,
         VEHICLE_BOX_SPECS[t.kind].halfL,
         plan.targetSpeed,
