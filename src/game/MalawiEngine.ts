@@ -14573,13 +14573,21 @@ export class MalawiEngine {
                 : routeNext?.routeHint === 'boulevard'
                   ? 'main'
                   : null;
-        const nextCorridor = t.lockedCorridor ? tCorridor : routedCorridor ?? this.pickTrafficCorridor(idx, activeProfile);
+        const corridorCandidate = t.lockedCorridor ? tCorridor : routedCorridor ?? this.pickTrafficCorridor(idx, activeProfile);
+        // A corridor change is accepted only when its geometry shares the current
+        // travel axis. Axis-changing turns are handled by connected junction nodes,
+        // not by silently reinterpreting a Z coordinate as an X coordinate.
+        const nextCorridor = this.isRouteXAxis(corridorCandidate) === isXAxis ? corridorCandidate : tCorridor;
         const nextIsX = this.isRouteXAxis(nextCorridor);
-        const nextLaneOffset = this.resolveTrafficLaneOffset(t.kind, t.dir, nextCorridor, t.laneSlot, activeProfile);
+        const routeDirection = routeNext && this.isRouteXAxis(nextCorridor) === isXAxis
+          ? this.cityTrafficControl.getRouteDirection(t.cityRoute!, routeOrigin)
+          : null;
+        const nextDir = routeDirection ?? t.dir;
+        const nextLaneOffset = this.resolveTrafficLaneOffset(t.kind, nextDir, nextCorridor, t.laneSlot, activeProfile);
         const nextBounds = this.getCorridorBoundsZ(nextCorridor, activeProfile);
         const nextWrap = computeWrappedCorridorZ({
           z: steppedAlong,
-          dir: t.dir,
+          dir: nextDir,
           minZ: nextBounds.minZ,
           maxZ: nextBounds.maxZ,
           playerZ: nextIsX ? this.playerX : this.playerZ,
@@ -14590,7 +14598,7 @@ export class MalawiEngine {
         let wrapZ = baseWrapZ;
         for (let step = 0; step < 5; step++) {
           const candidateZ = THREE.MathUtils.clamp(
-            baseWrapZ - t.dir * step * 22,
+            baseWrapZ - nextDir * step * 22,
             nextWrap.effMinZ,
             nextWrap.effMaxZ,
           );
@@ -14601,6 +14609,7 @@ export class MalawiEngine {
         }
         t.corridor = nextCorridor;
         t.axis = nextIsX ? 'x' : 'z';
+        t.dir = nextDir;
         t.laneOffset = nextLaneOffset;
         t.targetLaneOffset = nextLaneOffset;
         t.overtaking = false;
