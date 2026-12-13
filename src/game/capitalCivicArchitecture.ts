@@ -59,7 +59,7 @@ export function addCapitalCivicArchitecture(parent: THREE.Group, colliders: Stat
   auditorium.receiveShadow = true;
   hall.add(auditorium);
   // Radial roof ribs and a glazed entrance lantern break up the otherwise generic massing.
-  for ( (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const rib = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.45, 12.2), bronze);
     rib.position.set(Math.cos(a) * 5.8, 14.0, -1.2 + Math.sin(a) * 4.4);
