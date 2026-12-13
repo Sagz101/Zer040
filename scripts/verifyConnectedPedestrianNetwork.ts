@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildBusinessSidewalkZones, choosePedestrianDestinationConnection } from '../src/game/businessPedestrians';
+import { buildBusinessSidewalkZones, choosePedestrianDestinationConnection, choosePedestrianJourneyConnection } from '../src/game/businessPedestrians';
 import type { BusinessSidewalkZone } from '../src/game/businessPedestrians';
 
 // Build the real authored sidewalk network with no optional procedural blockers.
@@ -68,5 +68,26 @@ assert.equal(choosePedestrianDestinationConnection(source, intentZones, 1, 'side
   'General walkers should favour non-commercial walking destinations');
 assert.equal(choosePedestrianDestinationConnection(source, intentZones, 0, 'sidewalkStroll'), null,
   'A pedestrian must not select a destination from a non-connected endpoint');
+
+
+const detour = makeZone('detour', 'commercialBlock', []);
+const shortPath = makeZone('short-path', 'commercialBlock', []);
+const middle = makeZone('middle', 'commercialBlock', []);
+const destination = makeZone('destination', 'marketPromenade', [{ x: 0, z: 0, faceHeading: 0, label: 'Destination' }]);
+const routeZones = [source, detour, shortPath, middle, destination];
+source.connections = [
+  { fromWaypointIndex: 1, toZoneIndex: 1, toWaypointIndex: 0, distance: 9 },
+  { fromWaypointIndex: 1, toZoneIndex: 2, toWaypointIndex: 0, distance: 11 },
+];
+detour.connections = [{ fromWaypointIndex: 1, toZoneIndex: 3, toWaypointIndex: 0, distance: 9 }];
+shortPath.connections = [{ fromWaypointIndex: 1, toZoneIndex: 4, toWaypointIndex: 0, distance: 11 }];
+middle.connections = [{ fromWaypointIndex: 1, toZoneIndex: 4, toWaypointIndex: 0, distance: 9 }];
+destination.connections = [
+  { fromWaypointIndex: 0, toZoneIndex: 2, toWaypointIndex: 1, distance: 11 },
+  { fromWaypointIndex: 0, toZoneIndex: 3, toWaypointIndex: 1, distance: 9 },
+];
+const journey = choosePedestrianJourneyConnection(source, routeZones, 1, 'sidewalkStroll', 4, 0.5);
+assert.equal(journey?.destinationZoneIndex, 4, 'Pedestrian journey should retain its selected destination');
+assert.equal(journey?.connection.toZoneIndex, 2, 'Pedestrian should choose the shortest connected route to its destination');
 
 console.log(`ZERO40 connected pedestrian network passed: ${zones.length} zones, ${connectionCount} directed links; destination intent verified.`);
