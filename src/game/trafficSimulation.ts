@@ -415,9 +415,9 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     targetSpeed = Math.min(targetSpeed, Math.max(activeEval.leadSpeed, desiredCruiseSpeed * 0.55));
   }
 
-  // Defensive junction control: progressive approach braking plus right-of-way
-  // checks. A vehicle must not enter a conflict zone while another vehicle occupies it.
-  // This is intentionally conservative at unsignalised urban junctions.
+  // Connected-junction control. Arrival-time gap acceptance replaces the
+  // previous binary "someone is nearby" test: vehicles already clearing the
+  // box retain priority, while approaching cross-traffic is evaluated by ETA.
   const controlledJunctions: Array<{ x: number; z: number; radius: number }> = [
     { x: 0, z: 330, radius: 17 },
     { x: 0, z: 210, radius: 17 },
@@ -427,38 +427,113 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     { x: -96, z: 45, radius: 16 },
     { x: 88, z: 45, radius: 16 },
   ];
+  const ownForwardX = isXAxis ? dir : 0;
+  const ownForwardZ = isXAxis ? 0 : dir;
   for (const junction of controlledJunctions) {
-    const along = isXAxis ? (junction.x - x) * dir : (junction.z - z) * dir;
-    const lateral = Math.abs((isXAxis ? junction.z - z : junction.x - x));
-    if (along < 0 || along > junction.radius + 18 || lateral > 26) continue;
+    const dxToBox = junction.x - x;
+    const dzToBox = junction.z - z;
+    const along = dxToBox * ownForwardX + dzToBox * ownForwardZ;
+    const lateral = Math.abs(dxToBox * -ownForwardZ + dzToBox * ownForwardX);
+    const stopLine = junction.radius + selfSpec.halfL + 2.2;
+    if (along < -junction.radius || along > junction.radius + 58 || lateral > 25) continue;
 
-    const conflictRadius = junction.radius + 4.5;
-    let conflictOccupied = false;
+    // Smoothly reduce speed toward a comfortable stop line. Do not crawl at
+    // junctions that are clear; approach speed is governed by stopping distance.
+    const distanceToLine = Math.max(0, along - stopLine);
+    const comfortableDecel = 5.2;
+    const approachSpeed = Math.sqrt(2 * comfortableDecel * distanceToLine);
+    targetSpeed = Math.min(targetSpeed, approachSpeed);
+
+    const ownEta = Math.max(0, along - junction.radius) / Math.max(2.2, input.currentSpeed);
+    let mustYield = false;
+    let earliestConflictEta = Infinity;
+
     for (let i = 0; i < vehicles.length; i++) {
       if (i === selfIndex) continue;
       const other = vehicles[i];
-      const dx = other.x - junction.x;
-      const dz = other.z - junction.z;
-      if (dx * dx + dz * dz > conflictRadius * conflictRadius) continue;
+      const verticalGap = Math.abs((other.elevation ?? 0) - selfElevation);
+      if (verticalGap >= selfHalfHeight + (other.halfHeight ?? 0.9)) continue;
+
+      const ox = other.x - junction.x;
+      const oz = other.z - junction.z;
+      const distanceToCentre = Math.hypot(ox, oz);
       const otherForwardX = -Math.sin(other.heading);
       const otherForwardZ = -Math.cos(other.heading);
-      const ownForwardX = isXAxis ? dir : 0;
-      const ownForwardZ = isXAxis ? 0 : dir;
-      const crossing = Math.abs(otherForwardX * ownForwardX + otherForwardZ * ownForwardZ) < 0.72;
-      // A vehicle already inside the junction always has priority over an approaching one.
-      if (crossing || Math.hypot(dx, dz) < junction.radius * 0.72) {
-        conflictOccupied = true;
-        break;
+      const alignment = otherForwardX * ownForwardX + otherForwardZ * ownForwardZ;
+      const crossTraffic = Math.abs(alignment) < 0.72;
+      const inConflictBox = distanceToCentre < junction.radius + 5.5;
+
+      if (inConflictBox) {
+        // Never enter while a crossing vehicle occupies the shared conflict box.
+        if (crossTraffic || distanceToCentre < junction.radius * 0.78) {
+          mustYield = true;
+          earliestConflictEta = 0;
+          break;
+        }
+        continue;
+      }
+
+      if (!crossTraffic || other.speed < 0.8 || distanceToCentre > 58) continue;
+      // Project the other vehicle onto its own approach. Only traffic moving
+      // toward this junction can claim a gap; vehicles travelling away do not.
+      const otherToCentre = -ox * otherForwardX - oz * otherForwardZ;
+      if (otherToCentre < -junction.radius || otherToCentre > 58) continue;
+      const otherEta = Math.max(0, otherToCentre - junction.radius) / Math.max(2.2, other.speed);
+      const lateralMiss = Math.abs(ox * -otherForwardZ + oz * otherForwardX);
+      if (lateralMiss > junction.radius + 9) continue;
+
+      // First-arrival gap acceptance with a conservative clearance margin.
+      // A near-simultaneous arrival yields to the vehicle approaching from the
+      // right, consistent with left-hand-traffic junction conventions.
+      const arrivesFirst = otherEta + 0.9 < ownEta;
+      const nearSimultaneous = Math.abs(otherEta - ownEta) <= 0.9;
+      const otherIsOnRight = (ox * ownForwardZ - oz * ownForwardX) > 0;
+      if (arrivesFirst || (nearSimultaneous && otherIsOnRight)) {
+        mustYield = true;
+        earliestConflictEta = Math.min(earliestConflictEta, otherEta);
       }
     }
 
-    const approachCap = along < 5 ? 2.2 : along < 11 ? 4.5 : 8.5;
-    targetSpeed = Math.min(targetSpeed, approachCap);
-    if (conflictOccupied && along < junction.radius + 13) {
-      // Stop before the conflict area, then resume naturally once it clears.
-      const occupiedCap = along < junction.radius + 5 ? 0 : Math.min(3.0, approachCap);
-      targetSpeed = Math.min(targetSpeed, occupiedCap);
+    if (mustYield) {
+      const yieldDistance = Math.max(0, along - stopLine);
+      const safeCrawl = yieldDistance > 4 ? Math.min(2.0, Math.sqrt(2 * comfortableDecel * yieldDistance)) : 0;
+      targetSpeed = Math.min(targetSpeed, safeCrawl);
     }
+  }
+
+  // Queue anticipation propagates braking upstream. Looking beyond the nearest
+  // bumper prevents a fast vehicle from accelerating into a queue whose lead
+  // vehicle is already stopped at a signal, junction, obstruction or merge.
+  const queueDirectionX = isXAxis ? dir : 0;
+  const queueDirectionZ = isXAxis ? 0 : dir;
+  let queueLead: SolidObbBody | undefined;
+  let queueGap = Infinity;
+  let queueSpeed = desiredCruiseSpeed;
+  for (let i = 0; i < vehicles.length; i++) {
+    if (i === selfIndex) continue;
+    const other = vehicles[i];
+    if (other.corridor !== input.corridor || (other.dir !== undefined && other.dir !== dir)) continue;
+    const verticalGap = Math.abs((other.elevation ?? 0) - selfElevation);
+    if (verticalGap >= selfHalfHeight + (other.halfHeight ?? 0.9)) continue;
+    const ox = other.x - x;
+    const oz = other.z - z;
+    const ahead = ox * queueDirectionX + oz * queueDirectionZ;
+    if (ahead <= 0 || ahead > 72) continue;
+    const lateral = Math.abs(ox * -queueDirectionZ + oz * queueDirectionX);
+    if (lateral > selfSpec.halfW + VEHICLE_BOX_SPECS[other.kind].halfW + 1.1) continue;
+    const gap = ahead - selfSpec.halfL - VEHICLE_BOX_SPECS[other.kind].halfL;
+    if (gap < queueGap) {
+      queueGap = gap;
+      queueLead = other;
+      queueSpeed = Math.max(0, other.speed);
+    }
+  }
+  if (queueLead && queueGap < 38) {
+    const desiredGap = 3.2 + input.currentSpeed * 1.05;
+    const gapError = Math.max(0, queueGap - desiredGap);
+    const queueFollowSpeed = queueSpeed + Math.min(9, gapError * 0.48);
+    targetSpeed = Math.min(targetSpeed, queueFollowSpeed);
+    if (queueGap < 4.2) targetSpeed = 0;
   }
 
   return {
