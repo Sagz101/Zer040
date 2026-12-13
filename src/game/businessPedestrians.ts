@@ -114,6 +114,8 @@ export interface BusinessPedestrianAgent {
   transferZoneIndex: number;
   transferWaypointIndex: number;
   transferJunctionId: string;
+  /** Once the kerb is left, finish the crossing even if the signal changes. */
+  transferCrossingStarted: boolean;
   journeyDestinationZoneIndex: number;
 }
 
@@ -1042,6 +1044,14 @@ export function isPedestrianCrossingPermitted(
   return aspect === 'red';
 }
 
+/** Signals control entry, not whether a pedestrian already in the road may finish. */
+export function shouldPedestrianWaitAtCrossing(
+  aspect: 'green' | 'amber' | 'red' | undefined,
+  crossingStarted: boolean,
+): boolean {
+  return !crossingStarted && !isPedestrianCrossingPermitted(aspect);
+}
+
 /**
  * Adds explicit crosswalk links between the two sidewalk edges of each
  * signalised junction. Kerb endpoints are inserted into validated sidewalk
@@ -1154,6 +1164,7 @@ export function createBusinessPedestrianPool(
       transferZoneIndex: -1,
       transferWaypointIndex: -1,
       transferJunctionId: '',
+      transferCrossingStarted: false,
       journeyDestinationZoneIndex: -1,
     });
   }
@@ -1212,6 +1223,7 @@ function assignAgentToZone(
   agent.transferZoneIndex = -1;
   agent.transferWaypointIndex = -1;
   agent.transferJunctionId = '';
+  agent.transferCrossingStarted = false;
   agent.journeyDestinationZoneIndex = -1;
   agent.zoneId = zone.id;
   agent.zoneIndex = zoneIdx;
@@ -1692,12 +1704,17 @@ export function stepBusinessPedestrians(
 
     // 3. Follow a validated pedestrian connector between adjacent sidewalk strips.
     if (ag.transferZoneIndex >= 0 && ag.transferZoneIndex < zones.length) {
-      if (ag.transferJunctionId && !isPedestrianCrossingPermitted(ctx.crossingSignals?.[ag.transferJunctionId])) {
-        // Wait at the kerb. Amber must not release pedestrians into traffic.
+      if (ag.transferJunctionId && shouldPedestrianWaitAtCrossing(
+        ctx.crossingSignals?.[ag.transferJunctionId],
+        ag.transferCrossingStarted,
+      )) {
+        // Wait at the kerb. Once crossing begins, clear the carriageway even if
+        // the signal changes phase; stopping mid-road would create a collision hazard.
         ag.isMoving = false;
         ag.stridePhase += dt * 1.25;
         continue;
       }
+      if (ag.transferJunctionId) ag.transferCrossingStarted = true;
       const destinationZone = zones[ag.transferZoneIndex];
       const destination = destinationZone.waypoints[ag.transferWaypointIndex];
       const dx = destination.x - ag.x;
@@ -1710,6 +1727,7 @@ export function stepBusinessPedestrians(
         ag.zoneId = destinationZone.id;
         ag.transferZoneIndex = -1;
         ag.transferJunctionId = '';
+        ag.transferCrossingStarted = false;
         const endIndex = ag.transferWaypointIndex;
         ag.transferWaypointIndex = -1;
         ag.travelDir = endIndex === 0 ? 1 : -1;
@@ -1795,6 +1813,7 @@ export function stepBusinessPedestrians(
         ag.transferZoneIndex = connector.toZoneIndex;
         ag.transferWaypointIndex = connector.toWaypointIndex;
         ag.transferJunctionId = connector.crossingJunctionId ?? '';
+        ag.transferCrossingStarted = false;
         ag.actionState = 'walking';
         ag.isMoving = false;
         continue;
