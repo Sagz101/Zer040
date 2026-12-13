@@ -1,10 +1,7 @@
-import {
-  CITY_SIGNAL_JUNCTIONS,
-  CityDistrictId,
-  DISTRICT_TRAFFIC_PROFILES,
-  TrafficTimePeriod,
-} from './cityNetwork';
-import { DISTRICT_GRAPH_EDGES, DISTRICT_GRAPH_NODES, DistrictEdge, DistrictNode, nearestDistrictNode } from './districtRoadGraph';
+import { CITY_SIGNAL_JUNCTIONS, DISTRICT_TRAFFIC_PROFILES } from './cityNetwork';
+import type { CityDistrictId, TrafficTimePeriod } from './cityNetwork';
+import { DISTRICT_GRAPH_EDGES, DISTRICT_GRAPH_NODES, nearestDistrictNode } from './districtRoadGraph';
+import type { DistrictEdge, DistrictNode } from './districtRoadGraph';
 
 export type CityTrafficApproach = 'northSouth' | 'eastWest';
 export type CitySignalAspect = 'green' | 'amber' | 'red';
@@ -45,7 +42,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
  * than geometric distance, so congestion and closures can change route choice.
  */
 export class CityTrafficControl {
-  private readonly nodes = new Map<string, DistrictNode>(DISTRICT_GRAPH_NODES.map((n) => [n.id, n]));
+  private readonly nodes = new Map<string, DistrictNode>(DISTRICT_GRAPH_NODES.map((n): [string, DistrictNode] => [n.id, n]));
   private readonly edges: RuntimeEdge[] = DISTRICT_GRAPH_EDGES.map((edge) => {
     const a = this.nodes.get(edge.from)!;
     const b = this.nodes.get(edge.to)!;
@@ -292,6 +289,16 @@ export class CityTrafficControl {
       if (distance < bestDistance) { bestDistance = distance; bestId = id; }
     }
     return bestId;
+  }
+
+  getRouteDirection(route: CityTrafficRoute, currentNodeId: string): 1 | -1 | null {
+    const next = this.getRouteNextNode(route, currentNodeId);
+    const current = this.nodes.get(currentNodeId);
+    if (!next || !current) return null;
+    const dx = next.x - current.x;
+    const dz = next.z - current.z;
+    if (Math.abs(dx) > Math.abs(dz)) return dx >= 0 ? 1 : -1;
+    return dz >= 0 ? 1 : -1;
   }
 
   getRouteNextNode(route: CityTrafficRoute, currentNodeId: string): DistrictNode | null {
