@@ -4,12 +4,12 @@ import type { CityTrafficRoute } from '../src/game/cityTrafficControl';
 
 const route: CityTrafficRoute = {
   origin:'oldTownMarket', destination:'eastbankBridge',
-  nodeIds:['oldTownMarket','oldTownCross','capitalRoundabout','eastMarketExit','eastbankBridge'],
+  nodeIds:['oldTownCross','capitalRoundabout','anprGantry','courierCrossEast','boulevardNorth','m1Merge'],
   distance:180, estimatedSeconds:18, revision:2,
 };
-const turn = getNextJunctionMovement(route,0,0,350,1);
+const turn = getNextJunctionMovement(route,3,0,150,1);
 assert.ok(turn, 'finds next signalised route junction');
-assert.equal(turn!.junctionId,'sig_old_town');
+assert.equal(turn!.junctionId,'sig_capital_north');
 assert.equal(turn!.movement,'through');
 assert.ok(turn!.targetLaneOffset > 0, 'keeps through traffic on its carriageway');
 
