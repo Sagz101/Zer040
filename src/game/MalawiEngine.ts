@@ -146,6 +146,7 @@ import {
 } from './trafficSimulation';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
+import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { getGradeSeparatedRoadSample } from './gradeSeparatedInterchanges';
 import { computeDriverEscapePlan, PursuerThreat } from './escapeGuidance';
@@ -444,6 +445,7 @@ interface TrafficActor {
   lastStopId?: string;
   cityRoute?: CityTrafficRoute;
   cityRouteRevision?: number;
+  cityWaypointState?: TrafficWaypointState;
   wheels?: THREE.Mesh[];
 }
 
@@ -4079,6 +4081,7 @@ export class MalawiEngine {
       t.x, t.z, district, period, t.mesh.id || 1, t.kind === 'emergency',
     ) ?? undefined;
     t.cityRouteRevision = t.cityRoute?.revision ?? this.cityTrafficControl.getCurrentTimeSeconds();
+    t.cityWaypointState = undefined;
   }
 
   private placeTrafficActorCleanly(
@@ -14559,7 +14562,7 @@ export class MalawiEngine {
         lockedCorridor: Boolean(t.lockedCorridor),
         windowRadius: 220,
       });
-      if (wrapCheck.wrapped) {
+      if (wrapCheck.wrapped && !t.cityWaypointState?.active) {
         const routeOrigin = t.cityRoute ? this.cityTrafficControl.getNearestRouteNode(t.cityRoute, t.x, t.z) : '';
         const routeNext = t.cityRoute ? this.cityTrafficControl.getRouteNextNode(t.cityRoute, routeOrigin) : null;
         const routeCorridorHint = routeNext?.corridorHint;
@@ -14629,6 +14632,41 @@ export class MalawiEngine {
         t.z = finalAlong;
       }
 
+      // Near connected graph nodes, hand movement to the lane-aware waypoint
+      // follower. It steers through axis-changing junctions with bounded yaw
+      // rate and reduces speed for sharper turns; distant traffic retains the
+      // existing corridor and flyover movement until it reaches its route.
+      const waypointStep = !t.lockedCorridor
+        ? stepTrafficWaypointNavigation(
+            t.cityRoute,
+            t.cityWaypointState?.active ? t.prevX : t.x,
+            t.cityWaypointState?.active ? t.prevZ : t.z,
+            t.heading,
+            t.curSpeed,
+            plan.targetSpeed,
+            dt,
+            t.cityWaypointState,
+          )
+        : null;
+      if (waypointStep) {
+        if (waypointStep.completed) {
+          t.cityRoute = undefined;
+          t.cityRouteRevision = -1;
+          t.cityWaypointState = undefined;
+        } else {
+          t.cityWaypointState = {
+            revision: t.cityRoute?.revision ?? -1,
+            nodeIndex: waypointStep.nodeIndex,
+            active: waypointStep.active,
+          };
+          t.x = waypointStep.x;
+          t.z = waypointStep.z;
+          t.curSpeed = Math.min(t.curSpeed, waypointStep.speedLimit);
+        }
+      } else if (t.cityWaypointState?.active) {
+        t.cityWaypointState = undefined;
+      }
+
       // Sweep the complete vehicle footprint against static world geometry. This
       // prevents AI traffic tunnelling through buildings, walls, stalls and roadblocks.
       const trafficSpec = VEHICLE_BOX_SPECS[t.kind];
@@ -14663,6 +14701,7 @@ export class MalawiEngine {
         const vzTotal = t.dir * speedScale;
         t.heading = headingFromVelocityXZ(vxTotal, vzTotal);
       }
+      if (waypointStep && !waypointStep.completed) t.heading = waypointStep.heading;
       if (wrapped) {
         t.prevX = t.x;
         t.prevZ = t.z;
