@@ -56,6 +56,13 @@ export interface BusinessBrowseStop {
   label: string;
 }
 
+export interface SidewalkZoneConnection {
+  fromWaypointIndex: number;
+  toZoneIndex: number;
+  toWaypointIndex: number;
+  distance: number;
+}
+
 export interface BusinessSidewalkZone {
   id: string;
   districtId: string;
@@ -69,6 +76,8 @@ export interface BusinessSidewalkZone {
   browseStops: BusinessBrowseStop[];
   densityWeight: number;
   loop: boolean;
+  allowMarketPavement: boolean;
+  connections: SidewalkZoneConnection[];
 }
 
 export interface BusinessPedestrianAgent {
@@ -99,6 +108,8 @@ export interface BusinessPedestrianAgent {
   reactionTimer: number;
   reactionCooldown: number;
   rngState: number;
+  transferZoneIndex: number;
+  transferWaypointIndex: number;
 }
 
 export interface NearbyVehicleProbe {
@@ -288,6 +299,8 @@ function makeValidatedZone(
     browseStops: validStops,
     densityWeight: raw.densityWeight,
     loop,
+    allowMarketPavement: allowMarket,
+    connections: [],
   };
 }
 
@@ -807,6 +820,56 @@ export function buildBusinessSidewalkZones(
     }
   }
 
+  return connectBusinessSidewalkZones(zones, staticColliders);
+}
+
+/** Connect validated sidewalk-strip endpoints only where the complete link is walkable. */
+export function connectBusinessSidewalkZones(
+  zones: BusinessSidewalkZone[],
+  staticColliders: ReadonlyArray<StaticCollider> = [],
+  maxLinkDistance = 38,
+): BusinessSidewalkZone[] {
+  for (const zone of zones) zone.connections = [];
+  const maxDistanceSq = maxLinkDistance * maxLinkDistance;
+  for (let zi = 0; zi < zones.length; zi++) {
+    const source = zones[zi];
+    const sourceEnds = [0, source.waypoints.length - 1];
+    for (const sourceEnd of sourceEnds) {
+      const a = source.waypoints[sourceEnd];
+      let bestZone = -1;
+      let bestWaypoint = -1;
+      let bestDistance = Infinity;
+      for (let tj = 0; tj < zones.length; tj++) {
+        if (tj === zi) continue;
+        const target = zones[tj];
+        const targetEnds = [0, target.waypoints.length - 1];
+        for (const targetEnd of targetEnds) {
+          const b = target.waypoints[targetEnd];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const distanceSq = dx * dx + dz * dz;
+          if (distanceSq < 9 || distanceSq > maxDistanceSq || distanceSq >= bestDistance * bestDistance) continue;
+          const allowMarket = source.allowMarketPavement && target.allowMarketPavement;
+          if (!isSegmentSafe(a.x, a.z, b.x, b.z, staticColliders, allowMarket)) continue;
+          bestZone = tj;
+          bestWaypoint = targetEnd;
+          bestDistance = Math.sqrt(distanceSq);
+        }
+      }
+      if (bestZone >= 0) {
+        source.connections.push({ fromWaypointIndex: sourceEnd, toZoneIndex: bestZone, toWaypointIndex: bestWaypoint, distance: bestDistance });
+      }
+    }
+  }
+  // Make every selected link bidirectional; avoid duplicate reverse records.
+  for (let zi = 0; zi < zones.length; zi++) {
+    for (const link of zones[zi].connections) {
+      const reverse = zones[link.toZoneIndex].connections;
+      if (!reverse.some((r) => r.fromWaypointIndex === link.toWaypointIndex && r.toZoneIndex === zi && r.toWaypointIndex === link.fromWaypointIndex)) {
+        reverse.push({ fromWaypointIndex: link.toWaypointIndex, toZoneIndex: zi, toWaypointIndex: link.fromWaypointIndex, distance: link.distance });
+      }
+    }
+  }
   return zones;
 }
 
@@ -854,6 +917,8 @@ export function createBusinessPedestrianPool(
       reactionTimer: 0,
       reactionCooldown: 0,
       rngState: (seed + i * 7919) >>> 0 || 1,
+      transferZoneIndex: -1,
+      transferWaypointIndex: -1,
     });
   }
   return pool;
@@ -908,6 +973,8 @@ function assignAgentToZone(
   }
 
   agent.active = true;
+  agent.transferZoneIndex = -1;
+  agent.transferWaypointIndex = -1;
   agent.zoneId = zone.id;
   agent.zoneIndex = zoneIdx;
   agent.pattern = pattern;
@@ -1385,7 +1452,40 @@ export function stepBusinessPedestrians(
       continue;
     }
 
-    // 3. Walking toward active waypoint or browse target
+    // 3. Follow a validated pedestrian connector between adjacent sidewalk strips.
+    if (ag.transferZoneIndex >= 0 && ag.transferZoneIndex < zones.length) {
+      const destinationZone = zones[ag.transferZoneIndex];
+      const destination = destinationZone.waypoints[ag.transferWaypointIndex];
+      const dx = destination.x - ag.x;
+      const dz = destination.z - ag.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance <= 0.38) {
+        ag.x = destination.x;
+        ag.z = destination.z;
+        ag.zoneIndex = ag.transferZoneIndex;
+        ag.zoneId = destinationZone.id;
+        ag.transferZoneIndex = -1;
+        const endIndex = ag.transferWaypointIndex;
+        ag.transferWaypointIndex = -1;
+        ag.travelDir = endIndex === 0 ? 1 : -1;
+        const nextIndex = endIndex + ag.travelDir;
+        ag.waypointIndex = destinationZone.loop
+          ? (nextIndex + destinationZone.waypoints.length) % destinationZone.waypoints.length
+          : Math.max(0, Math.min(destinationZone.waypoints.length - 1, nextIndex));
+        ag.heading = headingLookingAt(ag.x, ag.z, destinationZone.waypoints[ag.waypointIndex].x, destinationZone.waypoints[ag.waypointIndex].z);
+        ag.isMoving = false;
+      } else {
+        const step = Math.min(distance, ag.walkSpeed * dt);
+        ag.x += (dx / distance) * step;
+        ag.z += (dz / distance) * step;
+        ag.heading += shortestAngleDelta(headingLookingAt(ag.x, ag.z, destination.x, destination.z), ag.heading) * Math.min(1, dt * 8.5);
+        ag.isMoving = true;
+        ag.stridePhase += dt * (ag.walkSpeed * 3.15);
+      }
+      continue;
+    }
+
+    // 4. Walking toward active waypoint or browse target
     const targetWp = zone.waypoints[ag.waypointIndex];
     const hasActiveBrowse = ag.targetBrowseIndex >= 0;
     const goalX = hasActiveBrowse
@@ -1431,6 +1531,16 @@ export function stepBusinessPedestrians(
           ag.browseHeading = chosen.faceHeading;
           continue;
         }
+      }
+
+      // At a validated strip endpoint, some walkers continue onto a connected sidewalk.
+      const connector = zone.connections.find((link) => link.fromWaypointIndex === ag.waypointIndex);
+      if (connector && nextAgentRand(ag) < 0.38) {
+        ag.transferZoneIndex = connector.toZoneIndex;
+        ag.transferWaypointIndex = connector.toWaypointIndex;
+        ag.actionState = 'walking';
+        ag.isMoving = false;
+        continue;
       }
 
       // Advance to next waypoint along sidewalk (pause briefly at endpoints)
