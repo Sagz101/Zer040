@@ -14127,6 +14127,8 @@ export class MalawiEngine {
     // also traffic hazards. Previously AI vehicles only planned around the small
     // road-obstacle list and could drive straight through much of the city geometry.
     for (const collider of this.staticColliders) {
+      // Elevated guardrails must not appear as ground-level lane obstacles.
+      if ((collider.minY ?? 0) > 2.0) continue;
       const width = collider.maxX - collider.minX;
       const depth = collider.maxZ - collider.minZ;
       if (width <= 0 || depth <= 0 || width > 80 || depth > 80) continue;
@@ -14288,12 +14290,42 @@ export class MalawiEngine {
         t.laneOffset = THREE.MathUtils.damp(t.laneOffset, t.targetLaneOffset ?? t.laneOffset, 2.8, dt);
         const lateralVelocity = (t.laneOffset - previousFlyoverLane) / Math.max(0.004, dt);
         t.x += t.dir * t.curSpeed * dt;
-        if (t.dir > 0 && t.x > profile.maxX - 3) {
-          t.x = profile.minX + 7;
-          flyoverWrapped = true;
-        } else if (t.dir < 0 && t.x < profile.minX + 3) {
-          t.x = profile.maxX - 7;
-          flyoverWrapped = true;
+        const reachedRampEnd = (t.dir > 0 && t.x > profile.maxX - 3) || (t.dir < 0 && t.x < profile.minX + 3);
+        if (reachedRampEnd) {
+          // Leave the elevated deck onto the matching side corridor instead of
+          // teleporting back to the opposite end of the same flyover.
+          const exitCorridor: TrafficCorridorId = t.dir > 0 ? 'eastbank' : 'westRail';
+          const exitDir: 1 | -1 = t.flyoverId === 'northern-gateway-flyover' ? 1 : -1;
+          const exitAlong = profile.centerZ;
+          const exitLane = this.resolveTrafficLaneOffset(t.kind, exitDir, exitCorridor, t.laneSlot, activeProfile);
+          t.flyoverId = undefined;
+          t.flyoverCenterZ = undefined;
+          t.corridor = exitCorridor;
+          t.axis = 'z';
+          t.dir = exitDir;
+          t.laneOffset = exitLane;
+          t.targetLaneOffset = exitLane;
+          t.x = this.corridorCenterX(exitCorridor, exitAlong) + exitLane;
+          t.z = exitAlong;
+          t.heading = headingFromVelocityXZ(0, exitDir * Math.max(2.5, t.curSpeed));
+          t.prevX = t.x;
+          t.prevZ = t.z;
+          t.overtaking = false;
+          t.laneChangeCooldown = 0;
+          const exitBodyIndex = this.trafficObbIdx[idx];
+          if (exitBodyIndex >= 0) {
+            const body = this.solidObbScratch[exitBodyIndex];
+            body.x = t.x;
+            body.z = t.z;
+            body.heading = t.heading;
+            body.speed = t.curSpeed;
+            body.dir = exitDir;
+            body.corridor = exitCorridor;
+            body.laneOffset = exitLane;
+            body.elevation = groundHeightAt(t.x, t.z) + 0.9;
+            body.halfHeight = 0.9;
+          }
+          continue;
         }
         t.z = profile.centerZ + t.laneOffset;
         if (flyoverWrapped) {
@@ -14452,6 +14484,54 @@ export class MalawiEngine {
       }
 
       const steppedAlong = alongNow + t.dir * t.curSpeed * dt;
+      // Side corridors feed directly onto the flyover ramps, creating two
+      // continuous loops through Northern Gateway, Eastbank, West Rail and Capital Centre.
+      let flyoverEntry: {
+        id: 'northern-gateway-flyover' | 'capital-centre-flyover';
+        direction: 1 | -1;
+        startX: number;
+        centerZ: number;
+      } | null = null;
+      if (t.lockedCorridor && tCorridor === 'eastbank' && t.dir === 1 && steppedAlong >= 185) {
+        flyoverEntry = { id: 'capital-centre-flyover', direction: -1, startX: 88, centerZ: 185 };
+      } else if (t.lockedCorridor && tCorridor === 'westRail' && t.dir === 1 && steppedAlong >= 185) {
+        flyoverEntry = { id: 'capital-centre-flyover', direction: 1, startX: -96, centerZ: 185 };
+      } else if (t.lockedCorridor && tCorridor === 'eastbank' && t.dir === -1 && steppedAlong <= 45) {
+        flyoverEntry = { id: 'northern-gateway-flyover', direction: -1, startX: 102, centerZ: 45 };
+      } else if (t.lockedCorridor && tCorridor === 'westRail' && t.dir === -1 && steppedAlong <= 45) {
+        flyoverEntry = { id: 'northern-gateway-flyover', direction: 1, startX: -102, centerZ: 45 };
+      }
+      if (flyoverEntry) {
+        const outerLane = flyoverEntry.id === 'northern-gateway-flyover' ? 4.8 : 4.2;
+        const innerLane = flyoverEntry.id === 'northern-gateway-flyover' ? 1.7 : 1.5;
+        const laneMagnitude = t.laneSlot === 1 ? outerLane : innerLane;
+        const laneOffset = -flyoverEntry.direction * laneMagnitude;
+        t.flyoverId = flyoverEntry.id;
+        t.flyoverCenterZ = flyoverEntry.centerZ;
+        t.axis = 'x';
+        t.dir = flyoverEntry.direction;
+        t.x = flyoverEntry.startX;
+        t.z = flyoverEntry.centerZ + laneOffset;
+        t.laneOffset = laneOffset;
+        t.targetLaneOffset = laneOffset;
+        t.heading = headingFromVelocityXZ(t.dir * Math.max(2.5, t.curSpeed), 0);
+        t.prevX = t.x;
+        t.prevZ = t.z;
+        t.overtaking = false;
+        t.laneChangeCooldown = 0;
+        const entryBodyIndex = this.trafficObbIdx[idx];
+        if (entryBodyIndex >= 0) {
+          const body = this.solidObbScratch[entryBodyIndex];
+          body.x = t.x;
+          body.z = t.z;
+          body.heading = t.heading;
+          body.speed = t.curSpeed;
+          body.dir = t.dir;
+          body.elevation = (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? 0) + 0.9;
+          body.halfHeight = 0.9;
+        }
+        continue;
+      }
       let finalAlong = steppedAlong;
       let wrapped = false;
       const { minZ: minCorridorZ, maxZ: maxCorridorZ } = this.getCorridorBoundsZ(tCorridor, activeProfile);
