@@ -25,6 +25,11 @@ jobs:
 
       - name: Install Blender for production hero assets
         run: |
+          # GitHub's Ubuntu image may include Microsoft's package feed; it is
+          # unrelated to ZERO40 and can return 403, aborting apt-get update.
+          for source in $(grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null || true); do
+            sudo mv "$source" "$source.disabled"
+          done
           sudo apt-get update
           sudo apt-get install -y blender python3-numpy
           blender --background --python-expr "import bpy, numpy; assert bpy.app.version >= (3, 6, 0), bpy.app.version_string; print('ZERO40 Blender:', bpy.app.version_string, '| NumPy:', numpy.__version__)"
