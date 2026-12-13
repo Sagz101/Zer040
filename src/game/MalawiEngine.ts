@@ -4036,7 +4036,7 @@ export class MalawiEngine {
   ): boolean {
     const isXAxis = this.isRouteXAxis(corridor);
     for (const other of this.trafficActors) {
-      if (other === ignoreActor || !other.active) continue;
+      if (other === ignoreActor || !other.active || other.flyoverId) continue;
       if ((other.corridor ?? 'main') !== corridor) continue;
       const otherCoord = isXAxis ? other.x : other.z;
       if (Math.abs(other.laneOffset - laneOffset) < 2.2 && Math.abs(otherCoord - coord) < minGap) {
