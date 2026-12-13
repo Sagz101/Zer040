@@ -1615,7 +1615,6 @@ export function stepBusinessPedestrians(
         ag.z = destination.z;
         ag.zoneIndex = ag.transferZoneIndex;
         ag.zoneId = destinationZone.id;
-        ag.journeyDestinationZoneIndex = -1;
         ag.transferZoneIndex = -1;
         const endIndex = ag.transferWaypointIndex;
         ag.transferWaypointIndex = -1;
@@ -1686,9 +1685,19 @@ export function stepBusinessPedestrians(
       }
 
       // At a validated strip endpoint, some walkers continue onto a connected sidewalk.
-      const connector = choosePedestrianDestinationConnection(zone, zones, ag.waypointIndex, ag.pattern, nextAgentRand(ag));
+      if (ag.journeyDestinationZoneIndex === ag.zoneIndex) ag.journeyDestinationZoneIndex = -1;
+      const journey = choosePedestrianJourneyConnection(
+        zone,
+        zones,
+        ag.waypointIndex,
+        ag.pattern,
+        ag.journeyDestinationZoneIndex,
+        nextAgentRand(ag),
+      );
+      const connector = journey?.connection
+        ?? choosePedestrianDestinationConnection(zone, zones, ag.waypointIndex, ag.pattern, nextAgentRand(ag));
       if (connector) {
-        ag.journeyDestinationZoneIndex = connector.toZoneIndex;
+        ag.journeyDestinationZoneIndex = journey?.destinationZoneIndex ?? connector.toZoneIndex;
         ag.transferZoneIndex = connector.toZoneIndex;
         ag.transferWaypointIndex = connector.toWaypointIndex;
         ag.actionState = 'walking';
