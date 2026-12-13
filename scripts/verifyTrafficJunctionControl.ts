@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { getNextJunctionMovement, getJunctionSignalDirective } from '../src/game/trafficJunctionControl';
+import { CityTrafficControl } from '../src/game/cityTrafficControl';
 import type { CityTrafficRoute } from '../src/game/cityTrafficControl';
 
 const route: CityTrafficRoute = {
@@ -13,6 +14,17 @@ assert.equal(turn!.junctionId,'sig_capital_north');
 assert.equal(turn!.movement,'through');
 assert.ok(turn!.targetLaneOffset > 0, 'keeps through traffic on its carriageway');
 
+
+const leftRoute: CityTrafficRoute = {
+  origin:'capitalRoundabout', destination:'oldTownMarket',
+  nodeIds:['capitalRoundabout','oldTownCross','oldTownMarket'],
+  distance:95, estimatedSeconds:10, revision:3,
+};
+const leftTurn = getNextJunctionMovement(leftRoute,0,0,300,-1);
+assert.ok(leftTurn);
+assert.equal(leftTurn!.movement,'left','left-hand traffic turn is classified in map coordinates');
+assert.ok(leftTurn!.targetLaneOffset < 0,'left turn is guided into its nearside lane');
+
 const red = getJunctionSignalDirective(0,350,0,12,'red',0,330,2.4);
 assert.ok(red.speedLimit < 12, 'red signal commands progressive braking');
 assert.ok(red.distanceToStopLine > 0);
@@ -20,4 +32,13 @@ const green = getJunctionSignalDirective(0,350,0,12,'green',0,330,2.4);
 assert.equal(green.speedLimit,Infinity,'green signal does not impose a stop');
 const amberAtLine = getJunctionSignalDirective(0,338,0,2,'amber',0,330,2.4);
 assert.ok(amberAtLine.mustStop || amberAtLine.speedLimit < 2,'amber signal prevents entering the junction when stopping is safe');
+
+const signalControl = new CityTrafficControl();
+assert.equal(signalControl.getMovementSignalAspect('sig_old_town','northSouth','through'), 'green');
+assert.equal(signalControl.getMovementSignalAspect('sig_old_town','northSouth','left'), 'red',
+  'left-turn traffic waits for its protected arrow even while through traffic has green');
+signalControl.step(9.5);
+assert.equal(signalControl.getMovementSignalAspect('sig_old_town','northSouth','left'), 'green',
+  'protected left-turn phase opens after through traffic');
+
 console.log('ZERO40 junction movement-control checks passed.');
