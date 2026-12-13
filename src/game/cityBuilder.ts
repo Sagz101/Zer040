@@ -33,6 +33,8 @@ import { addLilongweTransitShelters } from './transitArchitecture';
 import { addCapitalOfficeFacadeDetail, addEastbankFacadeDetail, addWarehouseFacadeDetail } from './architectureVisuals';
 import { addProceduralWorldFacadeDetail } from './worldFacadeDetail';
 import { addDistrictSignatureArchitecture } from './districtSignatureArchitecture';
+import { addLilongweDistrictSkyline } from './districtSkyline';
+import { addLilongweRoadEngineering, addLilongweRoadLighting } from './districtRoadEngineering';
 import { addLilongweDistrictLandscape } from './districtLandscape';
 import { addLilongweStreetLife } from './streetLife';
 import {
@@ -427,6 +429,8 @@ export function buildLilongwe2063City(
   // High-visibility road markings, zebra crossings and capital-centre streetlights.
   addLilongweRoadVisuals(infrastructureGroup);
   addLilongweRoadNetworkDetail(infrastructureGroup);
+  addLilongweRoadEngineering(infrastructureGroup);
+  const nightRoadGlow = addLilongweRoadLighting(infrastructureGroup);
   addDistrictWorldLandmarks(infrastructureGroup);
   addLilongweTransitShelters(infrastructureGroup, SHUTTLE_STOPS);
 
@@ -1476,47 +1480,8 @@ export function buildLilongwe2063City(
   palmCrownInst.computeBoundingSphere();
   infrastructureGroup.add(palmTrunkInst, palmCrownInst);
 
-  // Distant Low-Poly Skyline Silhouettes (always visible far away with 1 draw call!)
-  const skylineSpecs: Array<[number, number, number, number, number]> = [
-    [-44, 210, 14, 52, 14], // Civic Tower proxy
-    [-62, 260, 24, 16, 18], // Administrative Ministry proxy
-    [34, 214, 16, 22, 14],
-    [52, 214, 14, 28, 14],
-    [-34, 162, 14, 18, 16],
-    [-58, 162, 14, 25, 14],
-    [34, 162, 14, 20, 16],
-    [56, 162, 14, 24, 14],
-    [-72, 122, 12, 21, 12],
-    [56, 118, 14, 23, 14],
-    [112, 190, 14, 15, 16],
-    [132, 190, 14, 21, 14],
-    [114, 142, 14, 18, 16],
-    [132, 142, 14, 24, 14],
-    [132, 96, 14, 18, 14],
-    [-124, 140, 8, 12, 16],
-    [-144, 165, 14, 9, 22],
-    [-132, 216, 16, 9, 18],
-    [-108, 122, 22, 15, 4], // Freight Gantry silhouette
-    [56, 66, 14, 18, 14],
-    [-118, -42, 20, 10, 22], // Blantyre Industrial Depot proxy
-    [-40, -412, 9, 14, 9], // Chisamba Control Tower proxy
-    [-42, -455, 20, 9, 24], // Chisamba Hangar proxy
-  ];
-  const skylineGeo = new THREE.BoxGeometry(1, 1, 1);
-  const skylineMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
-  const skylineInst = new THREE.InstancedMesh(skylineGeo, skylineMat, skylineSpecs.length);
-  const skyScale = new THREE.Vector3();
-  const skyQuat = new THREE.Quaternion();
-  const skyPos = new THREE.Vector3();
-  skylineSpecs.forEach(([x, z, w, h, d], idx) => {
-    skyPos.set(x, h / 2, z);
-    skyScale.set(w, h, d);
-    tmpM.compose(skyPos, skyQuat, skyScale);
-    skylineInst.setMatrixAt(idx, tmpM);
-  });
-  skylineInst.instanceMatrix.needsUpdate = true;
-  skylineInst.computeBoundingSphere();
-  distantLodGroup.add(skylineInst);
+  // District-coded skyline silhouettes remain visible while nearby architecture streams.
+  addLilongweDistrictSkyline(distantLodGroup);
 
   // Expanded Metropolis: Procedural Random Roads + Dense Instanced Urban Buildings + Colliders
   const procAvoidPoints: Array<{ x: number; z: number; radius: number }> = [
@@ -1709,6 +1674,7 @@ export function buildLilongwe2063City(
     roadRainUniform.value = rainWet;
     procCityGroup.setNightAmount(nightAmt);
     procCityGroup.setRainWetness(rainWet);
+    nightRoadGlow.visible = timeOfDay === 'night' || rainWet > 0.42;
     procCityGroup.update(playerX, playerZ, preset, options?.altitudeM ?? 0);
     const nightBoost = timeOfDay === 'night' ? 2.1 : timeOfDay === 'dawn' ? 1.45 : 0.85;
     warmAmberGlowMat.emissiveIntensity = nightBoost * 1.15;

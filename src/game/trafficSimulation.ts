@@ -10,6 +10,7 @@ export type TrafficBodyKind =
   | 'ev'
   | 'shuttle'
   | 'sedan'
+  | 'emergency'
   | 'police'
   | 'directorate'
   | 'policeHoverBike'
@@ -30,6 +31,7 @@ export const VEHICLE_BOX_SPECS: Record<TrafficBodyKind, VehicleBoxSpec> = {
   directorateHoverBike: { halfW: 0.64, halfL: 1.45, mass: 0.6 },
   ev: { halfW: 1.02, halfL: 2.22, mass: 1.0 },
   sedan: { halfW: 1.04, halfL: 2.35, mass: 1.05 },
+  emergency: { halfW: 1.18, halfL: 2.8, mass: 1.75 },
   playerCar: { halfW: 1.06, halfL: 2.42, mass: 1.15 },
   minibus: { halfW: 1.14, halfL: 2.75, mass: 1.6 },
   police: { halfW: 1.12, halfL: 2.52, mass: 1.65 },
