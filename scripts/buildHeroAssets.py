@@ -192,6 +192,140 @@ def make_pickup():
         cube("Front seat back",(side*0.42,-0.12,1.52),(0.42,0.13,0.52),SEAT,0.05,root)
     return root
 
+
+def rigged_wheel(parent, name, x, y, z, radius=0.42, width=0.24):
+    group=bpy.data.objects.new(name,None)
+    bpy.context.collection.objects.link(group)
+    group.parent=parent
+    group.location=(x,y,z)
+    tyre=cyl("Tyre | radial rubber",(0,0,0),radius,width,RUBBER,"X",group,40)
+    for side in (-1,1):
+        face_x=side*(width*0.5+0.012)
+        cyl("Alloy rim | machined face",(face_x,0,0),radius*0.66,0.025,ALLOY,"X",group,32)
+        cyl("Wheel hub | centre cap",(face_x+side*0.018,0,0),radius*0.22,0.035,BLACK,"X",group,20)
+        for bolt in range(8):
+            a=math.tau*bolt/8
+            cyl("Wheel lug",(face_x+side*0.035,math.cos(a)*radius*0.43,math.sin(a)*radius*0.43),radius*0.035,0.018,ALLOY,"X",group,8)
+    # Tread ribs are a single low-cost mesh, not dozens of independent objects.
+    verts=[]; faces=[]
+    for n in range(32):
+        a=math.tau*n/32
+        ca=math.cos(a); sa=math.sin(a)
+        for band in (-1,0,1):
+            cx=band*width*0.28
+            cy=ca*(radius+0.006); cz=sa*(radius+0.006)
+            hx=width*0.105; hy=0.028; hz=0.018
+            base=len(verts)
+            for dx,dy,dz in [(-hx,-hy,-hz),(hx,-hy,-hz),(hx,hy,-hz),(-hx,hy,-hz),(-hx,-hy,hz),(hx,-hy,hz),(hx,hy,hz),(-hx,hy,hz)]:
+                verts.append((cx+dx,cy+dy*ca-dz*sa,cz+dy*sa+dz*ca))
+            faces.extend([(base+0,base+3,base+2,base+1),(base+4,base+5,base+6,base+7),(base+0,base+1,base+5,base+4),(base+1,base+2,base+6,base+5),(base+2,base+3,base+7,base+6),(base+3,base+0,base+4,base+7)])
+    tread=bpy.data.meshes.new("Radial tread | mesh")
+    tread.from_pydata(verts,[],faces); tread.materials.append(RUBBER); tread.update()
+    tread_obj=bpy.data.objects.new("Tyre tread | moulded blocks",tread)
+    bpy.context.collection.objects.link(tread_obj); tread_obj.parent=group
+    return group
+
+def make_civilian_vehicle(kind):
+    # Coordinates: front faces -Y; X is width and Z is height, matching game vehicle rigs.
+    specs={
+      "car_sedan": (1.86,4.62,1.62,0.43,4,"sedan"),
+      "car_suv": (1.98,4.92,1.92,0.48,4,"suv"),
+      "car_bus": (2.42,8.45,3.18,0.52,6,"bus"),
+      "car_truck": (2.48,6.65,2.92,0.54,6,"truck"),
+    }
+    width,length,height,wheel_r,axles,style=specs[kind]
+    root=bpy.data.objects.new(kind+" | detailed Malawi road vehicle",None)
+    bpy.context.collection.objects.link(root)
+    paint_palette={
+      "car_sedan": (0.10,0.20,0.32),
+      "car_suv": (0.78,0.76,0.68),
+      "car_bus": (0.82,0.78,0.68),
+      "car_truck": (0.78,0.79,0.76),
+    }
+    paint=mat(kind+" | automotive metallic paint",paint_palette[kind],0.42,0.24)
+    trim=BLACK; glass=GLASS; chrome=ALLOY
+    if style in ("bus","truck"):
+        cube("Ladder frame",(0,0,0.58),(width*0.82,length*0.94,0.22),BLACK,0.045,root)
+        cube("Lower chassis body",(0,0,0.92),(width,length*0.88,0.62),paint,0.13,root)
+        if style=="bus":
+            cube("Passenger cabin shell",(0,0.08,2.05),(width*0.96,length*0.78,2.05),paint,0.13,root)
+            cube("Roof cap",(0,0.08,3.12),(width*0.92,length*0.76,0.16),trim,0.035,root)
+            for side in (-1,1):
+                for n in range(8):
+                    yy=-length*0.31+n*(length*0.62/7)
+                    cube("Panoramic passenger window",(side*(width*0.49),yy,2.32),(0.035,0.76,0.94),glass,0.025,root)
+                cube("Passenger entry door",(side*(width*0.492),-length*0.24,1.72),(0.045,0.9,1.72),trim,0.035,root)
+                cube("Bus destination display",(side*(width*0.5),-length*0.39,2.88),(0.035,1.15,0.24),NAVY,0.02,root)
+            cube("Front panoramic windscreen",(0,-length*0.405,2.28),(width*0.78,0.04,1.0),glass,0.035,root)
+            cube("Rear window",(0,length*0.405,2.32),(width*0.72,0.04,0.86),glass,0.035,root)
+        else:
+            cube("Truck cab",(0,-length*0.29,1.72),(width*0.96,length*0.38,1.88),paint,0.14,root)
+            cube("Cab roof",(0,-length*0.29,2.72),(width*0.84,length*0.36,0.16),trim,0.045,root)
+            cube("Windscreen",(0,-length*0.485,2.08),(width*0.76,0.04,0.82),glass,0.035,root)
+            cube("Rear cab window",(0,-length*0.09,2.12),(width*0.64,0.04,0.54),glass,0.025,root)
+            for side in (-1,1):
+                cube("Cab side glazing",(side*width*0.49,-length*0.29,2.12),(0.035,0.9,0.7),glass,0.025,root)
+            cube("Cargo box",(0,length*0.19,1.92),(width*0.98,length*0.48,1.72),LIMESTONE,0.12,root)
+            cube("Cargo roof rail",(0,length*0.19,2.82),(width*0.99,length*0.49,0.09),ALLOY,0.025,root)
+            for side in (-1,1):
+                for n in range(5):
+                    yy=length*0.02+n*length*0.085
+                    cube("Cargo side rib",(side*width*0.5,yy,1.95),(0.045,0.055,1.45),chrome,0.012,root)
+    else:
+        cube("Monocoque chassis",(0,0,0.58),(width*0.86,length*0.92,0.22),trim,0.055,root)
+        cube("Lower body shell",(0,0,0.94),(width,length*0.9,0.62),paint,0.15,root)
+        cube("Sculpted bonnet",(0,-length*0.32,1.15),(width*0.97,length*0.29,0.38),paint,0.11,root)
+        cabin_len=length*0.46 if style=="sedan" else length*0.49
+        cabin_y=-length*0.015
+        cube("Cabin greenhouse",(0,cabin_y,1.52),(width*0.83,cabin_len,0.82),paint,0.12,root)
+        cube("Roof panel",(0,cabin_y,1.96),(width*0.8,cabin_len*0.9,0.14),paint,0.06,root)
+        cube("Front windscreen",(0,-length*0.205,1.57),(width*0.74,0.045,0.57),glass,0.025,root).rotation_euler[0]=-0.24
+        cube("Rear windscreen",(0,length*0.205,1.56),(width*0.72,0.045,0.52),glass,0.025,root).rotation_euler[0]=0.22
+        for side in (-1,1):
+            for yy in (-length*0.105,length*0.075):
+                cube("Side door glass",(side*width*0.418,yy,1.61),(0.035,length*0.16,0.46),glass,0.02,root)
+            cube("Mirror housing",(side*width*0.54,-length*0.19,1.58),(0.18,0.22,0.14),trim,0.04,root)
+            cube("Door handle",(side*width*0.51,length*0.015,1.25),(0.025,0.17,0.045),chrome,0.012,root)
+            cube("Lower door sill",(side*width*0.505,0.03,0.78),(0.06,length*0.42,0.1),trim,0.025,root)
+            curve("Door shut line",[(side*width*0.505,-length*0.2,1.16),(side*width*0.505,-length*0.2,0.88),(side*width*0.505,length*0.19,0.88),(side*width*0.505,length*0.19,1.16)],0.009,BLACK,root)
+        for side in (-1,1):
+            for yy in (-length*0.32,length*0.32):
+                curve("Wheel arch lip",[(side*width*0.48,yy-wheel_r*1.2,0.62),(side*width*0.5,yy-wheel_r*0.85,1.12),(side*width*0.5,yy+wheel_r*0.85,1.12),(side*width*0.48,yy+wheel_r*1.2,0.62)],0.035,trim,root)
+        cube("Dashboard",(0,-length*0.13,1.37),(width*0.78,0.24,0.13),trim,0.025,root)
+        cube("Front seats",(0,-length*0.035,1.28),(width*0.58,0.42,0.42),SEAT,0.07,root)
+    # Common front/rear details, glazing, reflectors and service hardware.
+    front=-length*0.5
+    rear=length*0.5
+    cube("Front grille surround",(0,front-0.035,1.0),(width*0.42,0.075,0.28),trim,0.025,root)
+    for z in (0.91,1.0,1.09):
+        cube("Grille horizontal chrome slat",(0,front-0.078,z),(width*0.34,0.022,0.018),chrome,0.006,root)
+    for side in (-1,1):
+        cube("LED headlamp",(side*width*0.35,front-0.04,1.22),(width*0.19,0.055,0.18),glass,0.025,root)
+        cube("Amber indicator",(side*width*0.43,front-0.045,1.0),(0.13,0.05,0.065),YELLOW,0.012,root)
+        cube("Rear combination lamp",(side*width*0.4,rear+0.035,1.16),(0.15,0.06,0.42),RED,0.025,root)
+    cube("Front bumper",(0,front-0.1,0.64),(width*1.02,0.22,0.2),trim,0.045,root)
+    cube("Rear bumper",(0,rear+0.1,0.64),(width*1.02,0.22,0.2),trim,0.045,root)
+    cube("Registration plate",(0,front-0.145,0.83),(0.42,0.025,0.14),WHITE,0.012,root)
+    if style=="bus":
+        cube("Fleet livery band",(0,0,1.2),(width*1.005,length*0.76,0.12),NAVY,0.012,root)
+    if style=="truck":
+        for side in (-1,1):
+            cube("Side underrun guard",(side*width*0.5,0.05,0.48),(0.07,length*0.48,0.12),YELLOW,0.018,root)
+    wheel_positions=[-length*0.32,length*0.32] if axles==4 else [-length*0.34,length*0.05,length*0.34]
+    for axle,yy in enumerate(wheel_positions):
+        for side in (-1,1):
+            rigged_wheel(root,["wheel-fl","wheel-fr","wheel-rl","wheel-rr","wheel-ml","wheel-mr"][axle*2+(0 if side<0 else 1)],side*(width*0.51),yy,wheel_r,wheel_r,0.25 if style in ("sedan","suv") else 0.3)
+    # Mirrors, mud flaps, side repeaters and exhaust outlets complete the road-going silhouette.
+    for side in (-1,1):
+        cube("Side repeater",(side*width*0.505,-length*0.19,1.0),(0.035,0.12,0.055),YELLOW,0.012,root)
+        cube("Mud flap",(side*width*0.48,rear-0.12,0.43),(0.22,0.08,0.38),trim,0.02,root)
+    return root
+
+def make_civilian_sedan(): return make_civilian_vehicle("car_sedan")
+def make_civilian_suv(): return make_civilian_vehicle("car_suv")
+def make_civilian_bus(): return make_civilian_vehicle("car_bus")
+def make_civilian_truck(): return make_civilian_vehicle("car_truck")
+
 def make_directorate():
     root=bpy.data.objects.new("Directorate 040 | traffic patrol SUV",None); bpy.context.collection.objects.link(root)
     cube("4x4 monocoque chassis",(0,0,0.56),(1.72,4.1,0.22),BLACK,0.07,root)
@@ -409,6 +543,10 @@ def export_asset(name, builder):
     print("Exported Blender hero asset:",name)
 
 export_asset("police_990",make_pickup)
+export_asset("car_sedan",make_civilian_sedan)
+export_asset("car_suv",make_civilian_suv)
+export_asset("car_bus",make_civilian_bus)
+export_asset("car_truck",make_civilian_truck)
 export_asset("directorate_040",make_directorate)
 export_asset("heli_light",make_gazelle)
 export_asset("lilongwe_landmarks",make_landmarks)
