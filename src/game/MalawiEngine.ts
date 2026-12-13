@@ -14932,6 +14932,10 @@ export class MalawiEngine {
       playerHeading: this.playerHeading,
       nearbyVehicles: this.solidObbScratch,
       sirenOrBoostActive: this.boosting || this.pursuitLevel > 0 || this.plateAlertActive,
+      crossingSignals: Object.fromEntries(CITY_SIGNAL_JUNCTIONS.map((junction) => [
+        junction.id,
+        this.cityTrafficControl.getSignalAspect(junction.id, 'eastWest', junction.phaseOffsetSec),
+      ])) as Record<string, 'green' | 'amber' | 'red'>,
     });
 
     const sirenOrBoostActive = this.boosting || this.pursuitLevel > 0 || this.plateAlertActive;
