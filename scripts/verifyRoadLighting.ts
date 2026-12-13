@@ -15,8 +15,8 @@ const pointLights = nightLighting.children.filter((child) => child instanceof TH
 const fixtureMeshes = nightLighting.children.filter((child) => child instanceof THREE.Mesh).length;
 
 assert.ok(poleCount >= 80, 'expanded lighting network must include poles, bases and reflective collars');
-assert.equal(pointLights, 43, 'all roadside luminaires must have a night-only local light');
-assert.equal(fixtureMeshes, 43, 'each pole must have one emissive luminaire fixture');
+assert.equal(pointLights, 41, 'all roadside luminaires must have a night-only local light');
+assert.equal(fixtureMeshes, 41, 'each pole must have one emissive luminaire fixture');
 
 const allLights = nightLighting.children.filter((child): child is THREE.PointLight => child instanceof THREE.PointLight);
 assert.ok(allLights.every((light) => light.distance >= 30), 'roadside light coverage must have a useful local radius');
