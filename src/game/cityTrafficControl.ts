@@ -227,6 +227,26 @@ export class CityTrafficControl {
     return 'red';
   }
 
+  getMovementSignalAspect(
+    junctionId: string,
+    approach: CityTrafficApproach,
+    movement: 'left' | 'through' | 'right',
+    phaseOffsetSec = 0,
+  ): CitySignalAspect {
+    const baseAspect = this.getSignalAspect(junctionId, approach, phaseOffsetSec);
+    if (baseAspect !== 'green' || movement !== 'left') return baseAspect;
+    const emergency = this.emergencyRequests.get(junctionId);
+    if (emergency && emergency.expiresAt > this.simulationSeconds && emergency.approach === approach &&
+      this.simulationSeconds - emergency.requestedAt >= 1.5) return 'green';
+    const phase = ((this.simulationSeconds + phaseOffsetSec) % SIGNAL_CYCLE_SECONDS + SIGNAL_CYCLE_SECONDS) % SIGNAL_CYCLE_SECONDS;
+    // Protected left-turn arrow window at the end of each approach's green.
+    // Through/right traffic receives the earlier portion of the same green.
+    const leftWindow = approach === 'northSouth'
+      ? phase >= 9 && phase < 13
+      : phase >= 26 && phase < 30;
+    return leftWindow ? 'green' : 'red';
+  }
+
   shouldYieldAtRoundabout(x: number, z: number, heading: number, vehicles: readonly CityTrafficBody[], selfIndex = -1): boolean {
     const dx = x - ROUNDABOUT.x;
     const dz = z - ROUNDABOUT.z;
