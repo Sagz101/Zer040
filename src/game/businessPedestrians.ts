@@ -110,6 +110,7 @@ export interface BusinessPedestrianAgent {
   rngState: number;
   transferZoneIndex: number;
   transferWaypointIndex: number;
+  journeyDestinationZoneIndex: number;
 }
 
 export interface NearbyVehicleProbe {
