@@ -8,8 +8,8 @@ import {
 } from '../src/game/roadsideCrossings';
 
 const crossing = createRoadCrossing(10, 20, 1, 0, 10, 'person', 1, 4);
-assert.equal(crossing.startX, 17.2, 'person begins beyond the road shoulder');
-assert.equal(crossing.endX, 2.8, 'person crosses the full carriageway');
+assert.ok(Math.abs(crossing.startX - 17.2) < 1e-9, 'person begins beyond the road shoulder');
+assert.ok(Math.abs(crossing.endX - 2.8) < 1e-9, 'person crosses the full carriageway');
 assert.equal(crossing.startZ, 20);
 assert.equal(crossing.endZ, 20);
 assert.equal(stepRoadCrossing(crossing, 1), true);
