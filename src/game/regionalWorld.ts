@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { StaticCollider } from './collisionPhysics';
 import { getRoadSurfaceAt, groundHeightAt } from './worldData';
+import { addRegionalLandscape } from './regionalLandscape';
+import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 
-export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza';
+export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu';
 export interface RegionalSettlementSpec {
   id: RegionalSettlementId;
   name: string;
@@ -18,7 +20,51 @@ export const REGIONAL_SETTLEMENTS: readonly RegionalSettlementSpec[] = [
   { id: 'dowa', name: 'Dowa Trading Centre', corridor: 'north', x: -226, z: -650, character: 'agricultural', description: 'Northern farming and trading corridor' },
   { id: 'salima', name: 'Salima Lakeshore Road', corridor: 'east', x: 365, z: 310, character: 'lakeshore', description: 'Eastern lakeshore service and market corridor' },
   { id: 'dedza', name: 'Dedza Highlands Gateway', corridor: 'south', x: 0, z: 615, character: 'highlands', description: 'Southern highlands and agricultural corridor' },
+  { id: 'mponela', name: 'Mponela Trading Centre', corridor: 'north', x: -215, z: -565, character: 'agricultural', description: 'Northern highway market and farming settlement' },
+  { id: 'nkhoma', name: 'Nkhoma Mission', corridor: 'south', x: -105, z: 700, character: 'highlands', description: 'Southern foothill mission and roadside settlement' },
+  { id: 'chipoka', name: 'Chipoka Road Junction', corridor: 'east', x: 455, z: 390, character: 'lakeshore', description: 'Eastern rural road junction and lakeshore services' },
+  { id: 'lifuwu', name: 'Lifuwu Trading Centre', corridor: 'east', x: 555, z: 475, character: 'lakeshore', description: 'Eastern lakeshore farming and trading settlement' },
 ] as const;
+
+
+/** Render the same connected corridors used by the traffic graph. */
+export function buildRegionalRoadCorridors(parent: THREE.Group): void {
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x34383a, roughness: 0.94, metalness: 0.015 });
+  const shoulder = new THREE.MeshStandardMaterial({ color: 0x777365, roughness: 1 });
+  const centreLine = new THREE.LineBasicMaterial({ color: 0xe4c84d, transparent: true, opacity: 0.9 });
+  const makeStrip = (points: Array<{x:number;z:number}>, width: number, yOffset: number, material: THREE.Material, name: string) => {
+    const positions: number[] = [], indices: number[] = [], uvs: number[] = [];
+    for (let i = 0; i < points.length; i++) {
+      const prev = points[Math.max(0, i - 1)], next = points[Math.min(points.length - 1, i + 1)];
+      const dx = next.x - prev.x, dz = next.z - prev.z, len = Math.hypot(dx, dz) || 1;
+      const nx = -dz / len, nz = dx / len, p = points[i], y = groundHeightAt(p.x,p.z) + yOffset;
+      positions.push(p.x + nx * width * .5,y,p.z + nz * width * .5,p.x - nx * width * .5,y,p.z - nz * width * .5);
+      uvs.push(0,i/(points.length-1),1,i/(points.length-1));
+      if (i < points.length - 1) { const a=i*2,b=a+1,c=a+2,d=a+3; indices.push(a,b,c,b,d,c); }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    geometry.setIndex(indices); geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry,material); mesh.name=name; mesh.receiveShadow=true; mesh.castShadow=false; parent.add(mesh);
+  };
+  for (const segment of REGIONAL_ROAD_SEGMENTS) {
+    if (!segment.start || !segment.end) continue;
+    const points = Array.from({length:25},(_,i)=>({x:segment.start!.x+(segment.end!.x-segment.start!.x)*i/24,z:segment.start!.z+(segment.end!.z-segment.start!.z)*i/24}));
+    makeStrip(points,segment.width+3.2,.025,shoulder,'regional-road-shoulder-'+segment.from+'-'+segment.to);
+    makeStrip(points,segment.width,.07,asphalt,'regional-road-'+segment.from+'-'+segment.to);
+    if (segment.roadClass !== 'gravel') {
+      const dashPositions: THREE.Vector3[] = [];
+      const dashCount = Math.max(2,Math.floor(Math.hypot(segment.end.x-segment.start.x,segment.end.z-segment.start.z)/13));
+      for(let d=0;d<dashCount;d++) {
+        const t0=(d+.2)/dashCount,t1=Math.min(1,t0+.34/dashCount);
+        for(const t of [t0,t1]) { const x=segment.start.x+(segment.end.x-segment.start.x)*t,z=segment.start.z+(segment.end.z-segment.start.z)*t; dashPositions.push(new THREE.Vector3(x,groundHeightAt(x,z)+.105,z)); }
+      }
+      const lineGeo=new THREE.BufferGeometry().setFromPoints(dashPositions);
+      const line=new THREE.LineSegments(lineGeo,centreLine); line.name='regional-road-marking-'+segment.from+'-'+segment.to; parent.add(line);
+    }
+  }
+}
 
 export interface RegionalStreamSector {
   spec: RegionalSettlementSpec;
@@ -50,6 +96,7 @@ export function buildMalawiRegionalSettlements(
     new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.7 }),
   ];
   const sectors: RegionalStreamSector[] = [];
+  buildRegionalRoadCorridors(parent);
 
   const overlaps = (x: number, z: number, halfW: number, halfD: number): boolean => {
     for (const c of staticColliders) {
@@ -101,6 +148,7 @@ export function buildMalawiRegionalSettlements(
     const group = new THREE.Group();
     group.name = 'regional-settlement-' + spec.id;
     group.visible = false;
+    addRegionalLandscape(group, spec, staticColliders, 2063);
     // Roadside gateway sign: a legible landmark that marks the transition out of the capital.
     const signX = spec.x + (spec.corridor === 'west' ? 20 : spec.corridor === 'east' ? -20 : 20);
     const signZ = spec.z + (spec.corridor === 'south' ? -20 : 20);
