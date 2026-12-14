@@ -14816,7 +14816,7 @@ export class MalawiEngine {
       // follower. It steers through axis-changing junctions with bounded yaw
       // rate and reduces speed for sharper turns; distant traffic retains the
       // existing corridor and flyover movement until it reaches its route.
-      const waypointStep = !t.lockedCorridor
+      const waypointStep = !t.lockedCorridor && !performingSafeReverse
         ? stepTrafficWaypointNavigation(
             t.cityRoute,
             t.cityWaypointState?.active ? t.prevX : t.x,
