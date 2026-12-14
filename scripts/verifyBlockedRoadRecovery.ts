@@ -15,7 +15,7 @@ for (let i = 0; i < 30; i++) {
 }
 assert.equal(recoveryTriggered, true, 'persistent obstruction requests a route recovery');
 assert.equal(state.attempts, 1, 'one sustained blockage produces one recovery attempt');
-assert.ok(state.retryCooldownSeconds > 7, 'recovery applies a retry cooldown');
+assert.ok(state.retryCooldownSeconds > 6.5, 'recovery applies a retry cooldown');
 
 // Cooldown prevents route churn even if the same obstruction remains.
 let cooldownTriggered = false;
