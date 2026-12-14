@@ -1,5 +1,6 @@
 import type { Ch1EscapeRouteId } from '../types/game';
 import { REGIONAL_ROAD_NODES, REGIONAL_ROAD_EDGES } from './regionalRoadNetwork';
+import { MOUNTAIN_TRAFFIC_NODES, MOUNTAIN_TRAFFIC_EDGES } from './mountainTrafficGraph';
 
 export interface DistrictNode {
   id: string;
@@ -65,6 +66,7 @@ export const DISTRICT_GRAPH_NODES: DistrictNode[] = [
   { id: 'courierYard', x: -74, z: 158, label: 'Courier Service Yard', routeHint: 'service' },
   { id: 'westRailNorth', x: -96, z: 115, label: 'West Rail North Overpass', routeHint: 'service' },
   ...REGIONAL_ROAD_NODES.map((node) => ({ ...node, regional: true })),
+  ...MOUNTAIN_TRAFFIC_NODES,
 ];
 
 export const DISTRICT_GRAPH_EDGES: DistrictEdge[] = [
@@ -117,6 +119,7 @@ export const DISTRICT_GRAPH_EDGES: DistrictEdge[] = [
   { from: 'courierYard', to: 'westRailNorth', route: 'service' },
   { from: 'westRailNorth', to: 'm1Merge', route: 'service' },
   ...REGIONAL_ROAD_EDGES.map((edge) => ({ ...edge, regionalClass: edge.roadClass, weightScale: edge.weightScale })),
+  ...MOUNTAIN_TRAFFIC_EDGES,
 ];
 
 const NODE_MAP: Record<string, DistrictNode> = Object.fromEntries(
