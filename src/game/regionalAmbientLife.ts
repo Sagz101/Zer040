@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { groundHeightAt } from './worldData';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
-import { stepRuralAmbientActor, type RuralAmbientActorState } from './regionalPedestrianLife';
+import { stepRuralAmbientActor, type RuralAmbientActorState, type RuralVehicleThreat } from './regionalPedestrianLife';
 import type { RegionalSettlementSpec } from './regionalWorld';
 
 export interface RegionalAmbientRoute {
@@ -42,10 +42,12 @@ function attachAmbientMotion(
   actor: RuralAmbientActorState,
   actors: RuralAmbientActorState[],
   place: (x: number, z: number, heading: number) => void,
+  parent: THREE.Group,
 ): void {
   const clock = new THREE.Clock();
   mesh.onBeforeRender = () => {
-    const result = stepRuralAmbientActor(actor, clock.getDelta(), actors);
+    const threats = (parent.userData.ruralVehicleThreats ?? []) as RuralVehicleThreat[];
+    const result = stepRuralAmbientActor(actor, clock.getDelta(), actors, threats);
     place(result.x, result.z, result.heading);
   };
 }
@@ -85,7 +87,7 @@ function addWalkingTrader(
     for (const child of actor.children) {
       if (child !== torso && child !== head) child.rotation.x = Math.sin(state.phase * 3.4) * 0.12;
     }
-  });
+  }, parent);
   parent.add(actor);
 }
 
@@ -126,7 +128,7 @@ function addGoat(
     goat.position.set(px, groundHeightAt(px, pz), pz);
     goat.rotation.y = heading;
     head.rotation.x = Math.sin(state.phase * 1.7) * 0.08;
-  });
+  }, parent);
   parent.add(goat);
 }
 
@@ -153,5 +155,6 @@ export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettle
     addGoat(parent, spec.x + (i ? 22 : -24), spec.z + (i ? -18 : 16), i + regionIndex * 0.4, actors);
   }
   parent.userData.ruralAmbientActors = actors;
+  parent.userData.ruralVehicleThreats = [];
   return { vehicles, traders: traderOffsets.length, livestock: livestockCount, route };
 }
