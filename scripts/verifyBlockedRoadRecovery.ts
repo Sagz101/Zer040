@@ -24,6 +24,34 @@ const blockedReverse = advanceTrafficReverse(state, 0.1, false);
 assert.equal(blockedReverse.reversing, false, 'reverse manoeuvre aborts when the rear path becomes occupied');
 assert.equal(blockedReverse.state.reverseSecondsRemaining, 0, 'aborted reverse clears its active timer');
 
+// A single-lane obstruction can request recovery without closing the whole road.
+let laneOnly = stepTrafficRecovery(undefined, {
+  dt: 0.1, obstructionAhead: true, madeProgress: false, roadClosureRecommended: false,
+});
+let laneRecoveryRequested = false;
+let laneRoadClosureRequested = false;
+for (let i = 0; i < 30; i++) {
+  laneOnly = stepTrafficRecovery(laneOnly.state, {
+    dt: 0.1, obstructionAhead: true, madeProgress: false, roadClosureRecommended: false,
+  });
+  laneRecoveryRequested ||= laneOnly.shouldReplan;
+  laneRoadClosureRequested ||= laneOnly.shouldCloseRoad;
+}
+assert.equal(laneRecoveryRequested, true, 'persistent lane obstruction can still request a local recovery');
+assert.equal(laneRoadClosureRequested, false, 'a single blocked lane must not close the mapped road edge');
+
+let fullRoad = stepTrafficRecovery(undefined, {
+  dt: 0.1, obstructionAhead: true, madeProgress: false, roadClosureRecommended: true,
+});
+let fullRoadClosureRequested = false;
+for (let i = 0; i < 30; i++) {
+  fullRoad = stepTrafficRecovery(fullRoad.state, {
+    dt: 0.1, obstructionAhead: true, madeProgress: false, roadClosureRecommended: true,
+  });
+  fullRoadClosureRequested ||= fullRoad.shouldCloseRoad;
+}
+assert.equal(fullRoadClosureRequested, true, 'a confirmed carriageway-wide blockage can close the mapped road edge');
+
 // Cooldown prevents route churn even if the same obstruction remains.
 let cooldownTriggered = false;
 for (let i = 0; i < 30; i++) {
