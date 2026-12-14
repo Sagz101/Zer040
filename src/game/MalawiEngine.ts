@@ -12638,7 +12638,10 @@ export class MalawiEngine {
         this.plateRecorded = false;
         this.plateAlertActive = false;
         this.plateAlertRemainingSec = 0;
-        this.awarenessState = 'evaded';
+        this.evidenceConf = createInitialEvidenceConfidence();
+        resetBeliefGrid32(this.beliefGrid);
+        this.beliefTopPeaks = [];
+        this.awarenessState = 'unaware';
         this.evadedBannerTimer = 2.6;
         this.emitRadio(
           'MPS 990 Dispatch',
