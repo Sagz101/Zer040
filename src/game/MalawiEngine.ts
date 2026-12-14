@@ -1119,6 +1119,7 @@ export class MalawiEngine {
   private pursuitLevel: 0 | 1 | 2 | 3 = 0;
   private pursuitTimer = 0;
   private pursuitEscapeProgress = 0;
+  private witnessReportPursuitTimer = 0;
   private plateRecorded = false;
   private plateAlertActive = false;
   private plateAlertRemainingSec = 0;
@@ -7297,6 +7298,7 @@ export class MalawiEngine {
     this.pursuitLevel = 0;
     this.pursuitTimer = 0;
     this.pursuitEscapeProgress = 0;
+    this.witnessReportPursuitTimer = 0;
     this.plateRecorded = false;
     this.plateAlertActive = false;
     this.plateAlertRemainingSec = 0;
@@ -11424,6 +11426,7 @@ export class MalawiEngine {
         );
         if (this.playerRole === 'driver' && shouldDispatchWitnessReport(witnesses, settlementNearby)) {
           this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, o.def.kind === 'marketCrowd' ? 'Pedestrian collision' : 'Livestock collision');
+          const startsWitnessPursuit = this.pursuitLevel === 0;
           this.triggerPolicePursuit(
             o.def.kind === 'marketCrowd'
               ? 'Witnesses reported a vehicle striking a pedestrian! Malawi Police 990 units are searching for the vehicle.'
@@ -11432,6 +11435,11 @@ export class MalawiEngine {
               ? 'Anthu aona galimoto ikugunda munthu! Apolisi 990 akufufuza galimotoyo.'
               : 'Anthu aona galimoto ikugunda ziweto! Apolisi 990 akufufuza galimotoyo.',
           );
+          if (startsWitnessPursuit) {
+            // This is a short witness-led search, not a plate-recorded long-term alert.
+            this.plateRecorded = false;
+            this.witnessReportPursuitTimer = 8.5;
+          }
         } else {
           this.setAlertReason(o.def.kind === 'marketCrowd' ? 'Pedestrian collision — stop and check the scene!' : 'Livestock collision — slow down and check the roadside!', 4.5);
         }
@@ -12607,6 +12615,26 @@ export class MalawiEngine {
   }
 
   private stepRoleActorsAndScans(dt: number): void {
+    if (this.witnessReportPursuitTimer > 0) {
+      this.witnessReportPursuitTimer = Math.max(0, this.witnessReportPursuitTimer - dt);
+      if (this.witnessReportPursuitTimer <= 0 && this.pursuitLevel === 1) {
+        this.pursuitLevel = 0;
+        this.pursuitTimer = 0;
+        this.pursuitEscapeProgress = 0;
+        this.plateRecorded = false;
+        this.plateAlertActive = false;
+        this.plateAlertRemainingSec = 0;
+        this.awarenessState = 'evaded';
+        this.evadedBannerTimer = 2.6;
+        this.emitRadio(
+          'MPS 990 Dispatch',
+          'Witness search stood down. The temporary incident alert has returned to zero.',
+          'Apolisi ayimitsa kusaka. Chenjezo la kanthawi labwerera pa zero.',
+          'info',
+        );
+      }
+    }
+
     // 1. Update visible Spare Car green ground rings while Driver is on foot
     const showSpareRings =
       this.playerRole === 'driver' && this.vehicleMode === 'onFoot' && this.coopModeKind !== 'coopConvoy';
