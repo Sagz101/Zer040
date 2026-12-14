@@ -11286,15 +11286,15 @@ export class MalawiEngine {
     }
   }
 
-  private stepRuralAmbientCollisions(canCollide: boolean): void {
+  private stepRuralAmbientCollisions(canCollide: boolean, dt: number): void {
     if (!canCollide || (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck')) return;
     const speedKmh = Math.abs(this.playerSpeed) * 3.6;
-    if (speedKmh < 2) return;
+    if (speedKmh < 1) return;
 
     for (const group of this.regionalAmbientGroups) {
       const actors = (group.userData.ruralAmbientActors ?? []) as RuralAmbientActorState[];
       for (const actor of actors) {
-        actor.collisionCooldown = Math.max(0, (actor.collisionCooldown ?? 0) - 1 / 60);
+        actor.collisionCooldown = Math.max(0, (actor.collisionCooldown ?? 0) - dt);
         if (actor.collisionCooldown > 0) continue;
         const radius = actor.kind === 'livestock' ? 1.65 : 1.35;
         const hit = sweptRuralActorHit(
@@ -11366,7 +11366,7 @@ export class MalawiEngine {
     const fwdX = -Math.sin(this.playerHeading);
     const fwdZ = -Math.cos(this.playerHeading);
     const mult = this.getUpgradeMultipliers();
-    this.stepRuralAmbientCollisions(canCollide);
+    this.stepRuralAmbientCollisions(canCollide, dt);
 
     // Active police spike strips
     for (const sp of this.spikeStrips) {
