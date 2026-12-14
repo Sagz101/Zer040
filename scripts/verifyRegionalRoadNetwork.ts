@@ -32,6 +32,6 @@ assert.ok(lifuwuRoute?.speedLimitsMps?.some((limit) => limit <= 40/3.6), 'gravel
 for (const node of REGIONAL_ROAD_NODES) {
   assert.ok(getRegionalRoadAt(node.x,node.z,2), node.id + ' lies on its regional road');
 }
-const terrainSamples = [groundHeightAt(-420,-500),groundHeightAt(-420,-650),groundHeightAt(0,615),groundHeightAt(80,615),groundHeightAt(365,390)];
-assert.ok(Math.max(...terrainSamples)-Math.min(...terrainSamples) > 3, 'regional terrain has meaningful elevation variation');
+const terrainSamples = [groundHeightAt(-1165,-195),groundHeightAt(-1080,120),groundHeightAt(-490,1185),groundHeightAt(1055,-920)];
+assert.ok(Math.max(...terrainSamples)-Math.min(...terrainSamples) > 20, 'extended Malawi terrain has meaningful elevation variation');
 console.log('Regional highway graph, settlement reachability, road classes and terrain checks passed.');
