@@ -30,6 +30,27 @@ const exitBlocked = isJunctionExitBlocked(leftRoute, leftTurn!, [
   { x: 8, z: 328, speed: 0 },
 ], 0);
 assert.equal(exitBlocked, true, 'green movement must wait when its downstream exit lane is occupied');
+const chainedRoute: CityTrafficRoute = {
+  origin:'oldTownMarket', destination:'boulevardNorth',
+  nodeIds:['capitalGarage','oldTownCross','capitalRoundabout','anprGantry','boulevardNorth'],
+  distance:260, estimatedSeconds:26, revision:4,
+};
+const chainedMovement = getNextJunctionMovement(chainedRoute,0,0,350,1);
+assert.ok(chainedMovement);
+assert.equal(chainedMovement!.junctionId,'sig_old_town');
+const downstreamQueue = isJunctionExitBlocked(chainedRoute, chainedMovement!, [
+  { x: 0, z: 350, speed: 8 },
+  { x: 0, z: 215, speed: 0 },
+], 0);
+assert.equal(downstreamQueue, true,
+  'a stopped queue at the next signal blocks entry even when the immediate exit segment is clear');
+const downstreamFlowing = isJunctionExitBlocked(chainedRoute, chainedMovement!, [
+  { x: 0, z: 350, speed: 8 },
+  { x: 0, z: 215, speed: 7 },
+], 0);
+assert.equal(downstreamFlowing, false,
+  'moving downstream traffic does not create a permanent junction hold');
+
 const exitClear = isJunctionExitBlocked(leftRoute, leftTurn!, [
   { x: 0, z: 300, speed: 8 },
   { x: 30, z: 322, speed: 0 },
