@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { CityTrafficControl } from '../src/game/cityTrafficControl';
-import { stepTrafficRecovery } from '../src/game/trafficRecovery';
+import { advanceTrafficReverse, stepTrafficRecovery } from '../src/game/trafficRecovery';
+import { isTrafficReversePathClear, SolidObbBody } from '../src/game/trafficSimulation';
 
 // A transient queue must not trigger a route change.
 let state = stepTrafficRecovery(undefined, { dt: 0.1, obstructionAhead: true, madeProgress: true }).state;
@@ -9,13 +10,19 @@ assert.equal(state.blockedSeconds, 0, 'movement through a queue resets the block
 // Persistent obstruction triggers one recovery after the debounce interval.
 let recoveryTriggered = false;
 for (let i = 0; i < 30; i++) {
-  const step = stepTrafficRecovery(state, { dt: 0.1, obstructionAhead: true, madeProgress: false });
+  const step = stepTrafficRecovery(state, { dt: 0.1, obstructionAhead: true, madeProgress: false, rearClear: true });
   state = step.state;
   recoveryTriggered ||= step.shouldReplan;
 }
 assert.equal(recoveryTriggered, true, 'persistent obstruction requests a route recovery');
 assert.equal(state.attempts, 1, 'one sustained blockage produces one recovery attempt');
+assert.ok(state.reverseSecondsRemaining > 1, 'a clear rear path authorises a short reverse escape');
 assert.ok(state.retryCooldownSeconds > 6.5, 'recovery applies a retry cooldown');
+
+// Reverse is cancelled immediately if a vehicle enters the rear swept path.
+const blockedReverse = advanceTrafficReverse(state, 0.1, false);
+assert.equal(blockedReverse.reversing, false, 'reverse manoeuvre aborts when the rear path becomes occupied');
+assert.equal(blockedReverse.state.reverseSecondsRemaining, 0, 'aborted reverse clears its active timer');
 
 // Cooldown prevents route churn even if the same obstruction remains.
 let cooldownTriggered = false;
@@ -55,4 +62,12 @@ for (let i = 0; i < rerouted.nodeIds.length - 1; i++) {
   );
 }
 
-console.log('ZERO40 blocked-road recovery checks passed.');
+const self: SolidObbBody = { id: 'self', kind: 'sedan', x: 0, z: 0, heading: 0, speed: 0, dir: 1, elevation: 0, halfHeight: 0.9 };
+const clearBodies: SolidObbBody[] = [self];
+assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, clearBodies, []), true, 'empty rear lane permits a controlled reverse');
+const rearVehicle: SolidObbBody = { ...self, id: 'rear', x: 0, z: 5, dir: 1 };
+assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, [self, rearVehicle], []), false, 'vehicle behind blocks reverse');
+const rearObstacle = { x: 0, z: 5, radius: 1, blocksLane: true } as const;
+assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, clearBodies, [rearObstacle]), false, 'static obstacle behind blocks reverse');
+
+console.log('ZERO40 blocked-road and safe-reverse recovery checks passed.');
