@@ -77,7 +77,7 @@ export function stepRuralAmbientActor(
   const nextX = (x - actor.anchorX) / Math.max(0.001, actor.radiusX);
   const nextZ = (z - actor.anchorZ) / Math.max(0.001, actor.radiusZ);
   if (nextX * nextX + nextZ * nextZ > 1) {
-    actor.heading = Math.atan2(-dx, -dz);
+    actor.heading = Math.atan2(dx, dz);
     x = actor.x;
     z = actor.z;
   }
