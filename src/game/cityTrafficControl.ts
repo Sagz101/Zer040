@@ -236,6 +236,24 @@ export class CityTrafficControl {
     this.emergencyRequests.set(junctionId, { approach, requestedAt: this.simulationSeconds, expiresAt: this.simulationSeconds + Math.max(2, durationSeconds) });
   }
 
+  /**
+   * Coordinate the central north-south corridor for a northbound platoon.
+   * Offsets are derived from junction spacing and a 10.5 m/s progression speed,
+   * so a vehicle released at Old Town reaches each downstream signal near the
+   * start of its north-south green. West Rail retains its local offset because
+   * it is not on this straight corridor.
+   */
+  getCoordinatedSignalOffset(junctionId: string): number {
+    const junction = CITY_SIGNAL_JUNCTIONS.find((item) => item.id === junctionId);
+    if (!junction) return 0;
+    const anchor = CITY_SIGNAL_JUNCTIONS.find((item) => item.id === 'sig_old_town');
+    if (!anchor || junction.id === anchor.id || junction.id === 'sig_west_rail') return junction.phaseOffsetSec;
+    const progressionSpeedMps = 10.5;
+    const travelSeconds = Math.abs(anchor.z - junction.z) / progressionSpeedMps;
+    const offset = anchor.phaseOffsetSec - travelSeconds;
+    return ((offset % SIGNAL_CYCLE_SECONDS) + SIGNAL_CYCLE_SECONDS) % SIGNAL_CYCLE_SECONDS;
+  }
+
   getSignalAspect(junctionId: string, approach: CityTrafficApproach, phaseOffsetSec = 0): CitySignalAspect {
     const request = this.emergencyRequests.get(junctionId);
     if (request && request.expiresAt > this.simulationSeconds) {
