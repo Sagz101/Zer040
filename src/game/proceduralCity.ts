@@ -12,6 +12,7 @@ import {
   type CityDistrictId,
 } from './cityNetwork';
 import { StaticCollider } from './collisionPhysics';
+import { isOnMountainRoad } from './mountainRoads';
 
 export interface ProceduralRoadSegment {
   id: string;
@@ -236,7 +237,8 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   // West Kamuzu Outer Expressways (exact junction endpoints)
   add(-285, 740, -285, -830, 9.0, 'arterial', 'ring');
   add(-465, 690, -465, -760, 8.2, 'arterial', 'ring');
-  add(-585, 540, -585, -250, 7.5, 'local', 'ring');
+  add(-585, 540, -585, -760, 7.5, 'local', 'ring');
+  add(-585, -760, -465, -760, 7.5, 'local', 'ring');
 
   // Southgate Southern Bypass & Outer Metropolis Rings (z = 540, 690, 740)
   add(-585, 540, 515, 540, 8.8, 'arterial', 'ring');
@@ -247,10 +249,13 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   add(-104, 418, -104, 740, 7.5, 'local', 'avenue');
   add(104, 418, 104, 740, 7.5, 'local', 'avenue');
 
-  // East Capital & South-East Waterfront Expansion (z >= 260, x = +104..+515, south of Lake Malawi)
+  // East Capital & South-East Waterfront Expansion (z >= 260, x = +104..+645, south of Lake Malawi)
   add(220, 260, 220, 690, 8.4, 'arterial', 'avenue');
   add(365, 260, 365, 690, 8.0, 'arterial', 'avenue');
   add(515, 260, 515, 690, 7.4, 'local', 'ring');
+  add(515, 260, 645, 260, 7.4, 'local', 'ring');
+  add(645, 260, 645, 540, 7.4, 'local', 'ring');
+  add(645, 540, 515, 540, 7.4, 'local', 'ring');
   add(104, 260, 515, 260, 8.0, 'arterial', 'avenue');
   add(104, 345, 515, 345, 7.2, 'local', 'avenue');
   add(-585, 420, -104, 420, 8.4, 'arterial', 'ring');
@@ -419,7 +424,7 @@ export function generateProceduralBuildings(
       [cx + hw + buf, cz],
     ];
     for (const [px, pz] of checkPts) {
-      if (isTarmacAt(px, pz) || isOnProceduralRoad(px, pz, 2.4)) return false;
+      if (isTarmacAt(px, pz) || isOnProceduralRoad(px, pz, 2.4) || isOnMountainRoad(px, pz, 6.5)) return false;
       // River & Lingadzi tributary safety
       if (px >= -185 && px <= 165 && Math.abs(pz - lilongweRiverZ(px)) < 11) return false;
       if (px >= 40 && px <= 165 && Math.abs(pz - lingadziStreamZ(px)) < 9) return false;
@@ -651,6 +656,33 @@ function buildArchetypeVariants(): Record<
         { pos: [-0.08, 0.84, 0.04], size: [0.76, 0.22, 0.72] },
         { pos: [0, 0.97, -0.04], size: [1.04, 0.06, 0.98] },
       ]),
+      // Variant 4: Curved terraced bronze-stone midrise with wrap-around balcony slabs & louver crown
+      (() => {
+        const parts: THREE.BufferGeometry[] = [];
+        const addCyl = (rTop: number, rBot: number, h: number, yCenter: number) => {
+          const g = new THREE.CylinderGeometry(rTop, rBot, h, 20).toNonIndexed();
+          g.translate(0, yCenter, 0);
+          if (!g.attributes.normal) g.computeVertexNormals();
+          if (!g.attributes.uv) {
+            const count = g.attributes.position.count;
+            g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
+          }
+          parts.push(g);
+        };
+        addCyl(0.42, 0.44, 0.16, 0.08);
+        addCyl(0.46, 0.46, 0.16, 0.24);
+        addCyl(0.51, 0.51, 0.04, 0.33);
+        addCyl(0.45, 0.45, 0.2, 0.44);
+        addCyl(0.50, 0.50, 0.04, 0.55);
+        addCyl(0.41, 0.41, 0.2, 0.66);
+        addCyl(0.47, 0.47, 0.04, 0.77);
+        addCyl(0.36, 0.36, 0.16, 0.86);
+        addCyl(0.39, 0.39, 0.09, 0.97);
+        const merged = mergeGeometries(parts, false) ?? new THREE.BoxGeometry(1, 1, 1);
+        for (const p of parts) p.dispose();
+        merged.computeBoundingSphere();
+        return merged;
+      })(),
     ],
     warehouse: [
       // Variant 0: Pitched stepped gable depot + rooftop vents
@@ -1247,11 +1279,11 @@ export function buildProceduralCityMeshes(
 
   const update = (playerX: number, playerZ: number, preset: 'low' | 'medium' | 'high', altitudeM = 0) => {
     horizonUniforms.uCamXZ.value.set(playerX, playerZ);
-    const altBoost = Math.min(300, Math.max(0, altitudeM - 10) * 6.5);
-    const nearDist = (preset === 'low' ? 190 : preset === 'medium' ? 280 : 390) + altBoost * 0.65;
-    const farDist = (preset === 'low' ? 430 : preset === 'medium' ? 560 : 760) + altBoost;
-    horizonUniforms.uFadeStart.value = Math.max(240, farDist * 0.74);
-    horizonUniforms.uFadeEnd.value = Math.max(320, farDist * 1.02);
+    const altBoost = Math.min(340, Math.max(0, altitudeM - 10) * 6.5);
+    const nearDist = (preset === 'low' ? 190 : preset === 'medium' ? 290 : 410) + altBoost * 0.65;
+    const farDist = (preset === 'low' ? 460 : preset === 'medium' ? 640 : 880) + altBoost;
+    horizonUniforms.uFadeStart.value = Math.max(260, farDist * 0.76);
+    horizonUniforms.uFadeEnd.value = Math.max(360, farDist * 1.04);
     const enableShadows = preset !== 'low';
 
     for (const cell of lodCells) {

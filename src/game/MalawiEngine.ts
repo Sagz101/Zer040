@@ -101,10 +101,12 @@ import {
   DrivingRingDef,
   FINE_RECOVERY_JOB,
   FLIGHT_SHIELD_RINGS,
+  getDrivableSurfaceDetail,
   getRoadSurfaceAt,
   getZoneInfo,
   groundHeightAt,
   hillsLoopX,
+  isInLakeMalawiWater,
   isPositionUnderCanopy,
   lakeshoreLoopX,
   LANDING_SITES,
@@ -124,6 +126,7 @@ import {
   WANTED_PLATE,
   WORLD_BOUNDS,
 } from './worldData';
+import { lakeMalawiEastShoreX } from './mountainRoads';
 import { CAMPAIGN_CHAPTERS, STORY_REACTION_LINES } from './storyData';
 import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from './progressionData';
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
@@ -1338,9 +1341,9 @@ export class MalawiEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xdcc39b);
-    this.scene.fog = new THREE.FogExp2(0xdcc39b, 0.00175);
+    this.scene.fog = new THREE.FogExp2(0xdcc39b, 0.00085);
 
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.4, 1000);
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.4, 2400);
     this.camera.position.set(16, 10, LANDMARKS.townSpawn.z + 18);
 
     this.renderPipeline = new RenderPipeline(
@@ -1467,27 +1470,68 @@ export class MalawiEngine {
   private buildWorld(): void {
     this.textures.roadRoughness.wrapS = THREE.RepeatWrapping;
     this.textures.roadRoughness.wrapT = THREE.RepeatWrapping;
-    // 1. Expanded Displaced Terrain Mesh (~1560m x 1920m covering the full metropolis & outer plains)
-    const terrainGeo = new THREE.PlaneGeometry(1560, 1920, 160, 192);
+    // 1. Extended Displaced Terrain Mesh (~2800m x 3000m covering metropolis, Lake Malawi headland & 4 mountain regions)
+    const terrainGeo = new THREE.PlaneGeometry(2800, 3000, 224, 240);
     terrainGeo.rotateX(-Math.PI / 2);
     const pos = terrainGeo.attributes.position;
+    const terrainColors = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
-      const vz = pos.getZ(i) - 50;
+      const vz = pos.getZ(i) - 100;
       pos.setZ(i, vz);
-      pos.setY(i, groundHeightAt(vx, vz));
+      const vy = groundHeightAt(vx, vz);
+      pos.setY(i, vy);
+
+      // Elevation-based organic biome tinting blended over terrain texture
+      let r = 1.0;
+      let g = 1.0;
+      let b = 1.0;
+      const nearWestShore = vz < 218 && vz > -910 && vx >= 210 && vx <= 232;
+      const eastShore = lakeMalawiEastShoreX(vz);
+      const nearEastShore = vz < 218 && vz > -910 && Math.abs(vx - eastShore) < 26;
+      if (vy < -0.15) {
+        r = 0.65;
+        g = 0.72;
+        b = 0.78;
+      } else if (nearWestShore || (nearEastShore && vy < 4.5)) {
+        // Warm sandy Lake Malawi beaches
+        r = 1.12;
+        g = 1.04;
+        b = 0.84;
+      } else if (vy > 40) {
+        // High granite inselberg crags & mountain rock faces
+        const t = Math.min(1, (vy - 40) / 55);
+        r = 0.86 - t * 0.14;
+        g = 0.87 - t * 0.13;
+        b = 0.88 - t * 0.09;
+      } else if (vy > 3.5) {
+        // Lush wooded foothills & mountain slopes
+        const t = Math.min(1, (vy - 3.5) / 36.5);
+        r = 1.0 - t * 0.24;
+        g = 1.0 - t * 0.1;
+        b = 1.0 - t * 0.26;
+      }
+      terrainColors[i * 3] = r;
+      terrainColors[i * 3 + 1] = g;
+      terrainColors[i * 3 + 2] = b;
     }
+    terrainGeo.setAttribute('color', new THREE.BufferAttribute(terrainColors, 3));
     terrainGeo.computeVertexNormals();
     const terrain = new THREE.Mesh(
       terrainGeo,
-      new THREE.MeshStandardMaterial({ map: this.textures.terrain, roughness: 0.92, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({
+        map: this.textures.terrain,
+        vertexColors: true,
+        roughness: 0.92,
+        metalness: 0.02,
+      }),
     );
     terrain.receiveShadow = true;
     this.scene.add(terrain);
 
-    // 2. Lake Malawi water plane (eastern basin north of East Capital waterfront: x = 218..598, z = -865..+215)
+    // 2. Lake Malawi bay water plane (bounded west by x=218, east by Cape Maclear headland, north by z=-910, south by z=215)
     const lake = new THREE.Mesh(
-      new THREE.PlaneGeometry(380, 1080),
+      new THREE.PlaneGeometry(660, 1140),
       new THREE.MeshStandardMaterial({
         color: 0x166d8c,
         roughness: 0.14,
@@ -1496,14 +1540,14 @@ export class MalawiEngine {
       }),
     );
     lake.rotation.x = -Math.PI / 2;
-    lake.position.set(408, -1.15, -325);
+    lake.position.set(548, -1.15, -348);
     this.scene.add(lake);
 
-    // 2B. Distant Dzalanyama / Dedza mountain horizon ring (1 draw call InstancedMesh for atmospheric open-world scale)
-    const ridgeCount = 54;
-    const ridgeGeo = new THREE.ConeGeometry(78, 72, 5);
+    // 2B. Distant horizon massif ring beyond extended world bounds (1 draw call InstancedMesh)
+    const ridgeCount = 64;
+    const ridgeGeo = new THREE.ConeGeometry(132, 126, 6);
     const ridgeMat = new THREE.MeshStandardMaterial({
-      color: 0x354b5e,
+      color: 0x3b5266,
       roughness: 0.94,
       metalness: 0.02,
       flatShading: true,
@@ -1516,13 +1560,13 @@ export class MalawiEngine {
     const rMat = new THREE.Matrix4();
     for (let i = 0; i < ridgeCount; i++) {
       const ang = (i / ridgeCount) * Math.PI * 2;
-      const rad = 655 + ((i * 37) % 85);
+      const rad = 1280 + ((i * 47) % 150);
       const rx = Math.cos(ang) * rad;
-      const rz = -50 + Math.sin(ang) * rad;
-      const sx = 0.85 + ((i * 19) % 7) * 0.14;
-      const sy = 0.58 + Math.abs(Math.sin(ang * 3 + 0.6)) * 0.95;
-      const sz = 0.85 + ((i * 23) % 5) * 0.15;
-      rPos.set(rx, (sy * 72) * 0.38 - 4, rz);
+      const rz = -100 + Math.sin(ang) * rad;
+      const sx = 0.9 + ((i * 19) % 7) * 0.16;
+      const sy = 0.68 + Math.abs(Math.sin(ang * 3 + 0.6)) * 0.98;
+      const sz = 0.9 + ((i * 23) % 5) * 0.16;
+      rPos.set(rx, (sy * 126) * 0.36 - 6, rz);
       rQuat.setFromAxisAngle(rUp, ang + i * 0.4);
       rScale.set(sx, sy, sz);
       rMat.compose(rPos, rQuat, rScale);
@@ -3425,7 +3469,7 @@ export class MalawiEngine {
     // Malawi's high-altitude daylight: cleaner blue sky, neutral sun and warm
     // ground bounce. Dawn and night are deliberately distinct lighting states.
     let skyHex = 0x8eb9d4;
-    let fogDensity = 0.00135;
+    let fogDensity = 0.00072;
     let sunIntensity = 2.45;
     let hemiIntensity = 0.82;
     let hemiSkyHex = 0xa8d5f2;
@@ -3434,7 +3478,7 @@ export class MalawiEngine {
 
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       skyHex = 0xdcc9a7;
-      fogDensity = 0.0019;
+      fogDensity = 0.0014;
       sunIntensity = 1.95;
       hemiIntensity = 0.72;
       hemiSkyHex = 0x9bd1f5;
@@ -3447,7 +3491,7 @@ export class MalawiEngine {
       hemiIntensity = 0.66;
       hemiSkyHex = 0xf0b6a1;
       hemiGroundHex = 0x5d4650;
-      fogDensity = 0.0021;
+      fogDensity = 0.00145;
     } else if (this.timeOfDay === 'night') {
       skyHex = 0x101a2a;
       sunColor = 0x8aa9d4;
@@ -3457,16 +3501,16 @@ export class MalawiEngine {
       hemiIntensity = 0.28;
       hemiSkyHex = 0x7899c4;
       hemiGroundHex = 0x171d2b;
-      fogDensity = 0.00245;
+      fogDensity = 0.00185;
     }
 
     if (this.weather === 'rain') {
       skyHex = this.timeOfDay === 'night' ? 0x0b131c : 0x7b8d99;
-      fogDensity = 0.0038;
+      fogDensity = 0.0034;
       sunIntensity *= 0.65;
     } else if (this.weather === 'fog') {
       skyHex = this.timeOfDay === 'night' ? 0x16222c : 0xcbd2d6;
-      fogDensity = 0.0062;
+      fogDensity = 0.0056;
     }
 
     return {
@@ -3492,7 +3536,7 @@ export class MalawiEngine {
       _weatherBaseColor.lerp(_weatherEventColor, eventBlend);
     }
 
-    const effectiveFogDensity = Math.max(0.0008, base.fogDensity + (isBefore ? 0 : mods.fogDensityDelta));
+    const effectiveFogDensity = Math.max(0.00055, base.fogDensity + (isBefore ? 0 : mods.fogDensityDelta));
     (this.scene.background as THREE.Color).copy(_weatherBaseColor);
     const fog = this.scene.fog as THREE.FogExp2;
     fog.color.copy(_weatherBaseColor);
@@ -10180,23 +10224,27 @@ export class MalawiEngine {
     const vz = -Math.cos(this.playerHeading) * this.playerSpeed;
     const clampedX = THREE.MathUtils.clamp(this.playerX + vx * dt, WORLD_BOUNDS.minX + 12, WORLD_BOUNDS.maxX - 18);
     const clampedZ = THREE.MathUtils.clamp(this.playerZ + vz * dt, WORLD_BOUNDS.minZ + 18, WORLD_BOUNDS.maxZ - 20);
-    const footTargetSurface = resolveGradeSeparatedSurfaceElevation(
-      clampedX,
-      clampedZ,
-      this.playerY,
-      this.marketPavementFloorY(clampedX, clampedZ),
-    );
-    const resolved = this.sweepStaticColliders(
-      this.playerX,
-      this.playerZ,
-      clampedX,
-      clampedZ,
-      0.42,
-      this.playerY + 0.9,
-      footTargetSurface.elevation + 0.9,
-    );
-    this.playerX = resolved.x;
-    this.playerZ = resolved.z;
+    if (isInLakeMalawiWater(clampedX, clampedZ)) {
+      this.playerSpeed = 0;
+    } else {
+      const footTargetSurface = resolveGradeSeparatedSurfaceElevation(
+        clampedX,
+        clampedZ,
+        this.playerY,
+        this.marketPavementFloorY(clampedX, clampedZ),
+      );
+      const resolved = this.sweepStaticColliders(
+        this.playerX,
+        this.playerZ,
+        clampedX,
+        clampedZ,
+        0.42,
+        this.playerY + 0.9,
+        footTargetSurface.elevation + 0.9,
+      );
+      this.playerX = resolved.x;
+      this.playerZ = resolved.z;
+    }
     const pavementY = this.marketPavementFloorY(this.playerX, this.playerZ);
     this.playerY = resolveGradeSeparatedSurfaceElevation(this.playerX, this.playerZ, this.playerY, pavementY).elevation;
     this.totalDistanceM += Math.abs(this.playerSpeed) * dt;
@@ -10385,6 +10433,7 @@ export class MalawiEngine {
       return;
     }
 
+    const surfaceDetail = getDrivableSurfaceDetail(this.playerX, this.playerZ);
     const surface = getRoadSurfaceAt(this.playerX, this.playerZ);
     this.currentSurfaceType = surface;
     const weatherGripScale = this.lastAppliedWeatherMods.drivingGripScale;
@@ -10499,6 +10548,7 @@ export class MalawiEngine {
       this.playerRoll = THREE.MathUtils.damp(this.playerRoll, steerFlight * 0.34, 8, dt);
       this.playerPitch = THREE.MathUtils.damp(this.playerPitch, THREE.MathUtils.clamp(this.rocketVy * 0.03, -0.25, 0.25), 8, dt);
       rig.root.position.set(this.playerX, this.playerY, this.playerZ);
+      rig.root.rotation.order = 'YXZ';
       rig.root.rotation.set(this.playerPitch, this.playerHeading, this.playerRoll);
       posePlayerCharacter(charRig, 'sit', this.elapsed, this.steerSmoothed, false);
       return;
@@ -10598,6 +10648,9 @@ export class MalawiEngine {
       upgradeMult *
       damageSpeedFactor;
     if (!hoverRig && surface === 'gravel' && isTruck) maxSpeed = 17 * upgradeMult * damageSpeedFactor;
+    if (!hoverRig && surfaceDetail === 'mountainGravel') {
+      maxSpeed *= 0.92;
+    }
     if (this.boosting) {
       maxSpeed = (hoverRig ? 57 : isTruck ? 38 : 52 * (carSpec ? carSpec.topSpeedMult : 1.0)) * upgradeMult * damageSpeedFactor;
     }
@@ -10618,7 +10671,6 @@ export class MalawiEngine {
     const gradeDrag = hoverRig ? 0 : isTruck ? Math.max(0, slope) * 14 : Math.max(0, slope) * 4;
 
     if (braking) {
-      const prevSpd = this.playerSpeed;
       this.playerSpeed = THREE.MathUtils.damp(
         this.playerSpeed,
         0,
@@ -10626,9 +10678,6 @@ export class MalawiEngine {
         dt,
       );
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.2;
-      if (this.careerLevel === 1 && prevSpd > 26 && Math.abs(this.touchJoyY) === 0) {
-        // Gentle tracking of harsh braking from full tilt in Chapter 1
-      }
     } else if (accelInput > 0) {
       this.playerSpeed = Math.min(maxSpeed, this.playerSpeed + Math.max(1.5, accelRate - gradeDrag) * dt);
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 0.5;
@@ -10655,13 +10704,13 @@ export class MalawiEngine {
     const damageSteerFactor = (this.steeringDamaged ? (this.assistSettings.steeringAssist ? 0.84 : 0.68) : 1.0) * damageMods.steeringControl;
     const surfaceGripMult =
       (surface === 'gravel'
-        ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0)
+        ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0) * (surfaceDetail === 'mountainGravel' ? 1.06 : 1.0)
         : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
       (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip;
     const steerRate =
       (hoverRig ? 2.65 : isTruck ? 1.65 : 2.15) *
       (hoverRig ? 1.0 : this.weather === 'rain' ? 0.85 : 1.0) *
-      (hoverRig ? 1.0 : surface === 'gravel' ? 0.88 : 1.0) *
+      (hoverRig ? 1.0 : surfaceDetail === 'mountainGravel' ? 0.93 : surface === 'gravel' ? 0.88 : 1.0) *
       (hoverRig ? 1.0 : surfaceGripMult) *
       boostSteerFactor *
       gripSteerFactor *
@@ -10708,7 +10757,7 @@ export class MalawiEngine {
     const nextX = THREE.MathUtils.clamp(this.playerX + vx * dt, WORLD_BOUNDS.minX + 18, WORLD_BOUNDS.maxX - 18);
     const nextZ = THREE.MathUtils.clamp(this.playerZ + vz * dt, WORLD_BOUNDS.minZ + 30, WORLD_BOUNDS.maxZ - 20);
 
-    if (nextX > 220 && nextZ < 215) {
+    if (isInLakeMalawiWater(nextX, nextZ)) {
       this.playerSpeed = 0;
     } else {
       const nextSurface = resolveGradeSeparatedSurfaceElevation(nextX, nextZ, this.playerY, groundHeightAt(nextX, nextZ));
@@ -10766,12 +10815,35 @@ export class MalawiEngine {
       groundHeightAt(this.playerX, this.playerZ),
     ).elevation;
 
+    // Sample terrain pitch & roll along vehicle axes so climbs & mountain switchbacks look grounded
+    const rightX = Math.cos(this.playerHeading);
+    const rightZ = -Math.sin(this.playerHeading);
+    const hFwd = groundHeightAt(this.playerX + fwdX * 1.8, this.playerZ + fwdZ * 1.8);
+    const hBack = groundHeightAt(this.playerX - fwdX * 1.8, this.playerZ - fwdZ * 1.8);
+    const hRight = groundHeightAt(this.playerX + rightX * 1.1, this.playerZ + rightZ * 1.1);
+    const hLeft = groundHeightAt(this.playerX - rightX * 1.1, this.playerZ - rightZ * 1.1);
+    const slopePitch = THREE.MathUtils.clamp(Math.atan2(hFwd - hBack, 3.6), -0.28, 0.28);
+    const slopeRoll = THREE.MathUtils.clamp(Math.atan2(hRight - hLeft, 2.2), -0.24, 0.24);
+    if (!hoverRig && Math.abs(this.playerSpeed) > 0.2) {
+      this.playerSpeed -= Math.sin(slopePitch) * 5.6 * dt;
+    }
+
+    if (!hoverRig && surfaceDetail === 'mountainGravel' && Math.abs(this.playerSpeed) > 6 && Math.random() < 0.35) {
+      this.vfx.emitTyreSpray(
+        this.playerX - fwdX * 1.5,
+        this.playerY + 0.12,
+        this.playerZ - fwdZ * 1.5,
+        0xcf8e4e,
+      );
+    }
+
     const wobbleRoll = this.wobbleTimer > 0 ? Math.sin(this.elapsed * 24) * 0.06 * this.wobbleTimer : 0;
     if (hoverRig) {
       this.playerRoll = THREE.MathUtils.damp(this.playerRoll, steerInput * speedFactor * 0.34 + wobbleRoll, 9, dt);
       const hoverBob = Math.sin(this.elapsed * 5.2) * 0.085;
       hoverRig.root.position.set(this.playerX, this.playerY, this.playerZ);
-      hoverRig.root.rotation.set(0, this.playerHeading, 0);
+      hoverRig.root.rotation.order = 'YXZ';
+      hoverRig.root.rotation.set(slopePitch * 0.65, this.playerHeading, 0);
       hoverRig.chassisTilt.position.y = hoverBob;
       hoverRig.chassisTilt.rotation.set(
         THREE.MathUtils.clamp(-accelInput * 0.055, -0.08, 0.08),
@@ -10789,10 +10861,11 @@ export class MalawiEngine {
     } else {
       const dv = (this.playerSpeed - this.prevGroundSpeed) / Math.max(0.01, dt);
       this.prevGroundSpeed = this.playerSpeed;
-      const targetSquatPitch = THREE.MathUtils.clamp(dv * 0.0028 + (this.boosting ? 0.022 : 0), -0.055, 0.045);
+      const targetSquatPitch = slopePitch + THREE.MathUtils.clamp(dv * 0.0028 + (this.boosting ? 0.022 : 0), -0.055, 0.045);
       this.playerPitch = THREE.MathUtils.damp(this.playerPitch, targetSquatPitch, 9, dt);
-      this.playerRoll = THREE.MathUtils.damp(this.playerRoll, steerInput * speedFactor * 0.11 + wobbleRoll, 10, dt);
+      this.playerRoll = THREE.MathUtils.damp(this.playerRoll, slopeRoll + steerInput * speedFactor * 0.11 + wobbleRoll, 10, dt);
       rig.root.position.set(this.playerX, this.playerY, this.playerZ);
+      rig.root.rotation.order = 'YXZ';
       rig.root.rotation.set(this.playerPitch, this.playerHeading, this.playerRoll);
 
       // Animated steering wheel, front steer pivots, spinning wheels & seated character pose

@@ -40,7 +40,7 @@ import { addLilongweRoadEngineering, addLilongweRoadLighting } from './districtR
 import { addLilongweGradeSeparatedInterchanges } from './gradeSeparatedInterchanges';
 import { addLilongweDistrictLandscape } from './districtLandscape';
 import { addLilongweStreetLife } from './streetLife';
-import { buildMalawiRegionalSettlements, RegionalStreamSector } from './regionalWorld';
+import { addMountainRoadsAndScenery } from './mountainScenery';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -94,7 +94,6 @@ export interface CityWorldHandle {
   infrastructureGroup: THREE.Group;
   sectors: CitySectorEntry[];
   distantLodGroup: THREE.Group;
-  regionalSectors: RegionalStreamSector[];
   procBuildings: ProceduralBuildingSpec[];
   getSector: (id: CitySectorId) => THREE.Group;
   getActiveSectorIds: () => CitySectorId[];
@@ -1631,10 +1630,9 @@ export function buildLilongwe2063City(
   addLilongweStreetLife(procCityGroup.group, procBuildings);
   // Instanced tree canopy and green-space pockets; placement excludes roads, water, runways, rail and structures.
   addLilongweDistrictLandscape(procCityGroup.group, procBuildings, staticColliders, getActiveProceduralSeed());
+  // Extended mountain passes (Dedza, Mulanje gravel pass, Chikangawa Crest, Cape Maclear Coastal) + boulders & hillside cottages.
+  addMountainRoadsAndScenery(infrastructureGroup, textures, staticColliders);
   populateOuterDistrictVendors(infrastructureGroup, staticColliders);
-
-  // Regional trading centres sit beyond the dense capital districts and stream by proximity.
-  const regionalSectors = buildMalawiRegionalSettlements(root, staticColliders);
 
   // Merge static direct child meshes per material in infrastructureGroup & each sector to slash draw calls
   const mergeGroupMeshesByMaterial = (group: THREE.Group): void => {
@@ -1771,14 +1769,6 @@ export function buildLilongwe2063City(
       }
     }
 
-    // Regional hubs are separate from the always-present city infrastructure and stream independently.
-    for (const region of regionalSectors) {
-      const distance = Math.hypot(playerX - region.spec.x, playerZ - region.spec.z);
-      if (!region.active && distance < 245) region.active = true;
-      else if (region.active && distance > 305) region.active = false;
-      region.group.visible = region.active;
-    }
-
     // Distant LOD skyline stays visible to preserve city silhouettes when sectors stream out
     if (lastPreset !== preset) {
       lastPreset = preset;
@@ -1830,7 +1820,6 @@ export function buildLilongwe2063City(
     infrastructureGroup,
     sectors,
     distantLodGroup,
-    regionalSectors,
     procBuildings,
     getSector,
     getActiveSectorIds,

@@ -5,6 +5,11 @@ import { bonusBranchX, hillsLoopX, lakeshoreLoopX, LANDMARKS, roadCenterX } from
 import { getActiveProceduralRoads } from '../game/proceduralCity';
 import { isAirVehicleMode } from '../game/flightPhysics';
 import {
+  MOUNTAIN_PEAKS,
+  MOUNTAIN_POLYLINES,
+  lakeMalawiEastShoreX,
+} from '../game/mountainRoads';
+import {
   CROSS_CONNECTORS,
   RIVER_BRIDGES,
   ROAD_TIER_SPECS,
@@ -136,20 +141,44 @@ export function Minimap({
       ctx.stroke();
     }
 
-    // Lake Malawi east shore (x >= 218, z <= 215)
-    const [lakeX, lakeEndY] = toScreen(218, 215);
-    if (lakeX < w && lakeEndY > 0) {
-      const rx = Math.max(0, lakeX);
-      const rh = Math.min(h, lakeEndY);
+    // Lake Malawi east bay (x = 218..lakeMalawiEastShoreX(z), z = -910..215)
+    const [lakeWestX, lakeEndY] = toScreen(218, 215);
+    const [lakeEastMaxX, lakeNorthY] = toScreen(760, -910);
+    if (lakeWestX < w && lakeEastMaxX > 0 && lakeEndY > 0 && lakeNorthY < h) {
       ctx.fillStyle = '#104563';
-      ctx.fillRect(rx, 0, w - rx, rh);
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(lakeX, 0);
-      ctx.lineTo(lakeX, rh);
-      ctx.lineTo(w, rh);
+      const [wx0, wy0] = toScreen(218, -910);
+      ctx.moveTo(wx0, wy0);
+      for (let z = -910; z <= 215; z += 45) {
+        const [ex, ey] = toScreen(lakeMalawiEastShoreX(z), z);
+        ctx.lineTo(ex, ey);
+      }
+      const [exEnd, eyEnd] = toScreen(lakeMalawiEastShoreX(215), 215);
+      ctx.lineTo(exEnd, eyEnd);
+      ctx.lineTo(lakeWestX, lakeEndY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.1;
       ctx.stroke();
+    }
+
+    // Mountain peaks subtle topographic triangles
+    for (let i = 0; i < MOUNTAIN_PEAKS.length; i++) {
+      const pk = MOUNTAIN_PEAKS[i];
+      const [px, py] = toScreen(pk.x, pk.z);
+      if (px < -18 || px > w + 18 || py < -18 || py > h + 18) continue;
+      ctx.fillStyle = 'rgba(168, 162, 158, 0.22)';
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(6, pk.radius * scale * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#a8a29e';
+      ctx.beginPath();
+      ctx.moveTo(px, py - 4);
+      ctx.lineTo(px + 3.8, py + 3);
+      ctx.lineTo(px - 3.8, py + 3);
+      ctx.closePath();
+      ctx.fill();
     }
 
     // Lilongwe River & Lingadzi tributary stream
@@ -184,6 +213,35 @@ export function Minimap({
     }
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Extended Mountain Passes (Tarmac & Earthy Mulanje Laterite Gravel)
+    for (let i = 0; i < MOUNTAIN_POLYLINES.length; i++) {
+      const route = MOUNTAIN_POLYLINES[i];
+      const isGravel = route.surface === 'mountainGravel';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#090e12';
+      ctx.lineWidth = 6.2;
+      ctx.beginPath();
+      for (let p = 0; p < route.points.length; p++) {
+        const [sx, sy] = toScreen(route.points[p].x, route.points[p].z);
+        if (p === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = isGravel ? '#d97706' : '#64748b';
+      ctx.lineWidth = 4.2;
+      if (isGravel) ctx.setLineDash([4, 2]);
+      ctx.beginPath();
+      for (let p = 0; p < route.points.length; p++) {
+        const [sx, sy] = toScreen(route.points[p].x, route.points[p].z);
+        if (p === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Expanded Procedural City Avenues, Ring Roads & Street Grid
     const halfViewM = w / (2 * scale) + 30;

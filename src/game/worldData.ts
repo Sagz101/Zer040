@@ -13,12 +13,21 @@ import {
 } from './cityNetwork';
 
 import { isOnProceduralRoad } from './proceduralCity';
+import {
+  EXTENDED_WORLD_BOUNDS,
+  getMountainRoadSurfaceAt,
+  getMountainTerrainHeight,
+  getMountainZoneInfo,
+  isInLakeMalawiBasin,
+  isOnMountainRoad,
+  sampleMountainRoadAt,
+} from './mountainRoads';
 
 export const WORLD_BOUNDS = {
-  minX: -660,
-  maxX: 660,
-  minZ: -900,
-  maxZ: 800,
+  minX: EXTENDED_WORLD_BOUNDS.minX,
+  maxX: EXTENDED_WORLD_BOUNDS.maxX,
+  minZ: EXTENDED_WORLD_BOUNDS.minZ,
+  maxZ: EXTENDED_WORLD_BOUNDS.maxZ,
 };
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -179,8 +188,30 @@ export function getRoadSurfaceAt(x: number, z: number): 'tarmac' | 'gravel' {
   if (isOnProceduralRoad(x, z)) {
     return 'tarmac';
   }
-  // Off-road terrain remains gravel
+  // Paved mountain pass highways (Dedza Escarpment, Chikangawa Crest, Cape Maclear Coastal)
+  if (getMountainRoadSurfaceAt(x, z) === 'tarmac') {
+    return 'tarmac';
+  }
+  // Off-road terrain & packed-earth mountain gravel passes
   return 'gravel';
+}
+
+/**
+ * Detailed surface classification differentiating laterite mountain passes from off-road bush.
+ */
+export function getDrivableSurfaceDetail(x: number, z: number): 'tarmac' | 'mountainGravel' | 'gravel' {
+  const mtnSurface = getMountainRoadSurfaceAt(x, z);
+  if (mtnSurface === 'mountainGravel') return 'mountainGravel';
+  return getRoadSurfaceAt(x, z);
+}
+
+/**
+ * True when (x, z) falls inside deep Lake Malawi bay water (not on any coastal headland or bridge).
+ */
+export function isInLakeMalawiWater(x: number, z: number): boolean {
+  if (!isInLakeMalawiBasin(x, z)) return false;
+  if (isOnRiverBridge(x, z) || isOnMountainRoad(x, z, 2)) return false;
+  return groundHeightAt(x, z) < -0.55;
 }
 
 /**
@@ -192,8 +223,8 @@ export function groundHeightAt(x: number, z: number): number {
   if (isOnRiverBridge(x, z)) return 0.15;
 
   // Capital, Old Town, Southgate & expanded urban flat grids + Chisamba Airstrip flat
-  if (z >= 258 && Math.abs(x) < 590) return 0;
-  if (z <= -340 && Math.abs(x) < 110) return 0;
+  if (z >= 258 && z <= 755 && x >= -595 && x <= 665) return 0;
+  if (z <= -340 && z >= -835 && Math.abs(x) < 110) return 0;
 
   // Lakeshore Destination Runway + Getaway Apron & Escape Road terrace (flat at 0.1m)
   if (x >= 64 && x <= 148 && z >= -295 && z <= -95) return 0.1;
@@ -208,7 +239,7 @@ export function groundHeightAt(x: number, z: number): number {
   if (x >= -182 && x <= -124 && z >= -232 && z <= 4) return 13.5;
 
   // Keep Main M1 / Capital triple boulevard / Northern motorway flat at 0
-  if (Math.abs(x - roadCenterX(z)) < 18 && z >= -350 && z <= 435) return 0;
+  if (Math.abs(x - roadCenterX(z)) < 18 && z >= -835 && z <= 750) return 0;
 
   // Western Freight Connector & Eastbank Promenade graded corridors
   if (z <= 262 && z >= -24 && Math.abs(x - westernFreightX(z)) < 13) return 0.1;
@@ -223,10 +254,10 @@ export function groundHeightAt(x: number, z: number): number {
   }
 
   // Capital & Old Town flat ground away from river
-  if (z >= 200 && Math.abs(x) < 590) return 0;
+  if (z >= 200 && z <= 755 && x >= -595 && x <= 665) return 0;
 
   // Expanded procedural roads & West/North urban blocks stay smoothly graded at grade 0
-  if (isOnProceduralRoad(x, z, 9)) return 0;
+  if (x >= -600 && x <= 660 && z >= -835 && z <= 750 && isOnProceduralRoad(x, z, 9)) return 0;
 
   // Marked Bonus Branch graded level corridor (0.05m)
   if (z <= -165 && z >= -340 && Math.abs(x - bonusBranchX(z)) < 14) return 0.05;
@@ -234,13 +265,7 @@ export function groundHeightAt(x: number, z: number): number {
   // Lakeshore tarmac loop stays near shore elevation (0.2m)
   if (z <= 150 && z >= -250 && Math.abs(x - lakeshoreLoopX(z)) < 18) return 0.2;
 
-  // East Lake Malawi water basin (east of beachfront promenade x > 218, north of z = 215)
-  if (x > 218 && z < 215) {
-    const lakeFactor = smoothstep(218, 275, x);
-    return -2.4 * lakeFactor;
-  }
-
-  // Blantyre Hills & West Ridge (stays west of Western Freight Connector x < -110 up to x > -230)
+  // Blantyre Hills & West Ridge (stays west of Western Freight Connector x < -110 up to x > -245)
   if (x < -108 && x > -245 && z < 185 && z > -325) {
     const westFactor = smoothstep(-108, -145, x) * (1 - smoothstep(-215, -245, x));
     const zSpan = smoothstep(185, 95, z) * (1 - smoothstep(-215, -325, z));
@@ -253,9 +278,10 @@ export function groundHeightAt(x: number, z: number): number {
     return smoothstep(16, 95, dist) * 6.5;
   }
 
-  // Far perimeter scenic mountains outside playable road grid
-  if (x < -585) {
-    return (Math.sin(z * 0.018) * 5 + 14) * smoothstep(-585, -660, x);
+  // Smoothly graded Mountain Passes, Lake Malawi bay basin & granite massifs
+  const mtnRoad = sampleMountainRoadAt(x, z);
+  if (mtnRoad || x < -545 || x > 218 || z > 685 || z < -795) {
+    return getMountainTerrainHeight(x, z);
   }
 
   return 0;
@@ -275,6 +301,24 @@ export function getZoneInfo(
 } {
   const d = getDistrictAt(x, z);
   const roadTier = getRoadTierAt(x, z);
+
+  // Outer Mountain Passes & Escarpments (Dedza, Mulanje, Chikangawa, Cape Maclear)
+  if (x < -605 || x > 655 || z > 750 || z < -840) {
+    const mtnZone = getMountainZoneInfo(x, z);
+    if (mtnZone) {
+      const mtnId: 'hills' | 'lakeshore' | 'highlands' =
+        x > 640 && z < 230 ? 'lakeshore' : z < -840 ? 'highlands' : 'hills';
+      return {
+        id: mtnId,
+        districtId: d.id,
+        districtAreas: 'Highland Pass',
+        roadTier: 'arterial',
+        nameEn: mtnZone.nameEn,
+        nameNy: mtnZone.nameNy,
+        speedLimitKmh: mtnZone.speedLimitKmh,
+      };
+    }
+  }
 
   // Chisamba & Southern Highlands approach
   if (z <= -275) {

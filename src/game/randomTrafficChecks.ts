@@ -332,6 +332,40 @@ export const RANDOM_ROAD_CHECK_SPOTS: RandomRoadCheckSpot[] = [
     detectRadiusM: 42,
     nominalLimitKmh: 60,
   }),
+  // Extended Mountain Tarmac Passes (Dedza, Chikangawa, Cape Maclear)
+  makeNSCheckSpot({
+    id: 'chk_dedza_escarpment_police',
+    kind: 'police',
+    labelEn: 'Dedza Escarpment Lookout Check',
+    labelNy: 'Malipiro a Apolisi ku Dedza',
+    roadX: -1020,
+    roadZ: -205,
+    shoulderOffsetX: -11.5,
+    detectRadiusM: 44,
+    nominalLimitKmh: 60,
+  }),
+  makeEWCheckSpot({
+    id: 'chk_chikangawa_crest_traffic',
+    kind: 'traffic',
+    labelEn: 'Chikangawa Highland 040 Radar',
+    labelNy: 'Kamera ya 040 ku Chikangawa',
+    roadX: -550,
+    roadZ: -1145,
+    shoulderOffsetZ: -11.5,
+    detectRadiusM: 44,
+    nominalLimitKmh: 70,
+  }),
+  makeNSCheckSpot({
+    id: 'chk_cape_maclear_police',
+    kind: 'police',
+    labelEn: 'Cape Maclear Coastal Check',
+    labelNy: 'Malipiro a Apolisi ku Cape Maclear',
+    roadX: 895,
+    roadZ: -395,
+    shoulderOffsetX: 11.5,
+    detectRadiusM: 44,
+    nominalLimitKmh: 60,
+  }),
 ];
 
 function shuffleInPlace<T>(arr: T[], rng: () => number): T[] {

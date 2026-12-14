@@ -4,6 +4,7 @@ import type { ProceduralBuildingSpec } from './proceduralCity';
 import { isOnProceduralRoad, isOutsideAirfieldsAndLake } from './proceduralCity';
 import { lilongweRiverZ, lingadziStreamZ, railwayTrackX } from './cityNetwork';
 import { getRoadSurfaceAt, groundHeightAt } from './worldData';
+import { isInLakeMalawiBasin, isOnMountainRoad } from './mountainRoads';
 
 /** Instanced green spaces placed only in vacant parcels and road-side pockets. */
 export function addLilongweDistrictLandscape(
@@ -41,9 +42,16 @@ export function addLilongweDistrictLandscape(
     }
     return false;
   };
-  const clearGround = (x: number, z: number): boolean => {
-    if (!isOutsideAirfieldsAndLake(x, z, 13)) return false;
-    if (getRoadSurfaceAt(x, z) === 'tarmac' || isOnProceduralRoad(x, z, 8)) return false;
+  const clearGround = (x: number, z: number, allowHeadland = false): boolean => {
+    if (isInLakeMalawiBasin(x, z)) return false;
+    if (!allowHeadland && !isOutsideAirfieldsAndLake(x, z, 13)) return false;
+    if (allowHeadland) {
+      // Still strictly avoid Chisamba, Lakeshore & Highland runways
+      if (Math.abs(x) < 105 && z <= -325 && z >= -655) return false;
+      if (x >= 45 && x <= 170 && z >= -310 && z <= -75) return false;
+      if (x >= -200 && x <= -105 && z >= -250 && z <= 25) return false;
+    }
+    if (getRoadSurfaceAt(x, z) === 'tarmac' || isOnProceduralRoad(x, z, 8) || isOnMountainRoad(x, z, 8)) return false;
     if (Math.abs(x - railwayTrackX(z)) < 13) return false;
     if (x >= -185 && x <= 165 && Math.abs(z - lilongweRiverZ(x)) < 14) return false;
     if (x >= 40 && x <= 165 && Math.abs(z - lingadziStreamZ(x)) < 12) return false;
@@ -51,17 +59,32 @@ export function addLilongweDistrictLandscape(
   };
 
   const trees: Array<{x:number;y:number;z:number;scale:number;tone:number}> = [];
-  for (let x = -570; x <= 550; x += 24) {
+  // Inner & mid-city lush parkland + tree-lined Capital boulevard flanking
+  for (let x = -570; x <= 630; x += 24) {
     for (let z = -805; z <= 760; z += 24) {
-      if (random() > 0.115) continue;
+      const nearCapitalBlvd = Math.abs(x) < 88 && z >= 85 && z <= 395;
+      if (random() > (nearCapitalBlvd ? 0.24 : 0.125)) continue;
       const px = x + (random() - 0.5) * 15;
       const pz = z + (random() - 0.5) * 15;
       if (!clearGround(px, pz)) continue;
-      trees.push({x:px,y:groundHeightAt(px,pz),z:pz,scale:0.78+random()*0.68,tone:Math.floor(random()*4)});
+      trees.push({x:px,y:groundHeightAt(px,pz),z:pz,scale:0.78+random()*0.72,tone:Math.floor(random()*4)});
+    }
+  }
+  // Outer foothills, coastal headland & mountain valley groves
+  for (let x = -1060; x <= 1060; x += 38) {
+    for (let z = -1240; z <= 1060; z += 38) {
+      if (x >= -570 && x <= 630 && z >= -805 && z <= 760) continue;
+      if (random() > 0.22) continue;
+      const px = x + (random() - 0.5) * 22;
+      const pz = z + (random() - 0.5) * 22;
+      const h = groundHeightAt(px, pz);
+      if (h < 0.2 || h > 68) continue;
+      if (!clearGround(px, pz, true)) continue;
+      trees.push({x:px,y:h,z:pz,scale:0.95+random()*0.95,tone:Math.floor(random()*4)});
     }
   }
   for (const b of buildings) {
-    if (random() > 0.62) continue;
+    if (random() > 0.65) continue;
     const side = random() > 0.5 ? -1 : 1;
     const x = b.x + side * (b.width * 0.5 + 5.8);
     const z = b.z + (random() - 0.5) * b.depth * 0.62;
@@ -122,6 +145,9 @@ export function addLilongweDistrictLandscape(
   shrubs.count=shrubCount;
   shrubs.instanceMatrix.needsUpdate=true;
   if(shrubs.instanceColor) shrubs.instanceColor.needsUpdate=true;
+  trunks.computeBoundingSphere();
+  canopies.computeBoundingSphere();
+  shrubs.computeBoundingSphere();
   trunks.castShadow=true; canopies.castShadow=true; shrubs.castShadow=true;
   trunks.receiveShadow=true; canopies.receiveShadow=true;
   group.add(trunks,canopies);

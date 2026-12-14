@@ -13,6 +13,11 @@ import { AIRCRAFT_KIND_ORDER, AIRCRAFT_PROFILES, isFixedWingKind } from '../game
 import { AIRCRAFT_PARKING_SPOTS, bonusBranchX, hillsLoopX, lakeshoreLoopX, LANDMARKS, roadCenterX } from '../game/worldData';
 import { getActiveProceduralRoads } from '../game/proceduralCity';
 import {
+  MOUNTAIN_PEAKS,
+  MOUNTAIN_POLYLINES,
+  lakeMalawiEastShoreX,
+} from '../game/mountainRoads';
+import {
   CITY_DISTRICTS,
   CROSS_CONNECTORS,
   DISTRICT_ORDER,
@@ -234,9 +239,20 @@ export function MapFleetModal({
     };
   }, [tab, lighting]);
 
-  // SVG coordinate helper for Expanded North-Up Map Overview (world x: -580..580, z: -760..720)
-  const mapX = (wx: number) => 250 + wx * 0.42;
-  const mapY = (wz: number) => 20 + ((wz + 760) / 1480) * 490;
+  // SVG coordinate helper for Extended North-Up Map Overview (world x: -1150..1150, z: -1350..1150)
+  const mapX = (wx: number) => 250 + wx * 0.21;
+  const mapY = (wz: number) => 22 + ((wz + 1320) / 2450) * 494;
+
+  const lakePolygonPoints = (() => {
+    const pts: string[] = [];
+    pts.push(`${mapX(218).toFixed(1)},${mapY(-910).toFixed(1)}`);
+    for (let z = -910; z <= 215; z += 45) {
+      pts.push(`${mapX(lakeMalawiEastShoreX(z)).toFixed(1)},${mapY(z).toFixed(1)}`);
+    }
+    pts.push(`${mapX(lakeMalawiEastShoreX(215)).toFixed(1)},${mapY(215).toFixed(1)}`);
+    pts.push(`${mapX(218).toFixed(1)},${mapY(215).toFixed(1)}`);
+    return pts.join(' ');
+  })();
 
   const buildPath = (fn: (z: number) => number, zStart: number, zEnd: number) => {
     const pts: string[] = [];
@@ -479,7 +495,7 @@ export function MapFleetModal({
                   </marker>
                 </defs>
                 {/* Tactical Coordinate Grid Lines */}
-                {[-120, -60, 0, 60, 120].map((gx) => (
+                {[-900, -600, -300, 0, 300, 600, 900].map((gx) => (
                   <line
                     key={`gx-${gx}`}
                     x1={mapX(gx)}
@@ -490,7 +506,7 @@ export function MapFleetModal({
                     strokeWidth="0.8"
                   />
                 ))}
-                {[-500, -300, -100, 100, 300].map((gz) => (
+                {[-1200, -900, -600, -300, 0, 300, 600, 900].map((gz) => (
                   <line
                     key={`gz-${gz}`}
                     x1="0"
@@ -541,18 +557,67 @@ export function MapFleetModal({
                   );
                 })}
 
-                {/* Lake Malawi East Basin (x >= 218, z <= 215) */}
-                <rect x={mapX(218)} y="0" width={500 - mapX(218)} height={Math.max(0, mapY(215))} fill="#134e6f" opacity="0.72" />
-                <polyline
-                  points={`${mapX(218)},0 ${mapX(218)},${mapY(215)} 500,${mapY(215)}`}
-                  fill="none"
+                {/* Lake Malawi East Bay & Cape Maclear Shoreline */}
+                <polygon
+                  points={lakePolygonPoints}
+                  fill="#134e6f"
+                  opacity="0.74"
                   stroke="#38bdf8"
-                  strokeWidth="1.2"
-                  opacity="0.7"
+                  strokeWidth="1.1"
                 />
-                <text x={mapX(360)} y={mapY(-60)} fill="#93c5fd" fontSize="9.5" fontWeight="bold" textAnchor="middle">
+                <text x={mapX(460)} y={mapY(-280)} fill="#93c5fd" fontSize="8.5" fontWeight="bold" textAnchor="middle">
                   LAKE MALAWI
                 </text>
+
+                {/* Mountain Peaks & Topographic Massif Contours */}
+                {MOUNTAIN_PEAKS.map((pk) => (
+                  <g key={pk.id} opacity="0.85">
+                    <circle
+                      cx={mapX(pk.x)}
+                      cy={mapY(pk.z)}
+                      r={Math.max(8, pk.radius * 0.14)}
+                      fill="rgba(120, 113, 108, 0.14)"
+                      stroke="rgba(168, 162, 158, 0.3)"
+                      strokeWidth="0.8"
+                      strokeDasharray="3 2"
+                    />
+                    <polygon
+                      points={`${mapX(pk.x)},${mapY(pk.z) - 4.5} ${mapX(pk.x) + 4.2},${mapY(pk.z) + 3.2} ${mapX(pk.x) - 4.2},${mapY(pk.z) + 3.2}`}
+                      fill="#a8a29e"
+                      stroke="#1c1917"
+                      strokeWidth="0.7"
+                    />
+                  </g>
+                ))}
+
+                {/* Extended Mountain Passes (Tarmac & Earthy Mulanje Laterite Gravel) */}
+                {MOUNTAIN_POLYLINES.map((route) => {
+                  const ptsStr = route.points
+                    .map((p) => `${mapX(p.x).toFixed(1)},${mapY(p.z).toFixed(1)}`)
+                    .join(' ');
+                  const isGravel = route.surface === 'mountainGravel';
+                  return (
+                    <g key={route.id}>
+                      <polyline
+                        points={ptsStr}
+                        fill="none"
+                        stroke="#05080b"
+                        strokeWidth={isGravel ? 4.8 : 5.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <polyline
+                        points={ptsStr}
+                        fill="none"
+                        stroke={isGravel ? '#d97706' : '#64748b'}
+                        strokeWidth={isGravel ? 2.9 : 3.3}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeDasharray={isGravel ? '5 2.5' : undefined}
+                      />
+                    </g>
+                  );
+                })}
 
                 {/* Expanded Procedural Outer Ring Roads & District Street Grid */}
                 {getActiveProceduralRoads().map((r) => (
@@ -781,11 +846,23 @@ export function MapFleetModal({
                 <text x={mapX(78)} y={mapY(222)} fill="#38bdf8" fontSize="7" fontWeight="bold" textAnchor="middle">
                   Eastbank Bridge
                 </text>
-                <text x={mapX(0)} y={mapY(336)} fill="#fcd34d" fontSize="8.5" fontWeight="bold" textAnchor="middle">
+                <text x={mapX(0)} y={mapY(336)} fill="#fcd34d" fontSize="8" fontWeight="bold" textAnchor="middle">
                   OLD TOWN MARKET (Areas 1–3, 5)
                 </text>
-                <text x={mapX(0)} y={mapY(428)} fill="#86efac" fontSize="8" fontWeight="bold" textAnchor="middle">
+                <text x={mapX(0)} y={mapY(428)} fill="#86efac" fontSize="7.5" fontWeight="bold" textAnchor="middle">
                   SOUTHGATE (Areas 22–24, 36, 38)
+                </text>
+                <text x={mapX(-880)} y={mapY(-255)} fill="#e2e8f0" fontSize="7.5" fontWeight="bold" textAnchor="middle">
+                  DEDZA PASS (60m)
+                </text>
+                <text x={mapX(-490)} y={mapY(1070)} fill="#fbbf24" fontSize="7.5" fontWeight="bold" textAnchor="middle">
+                  MULANJE GRAVEL PASS (66m)
+                </text>
+                <text x={mapX(-520)} y={mapY(-1205)} fill="#cbd5e1" fontSize="7.5" fontWeight="bold" textAnchor="middle">
+                  CHIKANGAWA CREST (48m)
+                </text>
+                <text x={mapX(900)} y={mapY(-430)} fill="#99f6e4" fontSize="7" fontWeight="bold" textAnchor="middle">
+                  CAPE MACLEAR
                 </text>
 
                 {/* Shuttle Bay Markers */}
@@ -1006,16 +1083,16 @@ export function MapFleetModal({
                   </g>
                 )}
 
-                {/* Cartographic 200m Scale Bar */}
+                {/* Cartographic 400m Scale Bar (0.21px/m -> 84px = 400m) */}
                 <g transform="translate(18, 514)">
-                  <rect x="-4" y="-8" width="98" height="22" rx="3" fill="rgba(9, 16, 21, 0.85)" stroke="rgba(148,163,184,0.25)" strokeWidth="0.8" />
-                  <line x1="0" y1="6" x2="90" y2="6" stroke="#e2e8f0" strokeWidth="2" />
+                  <rect x="-4" y="-8" width="94" height="22" rx="3" fill="rgba(9, 16, 21, 0.85)" stroke="rgba(148,163,184,0.25)" strokeWidth="0.8" />
+                  <line x1="0" y1="6" x2="84" y2="6" stroke="#e2e8f0" strokeWidth="2" />
                   <line x1="0" y1="2" x2="0" y2="8" stroke="#e2e8f0" strokeWidth="1.5" />
-                  <line x1="45" y1="3" x2="45" y2="7" stroke="#94a3b8" strokeWidth="1.2" />
-                  <line x1="90" y1="2" x2="90" y2="8" stroke="#e2e8f0" strokeWidth="1.5" />
+                  <line x1="42" y1="3" x2="42" y2="7" stroke="#94a3b8" strokeWidth="1.2" />
+                  <line x1="84" y1="2" x2="84" y2="8" stroke="#e2e8f0" strokeWidth="1.5" />
                   <text x="0" y="-1" fill="#cbd5e1" fontSize="7" fontFamily="monospace">0</text>
-                  <text x="45" y="-1" fill="#94a3b8" fontSize="7" fontFamily="monospace" textAnchor="middle">100m</text>
-                  <text x="90" y="-1" fill="#facc15" fontSize="7" fontWeight="bold" fontFamily="monospace" textAnchor="end">200m</text>
+                  <text x="42" y="-1" fill="#94a3b8" fontSize="7" fontFamily="monospace" textAnchor="middle">200m</text>
+                  <text x="84" y="-1" fill="#facc15" fontSize="7" fontWeight="bold" fontFamily="monospace" textAnchor="end">400m</text>
                 </g>
               </svg>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-stone-400">
@@ -1065,12 +1142,13 @@ export function MapFleetModal({
                   shaped by the <strong>Lilongwe River</strong>, <strong>Lingadzi stream</strong>, and railway corridor.
                 </p>
                 <div className="pt-1.5 border-t border-white/10 font-display font-bold text-cyan-300">
-                  Fictional 2063 &amp; Gameplay Additions
+                  Fictional 2063 &amp; Extended Mountain Passes
                 </div>
                 <p className="text-[11px] leading-relaxed text-stone-300">
                   Vaulted Old Town Solar Canopy, 58m Civic Tower, Autonomous Shuttle bays, EV Solar Hub,
-                  <strong> Eastbank Cable-Arch Bridge</strong>, West Freight Gantry, Blantyre Ridge loop,
-                  and the fictional <strong>Chisamba Departure Airstrip</strong> placed beyond Northern Gateway.
+                  <strong> Eastbank Cable-Arch Bridge</strong>, <strong>Dedza Escarpment</strong> switchbacks,
+                  <strong> Mulanje Laterite Gravel Pass</strong>, <strong>Chikangawa Highland Crest</strong>,
+                  <strong> Cape Maclear Coastal Highway</strong>, and the fictional <strong>Chisamba Departure Airstrip</strong>.
                 </p>
               </div>
 
@@ -1080,6 +1158,7 @@ export function MapFleetModal({
                 <div><span className="inline-block w-4 h-1.5 bg-slate-400 align-middle mr-1.5" /> Dual Arterial (50–60 km/h) · West Rail / Eastbank</div>
                 <div><span className="inline-block w-4 h-2 bg-emerald-500 border-y-2 border-slate-300 align-middle mr-1.5" /> Triple Boulevard (60–70 km/h) · Capital Centre</div>
                 <div><span className="inline-block w-4 h-1.5 bg-amber-300 border-y border-slate-200 align-middle mr-1.5" /> Northern Motorway (90 km/h) · Zero Pedestrians</div>
+                <div><span className="inline-block w-4 h-1.5 bg-amber-600 align-middle mr-1.5" /> Mountain Passes · Dedza / Mulanje Gravel / Cape Maclear</div>
                 <div><span className="text-sky-400">━━</span> Lilongwe / Lingadzi River &amp; Eastbank Bridge</div>
                 <div><span className="text-stone-400">┄┄</span> Railway · <span className="text-red-400">●</span> Crossing · <span className="text-yellow-400">▬</span> Overpass</div>
                 <div className="text-emerald-300 font-bold">▶▶ Escape Route Arrows · 990/040 Breakaway Cover</div>
