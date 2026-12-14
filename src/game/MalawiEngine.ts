@@ -132,6 +132,7 @@ import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from '
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
+import type { RuralAmbientActorState } from './regionalPedestrianLife';
 import { addRegionalAmbientLife, findRegionalAmbientRoute } from './regionalAmbientLife';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 import { createRoadCrossing, shouldDispatchWitnessReport, stepRoadCrossing, stepWitnessSearchTimer, sweptRoadCrossingHit, type RoadCrossingState } from './roadsideCrossings';
@@ -15003,6 +15004,10 @@ export class MalawiEngine {
       ...this.unexpectedCrossingActors
         .filter((actor) => actor.crossingState?.active)
         .map((actor) => ({ x: actor.x, z: actor.z, active: true })),
+      ...this.regionalAmbientGroups.flatMap((group) =>
+        ((group.userData.ruralAmbientActors ?? []) as RuralAmbientActorState[])
+          .map((actor) => ({ x: actor.x, z: actor.z, active: true })),
+      ),
     ];
 
     // 3. Step traffic multi-lane planner, overtaking, forward velocity headings & wheel spins
