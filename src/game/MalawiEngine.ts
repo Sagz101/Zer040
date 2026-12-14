@@ -14772,7 +14772,7 @@ export class MalawiEngine {
           sig.id,
           approach,
           movementForSignal?.movement ?? 'through',
-          sig.phaseOffsetSec,
+          this.cityTrafficControl.getCoordinatedSignalOffset(sig.id),
         );
         // A green signal is not permission to enter without room to exit.
         const exitBlocked = movementForSignal
@@ -15426,7 +15426,7 @@ export class MalawiEngine {
       sirenOrBoostActive: this.boosting || this.pursuitLevel > 0 || this.plateAlertActive,
       crossingSignals: Object.fromEntries(CITY_SIGNAL_JUNCTIONS.map((junction) => [
         junction.id,
-        this.cityTrafficControl.getSignalAspect(junction.id, 'eastWest', junction.phaseOffsetSec),
+        this.cityTrafficControl.getSignalAspect(junction.id, 'eastWest', this.cityTrafficControl.getCoordinatedSignalOffset(junction.id)),
       ])) as Record<string, 'green' | 'amber' | 'red'>,
     });
 
@@ -15612,7 +15612,7 @@ export class MalawiEngine {
           this.cityTrafficControl.getSignalAspect(
             p.crossingJunctionId ?? 'sig_old_town',
             'eastWest',
-            CITY_SIGNAL_JUNCTIONS.find((junction) => junction.id === p.crossingJunctionId)?.phaseOffsetSec ?? 0,
+            this.cityTrafficControl.getCoordinatedSignalOffset(p.crossingJunctionId ?? 'sig_old_town'),
           ),
           dt,
         );
