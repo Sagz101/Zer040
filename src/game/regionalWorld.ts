@@ -99,6 +99,7 @@ export function buildMalawiRegionalSettlements(
   REGIONAL_SETTLEMENTS.forEach((spec, regionIndex) => {
     const group = new THREE.Group();
     group.name = 'regional-settlement-' + spec.id;
+    group.visible = false;
     // Roadside gateway sign: a legible landmark that marks the transition out of the capital.
     const signX = spec.x + (spec.corridor === 'west' ? 20 : spec.corridor === 'east' ? -20 : 20);
     const signZ = spec.z + (spec.corridor === 'south' ? -20 : 20);
