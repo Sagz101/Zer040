@@ -36,50 +36,6 @@ export function findRegionalAmbientRoute(spec: RegionalSettlementSpec): Regional
   return best && best.distanceToSettlement <= 155 ? best : null;
 }
 
-function makeRuralVehicle(kind: 'minibus' | 'pickup', colour: number): THREE.Group {
-  const vehicle = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.72, metalness: 0.08 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x253b49, roughness: 0.28, metalness: 0.12 });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.96 });
-  const bodyLength = kind === 'minibus' ? 5.4 : 4.7;
-  const bodyWidth = kind === 'minibus' ? 2.05 : 1.9;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth, 1.05, bodyLength), paint);
-  body.position.y = 0.82;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  vehicle.add(body);
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(bodyWidth * 0.88, kind === 'minibus' ? 1.05 : 0.9, bodyLength * 0.48),
-    glass,
-  );
-  cabin.position.set(0, 1.72, -0.25);
-  cabin.castShadow = true;
-  vehicle.add(cabin);
-  if (kind === 'pickup') {
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.38, 1.65), paint);
-    bed.position.set(0, 1.42, 1.28);
-    vehicle.add(bed);
-  }
-  const wheelGeometry = new THREE.CylinderGeometry(0.43, 0.43, 0.24, 10);
-  for (const x of [-bodyWidth * 0.54, bodyWidth * 0.54]) {
-    for (const z of [-bodyLength * 0.31, bodyLength * 0.31]) {
-      const wheel = new THREE.Mesh(wheelGeometry, rubber);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(x, 0.46, z);
-      wheel.castShadow = true;
-      vehicle.add(wheel);
-    }
-  }
-  const lamps = new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0x33260d, roughness: 0.35 });
-  for (const x of [-0.62, 0.62]) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.08), lamps);
-    lamp.position.set(x, 0.92, -bodyLength * 0.5 - 0.045);
-    vehicle.add(lamp);
-  }
-  vehicle.userData.kind = kind;
-  return vehicle;
-}
-
 function addWalkingTrader(parent: THREE.Group, x: number, z: number, phase: number, shirtColour: number): void {
   const actor = new THREE.Group();
   const shirt = new THREE.MeshStandardMaterial({ color: shirtColour, roughness: 0.9 });
@@ -153,32 +109,7 @@ export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettle
   route: RegionalAmbientRoute | null;
 } {
   const route = findRegionalAmbientRoute(spec);
-  let vehicles = 0;
-  if (route) {
-    const dx = route.to.x - route.from.x;
-    const dz = route.to.z - route.from.z;
-    const length = Math.hypot(dx, dz);
-    for (let i = 0; i < 2; i++) {
-      const kind = i === 0 ? 'minibus' : 'pickup';
-      const vehicle = makeRuralVehicle(kind, i === 0 ? 0x2e7d5b : 0x9a6335);
-      const clock = new THREE.Clock();
-      const phase = i * 0.83 + regionIndex * 0.21;
-      const speed = (route.roadClass === 'gravel' ? 4.1 : 7.2) + i * 1.1;
-      const tick = vehicle.children[0] as THREE.Mesh;
-      tick.onBeforeRender = () => {
-        const raw = (clock.getElapsedTime() * speed / Math.max(1, length) + phase) % 2;
-        const reverse = raw > 1;
-        const progress = reverse ? 2 - raw : raw;
-        const x = route.from.x + dx * progress;
-        const z = route.from.z + dz * progress;
-        vehicle.position.set(x, groundHeightAt(x, z) + 0.08, z);
-        vehicle.rotation.y = Math.atan2(-(reverse ? -dx : dx), -(reverse ? -dz : dz));
-      };
-      parent.add(vehicle);
-      vehicles++;
-    }
-  }
-
+  const vehicles = 0;
   const traderOffsets: Array<[number, number, number]> = [[-15, -8, 0], [13, 9, 1]];
   traderOffsets.forEach(([dx, dz, phase], index) => {
     addWalkingTrader(parent, spec.x + dx, spec.z + dz, phase + regionIndex * 0.3, index === 0 ? 0xb24b36 : 0x286b83);
