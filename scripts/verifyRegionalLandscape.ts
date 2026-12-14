@@ -3,7 +3,7 @@ import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
 import { generateRegionalLandscapeLayout, REGIONAL_BIOMES } from '../src/game/regionalLandscape';
 import { getRoadSurfaceAt } from '../src/game/worldData';
 import { isOnProceduralRoad } from '../src/game/proceduralCity';
-assert.deepEqual(REGIONAL_SETTLEMENTS.map(s=>REGIONAL_BIOMES[s.id].id),['miombo','farmland','lakeshore','highlands']);
+assert.deepEqual(REGIONAL_SETTLEMENTS.map(s=>REGIONAL_BIOMES[s.id].id),['miombo','farmland','lakeshore','highlands','farmland','highlands','lakeshore','lakeshore']);
 for(const s of REGIONAL_SETTLEMENTS){
  const a=generateRegionalLandscapeLayout(s,[],2063),b=generateRegionalLandscapeLayout(s,[],2063);
  assert.deepEqual(a,b,s.id+' layout is deterministic');assert.ok(a.trees.length>0,s.id+' has trees');
