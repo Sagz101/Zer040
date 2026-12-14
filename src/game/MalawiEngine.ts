@@ -131,6 +131,8 @@ import { CAMPAIGN_CHAPTERS, STORY_REACTION_LINES } from './storyData';
 import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from './progressionData';
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
+import { REGIONAL_SETTLEMENTS } from './regionalWorld';
+import { findRegionalAmbientRoute } from './regionalAmbientLife';
 import {
   buildBusinessSidewalkZones,
   BusinessPedestrianAgent,
@@ -473,6 +475,7 @@ interface TrafficActor {
   cityWaypointState?: TrafficWaypointState;
   recoveryState?: TrafficRecoveryState;
   wheels?: THREE.Mesh[];
+  regionalPath?: { fromX: number; fromZ: number; toX: number; toZ: number; progress: number; laneSide: -1 | 1; laneOffset: number; length: number; speedLimit: number };
 }
 
 interface CargoRobotActor {
@@ -3259,6 +3262,47 @@ export class MalawiEngine {
       });
     });
 
+    // Regional minibuses and freight vehicles share the same fixed-step traffic,
+    // collision, obstacle-sweep and player-impact systems as city traffic.
+    for (const settlement of REGIONAL_SETTLEMENTS) {
+      const route = findRegionalAmbientRoute(settlement);
+      if (!route) continue;
+      const dx = route.to.x - route.from.x;
+      const dz = route.to.z - route.from.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 25) continue;
+      for (const laneSide of [-1, 1] as const) {
+        const kind: TrafficActor['kind'] = laneSide < 0 ? 'minibus' : 'truck';
+        const mesh = kind === 'minibus' ? createMinibus(this.textures) : createTruck(this.textures);
+        const progress = laneSide < 0 ? 0.18 : 0.68;
+        const nx = -dz / length;
+        const nz = dx / length;
+        const laneOffset = laneSide * Math.min(2.0, route.width * 0.17);
+        const x = route.from.x + dx * progress + nx * laneOffset;
+        const z = route.from.z + dz * progress + nz * laneOffset;
+        const heading = headingFromVelocityXZ(dx * laneSide, dz * laneSide);
+        mesh.position.set(x, groundHeightAt(x, z), z);
+        mesh.rotation.y = heading;
+        this.scene.add(mesh);
+        this.trafficActors.push({
+          mesh, kind, active: true, laneSlot: laneSide < 0 ? 0 : 1,
+          x, z, prevX: x, prevZ: z, heading, prevHeading: heading,
+          laneOffset, targetLaneOffset: laneOffset, dir: laneSide,
+          baseSpeed: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          speed: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          curSpeed: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          stunTimer: 0, hitCooldown: 0, stopPauseTimer: 0,
+          lockedCorridor: true,
+          regionalPath: {
+            fromX: route.from.x, fromZ: route.from.z,
+            toX: route.to.x, toZ: route.to.z,
+            progress, laneSide, laneOffset: Math.min(2.0, route.width * 0.17), length,
+            speedLimit: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          },
+        });
+      }
+    }
+
     // Ground Delivery/Cargo Robots in Old Town Court, Capital Plaza & West Rail Yard
     for (const lane of CARGO_ROBOT_LANES) {
       const robot = createCargoRobot();
@@ -4397,6 +4441,11 @@ export class MalawiEngine {
     for (let idx = 0; idx < this.trafficActors.length; idx++) {
       const t = this.trafficActors[idx];
       t.speed = t.baseSpeed * profile.speedScale * densitySnap.speedScaleMultiplier;
+      if (t.regionalPath) {
+        t.active = true;
+        t.mesh.visible = true;
+        continue;
+      }
       if (t.flyoverId) {
         t.active = true;
         t.mesh.visible = true;
@@ -4418,6 +4467,11 @@ export class MalawiEngine {
       let coreRank = 0;
       for (let idx = 0; idx < this.trafficActors.length; idx++) {
         const t = this.trafficActors[idx];
+        if (t.regionalPath) {
+          t.active = true;
+          t.mesh.visible = true;
+          continue;
+        }
         if (t.flyoverId) {
           t.active = true;
           t.mesh.visible = true;
@@ -14699,6 +14753,76 @@ export class MalawiEngine {
       if (t.laneChangeCooldown && t.laneChangeCooldown > 0) {
         t.laneChangeCooldown = Math.max(0, t.laneChangeCooldown - dt);
       }
+      if (t.regionalPath) {
+        const path = t.regionalPath;
+        const dx = path.toX - path.fromX;
+        const dz = path.toZ - path.fromZ;
+        const nx = -dz / path.length;
+        const nz = dx / path.length;
+        if ((t.dir > 0 && path.progress >= 0.94) || (t.dir < 0 && path.progress <= 0.06)) {
+          t.dir = t.dir === 1 ? -1 : 1;
+          path.laneSide = path.laneSide === 1 ? -1 : 1;
+          t.laneOffset = path.laneSide * path.laneOffset;
+        }
+        const forwardX = dx / path.length * t.dir;
+        const forwardZ = dz / path.length * t.dir;
+        let targetSpeed = t.stunTimer > 0 ? 0 : Math.min(path.speedLimit, t.speed);
+        for (let bodyIndex = 0; bodyIndex < this.solidObbScratch.length; bodyIndex++) {
+          if (bodyIndex === this.trafficObbIdx[idx]) continue;
+          const body = this.solidObbScratch[bodyIndex];
+          const rx = body.x - t.x;
+          const rz = body.z - t.z;
+          const ahead = rx * forwardX + rz * forwardZ;
+          const lateral = Math.abs(rx * -forwardZ + rz * forwardX);
+          if (ahead > 0 && ahead < 15 && lateral < 2.7) {
+            targetSpeed = Math.min(targetSpeed, Math.max(0, (ahead - 5) * 0.75));
+          }
+        }
+        for (const obstacle of this.laneObstacleScratch) {
+          const rx = obstacle.x - t.x;
+          const rz = obstacle.z - t.z;
+          const ahead = rx * forwardX + rz * forwardZ;
+          const lateral = Math.abs(rx * -forwardZ + rz * forwardX);
+          if (obstacle.blocksLane && ahead > 0 && ahead < 12 && lateral < obstacle.radius + 1.1) {
+            targetSpeed = 0;
+            break;
+          }
+        }
+        for (const pedestrian of activePedestrianHazards) {
+          const rx = pedestrian.x - t.x;
+          const rz = pedestrian.z - t.z;
+          const ahead = rx * forwardX + rz * forwardZ;
+          const lateral = Math.abs(rx * -forwardZ + rz * forwardX);
+          if (ahead > 0 && ahead < 9 && lateral < 2.2) {
+            targetSpeed = Math.min(targetSpeed, Math.max(0, (ahead - 2.2) * 0.8));
+          }
+        }
+        t.curSpeed = THREE.MathUtils.damp(t.curSpeed, targetSpeed, 2.4, dt);
+        path.progress = THREE.MathUtils.clamp(path.progress + (t.curSpeed * dt / path.length) * t.dir, 0.06, 0.94);
+        const lane = path.laneSide * path.laneOffset;
+        t.x = path.fromX + dx * path.progress + nx * lane;
+        t.z = path.fromZ + dz * path.progress + nz * lane;
+        t.heading = headingFromVelocityXZ(forwardX * Math.max(2.5, t.curSpeed), forwardZ * Math.max(2.5, t.curSpeed));
+        const radius = Math.hypot(VEHICLE_BOX_SPECS[t.kind].halfW, VEHICLE_BOX_SPECS[t.kind].halfL) * 0.84;
+        const staticHit = this.sweepStaticColliders(
+          t.prevX, t.prevZ, t.x, t.z, radius,
+          groundHeightAt(t.prevX, t.prevZ) + 0.9, groundHeightAt(t.x, t.z) + 0.9,
+        );
+        if (staticHit.hit) {
+          t.x = staticHit.x + staticHit.nx * 0.08;
+          t.z = staticHit.z + staticHit.nz * 0.08;
+          t.curSpeed = 0;
+          t.stunTimer = Math.max(t.stunTimer, 0.65);
+        }
+        const bodyIndex = this.trafficObbIdx[idx];
+        if (bodyIndex >= 0) {
+          const body = this.solidObbScratch[bodyIndex];
+          body.x = t.x; body.z = t.z; body.heading = t.heading; body.speed = t.curSpeed;
+          body.dir = t.dir; body.elevation = groundHeightAt(t.x, t.z) + 0.9; body.halfHeight = 0.9;
+        }
+        continue;
+      }
+
       const reversePathClear = isTrafficReversePathClear(
         this.trafficObbIdx[idx],
         (t.axis ?? (this.isRouteXAxis(t.corridor ?? 'main') ? 'x' : 'z')) === 'x' ? 'x' : 'z',
@@ -15340,6 +15464,16 @@ export class MalawiEngine {
         t.x = body.x;
         t.z = body.z;
         t.curSpeed = body.speed;
+        if (t.regionalPath) {
+          const path = t.regionalPath;
+          const dx = path.toX - path.fromX;
+          const dz = path.toZ - path.fromZ;
+          const lengthSq = dx * dx + dz * dz || 1;
+          path.progress = THREE.MathUtils.clamp(
+            ((t.x - path.fromX) * dx + (t.z - path.fromZ) * dz) / lengthSq,
+            0.06, 0.94,
+          );
+        }
         if (body.staticCollisionResolved) t.stunTimer = Math.max(t.stunTimer, 0.55);
       }
       const trafficSurfaceY = t.flyoverId
