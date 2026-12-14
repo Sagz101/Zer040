@@ -50,10 +50,16 @@ export const REGIONAL_ROAD_EDGES: RegionalRoadEdge[] = [
   { from: 'chipokaJunction', to: 'lifuwuTradingCentre', route: 'service', roadClass: 'gravel', speedLimitKmh: 40, width: 7, lanes: 1 },
 ];
 
+const REGIONAL_ANCHORS: RegionalRoadNode[] = [
+  { id: 'northWestOuter', x: -145, z: -355, label: 'Northern Western Avenue', routeHint: 'service', corridorHint: 'mchinji-dowa' },
+  { id: 'southgateMain', x: 0, z: 458, label: 'Southgate M1 Interchange', routeHint: 'boulevard', corridorHint: 'dedza' },
+  { id: 'eastOuterCross', x: 365, z: 260, label: 'Eastern Outer Boulevard Junction', routeHint: 'market', corridorHint: 'salima' },
+];
+const ALL_REGIONAL_NODES = [...REGIONAL_ANCHORS, ...REGIONAL_ROAD_NODES];
 export const REGIONAL_ROAD_SEGMENTS = REGIONAL_ROAD_EDGES.map((edge) => ({
   ...edge,
-  start: REGIONAL_ROAD_NODES.find((node) => node.id === edge.from) ?? null,
-  end: REGIONAL_ROAD_NODES.find((node) => node.id === edge.to) ?? null,
+  start: ALL_REGIONAL_NODES.find((node) => node.id === edge.from) ?? null,
+  end: ALL_REGIONAL_NODES.find((node) => node.id === edge.to) ?? null,
 }));
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -66,7 +72,7 @@ export function distanceToRegionalRoad(x: number, z: number, edge: RegionalRoadE
 }
 export function getRegionalRoadAt(x: number, z: number, margin = 0): RegionalRoadEdge | null {
   const nodes = new Map<string,{x:number;z:number}>();
-  for (const node of REGIONAL_ROAD_NODES) nodes.set(node.id,node);
+  for (const node of ALL_REGIONAL_NODES) nodes.set(node.id,node);
   for (const edge of REGIONAL_ROAD_EDGES) {
     if (distanceToRegionalRoad(x,z,edge,nodes) <= edge.width*0.5+margin) return edge;
   }
