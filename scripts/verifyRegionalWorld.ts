@@ -2,18 +2,19 @@ import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
 import { isOnProceduralRoad } from '../src/game/proceduralCity';
 import { getRoadSurfaceAt } from '../src/game/worldData';
+import { getRegionalRoadAt } from '../src/game/regionalRoadNetwork';
 
-assert.equal(REGIONAL_SETTLEMENTS.length, 4, 'four regional corridors must be represented');
+assert.equal(REGIONAL_SETTLEMENTS.length, 8, 'four gateways and four roadside settlements must be represented');
 assert.deepEqual(
   REGIONAL_SETTLEMENTS.map((s) => s.id),
-  ['mchinji', 'dowa', 'salima', 'dedza'],
+  ['mchinji', 'dowa', 'salima', 'dedza', 'mponela', 'nkhoma', 'chipoka', 'lifuwu'],
   'regional hubs have stable, unique identities',
 );
 assert.equal(new Set(REGIONAL_SETTLEMENTS.map((s) => s.id)).size, REGIONAL_SETTLEMENTS.length);
 for (const settlement of REGIONAL_SETTLEMENTS) {
   assert.ok(settlement.x >= -660 && settlement.x <= 660, settlement.id + ' lies within world X bounds');
   assert.ok(settlement.z >= -900 && settlement.z <= 800, settlement.id + ' lies within world Z bounds');
-  assert.ok(isOnProceduralRoad(settlement.x, settlement.z), settlement.id + ' gateway remains connected to the regional road grid');
+  assert.ok(isOnProceduralRoad(settlement.x, settlement.z) || getRegionalRoadAt(settlement.x, settlement.z, 2), settlement.id + ' gateway remains connected to the regional road grid');
   assert.equal(getRoadSurfaceAt(settlement.x, settlement.z), 'tarmac', settlement.id + ' anchor is on a drivable road');
 }
 assert.deepEqual(
