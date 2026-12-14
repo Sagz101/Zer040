@@ -49,16 +49,16 @@ assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'red', 'conf
 // both approaches while shifting service toward the more heavily queued arm.
 const adaptiveSignals = new CityTrafficControl();
 const northboundQueue = Array.from({ length: 8 }, (_, i) => ({
-  x: 0, z: 295 + i * 4, heading: 0, speed: 0,
+  x: 0, z: 295 + i * 4, heading: Math.PI, speed: 0,
 }));
-adaptiveSignals.updateCongestionFromBodies(northboundQueue);
-for (let i = 0; i < 18; i++) adaptiveSignals.step(0.25);
+for (let i = 0; i < 8; i++) adaptiveSignals.updateCongestionFromBodies(northboundQueue);
+for (let i = 0; i < 60; i++) adaptiveSignals.step(0.25);
 assert.equal(adaptiveSignals.getSignalAspect('sig_old_town', 'northSouth'), 'green',
   'heavy north-south demand receives a longer green within its cycle');
 assert.equal(adaptiveSignals.getSignalAspect('sig_old_town', 'eastWest'), 'red',
   'the conflicting arm remains red while the extended green is active');
 const noDemandSignals = new CityTrafficControl();
-for (let i = 0; i < 18; i++) noDemandSignals.step(0.25);
+for (let i = 0; i < 60; i++) noDemandSignals.step(0.25);
 assert.equal(noDemandSignals.getSignalAspect('sig_old_town', 'northSouth'), 'red',
   'without measured demand, the standard phase timing remains unchanged');
 
