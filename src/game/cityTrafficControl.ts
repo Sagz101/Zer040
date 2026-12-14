@@ -158,7 +158,7 @@ export class CityTrafficControl {
       pending.delete(current);
 
       for (const edge of this.edgesByNode.get(current) ?? []) {
-        const next = edge.from === current ? edge.to : edge.to;
+        const next = edge.from === current ? edge.to : edge.from;
         if (!pending.has(next) || this.isEdgeBlocked(edge.from, edge.to)) continue;
         const congestion = this.getEffectiveEdgeCongestion(current, next);
         // Emergency vehicles still account for spillback, but receive a smaller penalty.
