@@ -48,6 +48,9 @@ export class CityTrafficControl {
     const b = this.nodes.get(edge.to)!;
     return { ...edge, key: edgeKey(edge.from, edge.to), distance: Math.hypot(b.x - a.x, b.z - a.z) * (edge.weightScale ?? 1) };
   });
+  private readonly edgesByNode = new Map<string, RuntimeEdge[]>(
+    DISTRICT_GRAPH_NODES.map((node) => [node.id, this.edges.filter((edge) => edge.from === node.id || edge.to === node.id)]),
+  );
   private readonly congestion = new Map<string, number>();
   private readonly blockedUntil = new Map<string, number>();
   private readonly emergencyRequests = new Map<string, { approach: CityTrafficApproach; requestedAt: number; expiresAt: number }>();
@@ -115,19 +118,15 @@ export class CityTrafficControl {
    */
   getEffectiveEdgeCongestion(from: string, to: string): number {
     const local = this.congestion.get(edgeKey(from, to)) ?? 0;
-    const firstHop = this.edges
-      .filter((edge) => (edge.from === to && edge.to !== from) || (edge.to === to && edge.from !== from))
-      .reduce((level, edge) => Math.max(level, this.congestion.get(edge.key) ?? 0), 0);
+    const firstHopEdges = (this.edgesByNode.get(to) ?? []).filter((edge) => edge.from !== from && edge.to !== from);
+    let firstHop = 0;
     let secondHop = 0;
-    for (const edge of this.edges) {
-      const next = edge.from === to && edge.to !== from ? edge.to
-        : edge.to === to && edge.from !== from ? edge.from : null;
-      if (!next) continue;
-      for (const downstream of this.edges) {
+    for (const edge of firstHopEdges) {
+      firstHop = Math.max(firstHop, this.congestion.get(edge.key) ?? 0);
+      const next = edge.from === to ? edge.to : edge.from;
+      for (const downstream of this.edgesByNode.get(next) ?? []) {
         if (downstream.key === edge.key || downstream.from === to || downstream.to === to) continue;
-        if (downstream.from === next || downstream.to === next) {
-          secondHop = Math.max(secondHop, this.congestion.get(downstream.key) ?? 0);
-        }
+        secondHop = Math.max(secondHop, this.congestion.get(downstream.key) ?? 0);
       }
     }
     return clamp(Math.max(local, firstHop * 0.72, secondHop * 0.48), 0, 1);
