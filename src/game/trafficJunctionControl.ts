@@ -127,6 +127,32 @@ export function isJunctionExitBlocked(
     const requiredGap = Math.max(9, Math.min(19, body.speed * 1.15 + 6));
     if (along <= requiredGap) return true;
   }
+
+  // A clear first few metres are not enough when a queue is trapped at the
+  // next signal. Detect a stopped vehicle at that downstream stop line along
+  // the same corridor, including a short continuation beyond the route node.
+  // This prevents a vehicle entering the first junction only to stop inside it.
+  const downstreamSignals = CITY_SIGNAL_JUNCTIONS.filter((signal) => {
+    const offsetX = signal.x - junctionNode.x;
+    const offsetZ = signal.z - junctionNode.z;
+    const along = offsetX * forwardX + offsetZ * forwardZ;
+    const lateral = Math.abs(offsetX * -forwardZ + offsetZ * forwardX);
+    return along > length - 8 && along <= length + 62 && lateral <= 7.5;
+  });
+  for (const signal of downstreamSignals) {
+    for (let i = 0; i < bodies.length; i++) {
+      if (i === selfIndex) continue;
+      const body = bodies[i];
+      if (referenceElevation !== undefined && body.elevation !== undefined &&
+        Math.abs(body.elevation - referenceElevation) > 2.6) continue;
+      if (body.speed > 2.2) continue;
+      const dxToSignal = body.x - signal.x;
+      const dzToSignal = body.z - signal.z;
+      const alongFromSignal = dxToSignal * forwardX + dzToSignal * forwardZ;
+      const lateralFromSignal = Math.abs(dxToSignal * -forwardZ + dzToSignal * forwardX);
+      if (alongFromSignal >= -17 && alongFromSignal <= 3 && lateralFromSignal <= 4.6) return true;
+    }
+  }
   return false;
 }
 
