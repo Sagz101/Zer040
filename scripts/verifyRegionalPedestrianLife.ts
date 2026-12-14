@@ -27,6 +27,21 @@ const initialDistance = Math.hypot(goat.x - nearbyTrader.x, goat.z - nearbyTrade
 for (let i = 0; i < 90; i++) stepRuralAmbientActor(goat, 1 / 60, [nearbyTrader]);
 assert.ok(Math.hypot(goat.x - nearbyTrader.x, goat.z - nearbyTrader.z) > initialDistance, 'livestock steers away from a nearby trader');
 
+const startledGoat = makeActor('livestock', 0, 0);
+const approachingVehicle = { x: 9, z: 0, velocityX: -7, velocityZ: 0 };
+const startledStep = stepRuralAmbientActor(startledGoat, 1 / 30, [], [approachingVehicle]);
+assert.equal(startledStep.behaviour, 'startled', 'livestock startles when a vehicle is closing in');
+assert.ok(startledStep.x < 0, 'livestock moves away from the approaching vehicle');
+
+const cautiousTrader = makeActor('trader', 0, 0);
+const recedingVehicle = { x: 9, z: 0, velocityX: 7, velocityZ: 0 };
+const recedingStep = stepRuralAmbientActor(cautiousTrader, 1 / 30, [], [recedingVehicle]);
+assert.notEqual(recedingStep.behaviour, 'startled', 'a vehicle moving away does not trigger a false startle');
+
+const distantTrader = makeActor('trader', 0, 0);
+const distantStep = stepRuralAmbientActor(distantTrader, 1 / 30, [], [{ x: 40, z: 0, velocityX: -12, velocityZ: 0 }]);
+assert.notEqual(distantStep.behaviour, 'startled', 'distant traffic does not trigger a reaction');
+
 const herdA = makeActor('livestock', 0, 0);
 const herdB = makeActor('livestock', 3.5, 0);
 herdB.heading = 1.2; // a neighbouring animal already moving on a different bearing
