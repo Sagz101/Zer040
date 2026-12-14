@@ -132,7 +132,7 @@ import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from '
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
-import { findRegionalAmbientRoute } from './regionalAmbientLife';
+import { addRegionalAmbientLife, findRegionalAmbientRoute } from './regionalAmbientLife';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 import { createRoadCrossing, shouldDispatchWitnessReport, stepRoadCrossing, stepWitnessSearchTimer, sweptRoadCrossingHit, type RoadCrossingState } from './roadsideCrossings';
 import {
@@ -986,6 +986,7 @@ export class MalawiEngine {
   private directorateActors: DirectorateActor[] = [];
   private hoverBikeActors: HoverBikeActor[] = [];
   private trafficActors: TrafficActor[] = [];
+  private regionalAmbientGroups: THREE.Group[] = [];
   private solidObbScratch: SolidObbBody[] = [];
   private laneObstacleScratch: LaneObstacleRef[] = [];
   private trafficObbIdx: number[] = [];
@@ -3271,7 +3272,14 @@ export class MalawiEngine {
 
     // Regional minibuses and freight vehicles share the same fixed-step traffic,
     // collision, obstacle-sweep and player-impact systems as city traffic.
-    for (const settlement of REGIONAL_SETTLEMENTS) {
+    for (const [settlementIndex, settlement] of REGIONAL_SETTLEMENTS.entries()) {
+      const ambientGroup = new THREE.Group();
+      ambientGroup.name = `regional-ambient-life-${settlement.id}`;
+      ambientGroup.userData.ruralSettlementX = settlement.x;
+      ambientGroup.userData.ruralSettlementZ = settlement.z;
+      addRegionalAmbientLife(ambientGroup, settlement, settlementIndex);
+      this.scene.add(ambientGroup);
+      this.regionalAmbientGroups.push(ambientGroup);
       const route = findRegionalAmbientRoute(settlement);
       if (!route) continue;
       const dx = route.to.x - route.from.x;
@@ -14788,6 +14796,31 @@ export class MalawiEngine {
 
   private updateTrafficAndPeds(dt: number): void {
     this.cityTrafficControl.step(dt);
+    // Publish nearby moving-vehicle threats to streamed rural traders and livestock.
+    // Actors react to closing traffic, while the same actor positions feed traffic yielding below.
+    const ruralVehicleThreats: Array<{ x: number; z: number; velocityX: number; velocityZ: number }> = [];
+    if ((this.vehicleMode === 'car' || this.vehicleMode === 'truck') && this.playerRole === 'driver' && Math.abs(this.playerSpeed) > 1.5) {
+      ruralVehicleThreats.push({
+        x: this.playerX, z: this.playerZ,
+        velocityX: -Math.sin(this.playerHeading) * this.playerSpeed,
+        velocityZ: -Math.cos(this.playerHeading) * this.playerSpeed,
+      });
+    }
+    for (const traffic of this.trafficActors) {
+      if (!traffic.active || Math.abs(traffic.curSpeed) < 1.5) continue;
+      ruralVehicleThreats.push({
+        x: traffic.x, z: traffic.z,
+        velocityX: -Math.sin(traffic.heading) * traffic.curSpeed,
+        velocityZ: -Math.cos(traffic.heading) * traffic.curSpeed,
+      });
+    }
+    for (const group of this.regionalAmbientGroups) {
+      const cx = group.userData.ruralSettlementX as number;
+      const cz = group.userData.ruralSettlementZ as number;
+      group.userData.ruralVehicleThreats = ruralVehicleThreats.filter((vehicle) =>
+        Math.hypot(vehicle.x - cx, vehicle.z - cz) < 58,
+      );
+    }
     this.trafficNetworkLoadTimer -= dt;
     if (this.trafficNetworkLoadTimer <= 0) {
       this.cityTrafficControl.updateCongestionFromBodies(this.trafficActors.filter((actor) => actor.active).map((actor) => ({
