@@ -4,6 +4,7 @@ import { getRoadSurfaceAt, groundHeightAt } from './worldData';
 import { addRegionalLandscape } from './regionalLandscape';
 import { REGIONAL_ROAD_SEGMENTS, getRegionalRoadAt } from './regionalRoadNetwork';
 import { isOnMountainRoad } from './mountainRoads';
+import { addRuralCorridorLife } from './ruralCorridorLife';
 
 export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu' | 'chikangawa' | 'mulanje' | 'capeMaclear' | 'dedzaEscarpment';
 export interface RegionalSettlementSpec {
@@ -160,6 +161,7 @@ export function buildMalawiRegionalSettlements(
     group.name = 'regional-settlement-' + spec.id;
     group.visible = false;
     addRegionalLandscape(group, spec, staticColliders, 2063);
+    addRuralCorridorLife(group, spec, staticColliders, 2063);
     // Roadside gateway sign: a legible landmark that marks the transition out of the capital.
     const signX = spec.x + (spec.corridor === 'west' ? 20 : spec.corridor === 'east' ? -20 : 20);
     const signZ = spec.z + (spec.corridor === 'south' ? -20 : 20);
