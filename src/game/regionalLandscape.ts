@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { StaticCollider } from './collisionPhysics';
 import { isOnProceduralRoad, isOutsideAirfieldsAndLake } from './proceduralCity';
-import { getRoadSurfaceAt, groundHeightAt } from './worldData';
+import { getRoadSurfaceAt, groundHeightAt, WORLD_BOUNDS } from './worldData';
 import { getRegionalRoadAt } from './regionalRoadNetwork';
 import { isOnMountainRoad } from './mountainRoads';
 import type { RegionalSettlementSpec } from './regionalWorld';
@@ -33,7 +33,7 @@ function overlaps(x:number,z:number,r:number,colliders:readonly StaticCollider[]
 export function generateRegionalLandscapeLayout(spec:RegionalSettlementSpec,colliders:readonly StaticCollider[],seed=2063):RegionalLandscapeLayout {
   const biome=REGIONAL_BIOMES[spec.id], random=rngFor(seed^(spec.id.length*0x45d9f3b));
   const trees:TreePlacement[]=[],fieldRows:FieldRow[]=[],rocks:RockPlacement[]=[];
-  const clear=(x:number,z:number,r:number)=>isOutsideAirfieldsAndLake(x,z,r+8)&&getRoadSurfaceAt(x,z)!=='tarmac'&&!isOnMountainRoad(x,z,r+10)&&!isOnProceduralRoad(x,z,r+16)&&!getRegionalRoadAt(x,z,r+10)&&!overlaps(x,z,r+1.5,colliders);
+  const clear=(x:number,z:number,r:number)=>x-r>=WORLD_BOUNDS.minX&&x+r<=WORLD_BOUNDS.maxX&&z-r>=WORLD_BOUNDS.minZ&&z+r<=WORLD_BOUNDS.maxZ&&isOutsideAirfieldsAndLake(x,z,r+8)&&getRoadSurfaceAt(x,z)!=='tarmac'&&!isOnMountainRoad(x,z,r+10)&&!isOnProceduralRoad(x,z,r+16)&&!getRegionalRoadAt(x,z,r+10)&&!overlaps(x,z,r+1.5,colliders);
   for(let dx=-205;dx<=205;dx+=17) for(let dz=-205;dz<=205;dz+=17){
     if(Math.hypot(dx,dz)<72||Math.hypot(dx,dz)>215||random()>biome.density)continue;
     const x=spec.x+dx+(random()-.5)*8,z=spec.z+dz+(random()-.5)*8,scale=.78+random()*.82;
