@@ -352,6 +352,9 @@ export interface LanePlanResult {
   targetSpeed: number;
   overtaking: boolean;
   laneChanged: boolean;
+  /** True when the selected lane still contains a static obstruction ahead. */
+  blockedByObstacle: boolean;
+  blockingDistance: number;
 }
 
 /**
@@ -644,6 +647,8 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     targetSpeed: Math.max(0, targetSpeed),
     overtaking,
     laneChanged,
+    blockedByObstacle: activeEval.blockedByObstacle,
+    blockingDistance: activeEval.blockedByObstacle ? activeEval.minGapAhead : Infinity,
   };
 }
 
