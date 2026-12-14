@@ -4,7 +4,7 @@ import { getRoadSurfaceAt, groundHeightAt } from './worldData';
 import { addRegionalLandscape } from './regionalLandscape';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 
-export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza';
+export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu';
 export interface RegionalSettlementSpec {
   id: RegionalSettlementId;
   name: string;
@@ -20,6 +20,10 @@ export const REGIONAL_SETTLEMENTS: readonly RegionalSettlementSpec[] = [
   { id: 'dowa', name: 'Dowa Trading Centre', corridor: 'north', x: -226, z: -650, character: 'agricultural', description: 'Northern farming and trading corridor' },
   { id: 'salima', name: 'Salima Lakeshore Road', corridor: 'east', x: 365, z: 310, character: 'lakeshore', description: 'Eastern lakeshore service and market corridor' },
   { id: 'dedza', name: 'Dedza Highlands Gateway', corridor: 'south', x: 0, z: 615, character: 'highlands', description: 'Southern highlands and agricultural corridor' },
+  { id: 'mponela', name: 'Mponela Trading Centre', corridor: 'north', x: -215, z: -565, character: 'agricultural', description: 'Northern highway market and farming settlement' },
+  { id: 'nkhoma', name: 'Nkhoma Mission', corridor: 'south', x: -105, z: 700, character: 'highlands', description: 'Southern foothill mission and roadside settlement' },
+  { id: 'chipoka', name: 'Chipoka Road Junction', corridor: 'east', x: 455, z: 390, character: 'lakeshore', description: 'Eastern rural road junction and lakeshore services' },
+  { id: 'lifuwu', name: 'Lifuwu Trading Centre', corridor: 'east', x: 555, z: 475, character: 'lakeshore', description: 'Eastern lakeshore farming and trading settlement' },
 ] as const;
 
 
