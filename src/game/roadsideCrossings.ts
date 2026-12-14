@@ -77,3 +77,13 @@ export function sweptRoadCrossingHit(
 export function shouldDispatchWitnessReport(witnessCount: number, settlementNearby: boolean): boolean {
   return witnessCount > 0 || settlementNearby;
 }
+
+/** Countdown for a temporary witness-led search; it never clears a higher pursuit tier. */
+export function stepWitnessSearchTimer(remainingSec: number, dt: number): {
+  remainingSec: number;
+  shouldStandDown: boolean;
+} {
+  if (remainingSec <= 0) return { remainingSec: 0, shouldStandDown: false };
+  const next = Math.max(0, remainingSec - Math.max(0, Math.min(dt, 0.25)));
+  return { remainingSec: next, shouldStandDown: next === 0 };
+}
