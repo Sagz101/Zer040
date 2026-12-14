@@ -327,6 +327,46 @@ export interface LaneObstacleRef {
   blocksLane: boolean;
 }
 
+/**
+ * Checks the swept space behind a ground vehicle before authorising a short reverse
+ * recovery. The check is corridor-local, elevation-aware and includes static lane props.
+ */
+export function isTrafficReversePathClear(
+  selfIndex: number,
+  axis: 'x' | 'z',
+  x: number,
+  z: number,
+  dir: 1 | -1,
+  vehicles: readonly SolidObbBody[],
+  obstacles: readonly LaneObstacleRef[],
+  clearance = 8,
+): boolean {
+  const self = selfIndex >= 0 ? vehicles[selfIndex] : undefined;
+  if (!self) return false;
+  const selfSpec = VEHICLE_BOX_SPECS[self.kind];
+  const reverseDir = -dir;
+  const selfElevation = self.elevation ?? 0;
+  const selfHalfHeight = self.halfHeight ?? 0.9;
+  for (let i = 0; i < vehicles.length; i++) {
+    if (i === selfIndex) continue;
+    const other = vehicles[i];
+    if (Math.abs((other.elevation ?? 0) - selfElevation) >= selfHalfHeight + (other.halfHeight ?? 0.9)) continue;
+    const longitudinal = (axis === 'x' ? other.x - x : other.z - z) * reverseDir;
+    if (longitudinal < -1 || longitudinal > clearance + selfSpec.halfL) continue;
+    const lateral = Math.abs((axis === 'x' ? other.z - z : other.x - x));
+    const otherSpec = VEHICLE_BOX_SPECS[other.kind];
+    if (lateral < selfSpec.halfW + otherSpec.halfW + 0.65) return false;
+  }
+  for (const obstacle of obstacles) {
+    if (!obstacle.blocksLane) continue;
+    const longitudinal = (axis === 'x' ? obstacle.x - x : obstacle.z - z) * reverseDir;
+    if (longitudinal < -1 || longitudinal > clearance + selfSpec.halfL) continue;
+    const lateral = Math.abs((axis === 'x' ? obstacle.z - z : obstacle.x - x));
+    if (lateral < selfSpec.halfW + obstacle.radius + 0.65) return false;
+  }
+  return true;
+}
+
 export interface LanePlanInput {
   selfIndex: number;
   selfKind: TrafficBodyKind;
