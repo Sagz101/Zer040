@@ -206,5 +206,9 @@ assert(mapModalHtml.includes('DEDZA PASS'), 'MapFleetModal missing DEDZA PASS la
 assert(mapModalHtml.includes('MULANJE GRAVEL PASS'), 'MapFleetModal missing MULANJE GRAVEL PASS label');
 assert(mapModalHtml.includes('CHIKANGAWA CREST'), 'MapFleetModal missing CHIKANGAWA CREST label');
 assert(mapModalHtml.includes('CAPE MACLEAR'), 'MapFleetModal missing CAPE MACLEAR label');
+assert(mapModalHtml.includes('CHIKANGAWA GATEWAY'), 'MapFleetModal missing Chikangawa settlement marker');
+assert(mapModalHtml.includes('MULANJE GATEWAY'), 'MapFleetModal missing Mulanje settlement marker');
+assert(mapModalHtml.includes('CAPE MACLEAR SETTLEMENT'), 'MapFleetModal missing Cape Maclear settlement marker');
+assert(mapModalHtml.includes('DEDZA ESCARPMENT GATEWAY'), 'MapFleetModal missing Dedza escarpment settlement marker');
 
 console.log('ZERO40 extended map bounds, mountain passes (tarmac & laterite gravel), headland shoreline, and 3D scenery verified.');
