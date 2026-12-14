@@ -12478,6 +12478,90 @@ export class MalawiEngine {
     }
   }
 
+  /** Occasionally release a pedestrian or animal from a roadside verge onto a live road. */
+  private tryStartUnexpectedRoadCrossing(): void {
+    if (
+      !this.running || this.paused || this.showcaseActive || this.rocketActive ||
+      this.playerRole !== 'driver' ||
+      (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck') ||
+      this.currentCarDisabled
+    ) return;
+    if (this.unexpectedCrossingActors.some((actor) => actor.crossingState?.active)) return;
+
+    const forwardX = -Math.sin(this.playerHeading);
+    const forwardZ = -Math.cos(this.playerHeading);
+    const lookX = this.playerX + forwardX * 32;
+    const lookZ = this.playerZ + forwardZ * 32;
+    let centerX = 0;
+    let centerZ = 0;
+    let normalX = 1;
+    let normalZ = 0;
+    let roadWidth = 10;
+    let nearestDistance = Infinity;
+
+    for (const segment of REGIONAL_ROAD_SEGMENTS) {
+      if (!segment.start || !segment.end) continue;
+      const dx = segment.end.x - segment.start.x;
+      const dz = segment.end.z - segment.start.z;
+      const lengthSq = dx * dx + dz * dz || 1;
+      const t = THREE.MathUtils.clamp(((lookX - segment.start.x) * dx + (lookZ - segment.start.z) * dz) / lengthSq, 0, 1);
+      const px = segment.start.x + dx * t;
+      const pz = segment.start.z + dz * t;
+      const distance = Math.hypot(lookX - px, lookZ - pz);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        centerX = px;
+        centerZ = pz;
+        const length = Math.sqrt(lengthSq);
+        normalX = -dz / length;
+        normalZ = dx / length;
+        roadWidth = segment.width;
+      }
+    }
+
+    // The central M1 and its loops are not part of the regional settlement graph.
+    const mainRoadX = roadCenterX(lookZ);
+    const mainRoadDistance = Math.abs(lookX - mainRoadX);
+    if (mainRoadDistance < nearestDistance && mainRoadDistance < 38) {
+      nearestDistance = mainRoadDistance;
+      centerX = mainRoadX;
+      centerZ = lookZ;
+      const tangent = roadTangentAngle(lookZ);
+      normalX = Math.cos(tangent);
+      normalZ = -Math.sin(tangent);
+      roadWidth = 12;
+    }
+    if (nearestDistance > 34 || Math.hypot(centerX - this.playerX, centerZ - this.playerZ) < 13) return;
+
+    const settlementNearby = REGIONAL_SETTLEMENTS.some((settlement) =>
+      Math.hypot(settlement.x - centerX, settlement.z - centerZ) < 165,
+    );
+    const kind: 'person' | 'livestock' =
+      (settlementNearby && Math.random() < 0.58) || Math.random() < 0.22 ? 'livestock' : 'person';
+    const actor = this.unexpectedCrossingActors.find((candidate) =>
+      candidate.def.kind === (kind === 'person' ? 'marketCrowd' : 'livestock') &&
+      !candidate.crossingState?.active && candidate.cooldown <= 0,
+    );
+    if (!actor) return;
+
+    actor.crossingState = createRoadCrossing(
+      centerX,
+      centerZ,
+      normalX,
+      normalZ,
+      roadWidth,
+      kind,
+      Math.random() < 0.5 ? -1 : 1,
+      kind === 'person' ? 4.2 + Math.random() * 1.4 : 5.0 + Math.random() * 1.8,
+    );
+    actor.x = actor.crossingState.x;
+    actor.z = actor.crossingState.z;
+    actor.y = groundHeightAt(actor.x, actor.z);
+    actor.mesh.position.set(actor.x, actor.y, actor.z);
+    actor.mesh.visible = true;
+    actor.triggered = false;
+  }
+
   private triggerPolicePursuit(msgEn: string, msgNy: string): void {
     this.plateRecorded = true;
     this.pullOverGraceTimer = 0;
