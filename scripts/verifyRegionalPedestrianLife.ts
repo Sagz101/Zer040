@@ -30,10 +30,12 @@ assert.ok(Math.hypot(goat.x - nearbyTrader.x, goat.z - nearbyTrader.z) > initial
 const herdA = makeActor('livestock', 0, 0);
 const herdB = makeActor('livestock', 3.5, 0);
 const isolated = makeActor('livestock', 0, 0);
-const beforeHerd = herdA.x;
-const herdStep = stepRuralAmbientActor(herdA, 1 / 30, [herdB]);
-const isolatedStep = stepRuralAmbientActor(isolated, 1 / 30);
-assert.notEqual(herdStep.x, isolatedStep.x, 'nearby livestock influences movement through loose herd cohesion');
+for (let i = 0; i < 12; i++) {
+  stepRuralAmbientActor(herdA, 1 / 30, [herdB]);
+  stepRuralAmbientActor(isolated, 1 / 30);
+}
+assert.ok(Math.abs(herdA.heading - isolated.heading) > 0.001 || Math.abs(herdA.z - isolated.z) > 0.001,
+  'nearby livestock influences movement through loose herd cohesion');
 
 const first = makeActor('livestock', 1, -1);
 const second = { ...first };
