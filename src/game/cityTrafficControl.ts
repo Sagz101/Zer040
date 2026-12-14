@@ -13,6 +13,7 @@ export interface CityTrafficRoute {
   distance: number;
   estimatedSeconds: number;
   revision: number;
+  speedLimitsMps?: number[];
 }
 
 export interface CityTrafficBody {
@@ -135,7 +136,7 @@ export class CityTrafficControl {
 
   planRoute(originId: string, destinationId: string, emergency = false): CityTrafficRoute | null {
     if (!this.nodes.has(originId) || !this.nodes.has(destinationId)) return null;
-    if (originId === destinationId) return { origin: originId, destination: destinationId, nodeIds: [originId], distance: 0, estimatedSeconds: 0, revision: this.routeRevision };
+    if (originId === destinationId) return { origin: originId, destination: destinationId, nodeIds: [originId], distance: 0, estimatedSeconds: 0, revision: this.routeRevision, speedLimitsMps: [] };
 
     const costs = new Map<string, number>();
     const distances = new Map<string, number>();
@@ -161,7 +162,8 @@ export class CityTrafficControl {
         const congestion = this.getEffectiveEdgeCongestion(current, next);
         // Emergency vehicles still account for spillback, but receive a smaller penalty.
         const trafficPenalty = emergency ? 1 + congestion * 0.25 : 1 + congestion * 2.8;
-        const speedMps = emergency ? 13.5 : 9.5;
+        const roadLimitMps = (edge.speedLimitKmh ?? 90) / 3.6;
+        const speedMps = Math.min(emergency ? 13.5 : 9.5, roadLimitMps);
         const edgeSeconds = (edge.distance / speedMps) * trafficPenalty;
         const candidate = currentCost + edgeSeconds;
         if (candidate < costs.get(next)!) {
@@ -181,6 +183,11 @@ export class CityTrafficControl {
       nodeIds.unshift(parent);
       cursor = parent;
     }
+    const speedLimitsMps = nodeIds.slice(0, -1).map((from, index) => {
+      const to = nodeIds[index + 1];
+      const edge = this.edges.find((item) => (item.from === from && item.to === to) || (item.from === to && item.to === from));
+      return (edge?.speedLimitKmh ?? 90) / 3.6;
+    });
     return {
       origin: originId,
       destination: destinationId,
@@ -188,6 +195,7 @@ export class CityTrafficControl {
       distance: distances.get(destinationId) ?? 0,
       estimatedSeconds: costs.get(destinationId) ?? 0,
       revision: this.routeRevision,
+      speedLimitsMps,
     };
   }
 
