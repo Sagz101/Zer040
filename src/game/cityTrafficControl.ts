@@ -54,6 +54,7 @@ export class CityTrafficControl {
   private readonly congestion = new Map<string, number>();
   private readonly blockedUntil = new Map<string, number>();
   private readonly emergencyRequests = new Map<string, { approach: CityTrafficApproach; requestedAt: number; expiresAt: number }>();
+  private readonly signalDemand = new Map<string, number>();
   private routeRevision = 1;
   private simulationSeconds = 0;
 
@@ -243,11 +244,20 @@ export class CityTrafficControl {
       return request.approach === approach ? 'green' : 'red';
     }
     const phase = ((this.simulationSeconds + phaseOffsetSec) % SIGNAL_CYCLE_SECONDS + SIGNAL_CYCLE_SECONDS) % SIGNAL_CYCLE_SECONDS;
-    const mainGreenEnd = SIGNAL_GREEN_SECONDS;
+    const northSouthDemand = this.signalDemand.get(`${junctionId}:northSouth`) ?? 0;
+    const eastWestDemand = this.signalDemand.get(`${junctionId}:eastWest`) ?? 0;
+    // Reallocate up to four seconds within the fixed cycle. A busy approach
+    // gains green time, while the opposing approach retains a minimum service.
+    const mainGreenDuration = clamp(
+      SIGNAL_GREEN_SECONDS + (northSouthDemand - eastWestDemand) * 4,
+      9,
+      17,
+    );
+    const mainGreenEnd = mainGreenDuration;
     const mainAmberEnd = mainGreenEnd + SIGNAL_AMBER_SECONDS;
     const crossGreenStart = mainAmberEnd + SIGNAL_ALL_RED_SECONDS;
-    const crossGreenEnd = crossGreenStart + SIGNAL_GREEN_SECONDS;
-    const crossAmberEnd = crossGreenEnd + SIGNAL_AMBER_SECONDS;
+    const crossGreenEnd = SIGNAL_CYCLE_SECONDS - SIGNAL_AMBER_SECONDS;
+    const crossAmberEnd = SIGNAL_CYCLE_SECONDS;
     if (approach === 'northSouth') {
       if (phase < mainGreenEnd) return 'green';
       if (phase < mainAmberEnd) return 'amber';
@@ -272,9 +282,14 @@ export class CityTrafficControl {
     const phase = ((this.simulationSeconds + phaseOffsetSec) % SIGNAL_CYCLE_SECONDS + SIGNAL_CYCLE_SECONDS) % SIGNAL_CYCLE_SECONDS;
     // Protected left-turn arrow window at the end of each approach's green.
     // Through/right traffic receives the earlier portion of the same green.
+    const northSouthDemand = this.signalDemand.get(`${junctionId}:northSouth`) ?? 0;
+    const eastWestDemand = this.signalDemand.get(`${junctionId}:eastWest`) ?? 0;
+    const mainGreenDuration = clamp(SIGNAL_GREEN_SECONDS + (northSouthDemand - eastWestDemand) * 4, 9, 17);
+    const crossGreenStart = mainGreenDuration + SIGNAL_AMBER_SECONDS + SIGNAL_ALL_RED_SECONDS;
+    const crossGreenEnd = SIGNAL_CYCLE_SECONDS - SIGNAL_AMBER_SECONDS;
     const leftWindow = approach === 'northSouth'
-      ? phase >= 9 && phase < 13
-      : phase >= 26 && phase < 30;
+      ? phase >= mainGreenDuration - 4 && phase < mainGreenDuration
+      : phase >= crossGreenEnd - 4 && phase < crossGreenEnd;
     return leftWindow ? 'green' : 'red';
   }
 
@@ -310,6 +325,28 @@ export class CityTrafficControl {
   }
 
   updateCongestionFromBodies(vehicles: readonly CityTrafficBody[]): void {
+    for (const signal of CITY_SIGNAL_JUNCTIONS) {
+      for (const approach of ['northSouth', 'eastWest'] as const) {
+        let approaching = 0;
+        for (const vehicle of vehicles) {
+          const dx = signal.x - vehicle.x;
+          const dz = signal.z - vehicle.z;
+          const forwardX = -Math.sin(vehicle.heading);
+          const forwardZ = -Math.cos(vehicle.heading);
+          const forwardDistance = dx * forwardX + dz * forwardZ;
+          if (forwardDistance < 4 || forwardDistance > 48) continue;
+          const lateralDistance = Math.abs(dx * -forwardZ + dz * forwardX);
+          if (lateralDistance > 9) continue;
+          const isNorthSouth = Math.abs(dx) < Math.abs(dz);
+          if ((approach === 'northSouth') !== isNorthSouth) continue;
+          if (vehicle.speed < 18) approaching++;
+        }
+        const key = `${signal.id}:${approach}`;
+        const previous = this.signalDemand.get(key) ?? 0;
+        const measured = clamp(approaching / 6, 0, 1);
+        this.signalDemand.set(key, previous * 0.65 + measured * 0.35);
+      }
+    }
     for (const edge of this.edges) {
       const a = this.nodes.get(edge.from)!;
       const b = this.nodes.get(edge.to)!;
