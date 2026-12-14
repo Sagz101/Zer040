@@ -36,6 +36,23 @@ assert.equal(traffic.planRoute('m1Merge', 'southgateMain'), null, 'closed links 
 for (let i = 0; i < 9; i++) traffic.step(0.25);
 assert.ok(traffic.planRoute('m1Merge', 'southgateMain'), 'expired closures should reopen the road link');
 
+// The central corridor offsets compensate for travel time between signals.
+const oldTownOffset = traffic.getCoordinatedSignalOffset('sig_old_town');
+const capitalSouthOffset = traffic.getCoordinatedSignalOffset('sig_capital_south');
+const capitalNorthOffset = traffic.getCoordinatedSignalOffset('sig_capital_north');
+const westRailOffset = traffic.getCoordinatedSignalOffset('sig_west_rail');
+const northboundTravelToSouth = 120 / 10.5;
+const northboundTravelToNorth = 205 / 10.5;
+const cycle = 32;
+const phaseAtArrivalSouth = (northboundTravelToSouth + capitalSouthOffset) % cycle;
+const phaseAtArrivalNorth = (northboundTravelToNorth + capitalNorthOffset) % cycle;
+assert.ok(oldTownOffset === 0, 'Old Town anchors the coordinated progression');
+assert.ok(Math.min(phaseAtArrivalSouth, cycle - phaseAtArrivalSouth) < 1e-9,
+  'the Capital South signal aligns its north-south green with northbound arrival');
+assert.ok(Math.min(phaseAtArrivalNorth, cycle - phaseAtArrivalNorth) < 1e-9,
+  'the Capital North signal aligns its north-south green with northbound arrival');
+assert.equal(westRailOffset, 6, 'the non-corridor West Rail signal retains its local offset');
+
 assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'green');
 assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'red');
 traffic.requestEmergencyPriority('sig_old_town', 'eastWest', 8);
