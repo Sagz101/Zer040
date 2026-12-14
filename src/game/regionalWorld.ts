@@ -3,6 +3,7 @@ import type { StaticCollider } from './collisionPhysics';
 import { getRoadSurfaceAt, groundHeightAt } from './worldData';
 import { addRegionalLandscape } from './regionalLandscape';
 import { REGIONAL_ROAD_SEGMENTS, getRegionalRoadAt } from './regionalRoadNetwork';
+import { isOnMountainRoad } from './mountainRoads';
 
 export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu' | 'chikangawa' | 'mulanje' | 'capeMaclear' | 'dedzaEscarpment';
 export interface RegionalSettlementSpec {
@@ -117,7 +118,7 @@ export function buildMalawiRegionalSettlements(
     const halfW = width * 0.5;
     const halfD = depth * 0.5;
     const footprintSamples: Array<[number, number]> = [[x, z], [x - halfW, z - halfD], [x + halfW, z - halfD], [x - halfW, z + halfD], [x + halfW, z + halfD]];
-    if (overlaps(x, z, halfW, halfD) || footprintSamples.some(([sx, sz]) => getRoadSurfaceAt(sx, sz) === 'tarmac' || getRegionalRoadAt(sx, sz, 2) !== null)) return false;
+    if (overlaps(x, z, halfW, halfD) || footprintSamples.some(([sx, sz]) => getRoadSurfaceAt(sx, sz) === 'tarmac' || getRegionalRoadAt(sx, sz, 2) !== null || isOnMountainRoad(sx, sz, 2))) return false;
     const y = groundHeightAt(x, z);
     const wall = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMats[index % wallMats.length]);
     wall.position.set(x, y + height * 0.5, z);
@@ -184,7 +185,7 @@ export function buildMalawiRegionalSettlements(
     const marketX = spec.x + (spec.corridor === 'west' ? -34 : 34);
     const marketZ = spec.z + (spec.corridor === 'north' ? 34 : -34);
     const marketCorners: Array<[number, number]> = [[marketX, marketZ], [marketX - 7, marketZ - 5], [marketX + 7, marketZ - 5], [marketX - 7, marketZ + 5], [marketX + 7, marketZ + 5]];
-    if (!overlaps(marketX, marketZ, 7, 5) && marketCorners.every(([sx, sz]) => getRoadSurfaceAt(sx, sz) !== 'tarmac' && getRegionalRoadAt(sx, sz, 2) === null)) {
+    if (!overlaps(marketX, marketZ, 7, 5) && marketCorners.every(([sx, sz]) => getRoadSurfaceAt(sx, sz) !== 'tarmac' && getRegionalRoadAt(sx, sz, 2) === null && !isOnMountainRoad(sx, sz, 2))) {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(14, 0.42, 10), marketMat);
       roof.position.set(marketX, groundHeightAt(marketX, marketZ) + 4.0, marketZ);
       roof.castShadow = true;
@@ -203,7 +204,7 @@ export function buildMalawiRegionalSettlements(
     // Water tower and elevated grain-storage marker vary the skyline of the four hubs.
     const utilityX = spec.x + (spec.corridor === 'east' ? 18 : -18);
     const utilityZ = spec.z + (spec.corridor === 'north' ? -24 : 24);
-    if (getRoadSurfaceAt(utilityX, utilityZ) !== 'tarmac' && getRegionalRoadAt(utilityX, utilityZ, 2) === null && !overlaps(utilityX, utilityZ, 2.5, 2.5)) {
+    if (getRoadSurfaceAt(utilityX, utilityZ) !== 'tarmac' && getRegionalRoadAt(utilityX, utilityZ, 2) === null && !isOnMountainRoad(utilityX, utilityZ, 2) && !overlaps(utilityX, utilityZ, 2.5, 2.5)) {
       const utilityY = groundHeightAt(utilityX, utilityZ);
       const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.25, 5.8, 10), signMats[regionIndex]);
       tower.position.set(utilityX, utilityY + 8.2, utilityZ);
