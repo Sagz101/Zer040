@@ -145,6 +145,7 @@ import {
   headingFromVelocityXZ,
   LaneObstacleRef,
   planTrafficLaneAndOvertake,
+  isTrafficReversePathClear,
   resolvePlayerObbPush,
   resolveVehicleBodiesAgainstStaticColliders,
   resolveSolidVehiclePairs,
@@ -157,7 +158,7 @@ import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadG
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
 import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
-import { stepTrafficRecovery, TrafficRecoveryState } from './trafficRecovery';
+import { advanceTrafficReverse, stepTrafficRecovery, TrafficRecoveryState } from './trafficRecovery';
 import { getNextJunctionMovement, getJunctionSignalDirective } from './trafficJunctionControl';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { applySceneVisualQuality } from './visualQuality';
@@ -14359,6 +14360,15 @@ export class MalawiEngine {
       if (t.laneChangeCooldown && t.laneChangeCooldown > 0) {
         t.laneChangeCooldown = Math.max(0, t.laneChangeCooldown - dt);
       }
+      const reversePathClear = isTrafficReversePathClear(
+        this.trafficObbIdx[idx],
+        (t.axis ?? (this.isRouteXAxis(t.corridor ?? 'main') ? 'x' : 'z')) === 'x' ? 'x' : 'z',
+        t.x, t.z, t.dir, this.solidObbScratch, this.laneObstacleScratch, 8,
+      );
+      const reverseStep = advanceTrafficReverse(t.recoveryState, dt, reversePathClear);
+      t.recoveryState = reverseStep.state;
+      const performingSafeReverse = reverseStep.reversing;
+      if (performingSafeReverse) t.curSpeed = 0;
       if (!t.cityRoute || t.cityRouteRevision !== this.cityTrafficControl.getRouteRevision()) this.refreshTrafficActorRoute(t);
 
       if (t.flyoverId) {
@@ -14669,7 +14679,7 @@ export class MalawiEngine {
         emergencyBeacons[1].emissiveIntensity = pulse <= 0 ? 2.7 : 0.18;
       }
 
-      const steppedAlong = alongNow + t.dir * t.curSpeed * dt;
+      const steppedAlong = alongNow + t.dir * (performingSafeReverse ? -1.8 : t.curSpeed) * dt;
       // Side corridors feed directly onto the flyover ramps, creating two
       // continuous loops through Northern Gateway, Eastbank, West Rail and Capital Centre.
       let flyoverEntry: {
@@ -14918,6 +14928,11 @@ export class MalawiEngine {
         dt,
         obstructionAhead: plan.blockedByObstacle || staticHit.hit || roadblockStop,
         madeProgress: Math.hypot(t.x - t.prevX, t.z - t.prevZ) > Math.max(0.05, dt * 0.75),
+        rearClear: isTrafficReversePathClear(
+          this.trafficObbIdx[idx],
+          activeIsX ? 'x' : 'z',
+          t.x, t.z, t.dir, this.solidObbScratch, this.laneObstacleScratch, 8,
+        ),
       });
       t.recoveryState = recoveryStep.state;
       if (recoveryStep.shouldReplan) {
