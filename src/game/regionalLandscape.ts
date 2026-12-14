@@ -3,6 +3,7 @@ import type { StaticCollider } from './collisionPhysics';
 import { isOnProceduralRoad, isOutsideAirfieldsAndLake } from './proceduralCity';
 import { getRoadSurfaceAt, groundHeightAt } from './worldData';
 import { getRegionalRoadAt } from './regionalRoadNetwork';
+import { isOnMountainRoad } from './mountainRoads';
 import type { RegionalSettlementSpec } from './regionalWorld';
 
 export type RegionalBiomeId = 'miombo' | 'farmland' | 'lakeshore' | 'highlands';
@@ -15,6 +16,10 @@ export const REGIONAL_BIOMES: Record<RegionalSettlementSpec['id'], { id: Regiona
   nkhoma: { id: 'highlands', density: 0.18, canopy: 0x42654a, secondary: 0x72845a, trunk: 0x584737, fields: true, rocks: true },
   chipoka: { id: 'lakeshore', density: 0.15, canopy: 0x66844a, secondary: 0x9a9a55, trunk: 0x70523b, fields: false, rocks: false },
   lifuwu: { id: 'lakeshore', density: 0.12, canopy: 0x66844a, secondary: 0x9a9a55, trunk: 0x70523b, fields: true, rocks: false },
+  chikangawa: { id: 'highlands', density: 0.24, canopy: 0x42654a, secondary: 0x72845a, trunk: 0x584737, fields: false, rocks: true },
+  mulanje: { id: 'highlands', density: 0.2, canopy: 0x42654a, secondary: 0x72845a, trunk: 0x584737, fields: true, rocks: true },
+  capeMaclear: { id: 'lakeshore', density: 0.17, canopy: 0x66844a, secondary: 0x9a9a55, trunk: 0x70523b, fields: false, rocks: true },
+  dedzaEscarpment: { id: 'highlands', density: 0.23, canopy: 0x42654a, secondary: 0x72845a, trunk: 0x584737, fields: true, rocks: true },
 };
 export interface TreePlacement { x:number; z:number; scale:number; tone:number; }
 export interface FieldRow { x:number; z:number; angle:number; length:number; }
@@ -28,7 +33,7 @@ function overlaps(x:number,z:number,r:number,colliders:readonly StaticCollider[]
 export function generateRegionalLandscapeLayout(spec:RegionalSettlementSpec,colliders:readonly StaticCollider[],seed=2063):RegionalLandscapeLayout {
   const biome=REGIONAL_BIOMES[spec.id], random=rngFor(seed^(spec.id.length*0x45d9f3b));
   const trees:TreePlacement[]=[],fieldRows:FieldRow[]=[],rocks:RockPlacement[]=[];
-  const clear=(x:number,z:number,r:number)=>isOutsideAirfieldsAndLake(x,z,r+8)&&getRoadSurfaceAt(x,z)!=='tarmac'&&!isOnProceduralRoad(x,z,r+16)&&!getRegionalRoadAt(x,z,r+10)&&!overlaps(x,z,r+1.5,colliders);
+  const clear=(x:number,z:number,r:number)=>isOutsideAirfieldsAndLake(x,z,r+8)&&getRoadSurfaceAt(x,z)!=='tarmac'&&!isOnMountainRoad(x,z,r+10)&&!isOnProceduralRoad(x,z,r+16)&&!getRegionalRoadAt(x,z,r+10)&&!overlaps(x,z,r+1.5,colliders);
   for(let dx=-205;dx<=205;dx+=17) for(let dz=-205;dz<=205;dz+=17){
     if(Math.hypot(dx,dz)<72||Math.hypot(dx,dz)>215||random()>biome.density)continue;
     const x=spec.x+dx+(random()-.5)*8,z=spec.z+dz+(random()-.5)*8,scale=.78+random()*.82;
