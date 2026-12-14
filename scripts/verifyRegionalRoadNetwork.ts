@@ -3,6 +3,7 @@ import { CityTrafficControl } from '../src/game/cityTrafficControl';
 import { DISTRICT_GRAPH_NODES, DISTRICT_GRAPH_EDGES } from '../src/game/districtRoadGraph';
 import { REGIONAL_ROAD_EDGES, REGIONAL_ROAD_NODES, getRegionalRoadAt } from '../src/game/regionalRoadNetwork';
 import { groundHeightAt } from '../src/game/worldData';
+import { MOUNTAIN_TRAFFIC_EDGES, MOUNTAIN_TRAFFIC_NODES } from '../src/game/mountainTrafficGraph';
 
 const ids = new Set(DISTRICT_GRAPH_NODES.map((node) => node.id));
 assert.equal(ids.size, DISTRICT_GRAPH_NODES.length, 'regional graph node IDs remain unique');
@@ -11,7 +12,7 @@ for (const edge of DISTRICT_GRAPH_EDGES) {
   assert.ok(ids.has(edge.to), edge.to + ' edge destination exists');
 }
 const traffic = new CityTrafficControl();
-const destinations = ['mchinjiGateway','dowaGateway','salimaGateway','dedzaGateway','mponelaTradingCentre','nkhomaMission','chipokaJunction','lifuwuTradingCentre'];
+const destinations = ['mchinjiGateway','dowaGateway','salimaGateway','dedzaGateway','mponelaTradingCentre','nkhomaMission','chipokaJunction','lifuwuTradingCentre','chikangawaGateway','mulanjeGateway','capeMaclearGateway','dedzaEscarpmentPass'];
 for (const destination of destinations) {
   const route = traffic.planRoute('m1Merge', destination);
   assert.ok(route, destination + ' is reachable from Lilongwe');
@@ -24,6 +25,15 @@ for (const edge of REGIONAL_ROAD_EDGES) {
   assert.ok(['primary','secondary','gravel'].includes(edge.roadClass));
   assert.ok(edge.speedLimitKmh >= 35 && edge.speedLimitKmh <= 100);
   assert.ok(edge.width >= 6 && edge.width <= 14);
+}
+assert.ok(MOUNTAIN_TRAFFIC_NODES.length >= 70, 'mountain highways are represented by navigable waypoint nodes');
+assert.ok(MOUNTAIN_TRAFFIC_EDGES.length >= 70, 'mountain highways contribute connected graph segments');
+assert.ok(MOUNTAIN_TRAFFIC_EDGES.some((edge) => edge.regionalClass === 'gravel'), 'mountain gravel roads retain their road class');
+assert.ok(MOUNTAIN_TRAFFIC_EDGES.some((edge) => edge.regionalClass === 'secondary'), 'mountain tarmac roads retain their road class');
+for (const destination of ['chikangawaGateway','mulanjeGateway','capeMaclearGateway','dedzaEscarpmentPass']) {
+  const route = traffic.planRoute('m1Merge', destination);
+  assert.ok(route && route.distance > 500, destination + ' requires a long-distance inter-region journey');
+  assert.ok(route!.nodeIds.some((id) => id.startsWith('mountain_')), destination + ' route traverses the mountain pass graph');
 }
 const nkhomaRoute = traffic.planRoute('m1Merge','nkhomaMission');
 assert.ok(nkhomaRoute?.speedLimitsMps?.some((limit) => limit <= 45/3.6), 'gravel road speed is enforced on the Nkhoma branch');
