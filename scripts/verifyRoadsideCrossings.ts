@@ -24,8 +24,14 @@ assert.equal(sweptRoadCrossingHit(-5, 4, 5, 4, 0, 0, 1), false, 'swept test reje
 assert.equal(shouldDispatchWitnessReport(2, false), true, 'nearby pedestrians can report a collision');
 assert.equal(shouldDispatchWitnessReport(0, true), true, 'nearby rural settlements can report a collision');
 assert.equal(shouldDispatchWitnessReport(0, false), false, 'no witnesses means no witness dispatch');
-const searchStep = stepWitnessSearchTimer(8.5, 8.5);
-assert.equal(searchStep.remainingSec, 0, 'temporary witness search expires');
-assert.equal(searchStep.shouldStandDown, true, 'expired witness search stands down');
+let searchRemaining = 8.5;
+let searchStoodDown = false;
+for (let i = 0; i < 34; i++) {
+  const searchStep = stepWitnessSearchTimer(searchRemaining, 0.25);
+  searchRemaining = searchStep.remainingSec;
+  searchStoodDown ||= searchStep.shouldStandDown;
+}
+assert.equal(searchRemaining, 0, 'temporary witness search expires after 8.5 seconds');
+assert.equal(searchStoodDown, true, 'expired witness search stands down');
 assert.equal(stepWitnessSearchTimer(0, 1).shouldStandDown, false, 'inactive timer cannot clear another pursuit');
 console.log('Unexpected road-crossing and witness-dispatch checks passed.');
