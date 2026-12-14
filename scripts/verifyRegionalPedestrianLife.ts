@@ -7,19 +7,36 @@ const makeActor = (kind: RuralAmbientActorState['kind'], x: number, z: number): 
 });
 
 const walker = makeActor('trader', 0, 0);
-for (let i = 0; i < 1200; i++) {
+let sawPause = false;
+let sawStartle = false;
+for (let i = 0; i < 2400; i++) {
   const result = stepRuralAmbientActor(walker, 1 / 60);
+  sawPause ||= result.behaviour === 'grazing';
+  sawStartle ||= result.behaviour === 'startled';
   assert.ok(Number.isFinite(result.x) && Number.isFinite(result.z), 'movement remains finite');
   const nx = (result.x - walker.anchorX) / walker.radiusX;
   const nz = (result.z - walker.anchorZ) / walker.radiusZ;
   assert.ok(nx * nx + nz * nz <= 1.000001, 'trader remains inside the settlement footpath area');
 }
+assert.ok(sawPause, 'traders occasionally pause rather than walking continuously');
+assert.ok(sawStartle, 'traders make occasional unpredictable evasive turns');
 
 const goat = makeActor('livestock', 0, 0);
 const nearbyTrader = makeActor('trader', 0.8, 0);
 const initialDistance = Math.hypot(goat.x - nearbyTrader.x, goat.z - nearbyTrader.z);
 for (let i = 0; i < 90; i++) stepRuralAmbientActor(goat, 1 / 60, [nearbyTrader]);
 assert.ok(Math.hypot(goat.x - nearbyTrader.x, goat.z - nearbyTrader.z) > initialDistance, 'livestock steers away from a nearby trader');
+
+const herdA = makeActor('livestock', 0, 0);
+const herdB = makeActor('livestock', 3.5, 0);
+herdB.heading = 1.2; // a neighbouring animal already moving on a different bearing
+const isolated = makeActor('livestock', 0, 0);
+for (let i = 0; i < 120; i++) {
+  stepRuralAmbientActor(herdA, 1 / 30, [herdB]);
+  stepRuralAmbientActor(isolated, 1 / 30);
+}
+assert.ok(Math.abs(herdA.heading - isolated.heading) > 0.01 || Math.abs(herdA.x - isolated.x) > 0.01 || Math.abs(herdA.z - isolated.z) > 0.01,
+  'nearby livestock influences movement through loose herd cohesion');
 
 const first = makeActor('livestock', 1, -1);
 const second = { ...first };
@@ -32,4 +49,5 @@ assert.equal(first.z, second.z, 'movement is deterministic for identical initial
 
 const stopped = stepRuralAmbientActor(first, 0);
 assert.equal(stopped.x, first.x, 'zero-delta step does not move the actor');
+assert.equal(stopped.speedScale, 0, 'zero-delta step does not advance movement');
 console.log('Rural pedestrian and livestock simulation checks passed.');
