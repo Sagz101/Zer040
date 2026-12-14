@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { stepTrafficWaypointNavigation } from '../src/game/trafficWaypointNavigation';
+import { stepTrafficWaypointNavigation, isRoundaboutExitBlocked } from '../src/game/trafficWaypointNavigation';
 import type { CityTrafficRoute } from '../src/game/cityTrafficControl';
 
 const route: CityTrafficRoute = {
@@ -46,6 +46,28 @@ const roundaboutRoute: CityTrafficRoute = {
   estimatedSeconds: 11,
   revision: 9,
 };
+const approachState = { revision: 9, nodeIndex: 1, active: true };
+const blockedExit = isRoundaboutExitBlocked(roundaboutRoute, approachState, [
+  { x: 0, z: 283, speed: 5 },
+  { x: 20, z: 260, speed: 0 },
+], 0);
+assert.equal(blockedExit, true, 'approaching traffic waits when its selected roundabout exit is occupied');
+const clearExit = isRoundaboutExitBlocked(roundaboutRoute, approachState, [
+  { x: 0, z: 283, speed: 5 },
+  { x: -20, z: 260, speed: 0 },
+], 0);
+assert.equal(clearExit, false, 'traffic on a different exit does not block the selected roundabout exit');
+const elevatedExit = isRoundaboutExitBlocked(roundaboutRoute, approachState, [
+  { x: 0, z: 283, speed: 5, elevation: 0 },
+  { x: 8, z: 260, speed: 0, elevation: 7 },
+], 0);
+assert.equal(elevatedExit, false, 'grade-separated traffic does not block the roundabout exit');
+const circulatingState = { ...approachState, roundaboutActive: true };
+assert.equal(isRoundaboutExitBlocked(roundaboutRoute, circulatingState, [
+  { x: 0, z: 283, speed: 5 },
+  { x: 8, z: 260, speed: 0 },
+], 0), false, 'exit clearance is applied before entry, not by stopping vehicles mid-circle');
+
 let roundabout = stepTrafficWaypointNavigation(
   roundaboutRoute, 0, 283, 0, 6, 8, 1 / 30,
   { revision: 9, nodeIndex: 1, active: true },

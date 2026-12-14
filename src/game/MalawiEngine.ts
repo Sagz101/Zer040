@@ -156,7 +156,7 @@ import {
 } from './trafficSimulation';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
-import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
+import { stepTrafficWaypointNavigation, TrafficWaypointState, isRoundaboutExitBlocked } from './trafficWaypointNavigation';
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
 import { advanceTrafficReverse, stepTrafficRecovery, TrafficRecoveryState } from './trafficRecovery';
 import { getNextJunctionMovement, getJunctionSignalDirective, isJunctionExitBlocked } from './trafficJunctionControl';
@@ -14523,6 +14523,9 @@ export class MalawiEngine {
       const roundaboutYield = this.cityTrafficControl.shouldYieldAtRoundabout(
         t.x, t.z, t.heading, this.solidObbScratch, this.trafficObbIdx[idx],
       );
+      const roundaboutExitBlocked = !t.cityWaypointState?.roundaboutActive &&
+        Math.hypot(t.x, t.z - 260) < 31 &&
+        isRoundaboutExitBlocked(t.cityRoute, t.cityWaypointState, this.solidObbScratch, this.trafficObbIdx[idx]);
 
       // Autonomous Shuttles yield cleanly at shuttle stops
       let shuttleStopYield = (t.stopPauseTimer ?? 0) > 0;
@@ -14653,7 +14656,7 @@ export class MalawiEngine {
         plan.targetSpeed,
       );
       const targetSpeed =
-        roundaboutYield || roadblockStop || shuttleStopYield || t.stunTimer > 0
+        roundaboutYield || roundaboutExitBlocked || roadblockStop || shuttleStopYield || t.stunTimer > 0
           ? 0
           : Math.min(
               approachingRed ? signalSpeedLimit : Infinity,
