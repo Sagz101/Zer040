@@ -131,7 +131,6 @@ import { CAMPAIGN_CHAPTERS, STORY_REACTION_LINES } from './storyData';
 import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from './progressionData';
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
-import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
 import { findRegionalAmbientRoute } from './regionalAmbientLife';
 import {
@@ -3265,7 +3264,6 @@ export class MalawiEngine {
 
     // Regional minibuses and freight vehicles share the same fixed-step traffic,
     // collision, obstacle-sweep and player-impact systems as city traffic.
-    let regionalActorIndex = 0;
     for (const settlement of REGIONAL_SETTLEMENTS) {
       const route = findRegionalAmbientRoute(settlement);
       if (!route) continue;
@@ -3302,7 +3300,6 @@ export class MalawiEngine {
             speedLimit: route.roadClass === 'gravel' ? 5.0 : 8.2,
           },
         });
-        regionalActorIndex++;
       }
     }
 
