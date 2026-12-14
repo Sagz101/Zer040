@@ -14926,7 +14926,7 @@ export class MalawiEngine {
       // retaining the actor's destination whenever an alternate path exists.
       const recoveryStep = stepTrafficRecovery(t.recoveryState, {
         dt,
-        obstructionAhead: plan.blockedByObstacle || staticHit.hit || roadblockStop,
+        obstructionAhead: plan.blockedByObstacle || plan.carriagewayBlocked || staticHit.hit || roadblockStop,
         madeProgress: Math.hypot(t.x - t.prevX, t.z - t.prevZ) > Math.max(0.05, dt * 0.75),
         rearClear: isTrafficReversePathClear(
           this.trafficObbIdx[idx],
