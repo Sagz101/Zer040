@@ -134,7 +134,7 @@ import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
 import { findRegionalAmbientRoute } from './regionalAmbientLife';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
-import { createRoadCrossing, shouldDispatchWitnessReport, stepRoadCrossing, sweptRoadCrossingHit, type RoadCrossingState } from './roadsideCrossings';
+import { createRoadCrossing, shouldDispatchWitnessReport, stepRoadCrossing, stepWitnessSearchTimer, sweptRoadCrossingHit, type RoadCrossingState } from './roadsideCrossings';
 import {
   buildBusinessSidewalkZones,
   BusinessPedestrianAgent,
@@ -12616,8 +12616,9 @@ export class MalawiEngine {
 
   private stepRoleActorsAndScans(dt: number): void {
     if (this.witnessReportPursuitTimer > 0) {
-      this.witnessReportPursuitTimer = Math.max(0, this.witnessReportPursuitTimer - dt);
-      if (this.witnessReportPursuitTimer <= 0 && this.pursuitLevel === 1) {
+      const searchStep = stepWitnessSearchTimer(this.witnessReportPursuitTimer, dt);
+      this.witnessReportPursuitTimer = searchStep.remainingSec;
+      if (searchStep.shouldStandDown && this.pursuitLevel === 1) {
         this.pursuitLevel = 0;
         this.pursuitTimer = 0;
         this.pursuitEscapeProgress = 0;
