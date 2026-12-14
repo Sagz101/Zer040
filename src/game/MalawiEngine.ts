@@ -14746,6 +14746,57 @@ export class MalawiEngine {
       if (t.laneChangeCooldown && t.laneChangeCooldown > 0) {
         t.laneChangeCooldown = Math.max(0, t.laneChangeCooldown - dt);
       }
+      if (t.regionalPath) {
+        const path = t.regionalPath;
+        const dx = path.toX - path.fromX;
+        const dz = path.toZ - path.fromZ;
+        const nx = -dz / path.length;
+        const nz = dx / path.length;
+        if ((t.dir > 0 && path.progress >= 0.94) || (t.dir < 0 && path.progress <= 0.06)) {
+          t.dir = t.dir === 1 ? -1 : 1;
+          path.laneSide = path.laneSide === 1 ? -1 : 1;
+          t.laneOffset = path.laneSide * Math.min(2.0, path.length > 0 ? 2.0 : 1.2);
+        }
+        const forwardX = dx / path.length * t.dir;
+        const forwardZ = dz / path.length * t.dir;
+        let targetSpeed = path.speedLimit;
+        for (let bodyIndex = 0; bodyIndex < this.solidObbScratch.length; bodyIndex++) {
+          if (bodyIndex === this.trafficObbIdx[idx]) continue;
+          const body = this.solidObbScratch[bodyIndex];
+          const rx = body.x - t.x;
+          const rz = body.z - t.z;
+          const ahead = rx * forwardX + rz * forwardZ;
+          const lateral = Math.abs(rx * -forwardZ + rz * forwardX);
+          if (ahead > 0 && ahead < 15 && lateral < 2.7) {
+            targetSpeed = Math.min(targetSpeed, Math.max(0, (ahead - 5) * 0.75));
+          }
+        }
+        t.curSpeed = THREE.MathUtils.damp(t.curSpeed, targetSpeed, 2.4, dt);
+        path.progress = THREE.MathUtils.clamp(path.progress + (t.curSpeed * dt / path.length) * t.dir, 0.06, 0.94);
+        const lane = path.laneSide * Math.min(2.0, 2.0);
+        t.x = path.fromX + dx * path.progress + nx * lane;
+        t.z = path.fromZ + dz * path.progress + nz * lane;
+        t.heading = headingFromVelocityXZ(forwardX * Math.max(2.5, t.curSpeed), forwardZ * Math.max(2.5, t.curSpeed));
+        const radius = Math.hypot(VEHICLE_BOX_SPECS[t.kind].halfW, VEHICLE_BOX_SPECS[t.kind].halfL) * 0.84;
+        const staticHit = this.sweepStaticColliders(
+          t.prevX, t.prevZ, t.x, t.z, radius,
+          groundHeightAt(t.prevX, t.prevZ) + 0.9, groundHeightAt(t.x, t.z) + 0.9,
+        );
+        if (staticHit.hit) {
+          t.x = staticHit.x + staticHit.nx * 0.08;
+          t.z = staticHit.z + staticHit.nz * 0.08;
+          t.curSpeed = 0;
+          t.stunTimer = Math.max(t.stunTimer, 0.65);
+        }
+        const bodyIndex = this.trafficObbIdx[idx];
+        if (bodyIndex >= 0) {
+          const body = this.solidObbScratch[bodyIndex];
+          body.x = t.x; body.z = t.z; body.heading = t.heading; body.speed = t.curSpeed;
+          body.dir = t.dir; body.elevation = groundHeightAt(t.x, t.z) + 0.9; body.halfHeight = 0.9;
+        }
+        continue;
+      }
+
       const reversePathClear = isTrafficReversePathClear(
         this.trafficObbIdx[idx],
         (t.axis ?? (this.isRouteXAxis(t.corridor ?? 'main') ? 'x' : 'z')) === 'x' ? 'x' : 'z',
