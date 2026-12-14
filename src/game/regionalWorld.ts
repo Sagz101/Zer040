@@ -4,7 +4,7 @@ import { getRoadSurfaceAt, groundHeightAt } from './worldData';
 import { addRegionalLandscape } from './regionalLandscape';
 import { REGIONAL_ROAD_SEGMENTS, getRegionalRoadAt } from './regionalRoadNetwork';
 
-export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu';
+export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu' | 'chikangawa' | 'mulanje' | 'capeMaclear' | 'dedzaEscarpment';
 export interface RegionalSettlementSpec {
   id: RegionalSettlementId;
   name: string;
@@ -24,6 +24,10 @@ export const REGIONAL_SETTLEMENTS: readonly RegionalSettlementSpec[] = [
   { id: 'nkhoma', name: 'Nkhoma Mission', corridor: 'south', x: -105, z: 700, character: 'highlands', description: 'Southern foothill mission and roadside settlement' },
   { id: 'chipoka', name: 'Chipoka Road Junction', corridor: 'east', x: 455, z: 390, character: 'lakeshore', description: 'Eastern rural road junction and lakeshore services' },
   { id: 'lifuwu', name: 'Lifuwu Trading Centre', corridor: 'east', x: 555, z: 475, character: 'lakeshore', description: 'Eastern lakeshore farming and trading settlement' },
+  { id: 'chikangawa', name: 'Chikangawa Forestry Gateway', corridor: 'north', x: 0, z: -830, character: 'highlands', description: 'Northern highland forestry and roadside services' },
+  { id: 'mulanje', name: 'Mulanje Highlands Gateway', corridor: 'south', x: 25, z: 985, character: 'highlands', description: 'Southern highland tea and mountain communities' },
+  { id: 'capeMaclear', name: 'Cape Maclear Lakeshore Gateway', corridor: 'east', x: 895, z: -395, character: 'lakeshore', description: 'Lake Malawi coastal tourism and fishing settlement' },
+  { id: 'dedzaEscarpment', name: 'Dedza Escarpment Pass', corridor: 'west', x: -1020, z: -205, character: 'highlands', description: 'Western escarpment pass and highland villages' },
 ] as const;
 
 
