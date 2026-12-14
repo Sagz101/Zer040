@@ -11383,7 +11383,10 @@ export class MalawiEngine {
 
       const hitRadius = o.def.radius + 1.15;
       const seg = closestPointOnSegmentXZ(this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, o.x, o.z);
-      if (seg.distSq >= hitRadius * hitRadius) {
+      const sweptCrossingHit = o.randomCrossing && sweptRoadCrossingHit(
+        this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, o.x, o.z, hitRadius,
+      );
+      if (!sweptCrossingHit && seg.distSq >= hitRadius * hitRadius) {
         // Near miss tracking at speed!
         if (!o.triggered && seg.distSq < (hitRadius + 2.4) * (hitRadius + 2.4) && Math.abs(this.playerSpeed) > 22) {
           this.runNearMissCount++;
