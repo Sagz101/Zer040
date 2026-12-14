@@ -65,7 +65,8 @@ export function buildMalawiRegionalSettlements(
   ): boolean => {
     const halfW = width * 0.5;
     const halfD = depth * 0.5;
-    if (getRoadSurfaceAt(x, z) === 'tarmac' || overlaps(x, z, halfW, halfD)) return false;
+    const footprintSamples: Array<[number, number]> = [[x, z], [x - halfW, z - halfD], [x + halfW, z - halfD], [x - halfW, z + halfD], [x + halfW, z + halfD]];
+    if (overlaps(x, z, halfW, halfD) || footprintSamples.some(([sx, sz]) => getRoadSurfaceAt(sx, sz) === 'tarmac')) return false;
     const y = groundHeightAt(x, z);
     const wall = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMats[index % wallMats.length]);
     wall.position.set(x, y + height * 0.5, z);
@@ -130,7 +131,8 @@ export function buildMalawiRegionalSettlements(
     // Open-sided market shelter, with visible awning and posts.
     const marketX = spec.x + (spec.corridor === 'west' ? -34 : 34);
     const marketZ = spec.z + (spec.corridor === 'north' ? 34 : -34);
-    if (getRoadSurfaceAt(marketX, marketZ) !== 'tarmac' && !overlaps(marketX, marketZ, 7, 5)) {
+    const marketCorners: Array<[number, number]> = [[marketX, marketZ], [marketX - 7, marketZ - 5], [marketX + 7, marketZ - 5], [marketX - 7, marketZ + 5], [marketX + 7, marketZ + 5]];
+    if (!overlaps(marketX, marketZ, 7, 5) && marketCorners.every(([sx, sz]) => getRoadSurfaceAt(sx, sz) !== 'tarmac')) {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(14, 0.42, 10), marketMat);
       roof.position.set(marketX, groundHeightAt(marketX, marketZ) + 4.0, marketZ);
       roof.castShadow = true;
@@ -149,15 +151,22 @@ export function buildMalawiRegionalSettlements(
     // Water tower and elevated grain-storage marker vary the skyline of the four hubs.
     const utilityX = spec.x + (spec.corridor === 'east' ? 18 : -18);
     const utilityZ = spec.z + (spec.corridor === 'north' ? -24 : 24);
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.25, 5.8, 10), signMats[regionIndex]);
-    tower.position.set(utilityX, groundHeightAt(utilityX, utilityZ) + 8.2, utilityZ);
-    const legs = new THREE.Group();
-    for (const [dx, dz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5.2, 6), trimMat);
-      leg.position.set(utilityX + dx, groundHeightAt(utilityX, utilityZ) + 2.6, utilityZ + dz);
-      legs.add(leg);
+    if (getRoadSurfaceAt(utilityX, utilityZ) !== 'tarmac' && !overlaps(utilityX, utilityZ, 2.5, 2.5)) {
+      const utilityY = groundHeightAt(utilityX, utilityZ);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.25, 5.8, 10), signMats[regionIndex]);
+      tower.position.set(utilityX, utilityY + 8.2, utilityZ);
+      const legs = new THREE.Group();
+      for (const [dx, dz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5.2, 6), trimMat);
+        leg.position.set(utilityX + dx, utilityY + 2.6, utilityZ + dz);
+        legs.add(leg);
+      }
+      group.add(tower, legs);
+      staticColliders.push({
+        minX: utilityX - 2.5, maxX: utilityX + 2.5, minZ: utilityZ - 2.5, maxZ: utilityZ + 2.5,
+        maxY: utilityY + 11.1, label: 'regional-water-tower',
+      });
     }
-    group.add(tower, legs);
     parent.add(group);
     sectors.push({ spec, group, active: false });
   });
