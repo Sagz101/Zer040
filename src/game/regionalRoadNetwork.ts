@@ -56,6 +56,7 @@ const REGIONAL_ANCHORS: RegionalRoadNode[] = [
   { id: 'eastOuterCross', x: 365, z: 260, label: 'Eastern Outer Boulevard Junction', routeHint: 'market', corridorHint: 'salima' },
 ];
 const ALL_REGIONAL_NODES = [...REGIONAL_ANCHORS, ...REGIONAL_ROAD_NODES];
+const REGIONAL_NODE_MAP = new Map(ALL_REGIONAL_NODES.map((node) => [node.id, node]));
 export const REGIONAL_ROAD_SEGMENTS = REGIONAL_ROAD_EDGES.map((edge) => ({
   ...edge,
   start: ALL_REGIONAL_NODES.find((node) => node.id === edge.from) ?? null,
@@ -71,10 +72,8 @@ export function distanceToRegionalRoad(x: number, z: number, edge: RegionalRoadE
   return Math.hypot(x-(a.x+dx*t),z-(a.z+dz*t));
 }
 export function getRegionalRoadAt(x: number, z: number, margin = 0): RegionalRoadEdge | null {
-  const nodes = new Map<string,{x:number;z:number}>();
-  for (const node of ALL_REGIONAL_NODES) nodes.set(node.id,node);
   for (const edge of REGIONAL_ROAD_EDGES) {
-    if (distanceToRegionalRoad(x,z,edge,nodes) <= edge.width*0.5+margin) return edge;
+    if (distanceToRegionalRoad(x,z,edge,REGIONAL_NODE_MAP) <= edge.width*0.5+margin) return edge;
   }
   return null;
 }
