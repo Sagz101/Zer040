@@ -15,7 +15,7 @@ export interface RegionalSettlementSpec {
 
 export const REGIONAL_SETTLEMENTS: readonly RegionalSettlementSpec[] = [
   { id: 'mchinji', name: 'Mchinji Gateway', corridor: 'west', x: -465, z: -480, character: 'border', description: 'Western border-trade and freight corridor' },
-  { id: 'dowa', name: 'Dowa Trading Centre', corridor: 'north', x: -215, z: -650, character: 'agricultural', description: 'Northern farming and trading corridor' },
+  { id: 'dowa', name: 'Dowa Trading Centre', corridor: 'north', x: -226, z: -650, character: 'agricultural', description: 'Northern farming and trading corridor' },
   { id: 'salima', name: 'Salima Lakeshore Road', corridor: 'east', x: 365, z: 310, character: 'lakeshore', description: 'Eastern lakeshore service and market corridor' },
   { id: 'dedza', name: 'Dedza Highlands Gateway', corridor: 'south', x: 0, z: 615, character: 'highlands', description: 'Southern highlands and agricultural corridor' },
 ] as const;
