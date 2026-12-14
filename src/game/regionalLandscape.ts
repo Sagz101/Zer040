@@ -56,9 +56,9 @@ export function addRegionalLandscape(parent:THREE.Group,spec:RegionalSettlementS
       dummy.position.set(t.x,y+h*.5,t.z);dummy.rotation.set(0,t.tone*.7,0);dummy.scale.setScalar(t.scale);dummy.updateMatrix();trunks.setMatrixAt(i,dummy.matrix);
       const lobes=b.id==='miombo'?2:1;
       for(let l=0;l<lobes;l++){
-        dummy.position.set(t.x+(l?.68*t.scale:0),y+h+(l?.45:.9)*t.scale,t.z+(l?-.28*t.scale:0));
+        dummy.position.set(t.x+(l ? 0.68*t.scale : 0),y+h+(l ? 0.45 : 0.9)*t.scale,t.z+(l ? -0.28*t.scale : 0));
         dummy.rotation.set(0,t.tone*.7+l*.8,0);
-        dummy.scale.set(t.scale*(b.id==='lakeshore'?.7:1.05),t.scale*(b.id==='highlands'?1.35:.82),t.scale*(b.id==='lakeshore'?.7:1));
+        dummy.scale.set(t.scale*(b.id==='lakeshore' ? 0.7 : 1.05),t.scale*(b.id==='highlands' ? 1.35 : 0.82),t.scale*(b.id==='lakeshore' ? 0.7 : 1));
         dummy.updateMatrix();canopy.setMatrixAt(ci,dummy.matrix);canopy.setColorAt(ci,colors[(t.tone+l)%colors.length]);ci++;
       }
     });
