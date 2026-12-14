@@ -4444,6 +4444,11 @@ export class MalawiEngine {
     for (let idx = 0; idx < this.trafficActors.length; idx++) {
       const t = this.trafficActors[idx];
       t.speed = t.baseSpeed * profile.speedScale * densitySnap.speedScaleMultiplier;
+      if (t.regionalPath) {
+        t.active = true;
+        t.mesh.visible = true;
+        continue;
+      }
       if (t.flyoverId) {
         t.active = true;
         t.mesh.visible = true;
@@ -4465,6 +4470,11 @@ export class MalawiEngine {
       let coreRank = 0;
       for (let idx = 0; idx < this.trafficActors.length; idx++) {
         const t = this.trafficActors[idx];
+        if (t.regionalPath) {
+          t.active = true;
+          t.mesh.visible = true;
+          continue;
+        }
         if (t.flyoverId) {
           t.active = true;
           t.mesh.visible = true;
@@ -15438,6 +15448,16 @@ export class MalawiEngine {
         t.x = body.x;
         t.z = body.z;
         t.curSpeed = body.speed;
+        if (t.regionalPath) {
+          const path = t.regionalPath;
+          const dx = path.toX - path.fromX;
+          const dz = path.toZ - path.fromZ;
+          const lengthSq = dx * dx + dz * dz || 1;
+          path.progress = THREE.MathUtils.clamp(
+            ((t.x - path.fromX) * dx + (t.z - path.fromZ) * dz) / lengthSq,
+            0.06, 0.94,
+          );
+        }
         if (body.staticCollisionResolved) t.stunTimer = Math.max(t.stunTimer, 0.55);
       }
       const trafficSurfaceY = t.flyoverId
