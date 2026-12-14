@@ -12,26 +12,68 @@ export interface RuralAmbientActorState {
   phase: number;
   speed: number;
   turnRate: number;
+  pauseRemaining?: number;
+  nextPauseAt?: number;
+  nextDecisionAt?: number;
+  startleRemaining?: number;
+  startleHeading?: number;
 }
 
 export interface RuralAmbientActorStep {
   x: number;
   z: number;
   heading: number;
+  speedScale: number;
+  behaviour: 'walking' | 'grazing' | 'startled' | 'turning';
 }
 
-/** Deterministic, bounded movement for rural settlement pedestrians and livestock. */
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const wrapAngle = (angle: number) => {
+  let result = angle % (Math.PI * 2);
+  if (result > Math.PI) result -= Math.PI * 2;
+  if (result < -Math.PI) result += Math.PI * 2;
+  return result;
+};
+const hash01 = (value: number) => {
+  const n = Math.sin(value * 127.1 + 311.7) * 43758.5453;
+  return n - Math.floor(n);
+};
+
+/** Deterministic, bounded movement with pauses, startle turns and local group behaviour. */
 export function stepRuralAmbientActor(
   actor: RuralAmbientActorState,
   dt: number,
   neighbours: ReadonlyArray<RuralAmbientActorState> = [],
 ): RuralAmbientActorStep {
   const step = Math.max(0, Math.min(dt, 0.1));
-  if (step === 0) return { x: actor.x, z: actor.z, heading: actor.heading };
+  if (step === 0) {
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing' };
+  }
 
-  const t = actor.phase;
-  let desiredX = Math.sin(t * (actor.kind === 'trader' ? 0.42 : 0.28));
-  let desiredZ = Math.cos(t * (actor.kind === 'trader' ? 0.42 : 0.28));
+  const identity = actor.anchorX * 0.173 + actor.anchorZ * 0.319 + (actor.kind === 'trader' ? 13 : 29);
+  actor.nextPauseAt ??= 5 + hash01(identity) * 5;
+  actor.nextDecisionAt ??= 2.5 + hash01(identity + 7) * 3;
+  actor.pauseRemaining ??= 0;
+  actor.startleRemaining ??= 0;
+
+  // A rural walker occasionally stops to look around; goats pause more often to graze.
+  if (actor.phase >= actor.nextPauseAt && actor.pauseRemaining <= 0 && actor.startleRemaining <= 0) {
+    actor.pauseRemaining = actor.kind === 'livestock' ? 1.4 + hash01(identity + actor.phase) * 2.2 : 0.45 + hash01(identity + actor.phase) * 0.9;
+    actor.nextPauseAt = actor.phase + (actor.kind === 'livestock' ? 7.5 : 10) + hash01(identity + actor.phase + 3) * 7;
+  }
+
+  // Unpredictable but reproducible startle responses: a goat darts aside; a trader
+  // makes a short evasive turn before resuming their route.
+  if (actor.phase >= actor.nextDecisionAt && actor.startleRemaining <= 0) {
+    const turn = (hash01(identity + actor.nextDecisionAt * 2) - 0.5) * (actor.kind === 'livestock' ? 2.4 : 1.35);
+    actor.startleHeading = actor.heading + turn;
+    actor.startleRemaining = actor.kind === 'livestock' ? 0.8 + hash01(identity + 19) * 0.65 : 0.35;
+    actor.pauseRemaining = 0;
+    actor.nextDecisionAt = actor.phase + 5 + hash01(identity + actor.phase + 11) * 8;
+  }
+
+  let desiredX = Math.sin(actor.phase * (actor.kind === 'trader' ? 0.42 : 0.28));
+  let desiredZ = Math.cos(actor.phase * (actor.kind === 'trader' ? 0.42 : 0.28));
   const dx = actor.x - actor.anchorX;
   const dz = actor.z - actor.anchorZ;
   const nx = dx / Math.max(0.001, actor.radiusX);
@@ -42,18 +84,44 @@ export function stepRuralAmbientActor(
     desiredZ -= nz * 1.8;
   }
 
-  // Keep walkers and goats from occupying the same small patch of ground.
+  let nearbyHerd = 0;
+  let herdX = 0;
+  let herdZ = 0;
+  let herdHeadingX = 0;
+  let herdHeadingZ = 0;
   for (const other of neighbours) {
     if (other === actor) continue;
     const ox = actor.x - other.x;
     const oz = actor.z - other.z;
     const distanceSq = ox * ox + oz * oz;
-    const clearance = actor.kind === 'livestock' || other.kind === 'livestock' ? 2.1 : 1.35;
+    const livestockPair = actor.kind === 'livestock' && other.kind === 'livestock';
+    const clearance = livestockPair ? 2.8 : 1.55;
     if (distanceSq > 0.0001 && distanceSq < clearance * clearance) {
-      const strength = (clearance - Math.sqrt(distanceSq)) / clearance;
-      desiredX += (ox / Math.sqrt(distanceSq)) * strength * 2.2;
-      desiredZ += (oz / Math.sqrt(distanceSq)) * strength * 2.2;
+      const distance = Math.sqrt(distanceSq);
+      const strength = (clearance - distance) / clearance;
+      desiredX += (ox / distance) * strength * (livestockPair ? 2.5 : 2.2);
+      desiredZ += (oz / distance) * strength * (livestockPair ? 2.5 : 2.2);
     }
+    if (livestockPair && distanceSq < 36) {
+      nearbyHerd++;
+      herdX += other.x;
+      herdZ += other.z;
+      herdHeadingX += -Math.sin(other.heading);
+      herdHeadingZ += -Math.cos(other.heading);
+    }
+  }
+
+  // Goats loosely follow nearby herd members without collapsing into one point.
+  if (nearbyHerd > 0) {
+    const cohesionX = (herdX / nearbyHerd - actor.x) * 0.12;
+    const cohesionZ = (herdZ / nearbyHerd - actor.z) * 0.12;
+    desiredX += cohesionX + herdHeadingX / nearbyHerd * 0.28;
+    desiredZ += cohesionZ + herdHeadingZ / nearbyHerd * 0.28;
+  }
+
+  if (actor.startleRemaining > 0 && actor.startleHeading !== undefined) {
+    desiredX = -Math.sin(actor.startleHeading);
+    desiredZ = -Math.cos(actor.startleHeading);
   }
 
   const desiredLength = Math.hypot(desiredX, desiredZ);
@@ -62,13 +130,13 @@ export function stepRuralAmbientActor(
     desiredZ /= desiredLength;
   }
   const targetHeading = Math.atan2(-desiredX, -desiredZ);
-  let angle = (targetHeading - actor.heading) % (Math.PI * 2);
-  if (angle > Math.PI) angle -= Math.PI * 2;
-  if (angle < -Math.PI) angle += Math.PI * 2;
-  const maxTurn = actor.turnRate * step;
-  actor.heading += Math.max(-maxTurn, Math.min(maxTurn, angle));
+  const angle = wrapAngle(targetHeading - actor.heading);
+  const maxTurn = actor.turnRate * (actor.startleRemaining > 0 ? 2.4 : 1) * step;
+  actor.heading += clamp(angle, -maxTurn, maxTurn);
 
-  const speedScale = edge > 0.88 ? 0.55 : 1;
+  const isPaused = actor.pauseRemaining > 0 && actor.startleRemaining <= 0;
+  const isStartled = actor.startleRemaining > 0;
+  const speedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? 1.75 : 1.15) : edge > 0.88 ? 0.55 : 1;
   const velocityX = -Math.sin(actor.heading) * actor.speed * speedScale;
   const velocityZ = -Math.cos(actor.heading) * actor.speed * speedScale;
   let x = actor.x + velocityX * step;
@@ -85,5 +153,8 @@ export function stepRuralAmbientActor(
   actor.x = x;
   actor.z = z;
   actor.phase += step;
-  return { x, z, heading: actor.heading };
+  actor.pauseRemaining = Math.max(0, actor.pauseRemaining - step);
+  actor.startleRemaining = Math.max(0, actor.startleRemaining - step);
+  const behaviour = isStartled ? 'startled' : isPaused ? 'grazing' : Math.abs(angle) > 0.65 ? 'turning' : 'walking';
+  return { x, z, heading: actor.heading, speedScale, behaviour };
 }
