@@ -241,6 +241,47 @@ export const MOUNTAIN_ROAD_DEFS: MountainRoadDef[] = [
       { x: 765, z: -1025, y: 42 },
     ],
   },
+  // Graded links tie the scenic mountain passes into Lilongwe's outer road graph.
+  {
+    id: 'north_ring_chikangawa_link', nameEn: 'Chikangawa Northern Connector', nameNy: 'Njira ya Chikangawa',
+    surface: 'tarmac', halfWidth: 6.8, speedLimitKmh: 65,
+    waypoints: [{x:140,z:-760,y:0},{x:105,z:-785,y:0},{x:55,z:-810,y:0},{x:0,z:-830,y:0}],
+  },
+  {
+    id: 'northwest_highland_link', nameEn: 'Northwest Highland Arterial', nameNy: 'Msewu wa Kumpoto chakumadzulo',
+    surface: 'tarmac', halfWidth: 6.8, speedLimitKmh: 60,
+    waypoints: [{x:-145,z:-760,y:0},{x:-235,z:-760,y:2},{x:-345,z:-760,y:3},{x:-465,z:-760,y:2},{x:-585,z:-760,y:0}],
+  },
+  {
+    id: 'dedza_western_approach', nameEn: 'Dedza Escarpment Western Approach', nameNy: 'Njira yolowera ku Dedza',
+    surface: 'tarmac', halfWidth: 6.8, speedLimitKmh: 60,
+    waypoints: [{x:-465,z:260,y:0},{x:-500,z:235,y:0},{x:-545,z:210,y:0},{x:-585,z:185,y:0}],
+  },
+  {
+    id: 'dedza_south_approach', nameEn: 'Dedza Southern Foothill Link', nameNy: 'Njira ya kumwera kwa Dedza',
+    surface: 'tarmac', halfWidth: 6.4, speedLimitKmh: 55,
+    waypoints: [{x:-465,z:540,y:0},{x:-500,z:500,y:0},{x:-545,z:460,y:0},{x:-585,z:420,y:0}],
+  },
+  {
+    id: 'mulanje_western_approach', nameEn: 'Mulanje Western Rural Approach', nameNy: 'Njira ya kumadzulo kwa Mulanje',
+    surface: 'mountainGravel', halfWidth: 6.2, speedLimitKmh: 45,
+    waypoints: [{x:-465,z:540,y:0},{x:-505,z:540,y:0},{x:-545,z:540,y:0},{x:-585,z:540,y:0}],
+  },
+  {
+    id: 'mulanje_eastern_approach', nameEn: 'Mulanje Eastern Highlands Link', nameNy: 'Njira ya kum’mawa kwa Mulanje',
+    surface: 'mountainGravel', halfWidth: 6.2, speedLimitKmh: 45,
+    waypoints: [{x:365,z:690,y:0},{x:415,z:690,y:0},{x:465,z:690,y:0},{x:515,z:690,y:0}],
+  },
+  {
+    id: 'mulanje_south_ring_link', nameEn: 'Southern Highlands Gateway Link', nameNy: 'Njira ya ku Mapiri akumwera',
+    surface: 'mountainGravel', halfWidth: 6.2, speedLimitKmh: 45,
+    waypoints: [{x:0,z:690,y:0},{x:0,z:715,y:0},{x:0,z:740,y:0}],
+  },
+  {
+    id: 'cape_maclear_western_approach', nameEn: 'Cape Maclear Lakeshore Approach', nameNy: 'Njira ya ku Cape Maclear',
+    surface: 'tarmac', halfWidth: 6.8, speedLimitKmh: 55,
+    waypoints: [{x:365,z:260,y:0},{x:415,z:260,y:0},{x:465,z:260,y:0},{x:515,z:260,y:0}],
+  },
 ];
 
 export interface MountainRoutePolylines {
