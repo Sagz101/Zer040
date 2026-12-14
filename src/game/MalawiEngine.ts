@@ -475,7 +475,7 @@ interface TrafficActor {
   cityWaypointState?: TrafficWaypointState;
   recoveryState?: TrafficRecoveryState;
   wheels?: THREE.Mesh[];
-  regionalPath?: { fromX: number; fromZ: number; toX: number; toZ: number; progress: number; laneSide: -1 | 1; length: number; speedLimit: number };
+  regionalPath?: { fromX: number; fromZ: number; toX: number; toZ: number; progress: number; laneSide: -1 | 1; laneOffset: number; length: number; speedLimit: number };
 }
 
 interface CargoRobotActor {
@@ -3296,7 +3296,7 @@ export class MalawiEngine {
           regionalPath: {
             fromX: route.from.x, fromZ: route.from.z,
             toX: route.to.x, toZ: route.to.z,
-            progress, laneSide, length,
+            progress, laneSide, laneOffset: Math.min(2.0, route.width * 0.17), length,
             speedLimit: route.roadClass === 'gravel' ? 5.0 : 8.2,
           },
         });
@@ -14762,7 +14762,7 @@ export class MalawiEngine {
         if ((t.dir > 0 && path.progress >= 0.94) || (t.dir < 0 && path.progress <= 0.06)) {
           t.dir = t.dir === 1 ? -1 : 1;
           path.laneSide = path.laneSide === 1 ? -1 : 1;
-          t.laneOffset = path.laneSide * Math.min(2.0, path.length > 0 ? 2.0 : 1.2);
+          t.laneOffset = path.laneSide * path.laneOffset;
         }
         const forwardX = dx / path.length * t.dir;
         const forwardZ = dz / path.length * t.dir;
@@ -14780,7 +14780,7 @@ export class MalawiEngine {
         }
         t.curSpeed = THREE.MathUtils.damp(t.curSpeed, targetSpeed, 2.4, dt);
         path.progress = THREE.MathUtils.clamp(path.progress + (t.curSpeed * dt / path.length) * t.dir, 0.06, 0.94);
-        const lane = path.laneSide * Math.min(2.0, 2.0);
+        const lane = path.laneSide * path.laneOffset;
         t.x = path.fromX + dx * path.progress + nx * lane;
         t.z = path.fromZ + dz * path.progress + nz * lane;
         t.heading = headingFromVelocityXZ(forwardX * Math.max(2.5, t.curSpeed), forwardZ * Math.max(2.5, t.curSpeed));
