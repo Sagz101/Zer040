@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { groundHeightAt } from './worldData';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
+import { stepRuralAmbientActor, type RuralAmbientActorState } from './regionalPedestrianLife';
 import type { RegionalSettlementSpec } from './regionalWorld';
 
 export interface RegionalAmbientRoute {
@@ -36,7 +37,27 @@ export function findRegionalAmbientRoute(spec: RegionalSettlementSpec): Regional
   return best && best.distanceToSettlement <= 155 ? best : null;
 }
 
-function addWalkingTrader(parent: THREE.Group, x: number, z: number, phase: number, shirtColour: number): void {
+function attachAmbientMotion(
+  mesh: THREE.Mesh,
+  actor: RuralAmbientActorState,
+  actors: RuralAmbientActorState[],
+  place: (x: number, z: number, heading: number) => void,
+): void {
+  const clock = new THREE.Clock();
+  mesh.onBeforeRender = () => {
+    const result = stepRuralAmbientActor(actor, clock.getDelta(), actors);
+    place(result.x, result.z, result.heading);
+  };
+}
+
+function addWalkingTrader(
+  parent: THREE.Group,
+  x: number,
+  z: number,
+  phase: number,
+  shirtColour: number,
+  actors: RuralAmbientActorState[],
+): void {
   const actor = new THREE.Group();
   const shirt = new THREE.MeshStandardMaterial({ color: shirtColour, roughness: 0.9 });
   const trousers = new THREE.MeshStandardMaterial({ color: 0x353c3d, roughness: 1 });
@@ -52,19 +73,29 @@ function addWalkingTrader(parent: THREE.Group, x: number, z: number, phase: numb
     leg.position.set(side * 0.13, 0.38, 0);
     actor.add(leg);
   }
-  const clock = new THREE.Clock();
-  const anchorX = x, anchorZ = z;
-  const tick = torso;
-  tick.onBeforeRender = () => {
-    const t = clock.getElapsedTime() + phase;
-    actor.position.set(anchorX + Math.sin(t * 0.42) * 2.8, groundHeightAt(anchorX, anchorZ), anchorZ + Math.cos(t * 0.42) * 1.9);
-    actor.rotation.y = Math.sin(t * 0.42) * 0.55;
-    torso.rotation.z = Math.sin(t * 3.4) * 0.045;
+  const state: RuralAmbientActorState = {
+    kind: 'trader', x, z, anchorX: x, anchorZ: z, radiusX: 3.5, radiusZ: 2.5,
+    heading: 0, phase, speed: 0.72, turnRate: 2.4,
   };
+  actors.push(state);
+  attachAmbientMotion(torso, state, actors, (px, pz, heading) => {
+    actor.position.set(px, groundHeightAt(px, pz), pz);
+    actor.rotation.y = heading;
+    torso.rotation.z = Math.sin(state.phase * 3.4) * 0.045;
+    for (const child of actor.children) {
+      if (child !== torso && child !== head) child.rotation.x = Math.sin(state.phase * 3.4) * 0.12;
+    }
+  });
   parent.add(actor);
 }
 
-function addGoat(parent: THREE.Group, x: number, z: number, phase: number): void {
+function addGoat(
+  parent: THREE.Group,
+  x: number,
+  z: number,
+  phase: number,
+  actors: RuralAmbientActorState[],
+): void {
   const goat = new THREE.Group();
   const coat = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0xe0d5bd : 0x8c8170, roughness: 1 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x40382f, roughness: 1 });
@@ -86,21 +117,23 @@ function addGoat(parent: THREE.Group, x: number, z: number, phase: number): void
     leg.position.set(side * 0.34, 0.28, fore * 0.34);
     goat.add(leg);
   }
-  const clock = new THREE.Clock();
-  const anchorX = x, anchorZ = z;
-  body.onBeforeRender = () => {
-    const t = clock.getElapsedTime() + phase;
-    goat.position.set(anchorX + Math.sin(t * 0.28) * 1.5, groundHeightAt(anchorX, anchorZ), anchorZ + Math.cos(t * 0.28) * 1.2);
-    goat.rotation.y = Math.sin(t * 0.28) * 0.7;
-    head.rotation.x = Math.sin(t * 1.7) * 0.08;
+  const state: RuralAmbientActorState = {
+    kind: 'livestock', x, z, anchorX: x, anchorZ: z, radiusX: 2.0, radiusZ: 1.6,
+    heading: 0, phase, speed: 0.38, turnRate: 1.8,
   };
+  actors.push(state);
+  attachAmbientMotion(body, state, actors, (px, pz, heading) => {
+    goat.position.set(px, groundHeightAt(px, pz), pz);
+    goat.rotation.y = heading;
+    head.rotation.x = Math.sin(state.phase * 1.7) * 0.08;
+  });
   parent.add(goat);
 }
 
 /**
- * Adds lightweight, locally animated rural activity. The highway vehicles follow
- * real regional road centre-lines; traders and livestock move only within safe
- * roadside compounds. All animation is render-driven and sleeps with its sector.
+ * Adds locally simulated rural activity. Traders and livestock use bounded,
+ * fixed-step movement with separation steering and remain inside their streamed
+ * roadside compounds; highway vehicles are handled by the main traffic system.
  */
 export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettlementSpec, regionIndex: number): {
   vehicles: number;
@@ -110,13 +143,15 @@ export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettle
 } {
   const route = findRegionalAmbientRoute(spec);
   const vehicles = 0;
+  const actors: RuralAmbientActorState[] = [];
   const traderOffsets: Array<[number, number, number]> = [[-15, -8, 0], [13, 9, 1]];
   traderOffsets.forEach(([dx, dz, phase], index) => {
-    addWalkingTrader(parent, spec.x + dx, spec.z + dz, phase + regionIndex * 0.3, index === 0 ? 0xb24b36 : 0x286b83);
+    addWalkingTrader(parent, spec.x + dx, spec.z + dz, phase + regionIndex * 0.3, index === 0 ? 0xb24b36 : 0x286b83, actors);
   });
   const livestockCount = spec.character === 'lakeshore' || spec.character === 'agricultural' ? 2 : 1;
   for (let i = 0; i < livestockCount; i++) {
-    addGoat(parent, spec.x + (i ? 22 : -24), spec.z + (i ? -18 : 16), i + regionIndex * 0.4);
+    addGoat(parent, spec.x + (i ? 22 : -24), spec.z + (i ? -18 : 16), i + regionIndex * 0.4, actors);
   }
+  parent.userData.ruralAmbientActors = actors;
   return { vehicles, traders: traderOffsets.length, livestock: livestockCount, route };
 }
