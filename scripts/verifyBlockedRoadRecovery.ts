@@ -40,6 +40,19 @@ for (let i = 0; i < 30; i++) {
 assert.equal(laneRecoveryRequested, true, 'persistent lane obstruction can still request a local recovery');
 assert.equal(laneRoadClosureRequested, false, 'a single blocked lane must not close the mapped road edge');
 
+// Stationary vehicles across all lanes are a traffic queue, not a physical road closure.
+let stoppedQueueClosureRequested = false;
+let stoppedQueueRecovery = stepTrafficRecovery(undefined, {
+  dt: 0.1, obstructionAhead: true, madeProgress: false, roadClosureRecommended: false,
+});
+for (let i = 0; i < 30; i++) {
+  stoppedQueueRecovery = stepTrafficRecovery(stoppedQueueRecovery.state, {
+    dt: 0.1, obstructionAhead: true, madeProgress: false, roadClosureRecommended: false,
+  });
+  stoppedQueueClosureRequested ||= stoppedQueueRecovery.shouldCloseRoad;
+}
+assert.equal(stoppedQueueClosureRequested, false, 'stationary signal queues must not close the road graph');
+
 let fullRoad = stepTrafficRecovery(undefined, {
   dt: 0.1, obstructionAhead: true, madeProgress: false, roadClosureRecommended: true,
 });
