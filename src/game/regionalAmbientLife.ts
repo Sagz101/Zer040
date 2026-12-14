@@ -148,11 +148,11 @@ export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettle
   const actors: RuralAmbientActorState[] = [];
   const traderOffsets: Array<[number, number, number]> = [[-15, -8, 0], [13, 9, 1]];
   traderOffsets.forEach(([dx, dz, phase], index) => {
-    addWalkingTrader(parent, spec.x + dx, spec.z + dz, phase + regionIndex * 0.3, index === 0 ? 0xb24b36 : 0x286b83, actors, parent);
+    addWalkingTrader(parent, spec.x + dx, spec.z + dz, phase + regionIndex * 0.3, index === 0 ? 0xb24b36 : 0x286b83, actors);
   });
   const livestockCount = spec.character === 'lakeshore' || spec.character === 'agricultural' ? 2 : 1;
   for (let i = 0; i < livestockCount; i++) {
-    addGoat(parent, spec.x + (i ? 22 : -24), spec.z + (i ? -18 : 16), i + regionIndex * 0.4, actors, parent);
+    addGoat(parent, spec.x + (i ? 22 : -24), spec.z + (i ? -18 : 16), i + regionIndex * 0.4, actors);
   }
   parent.userData.ruralAmbientActors = actors;
   parent.userData.ruralVehicleThreats = [];
