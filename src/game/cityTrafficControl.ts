@@ -108,6 +108,31 @@ export class CityTrafficControl {
     return (this.blockedUntil.get(edgeKey(from, to)) ?? 0) > this.simulationSeconds;
   }
 
+  /**
+   * Congestion on the next one or two links feeds back into the approach cost.
+   * This models queue spillback across connected junctions without declaring
+   * the whole corridor closed or changing a vehicle's destination.
+   */
+  getEffectiveEdgeCongestion(from: string, to: string): number {
+    const local = this.congestion.get(edgeKey(from, to)) ?? 0;
+    const firstHop = this.edges
+      .filter((edge) => (edge.from === to && edge.to !== from) || (edge.to === to && edge.from !== from))
+      .reduce((level, edge) => Math.max(level, this.congestion.get(edge.key) ?? 0), 0);
+    let secondHop = 0;
+    for (const edge of this.edges) {
+      const next = edge.from === to && edge.to !== from ? edge.to
+        : edge.to === to && edge.from !== from ? edge.from : null;
+      if (!next) continue;
+      for (const downstream of this.edges) {
+        if (downstream.key === edge.key || downstream.from === to || downstream.to === to) continue;
+        if (downstream.from === next || downstream.to === next) {
+          secondHop = Math.max(secondHop, this.congestion.get(downstream.key) ?? 0);
+        }
+      }
+    }
+    return clamp(Math.max(local, firstHop * 0.72, secondHop * 0.48), 0, 1);
+  }
+
   planRoute(originId: string, destinationId: string, emergency = false): CityTrafficRoute | null {
     if (!this.nodes.has(originId) || !this.nodes.has(destinationId)) return null;
     if (originId === destinationId) return { origin: originId, destination: destinationId, nodeIds: [originId], distance: 0, estimatedSeconds: 0, revision: this.routeRevision };
@@ -133,7 +158,8 @@ export class CityTrafficControl {
       for (const edge of this.edges) {
         const next = edge.from === current ? edge.to : edge.to === current ? edge.from : null;
         if (!next || !pending.has(next) || this.isEdgeBlocked(edge.from, edge.to)) continue;
-        const congestion = this.congestion.get(edge.key) ?? 0;
+        const congestion = this.getEffectiveEdgeCongestion(current, next);
+        // Emergency vehicles still account for spillback, but receive a smaller penalty.
         const trafficPenalty = emergency ? 1 + congestion * 0.25 : 1 + congestion * 2.8;
         const speedMps = emergency ? 13.5 : 9.5;
         const edgeSeconds = (edge.distance / speedMps) * trafficPenalty;
