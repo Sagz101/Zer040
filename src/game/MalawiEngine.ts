@@ -14927,6 +14927,9 @@ export class MalawiEngine {
       const recoveryStep = stepTrafficRecovery(t.recoveryState, {
         dt,
         obstructionAhead: plan.blockedByObstacle || plan.carriagewayBlocked || staticHit.hit || roadblockStop,
+        // A single blocked lane should not close an entire mapped road edge.
+        // Only carriageway-wide or confirmed static roadblocks justify closure.
+        roadClosureRecommended: plan.carriagewayBlocked || staticHit.hit || roadblockStop,
         madeProgress: Math.hypot(t.x - t.prevX, t.z - t.prevZ) > Math.max(0.05, dt * 0.75),
         rearClear: isTrafficReversePathClear(
           this.trafficObbIdx[idx],
@@ -14936,7 +14939,7 @@ export class MalawiEngine {
       });
       t.recoveryState = recoveryStep.state;
       if (recoveryStep.shouldReplan) {
-        this.cityTrafficControl.setRoadClosureNear(t.x, t.z, 38, 55);
+        if (recoveryStep.shouldCloseRoad) this.cityTrafficControl.setRoadClosureNear(t.x, t.z, 38, 55);
         this.refreshTrafficActorRoute(t);
         // Give the new route/lane assignment a short settling interval; do not
         // force an unsafe reverse manoeuvre into adjacent or oncoming traffic.
