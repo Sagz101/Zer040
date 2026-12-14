@@ -17,6 +17,14 @@ export interface RuralAmbientActorState {
   nextDecisionAt?: number;
   startleRemaining?: number;
   startleHeading?: number;
+  vehicleReactCooldown?: number;
+}
+
+export interface RuralVehicleThreat {
+  x: number;
+  z: number;
+  velocityX: number;
+  velocityZ: number;
 }
 
 export interface RuralAmbientActorStep {
@@ -44,6 +52,7 @@ export function stepRuralAmbientActor(
   actor: RuralAmbientActorState,
   dt: number,
   neighbours: ReadonlyArray<RuralAmbientActorState> = [],
+  vehicles: ReadonlyArray<RuralVehicleThreat> = [],
 ): RuralAmbientActorStep {
   const step = Math.max(0, Math.min(dt, 0.1));
   if (step === 0) {
@@ -55,6 +64,31 @@ export function stepRuralAmbientActor(
   actor.nextDecisionAt ??= 2.5 + hash01(identity + 7) * 3;
   actor.pauseRemaining ??= 0;
   actor.startleRemaining ??= 0;
+  actor.vehicleReactCooldown = Math.max(0, (actor.vehicleReactCooldown ?? 0) - step);
+
+  // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
+  if (actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {
+    const reactionRange = actor.kind === 'livestock' ? 24 : 17;
+    let closest: RuralVehicleThreat | null = null;
+    let closestDistanceSq = reactionRange * reactionRange;
+    for (const vehicle of vehicles) {
+      const awayX = actor.x - vehicle.x;
+      const awayZ = actor.z - vehicle.z;
+      const distanceSq = awayX * awayX + awayZ * awayZ;
+      const speed = Math.hypot(vehicle.velocityX, vehicle.velocityZ);
+      if (distanceSq < 0.01 || distanceSq >= closestDistanceSq || speed < 2) continue;
+      const closing = (vehicle.velocityX * awayX + vehicle.velocityZ * awayZ) / (speed * Math.sqrt(distanceSq));
+      if (closing > 0.32) { closest = vehicle; closestDistanceSq = distanceSq; }
+    }
+    if (closest) {
+      const awayX = actor.x - closest.x;
+      const awayZ = actor.z - closest.z;
+      actor.startleHeading = Math.atan2(-awayX, -awayZ);
+      actor.startleRemaining = actor.kind === 'livestock' ? 1.25 : 0.8;
+      actor.vehicleReactCooldown = actor.kind === 'livestock' ? 2.2 : 1.8;
+      actor.pauseRemaining = 0;
+    }
+  }
 
   // A rural walker occasionally stops to look around; goats pause more often to graze.
   if (actor.phase >= actor.nextPauseAt && actor.pauseRemaining <= 0 && actor.startleRemaining <= 0) {
