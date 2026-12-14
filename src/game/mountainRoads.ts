@@ -248,6 +248,11 @@ export const MOUNTAIN_ROAD_DEFS: MountainRoadDef[] = [
     waypoints: [{x:140,z:-760,y:0},{x:105,z:-785,y:0},{x:55,z:-810,y:0},{x:0,z:-830,y:0}],
   },
   {
+    id: 'northeast_rift_link', nameEn: 'Northern Rift Crest Connector', nameNy: 'Njira ya ku Rift',
+    surface: 'tarmac', halfWidth: 6.6, speedLimitKmh: 60,
+    waypoints: [{x:140,z:-760,y:0},{x:140,z:-785,y:0},{x:140,z:-810,y:0},{x:140,z:-830,y:0}],
+  },
+  {
     id: 'northwest_highland_link', nameEn: 'Northwest Highland Arterial', nameNy: 'Msewu wa Kumpoto chakumadzulo',
     surface: 'tarmac', halfWidth: 6.8, speedLimitKmh: 60,
     waypoints: [{x:-145,z:-760,y:0},{x:-235,z:-760,y:2},{x:-345,z:-760,y:3},{x:-465,z:-760,y:2},{x:-585,z:-760,y:0}],
