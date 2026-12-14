@@ -10,6 +10,10 @@ export const REGIONAL_BIOMES: Record<RegionalSettlementSpec['id'], { id: Regiona
   dowa: { id: 'farmland', density: 0.12, canopy: 0x557746, secondary: 0x82965a, trunk: 0x68513b, fields: true, rocks: false },
   salima: { id: 'lakeshore', density: 0.18, canopy: 0x66844a, secondary: 0x9a9a55, trunk: 0x70523b, fields: false, rocks: false },
   dedza: { id: 'highlands', density: 0.22, canopy: 0x42654a, secondary: 0x72845a, trunk: 0x584737, fields: true, rocks: true },
+  mponela: { id: 'farmland', density: 0.10, canopy: 0x557746, secondary: 0x82965a, trunk: 0x68513b, fields: true, rocks: false },
+  nkhoma: { id: 'highlands', density: 0.18, canopy: 0x42654a, secondary: 0x72845a, trunk: 0x584737, fields: true, rocks: true },
+  chipoka: { id: 'lakeshore', density: 0.15, canopy: 0x66844a, secondary: 0x9a9a55, trunk: 0x70523b, fields: false, rocks: false },
+  lifuwu: { id: 'lakeshore', density: 0.12, canopy: 0x66844a, secondary: 0x9a9a55, trunk: 0x70523b, fields: true, rocks: false },
 };
 export interface TreePlacement { x:number; z:number; scale:number; tone:number; }
 export interface FieldRow { x:number; z:number; angle:number; length:number; }
