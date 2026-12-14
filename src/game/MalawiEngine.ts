@@ -11426,7 +11426,7 @@ export class MalawiEngine {
         );
         if (this.playerRole === 'driver' && shouldDispatchWitnessReport(witnesses, settlementNearby)) {
           this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, o.def.kind === 'marketCrowd' ? 'Pedestrian collision' : 'Livestock collision');
-          const startsWitnessPursuit = this.pursuitLevel === 0;
+          const startsWitnessPursuit = this.pursuitLevel === 0 && !this.plateAlertActive;
           this.triggerPolicePursuit(
             o.def.kind === 'marketCrowd'
               ? 'Witnesses reported a vehicle striking a pedestrian! Malawi Police 990 units are searching for the vehicle.'
@@ -12495,7 +12495,7 @@ export class MalawiEngine {
       !this.running || this.paused || this.showcaseActive || this.rocketActive ||
       this.playerRole !== 'driver' ||
       (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck') ||
-      this.currentCarDisabled
+      this.currentCarDisabled || this.pursuitLevel > 0 || this.plateAlertActive
     ) return;
     if (this.unexpectedCrossingActors.some((actor) => actor.crossingState?.active)) return;
 
