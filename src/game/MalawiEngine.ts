@@ -14525,6 +14525,7 @@ export class MalawiEngine {
       const roadblockStop =
         this.roadblockActive &&
         !this.roadblockBreached &&
+        !t.cityWaypointState?.active &&
         Math.abs(t.z - this.roadblockZ) < 22 &&
         Math.abs(t.x - this.roadblockX) < 15;
 
@@ -14916,7 +14917,7 @@ export class MalawiEngine {
       const recoveryStep = stepTrafficRecovery(t.recoveryState, {
         dt,
         obstructionAhead: plan.blockedByObstacle || staticHit.hit || roadblockStop,
-        madeProgress: Math.hypot(t.x - t.prevX, t.z - t.prevZ) > Math.max(0.02, dt * 0.35),
+        madeProgress: Math.hypot(t.x - t.prevX, t.z - t.prevZ) > Math.max(0.05, dt * 0.75),
       });
       t.recoveryState = recoveryStep.state;
       if (recoveryStep.shouldReplan) {
