@@ -796,6 +796,18 @@ export function Minimap({
       } else if (b.kind === 'roadblock') {
         ctx.fillStyle = pal.roadblock;
         ctx.fillRect(bx - 8, by - 2.5, 16, 5);
+      } else if (b.kind === 'policeCheck' || b.kind === 'trafficCheck') {
+        const isPol = b.kind === 'policeCheck';
+        ctx.fillStyle = isPol ? 'rgba(37, 99, 235, 0.25)' : 'rgba(245, 158, 11, 0.25)';
+        ctx.beginPath();
+        ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isPol ? '#60a5fa' : '#facc15';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 6px monospace';
+        ctx.fillText(isPol ? '990' : '040', bx, by + 0.5);
       } else if (b.kind === 'spikeStrip') {
         ctx.fillStyle = pal.spike;
         ctx.fillRect(bx - 7, by - 2, 14, 4);

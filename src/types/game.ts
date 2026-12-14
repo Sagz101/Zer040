@@ -564,7 +564,9 @@ export interface MinimapBlip {
     | 'checkpoint'
     | 'highlandStrip'
     | 'collectible'
-    | 'spikeStrip';
+    | 'spikeStrip'
+    | 'policeCheck'
+    | 'trafficCheck';
   label?: string;
 }
 
@@ -742,6 +744,9 @@ export interface TelemetrySnapshot {
   pullOverReason: 'speeding' | 'redLight' | null;
   roadblockStopReady: boolean;
   roadblockClearedBanner: boolean;
+  activeRoadCheckKind?: 'police' | 'traffic' | null;
+  activeRoadCheckDistM?: number | null;
+  activeRoadCheckLabel?: string | null;
   steeringAssist: boolean;
   autoBrake: boolean;
   slowerHazards: boolean;

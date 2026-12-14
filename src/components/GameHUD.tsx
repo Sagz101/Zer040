@@ -566,7 +566,11 @@ export function GameHUD({
   };
 
   const zoneName = language === 'en' ? telemetry.zoneNameEn : telemetry.zoneNameNy;
-  const speeding = isGround && telemetry.playerRole === 'driver' && telemetry.speedKmh > telemetry.speedLimitKmh + 10;
+  const overSpeedLimit =
+    isGround && telemetry.playerRole === 'driver' && telemetry.speedKmh > telemetry.speedLimitKmh + 10;
+  const speeding =
+    overSpeedLimit &&
+    (Boolean(telemetry.activeRoadCheckKind) || telemetry.pursuitLevel > 0 || telemetry.pullOverGraceSec !== null);
 
   // Clean contextual label with key hints ONLY when desktop keyboard active
   const getContextActionLabel = (): string | null => {
@@ -822,6 +826,20 @@ export function GameHUD({
     }
     if (telemetry.roadblockWarningDistM !== null) {
       return { tone: 'amber', text: `${t.roadblockAhead} · ${telemetry.roadblockWarningDistM}m` };
+    }
+    if (telemetry.activeRoadCheckKind && telemetry.activeRoadCheckDistM !== null) {
+      const checkTitle =
+        telemetry.activeRoadCheckKind === 'police'
+          ? language === 'en'
+            ? 'Police Check Ahead'
+            : 'Apolisi Patsogolo'
+          : language === 'en'
+            ? 'Traffic Radar Check'
+            : 'Kamera ya Liwiro';
+      return {
+        tone: overSpeedLimit ? 'red' : 'amber',
+        text: `${checkTitle} · ${telemetry.activeRoadCheckDistM}m`,
+      };
     }
     if (telemetry.inCanopyCover || telemetry.heliSpotterSearching) {
       return {
@@ -1621,7 +1639,7 @@ export function GameHUD({
           <div className="flex items-baseline gap-1">
             <span
               className={`font-display text-2xl sm:text-3xl font-bold tabular-nums leading-none ${
-                speeding ? 'text-red-400' : 'text-white'
+                speeding ? 'text-red-400' : overSpeedLimit ? 'text-amber-300' : 'text-white'
               }`}
             >
               {telemetry.speedKmh}

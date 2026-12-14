@@ -263,6 +263,7 @@ import {
   createPoliceHoverBike,
   createPoliceOfficerCharacter,
   createPumaHelicopter,
+  createRandomCheckProp,
   createRoadblockProp,
   createRoadObstacleMesh,
   createRoundabout,
@@ -340,6 +341,13 @@ import {
   PatrolRouteId,
   TrafficCorridorId,
 } from './districtLife';
+import {
+  ActiveRandomRoadCheck,
+  evaluateRoadCheckEnforcement,
+  PatrolDeploymentCandidate,
+  rollRandomPatrolDeployments,
+  rollRandomRoadChecks,
+} from './randomTrafficChecks';
 
 const _weatherBaseColor = new THREE.Color();
 const _weatherEventColor = new THREE.Color();
@@ -524,6 +532,7 @@ interface PoliceActor {
   route: PatrolRouteId;
   axis?: 'z' | 'x';
   regionalPatrol?: boolean;
+  active?: boolean;
 }
 
 interface DirectorateActor {
@@ -544,6 +553,7 @@ interface DirectorateActor {
   route: PatrolRouteId;
   axis?: 'z' | 'x';
   regionalPatrol?: boolean;
+  active?: boolean;
 }
 
 interface HoverBikeActor {
@@ -567,6 +577,7 @@ interface HoverBikeActor {
   route: PatrolRouteId;
   axis?: 'z' | 'x';
   phase: number;
+  active?: boolean;
 }
 
 interface FootChaserActor {
@@ -970,6 +981,16 @@ export class MalawiEngine {
   private trafficObbIdx: number[] = [];
   private policeObbIdx: number[] = [];
   private dirObbIdx: number[] = [];
+  private hbObbIdx: number[] = [];
+  private activeRandomRoadChecks: ActiveRandomRoadCheck[] = [];
+  private randomCheckProps: { kind: 'police' | 'traffic'; group: THREE.Group }[] = [];
+  private randomCheckRotationTimer = 85;
+  private nearestRoadCheckTelemetry: {
+    kind: 'police' | 'traffic';
+    distM: number;
+    labelEn: string;
+    labelNy: string;
+  } | null = null;
   private currentTrafficDistrict: CityDistrictId = 'oldTown';
   private targetTrafficCount = 12;
   private trafficRebalanceTimer = 0;
@@ -2489,10 +2510,22 @@ export class MalawiEngine {
       this.scene.add(powerPoles, streetBins, airtimeKiosks);
     }
 
-    // 11. Roadblock & Job Beacon & Shot Warning
+    // 11. Roadblock & Random Check Props & Job Beacon & Shot Warning
     this.roadblockGroup = createRoadblockProp();
     this.roadblockGroup.visible = false;
     this.scene.add(this.roadblockGroup);
+
+    for (let i = 0; i < 4; i++) {
+      const pProp = createRandomCheckProp('police');
+      pProp.visible = false;
+      this.scene.add(pProp);
+      this.randomCheckProps.push({ kind: 'police', group: pProp });
+
+      const tProp = createRandomCheckProp('traffic');
+      tProp.visible = false;
+      this.scene.add(tProp);
+      this.randomCheckProps.push({ kind: 'traffic', group: tProp });
+    }
 
     this.jobBeacon = new THREE.Group();
     const pillar = new THREE.Mesh(
@@ -2971,8 +3004,11 @@ export class MalawiEngine {
         route: hc.route,
         axis,
         phase: hIdx * 1.15,
+        active: true,
       });
     });
+
+    this.rerollRandomChecksAndPatrols(true, 70);
 
     // Left-hand Civilian & 2063 Mixed Traffic Pool (dynamic major-corridor pool + outer avenue fleet):
     // Northbound (-1) drives on -X, Southbound (+1) drives on +X
@@ -3939,11 +3975,158 @@ export class MalawiEngine {
   }
 
   private isPoliceActive(index: number, p: PoliceActor): boolean {
+    if (p.active !== undefined) return p.active;
     return index < this.activePoliceLimit || Boolean(p.regionalPatrol);
   }
 
   private isDirectorateActive(index: number, d: DirectorateActor): boolean {
+    if (d.active !== undefined) return d.active;
     return index < this.activeDirectorateLimit || Boolean(d.regionalPatrol);
+  }
+
+  private isHoverBikeActive(hb: HoverBikeActor): boolean {
+    return hb.active !== false;
+  }
+
+  private rerollRandomChecksAndPatrols(rerollPatrols: boolean, minDistFromPlayerM = 75): void {
+    const policeCheckCount = this.hardMode ? 3 : 2;
+    const trafficCheckCount = this.hardMode ? 3 : 2;
+    const rolledChecks = rollRandomRoadChecks({
+      playerX: this.playerX,
+      playerZ: this.playerZ,
+      policeCount: policeCheckCount,
+      trafficCount: trafficCheckCount,
+      minDistFromPlayerM,
+    });
+    this.activeRandomRoadChecks = rolledChecks.map((spot) => ({
+      spot,
+      clearedCooldownSec: 0,
+    }));
+    this.randomCheckRotationTimer = 75 + Math.random() * 25;
+    this.nearestRoadCheckTelemetry = null;
+
+    // Sync roadside check 3D props cleanly off tarmac
+    const policeSpots = rolledChecks.filter((s) => s.kind === 'police');
+    const trafficSpots = rolledChecks.filter((s) => s.kind === 'traffic');
+    let pCursor = 0;
+    let tCursor = 0;
+    for (const item of this.randomCheckProps) {
+      const spot = item.kind === 'police' ? policeSpots[pCursor++] : trafficSpots[tCursor++];
+      if (spot) {
+        item.group.position.set(spot.propX, groundHeightAt(spot.propX, spot.propZ), spot.propZ);
+        item.group.rotation.y = spot.heading;
+        item.group.visible = true;
+      } else {
+        item.group.visible = false;
+      }
+    }
+
+    if (!rerollPatrols) return;
+
+    const outerProb = this.hardMode ? 0.82 : 0.65;
+
+    if (this.policeActors.length > 0) {
+      const polCandidates: PatrolDeploymentCandidate[] = this.policeActors.map((p, idx) => ({
+        id: `pol_${idx}`,
+        isCore: !p.regionalPatrol,
+        minCoord: p.patrolMinZ,
+        maxCoord: p.patrolMaxZ,
+        resolveWorldXZ: (coord) => this.computePatrolPose(p.route, coord, 1, 3.5),
+      }));
+      const polRolled = rollRandomPatrolDeployments({
+        candidates: polCandidates,
+        coreActiveLimit: this.activePoliceLimit,
+        outerActivationProb: outerProb,
+        playerX: this.playerX,
+        playerZ: this.playerZ,
+        minPlayerDistM: minDistFromPlayerM,
+      });
+      for (let i = 0; i < this.policeActors.length; i++) {
+        const p = this.policeActors[i];
+        const r = polRolled[i];
+        p.active = r.active;
+        p.patrolDir = r.dir;
+        const pose = this.computePatrolPose(p.route, r.coord, p.patrolDir, 3.5);
+        p.x = pose.x;
+        p.z = pose.z;
+        p.prevX = p.x;
+        p.prevZ = p.z;
+        p.heading = pose.heading;
+        p.prevHeading = pose.heading;
+        p.rig.root.position.set(p.x, groundHeightAt(p.x, p.z), p.z);
+        p.rig.root.rotation.y = p.heading;
+        p.rig.root.visible = r.active;
+      }
+    }
+
+    if (this.directorateActors.length > 0) {
+      const dirCandidates: PatrolDeploymentCandidate[] = this.directorateActors.map((d, idx) => ({
+        id: `dir_${idx}`,
+        isCore: !d.regionalPatrol,
+        minCoord: d.minZ,
+        maxCoord: d.maxZ,
+        resolveWorldXZ: (coord) => this.computePatrolPose(d.route, coord, 1, 3.5),
+      }));
+      const dirRolled = rollRandomPatrolDeployments({
+        candidates: dirCandidates,
+        coreActiveLimit: this.activeDirectorateLimit,
+        outerActivationProb: outerProb,
+        playerX: this.playerX,
+        playerZ: this.playerZ,
+        minPlayerDistM: minDistFromPlayerM,
+      });
+      for (let i = 0; i < this.directorateActors.length; i++) {
+        const d = this.directorateActors[i];
+        const r = dirRolled[i];
+        d.active = r.active;
+        d.patrolDir = r.dir;
+        const pose = this.computePatrolPose(d.route, r.coord, d.patrolDir, 3.5);
+        d.x = pose.x;
+        d.z = pose.z;
+        d.prevX = d.x;
+        d.prevZ = d.z;
+        d.heading = pose.heading;
+        d.prevHeading = pose.heading;
+        d.rig.root.position.set(d.x, groundHeightAt(d.x, d.z), d.z);
+        d.rig.root.rotation.y = d.heading;
+        d.rig.root.visible = r.active;
+      }
+    }
+
+    if (this.hoverBikeActors.length > 0) {
+      const hbCandidates: PatrolDeploymentCandidate[] = this.hoverBikeActors.map((hb, idx) => ({
+        id: `hb_${idx}`,
+        isCore: idx < 6,
+        minCoord: hb.minZ,
+        maxCoord: hb.maxZ,
+        resolveWorldXZ: (coord) => this.computePatrolPose(hb.route, coord, 1, 4.8),
+      }));
+      const hbCoreLimit = Math.min(6, Math.max(2, this.activePoliceLimit + (this.hardMode ? 1 : 0)));
+      const hbRolled = rollRandomPatrolDeployments({
+        candidates: hbCandidates,
+        coreActiveLimit: hbCoreLimit,
+        outerActivationProb: this.hardMode ? 0.75 : 0.55,
+        playerX: this.playerX,
+        playerZ: this.playerZ,
+        minPlayerDistM: minDistFromPlayerM,
+      });
+      for (let i = 0; i < this.hoverBikeActors.length; i++) {
+        const hb = this.hoverBikeActors[i];
+        const r = hbRolled[i];
+        hb.active = r.active;
+        hb.patrolDir = r.dir;
+        const pose = this.computePatrolPose(hb.route, r.coord, hb.patrolDir, 4.8);
+        hb.x = pose.x;
+        hb.z = pose.z;
+        hb.prevX = hb.x;
+        hb.prevZ = hb.z;
+        hb.heading = pose.heading;
+        hb.prevHeading = pose.heading;
+        hb.rig.root.position.set(hb.x, groundHeightAt(hb.x, hb.z), hb.z);
+        hb.rig.root.rotation.y = hb.heading;
+        hb.rig.root.visible = r.active;
+      }
+    }
   }
 
   private isRouteXAxis(route: PatrolRouteId): boolean {
@@ -7153,24 +7336,23 @@ export class MalawiEngine {
     this.activeDirectorateLimit = Math.min(LANDMARKS.directorateZones.length, lvl.activeDirectorateCount + hardBonus);
     for (let i = 0; i < this.policeActors.length; i++) {
       const p = this.policeActors[i];
-      p.rig.root.visible = this.isPoliceActive(i, p);
-      p.prevX = p.x;
-      p.prevZ = p.z;
-      p.prevHeading = p.heading;
       p.curSpeed = p.speed;
       p.stunTimer = 0;
       p.hitCooldown = 0;
     }
     for (let i = 0; i < this.directorateActors.length; i++) {
       const d = this.directorateActors[i];
-      d.rig.root.visible = this.isDirectorateActive(i, d);
-      d.prevX = d.x;
-      d.prevZ = d.z;
-      d.prevHeading = d.heading;
       d.curSpeed = d.speed;
       d.stunTimer = 0;
       d.hitCooldown = 0;
     }
+    for (let i = 0; i < this.hoverBikeActors.length; i++) {
+      const hb = this.hoverBikeActors[i];
+      hb.curSpeed = hb.speed;
+      hb.stunTimer = 0;
+      hb.hitCooldown = 0;
+    }
+    this.rerollRandomChecksAndPatrols(true, 75);
     this.trafficActors.forEach((t, idx) => {
       t.prevX = t.x;
       t.prevZ = t.z;
@@ -7244,15 +7426,6 @@ export class MalawiEngine {
       this.checkpointArchMesh.visible = false;
     } else {
       this.jobBeacon.position.set(LANDMARKS.marketDepot.x, 0, LANDMARKS.marketDepot.z);
-    }
-
-    const policeResetZs = [215, -45, 165, 145, 295];
-    for (let i = 0; i < this.policeActors.length && i < policeResetZs.length; i++) {
-      const p = this.policeActors[i];
-      p.z = policeResetZs[i];
-      p.x = this.resolvePatrolRouteX(p.route, p.z) + (p.patrolDir === -1 ? -3.5 : 3.5);
-      p.prevX = p.x;
-      p.prevZ = p.z;
     }
 
     this.camera.position.set(this.playerX, 8, this.playerZ + 14);
@@ -8931,6 +9104,36 @@ export class MalawiEngine {
       this.roadblockTelegraphTimer = Math.max(0, this.roadblockTelegraphTimer - dt);
       if (this.roadblockTelegraphTimer <= 0 && this.roadblockActive && !this.roadblockBreached) {
         this.roadblockGroup.visible = true;
+      }
+    }
+
+    // Pulse visible random roadside check beacons & periodically rotate check spots away from player
+    const checkFlash = Math.floor(this.elapsed * 7) % 2 === 0;
+    for (const rp of this.randomCheckProps) {
+      if (!rp.group.visible) continue;
+      const beacons = rp.group.userData.beacons as THREE.Mesh[] | undefined;
+      if (beacons) {
+        for (const b of beacons) {
+          const mat = b.material as THREE.MeshStandardMaterial;
+          if (mat) mat.emissiveIntensity = checkFlash ? 2.8 : 0.45;
+        }
+      }
+    }
+    for (const chk of this.activeRandomRoadChecks) {
+      if (chk.clearedCooldownSec > 0) {
+        chk.clearedCooldownSec = Math.max(0, chk.clearedCooldownSec - dt);
+      }
+    }
+    if (
+      !this.showcaseActive &&
+      this.playerRole === 'driver' &&
+      this.pursuitLevel === 0 &&
+      this.pullOverGraceTimer <= 0 &&
+      !isAirVehicleMode(this.vehicleMode)
+    ) {
+      this.randomCheckRotationTimer -= dt;
+      if (this.randomCheckRotationTimer <= 0) {
+        this.rerollRandomChecksAndPatrols(false, 140);
       }
     }
 
@@ -11708,7 +11911,10 @@ export class MalawiEngine {
       const site = LANDING_SITES[this.selectedLandingSite];
       // Deploy police patrol & foot unit toward the getaway road
       if (this.policeActors.length > 0) {
-        const cruiser = this.policeActors[0];
+        const cruiser =
+          this.policeActors.find((p, idx) => this.isPoliceActive(idx, p)) ?? this.policeActors[0];
+        cruiser.active = true;
+        cruiser.rig.root.visible = true;
         cruiser.x = site.checkpoint.x + 18;
         cruiser.z = site.checkpoint.z + 45;
         cruiser.prevX = cruiser.x;
@@ -11950,16 +12156,62 @@ export class MalawiEngine {
       }
     }
 
-    const overKmh = Math.round(speedKmh - zone.speedLimitKmh);
-    const nearCam = Math.abs(this.playerZ - LANDMARKS.speedCameraZ) < 22 && Math.abs(this.playerX) < 22;
-    const nearPatrol = this.policeActors.some(
-      (p, i) => this.isPoliceActive(i, p) && Math.hypot(p.x - this.playerX, p.z - this.playerZ) < 56,
-    );
-    const nearDirectorate040 = this.directorateActors.some(
-      (d, i) => this.isDirectorateActive(i, d) && Math.hypot(d.x - this.playerX, d.z - this.playerZ) < 64,
-    );
+    const activePoliceUnits: Array<{ x: number; z: number }> = [];
+    for (let i = 0; i < this.policeActors.length; i++) {
+      const p = this.policeActors[i];
+      if (this.isPoliceActive(i, p)) activePoliceUnits.push({ x: p.x, z: p.z });
+    }
+    const activeDirectorateUnits: Array<{ x: number; z: number }> = [];
+    for (let i = 0; i < this.directorateActors.length; i++) {
+      const d = this.directorateActors[i];
+      if (this.isDirectorateActive(i, d)) activeDirectorateUnits.push({ x: d.x, z: d.z });
+    }
 
-    if (overKmh >= 4 && (nearCam || nearPatrol || nearDirectorate040) && this.speedCameraCooldown <= 0) {
+    const checkEval = evaluateRoadCheckEnforcement({
+      playerX: this.playerX,
+      playerZ: this.playerZ,
+      speedKmh,
+      speedLimitKmh: zone.speedLimitKmh,
+      activeChecks: this.activeRandomRoadChecks.map((c) => c.spot),
+      activePoliceUnits,
+      activeDirectorateUnits,
+    });
+
+    this.nearestRoadCheckTelemetry =
+      checkEval.nearestActiveCheck && checkEval.nearestActiveCheck.distM <= 115
+        ? {
+            kind: checkEval.nearestActiveCheck.kind,
+            distM: checkEval.nearestActiveCheck.distM,
+            labelEn: checkEval.nearestActiveCheck.labelEn,
+            labelNy: checkEval.nearestActiveCheck.labelNy,
+          }
+        : null;
+
+    const overKmh = checkEval.overKmh;
+    const nearDirectorate040 = checkEval.nearTrafficCheck || checkEval.nearDirectoratePatrol;
+
+    // Passing cleanly through an active random roadside check within speed limit clears it
+    if (
+      !checkEval.isOverLimit &&
+      checkEval.matchedCheckId &&
+      this.pursuitLevel === 0 &&
+      !this.plateAlertActive &&
+      speedKmh > 12
+    ) {
+      const activeEntry = this.activeRandomRoadChecks.find((c) => c.spot.id === checkEval.matchedCheckId);
+      if (activeEntry && activeEntry.clearedCooldownSec <= 0) {
+        activeEntry.clearedCooldownSec = 30;
+        this.showPickupToast(
+          'combo',
+          activeEntry.spot.kind === 'police' ? '990 Check Cleared' : '040 Check Clear',
+          activeEntry.spot.kind === 'police' ? 'Apolisi 990 Akumasula' : '040 Yatsimikiza Bwino',
+          'Legal',
+        );
+      }
+    }
+
+    // Drivers are ONLY penalized for speeding when encountering a random police/traffic check or active patrol unit
+    if (checkEval.canTriggerSpeedOffence && this.speedCameraCooldown <= 0) {
       const rate = nearDirectorate040 ? dt * 1.65 : dt;
       this.sustainedSpeedingTimer += rate;
       if (this.sustainedSpeedingTimer >= 1.2) {
@@ -11978,22 +12230,24 @@ export class MalawiEngine {
           this.recordOffence('speeding', speedFine, `${zone.nameEn} (+${overKmh} km/h)`);
           this.activeSpeedingIncidentId = this.offences[this.offences.length - 1]?.id ?? null;
         }
-        // Road Traffic Directorate 040 Land Rovers react aggressively to speeding nearby
+        // Road Traffic Directorate 040 (mobile radar check or SUV patrol) reacts aggressively to speeding nearby
         if (nearDirectorate040 && overKmh >= 10) {
           this.plateRecorded = true;
           this.plateAlertActive = true;
           this.plateAlertRemainingSec = Math.max(this.plateAlertRemainingSec, 28);
           if (overKmh >= 22 && this.pursuitLevel === 0) {
             this.triggerPolicePursuit(
-              '040 MG Land Rover intercepted high-speed offender! Containment tactics active!',
+              checkEval.nearTrafficCheck
+                ? 'Random 040 Road Traffic radar caught high-speed offender! Units converging!'
+                : '040 MG Land Rover intercepted high-speed offender! Containment tactics active!',
               'Galimoto ya 040 MG ikutsatirani chifukwa cha liwiro lalikulu!',
             );
           } else {
             soundEngine.playChime('warning');
             this.emitRadio(
-              '040 MG Interceptor',
-              `040 Land Rover locked speeding (+${overKmh} km/h)! Stop immediately or risk intersection box-in!`,
-              `040 Land Rover yakugwirani liwiro (+${overKmh} km/h)! Imani msanga!`,
+              checkEval.nearTrafficCheck ? 'Random 040 Traffic Check' : '040 MG Interceptor',
+              `040 traffic check locked speeding (+${overKmh} km/h)! Stop immediately or risk box-in!`,
+              `040 yakugwirani liwiro (+${overKmh} km/h)! Imani msanga!`,
               'warning',
             );
           }
@@ -12004,8 +12258,8 @@ export class MalawiEngine {
           this.pullOverOriginZ = this.playerZ;
           soundEngine.playChime('warning');
           this.emitRadio(
-            'Traffic Patrol · Pull Over',
-            `Sustained speeding (+${overKmh} km/h · MK ${speedFine})! Stop or press [P] within 7.5s to avoid pursuit.`,
+            checkEval.nearPoliceCheck ? 'Random 990 Police Check' : 'Traffic Patrol · Pull Over',
+            `Speeding caught at check (+${overKmh} km/h · MK ${speedFine})! Stop or press [P] within 7.5s to avoid pursuit.`,
             `Kuthamanga kwambiri (+${overKmh} km/h · MK ${speedFine})! Imani kapena dinikizani [P]!`,
             'warning',
           );
@@ -12316,6 +12570,7 @@ export class MalawiEngine {
         for (const w of d.rig.wheels) w.rotation.x -= ws * ((w.userData.wheelSpinSign as number) ?? 1);
       }
       for (const hb of this.hoverBikeActors) {
+        if (!this.isHoverBikeActive(hb)) continue;
         hb.prevX = hb.x;
         hb.prevZ = hb.z;
         hb.prevHeading = hb.heading;
@@ -12380,6 +12635,7 @@ export class MalawiEngine {
       }
       if (!nearUnit) {
         for (const hb of this.hoverBikeActors) {
+          if (!this.isHoverBikeActive(hb)) continue;
           if (Math.hypot(hb.x - this.playerX, hb.z - this.playerZ) < 70) {
             nearUnit = true;
             break;
@@ -12464,6 +12720,7 @@ export class MalawiEngine {
     }
     for (let i = 0; i < this.hoverBikeActors.length; i++) {
       const hb = this.hoverBikeActors[i];
+      if (!this.isHoverBikeActive(hb)) continue;
       const distToPlayer = Math.hypot(hb.x - this.playerX, hb.z - this.playerZ);
       if (distToPlayer < nearestUnitDist) nearestUnitDist = distToPlayer;
       if (distToPlayer < sensorRange * 1.05) hasGroundSight = true;
@@ -12880,6 +13137,7 @@ export class MalawiEngine {
     // Futuristic Police 990 & Road Traffic 040 Hover Bikes (high-speed agile pursuit & interception)
     for (let i = 0; i < this.hoverBikeActors.length; i++) {
       const hb = this.hoverBikeActors[i];
+      if (!this.isHoverBikeActive(hb)) continue;
       hb.prevX = hb.x;
       hb.prevZ = hb.z;
       hb.prevHeading = hb.heading;
@@ -13236,9 +13494,12 @@ export class MalawiEngine {
           this.pursuitLevel = 2;
           this.pursuitTimer = 14;
           if (this.policeActors.length > 0) {
-            const pIdx = Math.min(1, this.activePoliceLimit - 1);
-            this.policeActors[pIdx].z = this.playerZ + 115;
-            this.policeActors[pIdx].prevZ = this.policeActors[pIdx].z;
+            const pIdx = this.policeActors.findIndex((p, idx) => this.isPoliceActive(idx, p));
+            const targetIdx = pIdx >= 0 ? pIdx : 0;
+            this.policeActors[targetIdx].active = true;
+            this.policeActors[targetIdx].rig.root.visible = true;
+            this.policeActors[targetIdx].z = this.playerZ + 115;
+            this.policeActors[targetIdx].prevZ = this.policeActors[targetIdx].z;
           }
           soundEngine.playChime('warning');
           this.emitRadio(
@@ -14305,9 +14566,14 @@ export class MalawiEngine {
         halfHeight: 0.9,
       });
     }
-    const hbObbStart = this.solidObbScratch.length;
+    this.hbObbIdx.length = this.hoverBikeActors.length;
     for (let i = 0; i < this.hoverBikeActors.length; i++) {
       const hb = this.hoverBikeActors[i];
+      if (!this.isHoverBikeActive(hb)) {
+        this.hbObbIdx[i] = -1;
+        continue;
+      }
+      this.hbObbIdx[i] = this.solidObbScratch.length;
       this.solidObbScratch.push({
         id: `hb_${i}`,
         kind: hb.faction === 'police' ? 'policeHoverBike' : 'directorateHoverBike',
@@ -15085,8 +15351,10 @@ export class MalawiEngine {
       d.rig.root.position.set(d.x, groundHeightAt(d.x, d.z), d.z);
     }
     for (let i = 0; i < this.hoverBikeActors.length; i++) {
+      const obbIdx = this.hbObbIdx[i];
+      if (obbIdx < 0) continue;
       const hb = this.hoverBikeActors[i];
-      const b = this.solidObbScratch[hbObbStart + i];
+      const b = this.solidObbScratch[obbIdx];
       if (!b) continue;
       hb.x = b.x;
       hb.z = b.z;
@@ -15672,12 +15940,23 @@ export class MalawiEngine {
       blips.push({ x: d.x, z: d.z, kind: 'directorate', label: d.rig.plate });
     }
     for (const hb of this.hoverBikeActors) {
+      if (!this.isHoverBikeActive(hb)) continue;
       blips.push({
         x: hb.x,
         z: hb.z,
         kind: hb.faction === 'police' ? 'hoverPolice' : 'hoverDirectorate',
         label: hb.faction === 'police' ? '990-H' : '040-H',
       });
+    }
+    for (const chk of this.activeRandomRoadChecks) {
+      if (Math.hypot(chk.spot.roadX - this.playerX, chk.spot.roadZ - this.playerZ) <= 220) {
+        blips.push({
+          x: chk.spot.roadX,
+          z: chk.spot.roadZ,
+          kind: chk.spot.kind === 'police' ? 'policeCheck' : 'trafficCheck',
+          label: chk.spot.kind === 'police' ? 'CHK' : 'RDR',
+        });
+      }
     }
     for (const fc of this.policeFootChasers) {
       if (fc.active) blips.push({ x: fc.x, z: fc.z, kind: 'officerFoot', label: 'MPS' });
@@ -16202,6 +16481,9 @@ export class MalawiEngine {
         Math.abs(this.playerX - this.roadblockX) <= 7.8 &&
         Math.abs(this.playerZ - this.roadblockZ) <= 23.0,
       roadblockClearedBanner: this.roadblockClearedBannerTimer > 0,
+      activeRoadCheckKind: this.nearestRoadCheckTelemetry?.kind ?? null,
+      activeRoadCheckDistM: this.nearestRoadCheckTelemetry?.distM ?? null,
+      activeRoadCheckLabel: this.nearestRoadCheckTelemetry?.labelEn ?? null,
       plateAlertActive: this.plateAlertActive,
       plateAlertRemainingSec: Math.ceil(this.plateAlertRemainingSec),
       directorateScanning: this.directorateScanningPlate,
@@ -16277,10 +16559,16 @@ export class MalawiEngine {
       setPieceBanner: this.setPieceBanner,
       kachingweTrust: this.kachingweTrust,
       joeTrust: this.joeTrust,
-      kachingweDistM:
-        this.directorateActors.length > 0
-          ? Math.round(Math.hypot(this.playerX - this.directorateActors[0].x, this.playerZ - this.directorateActors[0].z))
-          : null,
+      kachingweDistM: (() => {
+        let best: number | null = null;
+        for (let i = 0; i < this.directorateActors.length; i++) {
+          const d = this.directorateActors[i];
+          if (!this.isDirectorateActive(i, d)) continue;
+          const dist = Math.round(Math.hypot(this.playerX - d.x, this.playerZ - d.z));
+          if (best === null || dist < best) best = dist;
+        }
+        return best;
+      })(),
       spikeStripAheadDistM: (() => {
         let nearest: number | null = null;
         for (const sp of this.spikeStrips) {

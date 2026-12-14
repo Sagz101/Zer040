@@ -3543,6 +3543,71 @@ export function createRoadblockProp(): THREE.Group {
   return g;
 }
 
+export function createRandomCheckProp(kind: 'police' | 'traffic'): THREE.Group {
+  const g = new THREE.Group();
+  const beacons: THREE.Mesh[] = [];
+
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.45 });
+  const unitMat = new THREE.MeshStandardMaterial({
+    color: kind === 'police' ? 0x1e3a8a : 0xfacc15,
+    roughness: 0.38,
+    metalness: 0.35,
+  });
+  const lensMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    emissive: kind === 'police' ? 0x38bdf8 : 0xf59e0b,
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+  });
+  const orangeMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0x551b00,
+    emissiveIntensity: 0.3,
+    roughness: 0.45,
+  });
+  const beaconColor = kind === 'police' ? 0x38bdf8 : 0xf59e0b;
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: beaconColor,
+    emissive: beaconColor,
+    emissiveIntensity: 2.2,
+    roughness: 0.2,
+  });
+
+  // Roadside radar / ANPR check pole on shoulder (strictly compact along shoulder edge)
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.75, 8), postMat);
+  pole.position.set(0, 1.38, 0);
+  pole.castShadow = true;
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.48, 0.56), unitMat);
+  head.position.set(0, 2.38, 0);
+  head.castShadow = true;
+
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 12), lensMat);
+  lens.rotation.x = Math.PI / 2;
+  lens.position.set(0, 2.38, 0.28);
+
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 10), beaconMat);
+  beacon.position.set(0, 2.78, 0);
+  beacons.push(beacon);
+
+  // Small shoulder warning sign & 2 shoulder cones aligned along Z (never protruding into traffic lane)
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 1.05), unitMat);
+  signBoard.position.set(0, 1.45, 2.2);
+  const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 8), postMat);
+  signPole.position.set(0, 0.9, 2.2);
+
+  for (const cz of [-1.4, 1.2]) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 10), orangeMat);
+    cone.position.set(0, 0.36, cz);
+    g.add(cone);
+  }
+
+  g.add(pole, head, lens, beacon, signBoard, signPole);
+  g.userData.beacons = beacons;
+  return g;
+}
+
+
 export function createSpeedSign(tex: THREE.CanvasTexture): THREE.Group {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(
