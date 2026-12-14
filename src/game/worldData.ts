@@ -13,6 +13,7 @@ import {
 } from './cityNetwork';
 
 import { isOnProceduralRoad } from './proceduralCity';
+import { getRegionalRoadAt } from './regionalRoadNetwork';
 
 export const WORLD_BOUNDS = {
   minX: -660,
@@ -99,6 +100,8 @@ function distToSegmentSqXZ(
  * Determine road surface type at (x, z) for grip/grade gameplay.
  */
 export function getRoadSurfaceAt(x: number, z: number): 'tarmac' | 'gravel' {
+  const regionalRoad = getRegionalRoadAt(x, z);
+  if (regionalRoad && regionalRoad.roadClass !== 'gravel') return 'tarmac';
   // River bridges & Capital avenues / roundabout
   if (isOnRiverBridge(x, z)) return 'tarmac';
   if (z >= 210 && z <= 435 && (Math.abs(x) < 15 || Math.abs(z - 260) < 12 || Math.hypot(x, z - 260) < 28)) {
@@ -187,9 +190,26 @@ export function getRoadSurfaceAt(x: number, z: number): 'tarmac' | 'gravel' {
  * Terrain elevation at (x, z).
  * Blantyre Hills west connector rises smoothly up to +13m so trucks feel real hill grades!
  */
+function ruralTerrainHeight(x: number, z: number): number {
+  const rolling = Math.sin(x * 0.012 + z * 0.006) * 1.25 + Math.cos(z * 0.014 - x * 0.004) * 0.9;
+  if (x < -250 && z < -320) {
+    const ridge = Math.max(0, Math.sin((x + 520) * 0.009) * Math.cos((z + 500) * 0.006));
+    return 3.2 + rolling + ridge * 11.5;
+  }
+  if (z > 480 && x > -180 && x < 180) {
+    const ridge = Math.max(0, Math.sin((x + 90) * 0.014) * Math.cos((z - 520) * 0.008));
+    return 2.4 + rolling + ridge * 9.5;
+  }
+  if (x > 300 && z > 280) return 0.7 + rolling * 0.45;
+  if (x < -160 || x > 180 || z < -360 || z > 455) return 0.8 + rolling * 0.65;
+  return 0;
+}
+
 export function groundHeightAt(x: number, z: number): number {
   // Keep bridge decks flat and slightly elevated over water
   if (isOnRiverBridge(x, z)) return 0.15;
+  // Regional roads follow the surrounding terrain profile rather than floating above it.
+  if (getRegionalRoadAt(x, z, 0.8)) return ruralTerrainHeight(x, z);
 
   // Capital, Old Town, Southgate & expanded urban flat grids + Chisamba Airstrip flat
   if (z >= 258 && Math.abs(x) < 590) return 0;
@@ -258,7 +278,7 @@ export function groundHeightAt(x: number, z: number): number {
     return (Math.sin(z * 0.018) * 5 + 14) * smoothstep(-585, -660, x);
   }
 
-  return 0;
+  return ruralTerrainHeight(x, z);
 }
 
 export function getZoneInfo(
