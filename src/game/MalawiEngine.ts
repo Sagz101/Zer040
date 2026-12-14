@@ -133,6 +133,8 @@ import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from 
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
 import { findRegionalAmbientRoute } from './regionalAmbientLife';
+import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
+import { createRoadCrossing, shouldDispatchWitnessReport, stepRoadCrossing, sweptRoadCrossingHit, type RoadCrossingState } from './roadsideCrossings';
 import {
   buildBusinessSidewalkZones,
   BusinessPedestrianAgent,
@@ -624,6 +626,8 @@ interface RoadObstacleActor {
   cooldown: number;
   triggered: boolean;
   phase: number;
+  randomCrossing?: boolean;
+  crossingState?: RoadCrossingState;
 }
 
 interface SpareCarActor {
@@ -1094,6 +1098,8 @@ export class MalawiEngine {
 
   // Road Obstacles & Speed/Angle Handling Feedback
   private roadObstacles: RoadObstacleActor[] = [];
+  private unexpectedCrossingActors: RoadObstacleActor[] = [];
+  private unexpectedCrossingTimer = 22;
   private wobbleTimer = 0;
   private reducedGripTimer = 0;
   private steeringDamaged = false;
@@ -3434,6 +3440,29 @@ export class MalawiEngine {
         triggered: false,
         phase: idx * 1.17,
       });
+    }
+
+    // Small pooled set of unsignalled pedestrians and livestock for occasional roadside crossings.
+    for (const kind of ['person', 'livestock'] as const) {
+      const isPerson = kind === 'person';
+      const def: RoadObstacleDef = {
+        id: `random-crossing-${kind}`,
+        kind: isPerson ? 'marketCrowd' : 'livestock',
+        x: 0, z: 0, radius: isPerson ? 0.82 : 1.35,
+      };
+      const mesh = isPerson
+        ? createPedestrian(0xc26a3e, 73)
+        : createRoadObstacleMesh('livestock', this.textures);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      const actor: RoadObstacleActor = {
+        def, mesh, x: 0, y: 0, z: 0, baseX: 0, baseZ: 0, heading: 0,
+        scattered: false, vx: 0, vy: 0, vz: 0, rotSpeed: 0, cooldown: 0,
+        triggered: false, phase: kind === 'person' ? 0.4 : 1.7,
+        randomCrossing: true,
+      };
+      this.roadObstacles.push(actor);
+      this.unexpectedCrossingActors.push(actor);
     }
 
     // 18 Collectibles (6 postcards, 6 cassettes, 6 badges)
@@ -11270,11 +11299,32 @@ export class MalawiEngine {
       }
     }
 
+    this.unexpectedCrossingTimer = Math.max(0, this.unexpectedCrossingTimer - dt);
+    if (this.unexpectedCrossingTimer <= 0) {
+      this.tryStartUnexpectedRoadCrossing();
+      this.unexpectedCrossingTimer = 19 + Math.random() * 24;
+    }
+
     for (const o of this.roadObstacles) {
       if (o.cooldown > 0) o.cooldown = Math.max(0, o.cooldown - dt);
-
-      // Animate dynamic campaign obstacles
-      if (!o.scattered) {
+      if (o.randomCrossing) {
+        const crossing = o.crossingState;
+        if (!crossing?.active) {
+          o.mesh.visible = false;
+          continue;
+        }
+        stepRoadCrossing(crossing, dt);
+        o.x = crossing.x;
+        o.z = crossing.z;
+        o.y = groundHeightAt(o.x, o.z);
+        o.mesh.position.set(o.x, o.y, o.z);
+        o.mesh.rotation.y = Math.atan2(crossing.endX - crossing.startX, crossing.endZ - crossing.startZ);
+        if (!crossing.active) {
+          o.mesh.visible = false;
+          o.cooldown = 18;
+          continue;
+        }
+      } else if (!o.scattered) {
         if (o.def.kind === 'livestock') {
           o.x = o.baseX + Math.sin(this.elapsed * 0.85 + o.phase) * 3.8;
           o.y = groundHeightAt(o.x, o.z);
@@ -11351,7 +11401,38 @@ export class MalawiEngine {
       const toZ = (o.z - hitZ) / Math.max(0.1, dist);
       const headOnFactor = Math.max(0, fwdX * toX + fwdZ * toZ);
 
-      if (o.def.kind === 'cone' || o.def.kind === 'crate') {
+      if (o.randomCrossing) {
+        o.cooldown = 24;
+        if (o.crossingState) o.crossingState.active = false;
+        o.mesh.visible = false;
+        this.miniObjectiveFaults++;
+        this.playerSpeed *= speedKmh > 55 ? 0.12 : 0.34;
+        this.boosting = false;
+        this.breakCombo();
+        this.applyDamage(o.def.kind === 'marketCrowd' ? 18 : 12);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+        soundEngine.playImpact('hard');
+        this.vibrate([65, 35, 65]);
+        const witnesses = this.pedestrians.filter((ped) =>
+          ped.active && Math.hypot(ped.x - o.x, ped.z - o.z) < 48,
+        ).length;
+        const settlementNearby = REGIONAL_SETTLEMENTS.some((settlement) =>
+          Math.hypot(settlement.x - o.x, settlement.z - o.z) < 165,
+        );
+        if (this.playerRole === 'driver' && shouldDispatchWitnessReport(witnesses, settlementNearby)) {
+          this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, o.def.kind === 'marketCrowd' ? 'Pedestrian collision' : 'Livestock collision');
+          this.triggerPolicePursuit(
+            o.def.kind === 'marketCrowd'
+              ? 'Witnesses reported a vehicle striking a pedestrian! Malawi Police 990 units are searching for the vehicle.'
+              : 'Roadside witnesses reported a vehicle striking livestock! Malawi Police 990 are searching for the vehicle.',
+            o.def.kind === 'marketCrowd'
+              ? 'Anthu aona galimoto ikugunda munthu! Apolisi 990 akufufuza galimotoyo.'
+              : 'Anthu aona galimoto ikugunda ziweto! Apolisi 990 akufufuza galimotoyo.',
+          );
+        } else {
+          this.setAlertReason(o.def.kind === 'marketCrowd' ? 'Pedestrian collision — stop and check the scene!' : 'Livestock collision — slow down and check the roadside!', 4.5);
+        }
+      } else if (o.def.kind === 'cone' || o.def.kind === 'crate') {
         o.scattered = true;
         o.cooldown = 3.0;
         if (this.careerLevel === 2) this.miniObjectiveFaults++;
