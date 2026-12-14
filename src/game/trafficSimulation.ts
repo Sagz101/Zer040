@@ -395,6 +395,12 @@ export interface LanePlanResult {
   /** True when the selected lane still contains a static obstruction ahead. */
   blockedByObstacle: boolean;
   blockingDistance: number;
+  /** True when every usable lane is blocked by a static obstruction or stopped vehicle. */
+  carriagewayBlocked: boolean;
+  /** Number of distinct lane paths blocked within the detection horizon. */
+  blockedLaneCount: number;
+  /** Number of distinct lane paths evaluated. */
+  evaluatedLaneCount: number;
 }
 
 /**
@@ -498,6 +504,17 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     };
   };
 
+  // Evaluate every distinct lane path, not just the current and intended lanes.
+  // This lets the controller distinguish a single blocked lane (safe to pass)
+  // from a carriageway-wide obstruction (stop and request route recovery).
+  const laneOffsets = [...new Set([laneOffset, targetLaneOffset, ...candidateLanes].map((v) => Math.round(v * 100) / 100))];
+  const laneEvaluations = laneOffsets.map((offset) => evaluateLane(offset));
+  const isLaneImpassable = (ev: ReturnType<typeof evaluateLane>): boolean =>
+    (ev.blockedByObstacle && ev.minGapAhead < 26) ||
+    (ev.minGapAhead < 8 && ev.leadSpeed < 0.8);
+  const blockedLaneCount = laneEvaluations.filter(isLaneImpassable).length;
+  const carriagewayBlocked = laneEvaluations.length > 0 && blockedLaneCount === laneEvaluations.length;
+
   // Evaluate current lane and target lane
   const currentEval = evaluateLane(laneOffset);
   const currentTargetEval =
@@ -550,7 +567,7 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
   }
 
   // Compute safe target speed along chosen lane
-  let targetSpeed = overtaking ? Math.min(28, desiredCruiseSpeed * 1.18) : desiredCruiseSpeed;
+  let targetSpeed = carriagewayBlocked ? 0 : overtaking ? Math.min(28, desiredCruiseSpeed * 1.18) : desiredCruiseSpeed;
   const stopBuffer = selfSpec.halfL + 1.8;
 
   if (activeEval.minGapAhead < 6.0) {
@@ -689,6 +706,9 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     laneChanged,
     blockedByObstacle: activeEval.blockedByObstacle,
     blockingDistance: activeEval.blockedByObstacle ? activeEval.minGapAhead : Infinity,
+    carriagewayBlocked,
+    blockedLaneCount,
+    evaluatedLaneCount: laneEvaluations.length,
   };
 }
 
