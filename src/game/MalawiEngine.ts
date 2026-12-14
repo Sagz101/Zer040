@@ -131,6 +131,9 @@ import { CAMPAIGN_CHAPTERS, STORY_REACTION_LINES } from './storyData';
 import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from './progressionData';
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
+import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
+import { REGIONAL_SETTLEMENTS } from './regionalWorld';
+import { findRegionalAmbientRoute } from './regionalAmbientLife';
 import {
   buildBusinessSidewalkZones,
   BusinessPedestrianAgent,
@@ -473,6 +476,7 @@ interface TrafficActor {
   cityWaypointState?: TrafficWaypointState;
   recoveryState?: TrafficRecoveryState;
   wheels?: THREE.Mesh[];
+  regionalPath?: { fromX: number; fromZ: number; toX: number; toZ: number; progress: number; laneSide: -1 | 1; length: number; speedLimit: number };
 }
 
 interface CargoRobotActor {
@@ -3258,6 +3262,49 @@ export class MalawiEngine {
         stopPauseTimer: 0,
       });
     });
+
+    // Regional minibuses and freight vehicles share the same fixed-step traffic,
+    // collision, obstacle-sweep and player-impact systems as city traffic.
+    let regionalActorIndex = 0;
+    for (const settlement of REGIONAL_SETTLEMENTS) {
+      const route = findRegionalAmbientRoute(settlement);
+      if (!route) continue;
+      const dx = route.to.x - route.from.x;
+      const dz = route.to.z - route.from.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 25) continue;
+      for (const laneSide of [-1, 1] as const) {
+        const kind: TrafficActor['kind'] = laneSide < 0 ? 'minibus' : 'truck';
+        const mesh = kind === 'minibus' ? createMinibus(this.textures) : createTruck(this.textures);
+        const progress = laneSide < 0 ? 0.18 : 0.68;
+        const nx = -dz / length;
+        const nz = dx / length;
+        const laneOffset = laneSide * Math.min(2.0, route.width * 0.17);
+        const x = route.from.x + dx * progress + nx * laneOffset;
+        const z = route.from.z + dz * progress + nz * laneOffset;
+        const heading = headingFromVelocityXZ(dx * laneSide, dz * laneSide);
+        mesh.position.set(x, groundHeightAt(x, z), z);
+        mesh.rotation.y = heading;
+        this.scene.add(mesh);
+        this.trafficActors.push({
+          mesh, kind, active: true, laneSlot: laneSide < 0 ? 0 : 1,
+          x, z, prevX: x, prevZ: z, heading, prevHeading: heading,
+          laneOffset, targetLaneOffset: laneOffset, dir: laneSide,
+          baseSpeed: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          speed: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          curSpeed: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          stunTimer: 0, hitCooldown: 0, stopPauseTimer: 0,
+          lockedCorridor: true,
+          regionalPath: {
+            fromX: route.from.x, fromZ: route.from.z,
+            toX: route.to.x, toZ: route.to.z,
+            progress, laneSide, length,
+            speedLimit: route.roadClass === 'gravel' ? 5.0 : 8.2,
+          },
+        });
+        regionalActorIndex++;
+      }
+    }
 
     // Ground Delivery/Cargo Robots in Old Town Court, Capital Plaza & West Rail Yard
     for (const lane of CARGO_ROBOT_LANES) {
