@@ -1,0 +1,175 @@
+import * as THREE from 'three';
+import type { StaticCollider } from './collisionPhysics';
+import { getRoadSurfaceAt, groundHeightAt } from './worldData';
+
+export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza';
+export interface RegionalSettlementSpec {
+  id: RegionalSettlementId;
+  name: string;
+  corridor: 'west' | 'north' | 'east' | 'south';
+  x: number;
+  z: number;
+  character: 'border' | 'agricultural' | 'lakeshore' | 'highlands';
+  description: string;
+}
+
+export const REGIONAL_SETTLEMENTS: readonly RegionalSettlementSpec[] = [
+  { id: 'mchinji', name: 'Mchinji Gateway', corridor: 'west', x: -465, z: -480, character: 'border', description: 'Western border-trade and freight corridor' },
+  { id: 'dowa', name: 'Dowa Trading Centre', corridor: 'north', x: -226, z: -650, character: 'agricultural', description: 'Northern farming and trading corridor' },
+  { id: 'salima', name: 'Salima Lakeshore Road', corridor: 'east', x: 365, z: 310, character: 'lakeshore', description: 'Eastern lakeshore service and market corridor' },
+  { id: 'dedza', name: 'Dedza Highlands Gateway', corridor: 'south', x: 0, z: 615, character: 'highlands', description: 'Southern highlands and agricultural corridor' },
+] as const;
+
+export interface RegionalStreamSector {
+  spec: RegionalSettlementSpec;
+  group: THREE.Group;
+  active: boolean;
+}
+
+/** Build compact, recognisable rural trading hubs along the four regional exits from Lilongwe. */
+export function buildMalawiRegionalSettlements(
+  parent: THREE.Group,
+  staticColliders: StaticCollider[],
+): RegionalStreamSector[] {
+  const wallMats = [
+    new THREE.MeshStandardMaterial({ color: 0xd8c4a1, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({ color: 0xc5b18d, roughness: 0.96 }),
+    new THREE.MeshStandardMaterial({ color: 0xe0d5bd, roughness: 0.92 }),
+  ];
+  const roofMats = [
+    new THREE.MeshStandardMaterial({ color: 0x8f3f2e, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x59636a, roughness: 0.82, metalness: 0.18 }),
+    new THREE.MeshStandardMaterial({ color: 0x9a7650, roughness: 0.94 }),
+  ];
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x604b37, roughness: 0.9 });
+  const marketMat = new THREE.MeshStandardMaterial({ color: 0xc76b32, roughness: 0.88 });
+  const signMats = [
+    new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.7 }),
+  ];
+  const sectors: RegionalStreamSector[] = [];
+
+  const overlaps = (x: number, z: number, halfW: number, halfD: number): boolean => {
+    for (const c of staticColliders) {
+      if (x + halfW + 2 > c.minX && x - halfW - 2 < c.maxX &&
+          z + halfD + 2 > c.minZ && z - halfD - 2 < c.maxZ) return true;
+    }
+    return false;
+  };
+
+  const addBuilding = (
+    group: THREE.Group, spec: RegionalSettlementSpec, x: number, z: number,
+    width: number, depth: number, height: number, index: number, warehouse = false,
+  ): boolean => {
+    const halfW = width * 0.5;
+    const halfD = depth * 0.5;
+    const footprintSamples: Array<[number, number]> = [[x, z], [x - halfW, z - halfD], [x + halfW, z - halfD], [x - halfW, z + halfD], [x + halfW, z + halfD]];
+    if (overlaps(x, z, halfW, halfD) || footprintSamples.some(([sx, sz]) => getRoadSurfaceAt(sx, sz) === 'tarmac')) return false;
+    const y = groundHeightAt(x, z);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMats[index % wallMats.length]);
+    wall.position.set(x, y + height * 0.5, z);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    const roof = new THREE.Mesh(
+      warehouse ? new THREE.BoxGeometry(width + 0.8, 0.55, depth + 0.8) : new THREE.ConeGeometry(Math.max(width, depth) * 0.72, 2.2, 4),
+      roofMats[(index + (spec.character === 'highlands' ? 1 : 0)) % roofMats.length],
+    );
+    roof.position.set(x, y + height + (warehouse ? 0.25 : 0.9), z);
+    if (!warehouse) roof.rotation.y = Math.PI * 0.25;
+    roof.castShadow = true;
+    group.add(wall, roof);
+
+    // Recessed-looking entrance and two shaded shopfront windows.
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.0, 0.12), trimMat);
+    door.position.set(x - width * 0.22, y + 1.0, z + halfD + 0.07);
+    group.add(door);
+    for (const side of [-1, 1]) {
+      const window = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.9, 0.12), trimMat);
+      window.position.set(x + side * width * 0.22, y + height * 0.58, z + halfD + 0.07);
+      group.add(window);
+    }
+    staticColliders.push({
+      minX: x - halfW, maxX: x + halfW, minZ: z - halfD, maxZ: z + halfD,
+      maxY: y + height + 2.2, label: 'regional-settlement-building',
+    });
+    return true;
+  };
+
+  REGIONAL_SETTLEMENTS.forEach((spec, regionIndex) => {
+    const group = new THREE.Group();
+    group.name = 'regional-settlement-' + spec.id;
+    group.visible = false;
+    // Roadside gateway sign: a legible landmark that marks the transition out of the capital.
+    const signX = spec.x + (spec.corridor === 'west' ? 20 : spec.corridor === 'east' ? -20 : 20);
+    const signZ = spec.z + (spec.corridor === 'south' ? -20 : 20);
+    const signY = groundHeightAt(signX, signZ);
+    const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.2, 0.42), trimMat);
+    signPost.position.set(signX - 4.2, signY + 2.1, signZ);
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.0, 0.42), signMats[regionIndex]);
+    signBoard.position.set(signX, signY + 4.0, signZ);
+    group.add(signPost, signBoard);
+
+    // A modest trading centre: homes/shops, a market shelter, and a region-specific service building.
+    const candidates: Array<[number, number, number, number, number, boolean]> = [];
+    for (const radius of [28, 39, 51, 63]) {
+      for (let i = 0; i < 12; i++) {
+        const angle = (i / 12) * Math.PI * 2 + regionIndex * 0.19;
+        const x = spec.x + Math.cos(angle) * radius;
+        const z = spec.z + Math.sin(angle) * radius;
+        const warehouse = i % 5 === 0;
+        candidates.push([x, z, warehouse ? 14 : 9 + (i % 3), warehouse ? 10 : 8, warehouse ? 5.2 : 3.2 + (i % 2) * 0.25, warehouse]);
+      }
+    }
+    let placed = 0;
+    for (const [x, z, w, d, h, warehouse] of candidates) {
+      if (placed >= 7) break;
+      if (addBuilding(group, spec, x, z, w, d, h, placed + regionIndex, warehouse)) placed++;
+    }
+
+    // Open-sided market shelter, with visible awning and posts.
+    const marketX = spec.x + (spec.corridor === 'west' ? -34 : 34);
+    const marketZ = spec.z + (spec.corridor === 'north' ? 34 : -34);
+    const marketCorners: Array<[number, number]> = [[marketX, marketZ], [marketX - 7, marketZ - 5], [marketX + 7, marketZ - 5], [marketX - 7, marketZ + 5], [marketX + 7, marketZ + 5]];
+    if (!overlaps(marketX, marketZ, 7, 5) && marketCorners.every(([sx, sz]) => getRoadSurfaceAt(sx, sz) !== 'tarmac')) {
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(14, 0.42, 10), marketMat);
+      roof.position.set(marketX, groundHeightAt(marketX, marketZ) + 4.0, marketZ);
+      roof.castShadow = true;
+      group.add(roof);
+      for (const dx of [-6.2, 6.2]) for (const dz of [-4.2, 4.2]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4, 7), trimMat);
+        post.position.set(marketX + dx, groundHeightAt(marketX, marketZ) + 2, marketZ + dz);
+        group.add(post);
+      }
+      staticColliders.push({
+        minX: marketX - 6.8, maxX: marketX + 6.8, minZ: marketZ - 4.8, maxZ: marketZ + 4.8,
+        maxY: 4.5, label: 'regional-market-shelter',
+      });
+    }
+
+    // Water tower and elevated grain-storage marker vary the skyline of the four hubs.
+    const utilityX = spec.x + (spec.corridor === 'east' ? 18 : -18);
+    const utilityZ = spec.z + (spec.corridor === 'north' ? -24 : 24);
+    if (getRoadSurfaceAt(utilityX, utilityZ) !== 'tarmac' && !overlaps(utilityX, utilityZ, 2.5, 2.5)) {
+      const utilityY = groundHeightAt(utilityX, utilityZ);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.25, 5.8, 10), signMats[regionIndex]);
+      tower.position.set(utilityX, utilityY + 8.2, utilityZ);
+      const legs = new THREE.Group();
+      for (const [dx, dz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5.2, 6), trimMat);
+        leg.position.set(utilityX + dx, utilityY + 2.6, utilityZ + dz);
+        legs.add(leg);
+      }
+      group.add(tower, legs);
+      staticColliders.push({
+        minX: utilityX - 2.5, maxX: utilityX + 2.5, minZ: utilityZ - 2.5, maxZ: utilityZ + 2.5,
+        maxY: utilityY + 11.1, label: 'regional-water-tower',
+      });
+    }
+    parent.add(group);
+    sectors.push({ spec, group, active: false });
+  });
+
+  return sectors;
+}
