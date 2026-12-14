@@ -59,7 +59,6 @@ function addWalkingTrader(
   phase: number,
   shirtColour: number,
   actors: RuralAmbientActorState[],
-  parent: THREE.Group,
 ): void {
   const actor = new THREE.Group();
   const shirt = new THREE.MeshStandardMaterial({ color: shirtColour, roughness: 0.9 });
