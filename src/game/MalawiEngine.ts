@@ -14929,7 +14929,9 @@ export class MalawiEngine {
         obstructionAhead: plan.blockedByObstacle || plan.carriagewayBlocked || staticHit.hit || roadblockStop,
         // A single blocked lane should not close an entire mapped road edge.
         // Only carriageway-wide or confirmed static roadblocks justify closure.
-        roadClosureRecommended: plan.carriagewayBlocked || staticHit.hit || roadblockStop,
+        // A full carriageway occupied by stationary traffic may be a signal queue,
+        // not a physical closure. Only static geometry/roadblocks should close the graph edge.
+        roadClosureRecommended: plan.blockedByObstacle || staticHit.hit || roadblockStop,
         madeProgress: Math.hypot(t.x - t.prevX, t.z - t.prevZ) > Math.max(0.05, dt * 0.75),
         rearClear: isTrafficReversePathClear(
           this.trafficObbIdx[idx],
