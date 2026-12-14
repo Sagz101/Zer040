@@ -71,5 +71,6 @@ for (const route of MOUNTAIN_POLYLINES) {
   }
 }
 
-export const MOUNTAIN_TRAFFIC_NODES: MountainTrafficNode[] = [...nodesByPosition.values()];
+const EXISTING_CITY_NODE_IDS = new Set(['northRingEast','northRingWest','westFarCross','westFarSouth','southBypassEast','southBypassCentre','eastOuterCross']);
+export const MOUNTAIN_TRAFFIC_NODES: MountainTrafficNode[] = [...nodesByPosition.values()].filter((node) => !EXISTING_CITY_NODE_IDS.has(node.id));
 export const MOUNTAIN_TRAFFIC_EDGES: MountainTrafficEdge[] = edges;
