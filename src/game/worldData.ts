@@ -13,6 +13,7 @@ import {
 } from './cityNetwork';
 
 import { isOnProceduralRoad } from './proceduralCity';
+import { getRegionalRoadAt } from './regionalRoadNetwork';
 import {
   EXTENDED_WORLD_BOUNDS,
   getMountainRoadSurfaceAt,
@@ -108,6 +109,8 @@ function distToSegmentSqXZ(
  * Determine road surface type at (x, z) for grip/grade gameplay.
  */
 export function getRoadSurfaceAt(x: number, z: number): 'tarmac' | 'gravel' {
+  const regionalRoad = getRegionalRoadAt(x, z);
+  if (regionalRoad) return regionalRoad.roadClass === 'gravel' ? 'gravel' : 'tarmac';
   // River bridges & Capital avenues / roundabout
   if (isOnRiverBridge(x, z)) return 'tarmac';
   if (z >= 210 && z <= 435 && (Math.abs(x) < 15 || Math.abs(z - 260) < 12 || Math.hypot(x, z - 260) < 28)) {
@@ -221,6 +224,8 @@ export function isInLakeMalawiWater(x: number, z: number): boolean {
 export function groundHeightAt(x: number, z: number): number {
   // Keep bridge decks flat and slightly elevated over water
   if (isOnRiverBridge(x, z)) return 0.15;
+  // Regional corridors share the sculpted regional terrain profile and are graded to it.
+  if (getRegionalRoadAt(x, z, 0.8)) return getMountainTerrainHeight(x, z);
 
   // Capital, Old Town, Southgate & expanded urban flat grids + Chisamba Airstrip flat
   if (z >= 258 && z <= 755 && x >= -595 && x <= 665) return 0;

@@ -272,7 +272,8 @@ export function stepTrafficWaypointNavigation(
   const maxTurn = 1.65 * clamp(dt, 0, 0.1);
   const nextHeading = heading + clamp(headingError, -maxTurn, maxTurn);
   const turnLoad = clamp(Math.abs(headingError) / 1.45, 0, 1);
-  const speedLimit = Math.max(3.8, cruiseSpeed * (1 - turnLoad * 0.52));
+  const roadSpeedLimit = route.speedLimitsMps?.[nodeIndex] ?? cruiseSpeed;
+  const speedLimit = Math.max(3.8, Math.min(cruiseSpeed, roadSpeedLimit) * (1 - turnLoad * 0.52));
   const speed = Math.min(Math.max(0, currentSpeed), speedLimit);
   const safeDt = clamp(dt, 0, 0.1);
   return {
