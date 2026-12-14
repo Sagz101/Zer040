@@ -157,6 +157,7 @@ import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadG
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
 import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
+import { stepTrafficRecovery, TrafficRecoveryState } from './trafficRecovery';
 import { getNextJunctionMovement, getJunctionSignalDirective } from './trafficJunctionControl';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { applySceneVisualQuality } from './visualQuality';
@@ -458,6 +459,7 @@ interface TrafficActor {
   cityRoute?: CityTrafficRoute;
   cityRouteRevision?: number;
   cityWaypointState?: TrafficWaypointState;
+  recoveryState?: TrafficRecoveryState;
   wheels?: THREE.Mesh[];
 }
 
@@ -4078,7 +4080,13 @@ export class MalawiEngine {
   private refreshTrafficActorRoute(t: TrafficActor): void {
     const district = getDistrictAt(t.x, t.z).id;
     const period = this.lastTrafficDensitySnapshot?.period ?? 'midday';
-    t.cityRoute = this.cityTrafficControl.planFromPosition(
+    const previousDestination = t.cityRoute?.destination;
+    const preservedRoute = previousDestination
+      ? this.cityTrafficControl.planRouteFromPosition(t.x, t.z, previousDestination, t.kind === 'emergency')
+      : null;
+    // Keep the actor's destination whenever the graph still provides a route.
+    // If a closure disconnects it, choose a reachable alternative destination.
+    t.cityRoute = preservedRoute ?? this.cityTrafficControl.planFromPosition(
       t.x, t.z, district, period, t.mesh.id || 1, t.kind === 'emergency',
     ) ?? undefined;
     t.cityRouteRevision = t.cityRoute?.revision ?? this.cityTrafficControl.getCurrentTimeSeconds();
@@ -4121,6 +4129,7 @@ export class MalawiEngine {
     t.stunTimer = 0;
     t.hitCooldown = 0;
     t.lastStopId = undefined;
+    t.recoveryState = { blockedSeconds: 0, retryCooldownSeconds: 0, attempts: 0 };
     this.refreshTrafficActorRoute(t);
     t.active = true;
     t.mesh.visible = true;
@@ -14516,6 +14525,7 @@ export class MalawiEngine {
       const roadblockStop =
         this.roadblockActive &&
         !this.roadblockBreached &&
+        !t.cityWaypointState?.active &&
         Math.abs(t.z - this.roadblockZ) < 22 &&
         Math.abs(t.x - this.roadblockX) < 15;
 
@@ -14899,6 +14909,23 @@ export class MalawiEngine {
             t.stunTimer = 1.4;
           }
         }
+      }
+
+      // Persistent static obstructions are treated differently from ordinary queues:
+      // after sustained immobility, close the nearest graph edge and re-route while
+      // retaining the actor's destination whenever an alternate path exists.
+      const recoveryStep = stepTrafficRecovery(t.recoveryState, {
+        dt,
+        obstructionAhead: plan.blockedByObstacle || staticHit.hit || roadblockStop,
+        madeProgress: Math.hypot(t.x - t.prevX, t.z - t.prevZ) > Math.max(0.05, dt * 0.75),
+      });
+      t.recoveryState = recoveryStep.state;
+      if (recoveryStep.shouldReplan) {
+        this.cityTrafficControl.setRoadClosureNear(t.x, t.z, 38, 55);
+        this.refreshTrafficActorRoute(t);
+        // Give the new route/lane assignment a short settling interval; do not
+        // force an unsafe reverse manoeuvre into adjacent or oncoming traffic.
+        t.laneChangeCooldown = Math.max(t.laneChangeCooldown ?? 0, 1.6);
       }
 
       // Update scratch OBB with stepped position & velocity for exact solid pairwise solver
