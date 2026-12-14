@@ -40,7 +40,7 @@ import { addLilongweRoadEngineering, addLilongweRoadLighting } from './districtR
 import { addLilongweGradeSeparatedInterchanges } from './gradeSeparatedInterchanges';
 import { addLilongweDistrictLandscape } from './districtLandscape';
 import { addLilongweStreetLife } from './streetLife';
-import { buildMalawiRegionalSettlements, RegionalStreamSector } from './regionalWorld';
+import { buildMalawiRegionalSettlements, getRegionalStreamingThresholds, RegionalStreamSector } from './regionalWorld';
 import { addMountainRoadsAndScenery } from './mountainScenery';
 import {
   OUTER_SHOPFRONT_SPECS,
@@ -1731,10 +1731,11 @@ export function buildLilongwe2063City(
     lastStreamX = playerX;
     lastStreamZ = playerZ;
 
+    const regionalThresholds = getRegionalStreamingThresholds(options?.altitudeM ?? 0);
     for (const region of regionalSectors) {
       const distance = Math.hypot(playerX - region.spec.x, playerZ - region.spec.z);
-      if (!region.active && distance < 245) region.active = true;
-      else if (region.active && distance > 305) region.active = false;
+      if (!region.active && distance < regionalThresholds.enter) region.active = true;
+      else if (region.active && distance > regionalThresholds.exit) region.active = false;
       region.group.visible = region.active;
     }
 
