@@ -132,7 +132,7 @@ import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from '
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
-import type { RuralAmbientActorState } from './regionalPedestrianLife';
+import { sweptRuralActorHit, type RuralAmbientActorState } from './regionalPedestrianLife';
 import { addRegionalAmbientLife, findRegionalAmbientRoute } from './regionalAmbientLife';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 import { createRoadCrossing, shouldDispatchWitnessReport, stepRoadCrossing, stepWitnessSearchTimer, sweptRoadCrossingHit, type RoadCrossingState } from './roadsideCrossings';
@@ -11286,11 +11286,87 @@ export class MalawiEngine {
     }
   }
 
+  private stepRuralAmbientCollisions(canCollide: boolean): void {
+    if (!canCollide || (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck')) return;
+    const speedKmh = Math.abs(this.playerSpeed) * 3.6;
+    if (speedKmh < 2) return;
+
+    for (const group of this.regionalAmbientGroups) {
+      const actors = (group.userData.ruralAmbientActors ?? []) as RuralAmbientActorState[];
+      for (const actor of actors) {
+        actor.collisionCooldown = Math.max(0, (actor.collisionCooldown ?? 0) - 1 / 60);
+        if (actor.collisionCooldown > 0) continue;
+        const radius = actor.kind === 'livestock' ? 1.65 : 1.35;
+        const hit = sweptRuralActorHit(
+          this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ,
+          actor.x, actor.z, radius,
+        );
+        if (!hit) continue;
+
+        actor.collisionCooldown = 2.8;
+        const awayX = actor.x - hit.x;
+        const awayZ = actor.z - hit.z;
+        const awayLength = Math.hypot(awayX, awayZ) || 1;
+        actor.x += (awayX / awayLength) * 0.85;
+        actor.z += (awayZ / awayLength) * 0.85;
+        actor.startleHeading = Math.atan2(-(actor.x - hit.x), -(actor.z - hit.z));
+        actor.startleRemaining = actor.kind === 'livestock' ? 1.5 : 1.1;
+        actor.pauseRemaining = 0;
+
+        this.miniObjectiveFaults++;
+        this.playerSpeed *= speedKmh > 55 ? 0.12 : 0.34;
+        this.boosting = false;
+        this.ringPoints = Math.max(0, this.ringPoints - 100);
+        this.breakCombo();
+        this.applyDamage(actor.kind === 'livestock' ? 12 : 18);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+        this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.32);
+        this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.35, this.playerZ, 8);
+        soundEngine.playImpact('hard');
+        this.vibrate([65, 35, 65]);
+
+        const witnesses = this.pedestrians.filter((ped) =>
+          ped.active && Math.hypot(ped.x - actor.x, ped.z - actor.z) < 48,
+        ).length + actors.filter((other) =>
+          other !== actor && other.kind === 'trader' && Math.hypot(other.x - actor.x, other.z - actor.z) < 48,
+        ).length;
+        const settlementNearby = REGIONAL_SETTLEMENTS.some((settlement) =>
+          Math.hypot(settlement.x - actor.x, settlement.z - actor.z) < 85,
+        );
+        if (this.playerRole === 'driver' && this.pursuitLevel === 0 && !this.plateAlertActive &&
+            shouldDispatchWitnessReport(witnesses, settlementNearby)) {
+          const startsWitnessPursuit = this.pursuitLevel === 0 && !this.plateAlertActive;
+          this.triggerPolicePursuit(
+            actor.kind === 'livestock'
+              ? 'Roadside witnesses reported a vehicle striking livestock! Malawi Police 990 units are searching for the vehicle.'
+              : 'Rural witnesses reported a vehicle striking a pedestrian! Malawi Police 990 units are searching for the vehicle.',
+            actor.kind === 'livestock'
+              ? 'Anthu a m’mphepete mwa msewu anena za galimoto kugunda ziweto! Apolisi 990 akufufuza galimotoyo.'
+              : 'Anthu a m’mphepete mwa msewu anena za galimoto kugunda munthu! Apolisi 990 akufufuza galimotoyo.',
+          );
+          if (startsWitnessPursuit) {
+            this.plateRecorded = false;
+            this.witnessReportPursuitTimer = 8.5;
+          }
+        } else {
+          this.setAlertReason(
+            actor.kind === 'livestock'
+              ? 'Livestock collision — slow down and check the roadside!'
+              : 'Pedestrian collision — stop and check the scene!',
+            4.5,
+          );
+        }
+        return;
+      }
+    }
+  }
+
   private stepRoadObstacles(dt: number): void {
     const canCollide = !this.coopModeKind || this.coopModeKind === 'coopConvoy' || this.isCoopControlOwner();
     const fwdX = -Math.sin(this.playerHeading);
     const fwdZ = -Math.cos(this.playerHeading);
     const mult = this.getUpgradeMultipliers();
+    this.stepRuralAmbientCollisions(canCollide);
 
     // Active police spike strips
     for (const sp of this.spikeStrips) {
