@@ -85,6 +85,51 @@ export function getNextJunctionMovement(
  * Signal-aware approach control. Vehicles brake progressively to a stop line,
  * rather than freezing at arbitrary distance when the signal changes.
  */
+
+export interface JunctionExitBody {
+  x: number;
+  z: number;
+  speed: number;
+  elevation?: number;
+}
+
+/** Hold at the stop line when the routed downstream exit lane is occupied. */
+export function isJunctionExitBlocked(
+  route: CityTrafficRoute | undefined,
+  movement: JunctionMovementPlan,
+  bodies: readonly JunctionExitBody[],
+  selfIndex = -1,
+): boolean {
+  if (!route || route.nodeIds[movement.routeNodeIndex] === undefined) return false;
+  const junctionNode = NODES.get(route.nodeIds[movement.routeNodeIndex]);
+  const exitNode = NODES.get(route.nodeIds[movement.routeNodeIndex + 1]);
+  if (!junctionNode || !exitNode) return false;
+
+  const dx = exitNode.x - junctionNode.x;
+  const dz = exitNode.z - junctionNode.z;
+  const length = Math.hypot(dx, dz);
+  if (length < 1) return false;
+  const forwardX = dx / length;
+  const forwardZ = dz / length;
+  const referenceElevation = bodies[selfIndex]?.elevation;
+
+  for (let i = 0; i < bodies.length; i++) {
+    if (i === selfIndex) continue;
+    const body = bodies[i];
+    if (referenceElevation !== undefined && body.elevation !== undefined &&
+      Math.abs(body.elevation - referenceElevation) > 2.6) continue;
+    const offsetX = body.x - junctionNode.x;
+    const offsetZ = body.z - junctionNode.z;
+    const along = offsetX * forwardX + offsetZ * forwardZ;
+    if (along < -1.5) continue;
+    const lateral = Math.abs(offsetX * -forwardZ + offsetZ * forwardX);
+    if (lateral > 4.6) continue;
+    const requiredGap = Math.max(9, Math.min(19, body.speed * 1.15 + 6));
+    if (along <= requiredGap) return true;
+  }
+  return false;
+}
+
 export function getJunctionSignalDirective(
   x:number,z:number,heading:number,speed:number,aspect:CitySignalAspect,
   junctionX:number,junctionZ:number,vehicleHalfLength=2.4,

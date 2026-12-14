@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getNextJunctionMovement, getJunctionSignalDirective } from '../src/game/trafficJunctionControl';
+import { getNextJunctionMovement, getJunctionSignalDirective, isJunctionExitBlocked } from '../src/game/trafficJunctionControl';
 import { CityTrafficControl } from '../src/game/cityTrafficControl';
 import type { CityTrafficRoute } from '../src/game/cityTrafficControl';
 
@@ -24,6 +24,22 @@ const leftTurn = getNextJunctionMovement(leftRoute,0,0,300,-1);
 assert.ok(leftTurn);
 assert.equal(leftTurn!.movement,'left','left-hand traffic turn is classified in map coordinates');
 assert.ok(leftTurn!.targetLaneOffset < 0,'left turn is guided into its nearside lane');
+
+const exitBlocked = isJunctionExitBlocked(leftRoute, leftTurn!, [
+  { x: 0, z: 300, speed: 8 },
+  { x: 8, z: 328, speed: 0 },
+], 0);
+assert.equal(exitBlocked, true, 'green movement must wait when its downstream exit lane is occupied');
+const exitClear = isJunctionExitBlocked(leftRoute, leftTurn!, [
+  { x: 0, z: 300, speed: 8 },
+  { x: 30, z: 322, speed: 0 },
+], 0);
+assert.equal(exitClear, false, 'traffic outside the planned exit lane must not block junction entry');
+const gradeSeparatedClear = isJunctionExitBlocked(leftRoute, leftTurn!, [
+  { x: 0, z: 300, speed: 8, elevation: 0 },
+  { x: 8, z: 328, speed: 0, elevation: 8 },
+], 0);
+assert.equal(gradeSeparatedClear, false, 'grade-separated traffic must not block the surface junction');
 
 const red = getJunctionSignalDirective(0,350,0,12,'red',0,330,2.4);
 assert.ok(red.speedLimit < 12, 'red signal commands progressive braking');

@@ -159,7 +159,7 @@ import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
 import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
 import { advanceTrafficReverse, stepTrafficRecovery, TrafficRecoveryState } from './trafficRecovery';
-import { getNextJunctionMovement, getJunctionSignalDirective } from './trafficJunctionControl';
+import { getNextJunctionMovement, getJunctionSignalDirective, isJunctionExitBlocked } from './trafficJunctionControl';
 import { getLandingProcedureCue, shouldAbortHelicopterLanding, shouldGoAroundFixedWing } from './landingGuidance';
 import { applySceneVisualQuality } from './visualQuality';
 import { getGradeSeparatedRoadSample, resolveGradeSeparatedSurfaceElevation } from './gradeSeparatedInterchanges';
@@ -14508,8 +14508,13 @@ export class MalawiEngine {
           movementForSignal?.movement ?? 'through',
           sig.phaseOffsetSec,
         );
-        const directive = getJunctionSignalDirective(t.x, t.z, t.heading, t.curSpeed, aspect, sig.x, sig.z);
-        if (aspect !== 'green' && directive.distanceToStopLine > -2) {
+        // A green signal is not permission to enter without room to exit.
+        const exitBlocked = movementForSignal
+          ? isJunctionExitBlocked(t.cityRoute, movementForSignal, this.solidObbScratch, this.trafficObbIdx[idx])
+          : false;
+        const effectiveAspect = aspect === 'green' && exitBlocked ? 'red' : aspect;
+        const directive = getJunctionSignalDirective(t.x, t.z, t.heading, t.curSpeed, effectiveAspect, sig.x, sig.z);
+        if (effectiveAspect !== 'green' && directive.distanceToStopLine > -2) {
           approachingRed = true;
           signalSpeedLimit = Math.min(signalSpeedLimit, directive.speedLimit);
           break;
