@@ -4130,7 +4130,7 @@ export class MalawiEngine {
     t.stunTimer = 0;
     t.hitCooldown = 0;
     t.lastStopId = undefined;
-    t.recoveryState = { blockedSeconds: 0, retryCooldownSeconds: 0, attempts: 0 };
+    t.recoveryState = { blockedSeconds: 0, retryCooldownSeconds: 0, attempts: 0, reverseSecondsRemaining: 0 };
     this.refreshTrafficActorRoute(t);
     t.active = true;
     t.mesh.visible = true;
