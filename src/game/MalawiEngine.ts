@@ -11331,6 +11331,10 @@ export class MalawiEngine {
         o.y = groundHeightAt(o.x, o.z);
         o.mesh.position.set(o.x, o.y, o.z);
         o.mesh.rotation.y = headingFromVelocityXZ(crossing.endX - crossing.startX, crossing.endZ - crossing.startZ);
+        if (crossing.kind === 'person') {
+          const pedestrianRig = o.mesh.userData.charRig as PlayerCharacterRig | undefined;
+          if (pedestrianRig) posePlayerCharacter(pedestrianRig, 'walk', this.elapsed * 3.2, 0, true);
+        }
         if (!crossing.active) {
           o.mesh.visible = false;
           o.cooldown = 18;
