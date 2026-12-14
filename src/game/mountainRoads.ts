@@ -255,7 +255,7 @@ export const MOUNTAIN_ROAD_DEFS: MountainRoadDef[] = [
   {
     id: 'northwest_highland_link', nameEn: 'Northwest Highland Arterial', nameNy: 'Msewu wa Kumpoto chakumadzulo',
     surface: 'tarmac', halfWidth: 6.8, speedLimitKmh: 60,
-    waypoints: [{x:-145,z:-760,y:0},{x:-235,z:-760,y:2},{x:-345,z:-760,y:3},{x:-465,z:-760,y:2},{x:-585,z:-760,y:0}],
+    waypoints: [{x:-145,z:-760,y:0},{x:-235,z:-760,y:0},{x:-345,z:-760,y:0},{x:-465,z:-760,y:0},{x:-585,z:-760,y:0}],
   },
   {
     id: 'dedza_western_approach', nameEn: 'Dedza Escarpment Western Approach', nameNy: 'Njira yolowera ku Dedza',
