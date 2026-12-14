@@ -45,14 +45,23 @@ export function generateRuralActivityLayout(spec: RegionalSettlementSpec, seed =
   }
   const serviceKinds: RuralActivityKind[] = ['fuelStop', 'busStop'];
   for (let i = 0; i < serviceKinds.length; i++) {
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const angle = (i * 1.7 + attempt * 0.53) % (Math.PI * 2);
-      const radius = 78 + attempt * 3.5;
-      const x = spec.x + Math.cos(angle) * radius;
-      const z = spec.z + Math.sin(angle) * radius;
-      if (clear(x, z, serviceKinds[i] === 'fuelStop' ? 10 : 4)) {
-        placements.push({ kind: serviceKinds[i], x, z, rotation: angle });
-        break;
+    const serviceRadius = serviceKinds[i] === 'fuelStop' ? 10 : 4;
+    const angleOffset = (random() + i * 0.37) * Math.PI * 2;
+    let placed = false;
+    // Search a broad deterministic ring so lakeshore geometry and mountain roads
+    // cannot leave a whole regional hub without essential roadside services.
+    for (let ring = 0; ring < 15 && !placed; ring++) {
+      const radius = 72 + ring * 16;
+      for (let spoke = 0; spoke < 48; spoke++) {
+        const angle = angleOffset + (spoke / 48) * Math.PI * 2;
+        const x = spec.x + Math.cos(angle) * radius;
+        const z = spec.z + Math.sin(angle) * radius;
+        const separated = placements.every(p => Math.hypot(p.x - x, p.z - z) > serviceRadius + 12);
+        if (separated && clear(x, z, serviceRadius)) {
+          placements.push({ kind: serviceKinds[i], x, z, rotation: angle });
+          placed = true;
+          break;
+        }
       }
     }
   }
@@ -66,7 +75,6 @@ export function addRuralCorridorLife(parent: THREE.Group, spec: RegionalSettleme
   const thatch = new THREE.MeshStandardMaterial({ color: 0x766044, roughness: 1 });
   const metal = new THREE.MeshStandardMaterial({ color: 0x59636a, roughness: 0.78, metalness: 0.18 });
   const red = new THREE.MeshStandardMaterial({ color: 0x9d4932, roughness: 0.9 });
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x77766d, roughness: 1 });
   for (const p of layout.placements) {
     const y = groundHeightAt(p.x, p.z);
     const group = new THREE.Group();
