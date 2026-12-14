@@ -43,6 +43,24 @@ export function generateRuralActivityLayout(spec: RegionalSettlementSpec, seed =
       if (spec.character === 'agricultural' && i % 3 === 0) placements.push({ kind: 'farmShed', x: x + 11, z: z - 8, rotation: angle });
     }
   }
+  // Some highland gateways sit on steep terrain with a dense road/pass network.
+  // If the first compact ring is constrained, search a wider rural belt for
+  // genuine compounds rather than letting the hub contain only its two services.
+  let ruralHomes = placements.filter(p => p.kind === homeKind || p.kind === 'farmShed').length;
+  for (let ring = 0; ring < 8 && ruralHomes < 3; ring++) {
+    const radius = 185 + ring * 34;
+    for (let spoke = 0; spoke < 64 && ruralHomes < 3; spoke++) {
+      const angle = (spoke / 64) * Math.PI * 2 + 0.173;
+      const x = spec.x + Math.cos(angle) * radius;
+      const z = spec.z + Math.sin(angle) * radius;
+      const footprint = homeKind === 'forestryYard' ? 8 : 5;
+      const separated = placements.every(p => Math.hypot(p.x - x, p.z - z) > 18);
+      if (separated && clear(x, z, footprint)) {
+        placements.push({ kind: homeKind, x, z, rotation: angle + Math.PI / 2 });
+        ruralHomes++;
+      }
+    }
+  }
   const serviceKinds: RuralActivityKind[] = ['fuelStop', 'busStop'];
   for (let i = 0; i < serviceKinds.length; i++) {
     const serviceRadius = serviceKinds[i] === 'fuelStop' ? 10 : 4;
