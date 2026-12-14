@@ -18,12 +18,17 @@ for (const destination of destinations) {
   assert.equal(route!.nodeIds[0], 'm1Merge');
   assert.equal(route!.nodeIds.at(-1), destination);
   assert.ok(route!.distance > 100, destination + ' requires a genuine regional journey');
+  assert.equal(route!.speedLimitsMps?.length, route!.nodeIds.length - 1, destination + ' carries a speed limit for every road segment');
 }
 for (const edge of REGIONAL_ROAD_EDGES) {
   assert.ok(['primary','secondary','gravel'].includes(edge.roadClass));
   assert.ok(edge.speedLimitKmh >= 35 && edge.speedLimitKmh <= 100);
   assert.ok(edge.width >= 6 && edge.width <= 14);
 }
+const nkhomaRoute = traffic.planRoute('m1Merge','nkhomaMission');
+assert.ok(nkhomaRoute?.speedLimitsMps?.some((limit) => limit <= 45/3.6), 'gravel road speed is enforced on the Nkhoma branch');
+const lifuwuRoute = traffic.planRoute('m1Merge','lifuwuTradingCentre');
+assert.ok(lifuwuRoute?.speedLimitsMps?.some((limit) => limit <= 40/3.6), 'gravel road speed is enforced on the Lifuwu branch');
 for (const node of REGIONAL_ROAD_NODES) {
   assert.ok(getRegionalRoadAt(node.x,node.z,2), node.id + ' lies on its regional road');
 }
