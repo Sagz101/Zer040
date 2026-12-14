@@ -30,7 +30,7 @@ export function generateRegionalLandscapeLayout(spec:RegionalSettlementSpec,coll
     if(clear(x,z,1.35*scale))trees.push({x,z,scale,tone:Math.floor(random()*4)});
   }
   if(biome.fields){
-    const plots=spec.id==='dowa'?[[-132,-90,-.12],[128,94,.18],[-145,132,.06]]:[[-126,-112,-.18],[132,92,.14],[120,-142,-.08]];
+    const plots=spec.id==='dowa'?[[-165,-130,-.12],[-160,145,.18],[-190,0,.06]]:[[-126,-112,-.18],[132,92,.14],[120,-142,-.08]];
     for(const [ox,oz,angle] of plots)for(let row=-5;row<=5;row++){
       const lateral=row*2.25,x=spec.x+ox+Math.cos(angle+Math.PI/2)*lateral,z=spec.z+oz+Math.sin(angle+Math.PI/2)*lateral;
       const samples=[-4,0,4].map(along=>[x+Math.cos(angle)*along,z+Math.sin(angle)*along] as const);
