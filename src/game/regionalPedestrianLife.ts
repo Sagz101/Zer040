@@ -18,6 +18,7 @@ export interface RuralAmbientActorState {
   startleRemaining?: number;
   startleHeading?: number;
   vehicleReactCooldown?: number;
+  collisionCooldown?: number;
 }
 
 export interface RuralVehicleThreat {
@@ -33,6 +34,31 @@ export interface RuralAmbientActorStep {
   heading: number;
   speedScale: number;
   behaviour: 'walking' | 'grazing' | 'startled' | 'turning';
+}
+
+
+/** Swept-circle test for a player vehicle crossing an ambient rural actor between frames. */
+export function sweptRuralActorHit(
+  prevX: number,
+  prevZ: number,
+  nextX: number,
+  nextZ: number,
+  actorX: number,
+  actorZ: number,
+  radius: number,
+): { x: number; z: number; distanceSq: number } | null {
+  const dx = nextX - prevX;
+  const dz = nextZ - prevZ;
+  const lengthSq = dx * dx + dz * dz;
+  const t = lengthSq > 1e-8
+    ? Math.max(0, Math.min(1, ((actorX - prevX) * dx + (actorZ - prevZ) * dz) / lengthSq))
+    : 0;
+  const x = prevX + dx * t;
+  const z = prevZ + dz * t;
+  const rx = actorX - x;
+  const rz = actorZ - z;
+  const distanceSq = rx * rx + rz * rz;
+  return distanceSq <= radius * radius ? { x, z, distanceSq } : null;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
