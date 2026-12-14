@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { CityTrafficControl } from '../src/game/cityTrafficControl';
 import { advanceTrafficReverse, stepTrafficRecovery } from '../src/game/trafficRecovery';
-import { isTrafficReversePathClear, SolidObbBody } from '../src/game/trafficSimulation';
+import { isTrafficReversePathClear, planTrafficLaneAndOvertake, SolidObbBody } from '../src/game/trafficSimulation';
 
 // A transient queue must not trigger a route change.
 let state = stepTrafficRecovery(undefined, { dt: 0.1, obstructionAhead: true, madeProgress: true }).state;
@@ -70,4 +70,38 @@ assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, [self, rearVehicle], [])
 const rearObstacle = { x: 0, z: -5, radius: 1, blocksLane: true } as const;
 assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, clearBodies, [rearObstacle]), false, 'static obstacle behind blocks reverse');
 
-console.log('ZERO40 blocked-road and safe-reverse recovery checks passed.');
+const lanePlannerInput = {
+  selfIndex: 0,
+  selfKind: 'sedan' as const,
+  corridor: 'main',
+  axis: 'z' as const,
+  x: 3.5,
+  z: 0,
+  dir: 1 as const,
+  laneOffset: 3.5,
+  targetLaneOffset: 3.5,
+  desiredCruiseSpeed: 12,
+  currentSpeed: 8,
+  laneChangeCooldown: 0,
+  multiLaneAllowed: true,
+  roadCenterAtZ: 0,
+  candidateLanes: [3.5, 6.8],
+  vehicles: [self],
+  obstacles: [
+    { x: 3.5, z: 15, radius: 1, blocksLane: true },
+    { x: 6.8, z: 15, radius: 1, blocksLane: true },
+  ],
+};
+const fullyBlocked = planTrafficLaneAndOvertake(lanePlannerInput);
+assert.equal(fullyBlocked.carriagewayBlocked, true, 'obstructions across all usable lanes are recognised');
+assert.equal(fullyBlocked.blockedLaneCount, 2, 'both candidate lanes are counted as blocked');
+assert.equal(fullyBlocked.targetSpeed, 0, 'vehicle stops rather than attempting an unsafe pass');
+
+const singleLaneBlocked = planTrafficLaneAndOvertake({
+  ...lanePlannerInput,
+  obstacles: [{ x: 3.5, z: 15, radius: 1, blocksLane: true }],
+});
+assert.equal(singleLaneBlocked.carriagewayBlocked, false, 'a clear adjacent lane prevents a false full-road blockage');
+assert.equal(singleLaneBlocked.laneChanged, true, 'vehicle selects a clear adjacent lane when safe');
+
+console.log('ZERO40 blocked-road, carriageway detection and safe-reverse checks passed.');
