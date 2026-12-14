@@ -77,6 +77,12 @@ export interface RegionalStreamSector {
   active: boolean;
 }
 
+/** Expand the regional-sector load radius while airborne so distant settlements do not pop in late. */
+export function getRegionalStreamingThresholds(altitudeM = 0): { enter: number; exit: number } {
+  const altitudeBoost = Math.min(280, Math.max(0, altitudeM - 10) * 6.5);
+  return { enter: 245 + altitudeBoost, exit: 305 + altitudeBoost };
+}
+
 /** Build compact, recognisable rural trading hubs along the four regional exits from Lilongwe. */
 export function buildMalawiRegionalSettlements(
   parent: THREE.Group,
