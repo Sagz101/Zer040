@@ -31,6 +31,60 @@ const WAYPOINT_RADIUS = 5.5;
 const ROUNDABOUT = { x: 0, z: 260, radius: 16.2, entryRadius: 23 };
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 
+
+export interface RoundaboutExitBody {
+  x: number;
+  z: number;
+  speed: number;
+  elevation?: number;
+}
+
+/**
+ * Tests the route-selected Capital Roundabout exit corridor. This is used on
+ * the approach so a vehicle does not enter the circulating lane without space
+ * to leave; unrelated approaches and grade-separated traffic are ignored.
+ */
+export function isRoundaboutExitBlocked(
+  route: CityTrafficRoute | undefined,
+  state: TrafficWaypointState | undefined,
+  bodies: readonly RoundaboutExitBody[],
+  selfIndex = -1,
+): boolean {
+  if (!route || !state) return false;
+  const roundaboutIndex = route.nodeIds[state.nodeIndex] === 'capitalRoundabout'
+    ? state.nodeIndex
+    : route.nodeIds[state.nodeIndex + 1] === 'capitalRoundabout'
+      ? state.nodeIndex + 1
+      : -1;
+  if (roundaboutIndex < 0 || state.roundaboutActive) return false;
+  const exitNode = NODE_BY_ID.get(route.nodeIds[roundaboutIndex + 1]);
+  if (!exitNode) return false;
+
+  const dx = exitNode.x - ROUNDABOUT.x;
+  const dz = exitNode.z - ROUNDABOUT.z;
+  const length = Math.hypot(dx, dz);
+  if (length < 1) return false;
+  const forwardX = dx / length;
+  const forwardZ = dz / length;
+  const referenceElevation = bodies[selfIndex]?.elevation;
+
+  for (let i = 0; i < bodies.length; i++) {
+    if (i === selfIndex) continue;
+    const body = bodies[i];
+    if (referenceElevation !== undefined && body.elevation !== undefined &&
+      Math.abs(body.elevation - referenceElevation) > 2.6) continue;
+    const offsetX = body.x - ROUNDABOUT.x;
+    const offsetZ = body.z - ROUNDABOUT.z;
+    const along = offsetX * forwardX + offsetZ * forwardZ;
+    if (along < ROUNDABOUT.radius - 1 || along > ROUNDABOUT.radius + 23) continue;
+    const lateral = Math.abs(offsetX * -forwardZ + offsetZ * forwardX);
+    if (lateral > 4.8) continue;
+    const requiredGap = Math.max(8, Math.min(18, body.speed * 1.1 + 6));
+    if (along <= ROUNDABOUT.radius + requiredGap) return true;
+  }
+  return false;
+}
+
 function wrapAngle(angle: number): number {
   while (angle > Math.PI) angle -= Math.PI * 2;
   while (angle < -Math.PI) angle += Math.PI * 2;
