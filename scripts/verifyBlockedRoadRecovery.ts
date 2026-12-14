@@ -104,4 +104,23 @@ const singleLaneBlocked = planTrafficLaneAndOvertake({
 assert.equal(singleLaneBlocked.carriagewayBlocked, false, 'a clear adjacent lane prevents a false full-road blockage');
 assert.equal(singleLaneBlocked.laneChanged, true, 'vehicle selects a clear adjacent lane when safe');
 
+const stoppedInBothLanes: SolidObbBody[] = [
+  self,
+  { ...self, id: 'queue-a', x: 3.5, z: 12, speed: 0, dir: 1, corridor: 'main' },
+  { ...self, id: 'queue-b', x: 6.8, z: 12, speed: 0, dir: 1, corridor: 'main' },
+];
+const stoppedQueue = planTrafficLaneAndOvertake({
+  ...lanePlannerInput,
+  obstacles: [],
+  vehicles: stoppedInBothLanes,
+});
+assert.equal(stoppedQueue.carriagewayBlocked, true, 'stationary vehicles occupying every lane are a full carriageway blockage');
+
+const movingQueue = planTrafficLaneAndOvertake({
+  ...lanePlannerInput,
+  obstacles: [],
+  vehicles: stoppedInBothLanes.map((body) => ({ ...body, speed: 5 })),
+});
+assert.equal(movingQueue.carriagewayBlocked, false, 'moving traffic queues are not misclassified as impassable roadblocks');
+
 console.log('ZERO40 blocked-road, carriageway detection and safe-reverse checks passed.');
