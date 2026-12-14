@@ -1,4 +1,5 @@
 import type { Ch1EscapeRouteId } from '../types/game';
+import { REGIONAL_ROAD_NODES, REGIONAL_ROAD_EDGES } from './regionalRoadNetwork';
 
 export interface DistrictNode {
   id: string;
@@ -7,6 +8,7 @@ export interface DistrictNode {
   label: string;
   routeHint: Ch1EscapeRouteId;
   corridorHint?: string;
+  regional?: boolean;
 }
 
 export interface DistrictEdge {
@@ -14,6 +16,8 @@ export interface DistrictEdge {
   to: string;
   route: Ch1EscapeRouteId;
   weightScale?: number;
+  regionalClass?: 'primary' | 'secondary' | 'gravel';
+  speedLimitKmh?: number;
 }
 
 export const DISTRICT_GRAPH_NODES: DistrictNode[] = [
@@ -60,6 +64,7 @@ export const DISTRICT_GRAPH_NODES: DistrictNode[] = [
   { id: 'midtownWest', x: -94, z: 185, label: 'West Rail Freight Junction', routeHint: 'service' },
   { id: 'courierYard', x: -74, z: 158, label: 'Courier Service Yard', routeHint: 'service' },
   { id: 'westRailNorth', x: -96, z: 115, label: 'West Rail North Overpass', routeHint: 'service' },
+  ...REGIONAL_ROAD_NODES.map((node) => ({ ...node, regional: true })),
 ];
 
 export const DISTRICT_GRAPH_EDGES: DistrictEdge[] = [
@@ -111,6 +116,7 @@ export const DISTRICT_GRAPH_EDGES: DistrictEdge[] = [
   { from: 'courierCrossEast', to: 'courierYard', route: 'service' },
   { from: 'courierYard', to: 'westRailNorth', route: 'service' },
   { from: 'westRailNorth', to: 'm1Merge', route: 'service' },
+  ...REGIONAL_ROAD_EDGES.map((edge) => ({ ...edge, regionalClass: edge.roadClass, weightScale: edge.weightScale })),
 ];
 
 const NODE_MAP: Record<string, DistrictNode> = Object.fromEntries(
