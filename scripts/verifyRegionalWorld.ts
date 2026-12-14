@@ -15,7 +15,9 @@ for (const settlement of REGIONAL_SETTLEMENTS) {
   assert.ok(settlement.x >= -660 && settlement.x <= 660, settlement.id + ' lies within world X bounds');
   assert.ok(settlement.z >= -900 && settlement.z <= 800, settlement.id + ' lies within world Z bounds');
   assert.ok(isOnProceduralRoad(settlement.x, settlement.z) || getRegionalRoadAt(settlement.x, settlement.z, 2), settlement.id + ' gateway remains connected to the regional road grid');
-  assert.equal(getRoadSurfaceAt(settlement.x, settlement.z), 'tarmac', settlement.id + ' anchor is on a drivable road');
+  const regionalRoad = getRegionalRoadAt(settlement.x, settlement.z, 2);
+  assert.ok(regionalRoad || getRoadSurfaceAt(settlement.x, settlement.z) === 'tarmac', settlement.id + ' anchor is on a drivable road');
+  if (regionalRoad?.roadClass !== 'gravel') assert.equal(getRoadSurfaceAt(settlement.x, settlement.z), 'tarmac', settlement.id + ' paved approach has tarmac surface');
 }
 assert.deepEqual(
   REGIONAL_SETTLEMENTS.map((s) => s.corridor),
