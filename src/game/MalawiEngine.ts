@@ -7440,8 +7440,13 @@ export class MalawiEngine {
       o.scattered = false;
       o.triggered = false;
       o.cooldown = 0;
+      if (o.randomCrossing) {
+        o.crossingState = undefined;
+        o.mesh.visible = false;
+      }
       o.mesh.position.set(o.x, o.y, o.z);
     }
+    this.unexpectedCrossingTimer = 22;
     for (const ca of this.collectibleActors) {
       const has = this.collectedIds.has(ca.item.id);
       ca.collected = has;
@@ -7532,9 +7537,14 @@ export class MalawiEngine {
       o.vz = 0;
       o.rotSpeed = 0;
       o.cooldown = 0;
+      if (o.randomCrossing) {
+        o.crossingState = undefined;
+        o.mesh.visible = false;
+      }
       o.mesh.position.set(o.x, o.y, o.z);
       o.mesh.rotation.set(0, o.heading, 0);
     }
+    this.unexpectedCrossingTimer = 22;
 
     this.weatherController.reset('clear', 'day');
     this.setAtmosphere('clear', 'day');
