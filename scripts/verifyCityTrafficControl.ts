@@ -44,6 +44,24 @@ for (let i = 0; i < 7; i++) traffic.step(0.25);
 assert.equal(traffic.getSignalAspect('sig_old_town', 'eastWest'), 'green', 'emergency approach should receive priority after clearance');
 assert.equal(traffic.getSignalAspect('sig_old_town', 'northSouth'), 'red', 'conflicting approach must remain red');
 
+
+// Demand-responsive signal splits retain a fixed cycle and minimum green for
+// both approaches while shifting service toward the more heavily queued arm.
+const adaptiveSignals = new CityTrafficControl();
+const northboundQueue = Array.from({ length: 8 }, (_, i) => ({
+  x: 0, z: 295 + i * 4, heading: Math.PI, speed: 0,
+}));
+for (let i = 0; i < 8; i++) adaptiveSignals.updateCongestionFromBodies(northboundQueue);
+for (let i = 0; i < 60; i++) adaptiveSignals.step(0.25);
+assert.equal(adaptiveSignals.getSignalAspect('sig_old_town', 'northSouth'), 'green',
+  'heavy north-south demand receives a longer green within its cycle');
+assert.equal(adaptiveSignals.getSignalAspect('sig_old_town', 'eastWest'), 'red',
+  'the conflicting arm remains red while the extended green is active');
+const noDemandSignals = new CityTrafficControl();
+for (let i = 0; i < 60; i++) noDemandSignals.step(0.25);
+assert.equal(noDemandSignals.getSignalAspect('sig_old_town', 'northSouth'), 'red',
+  'without measured demand, the standard phase timing remains unchanged');
+
 const circulating = [{ x: 15, z: 260, heading: 0, speed: 8 }];
 assert.equal(traffic.shouldYieldAtRoundabout(0, 285, 0, circulating), true, 'entering traffic must yield to circulating traffic');
 assert.ok(
