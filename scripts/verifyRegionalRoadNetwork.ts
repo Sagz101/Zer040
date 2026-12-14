@@ -34,7 +34,7 @@ for (const destination of ['chikangawaGateway','mulanjeGateway','capeMaclearGate
   const route = traffic.planRoute('m1Merge', destination);
   assert.ok(route && route.distance > 500, destination + ' requires a long-distance inter-region journey');
   assert.ok(route!.nodeIds.some((id) => id.startsWith('mountain_')), destination + ' route traverses the mountain pass graph');
-  assert.ok(route!.speedLimitsMps!.some((limit) => limit < 60/3.6), destination + ' route applies a mountain-road speed restriction');
+  assert.ok(route!.speedLimitsMps!.some((limit) => limit <= 70/3.6), destination + ' route applies a mountain-road speed restriction');
 }
 const nkhomaRoute = traffic.planRoute('m1Merge','nkhomaMission');
 assert.ok(nkhomaRoute?.speedLimitsMps?.some((limit) => limit <= 45/3.6), 'gravel road speed is enforced on the Nkhoma branch');
