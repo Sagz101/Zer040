@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { StaticCollider } from './collisionPhysics';
 import { getRoadSurfaceAt, groundHeightAt } from './worldData';
+import { addRegionalLandscape } from './regionalLandscape';
 
 export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza';
 export interface RegionalSettlementSpec {
@@ -101,6 +102,7 @@ export function buildMalawiRegionalSettlements(
     const group = new THREE.Group();
     group.name = 'regional-settlement-' + spec.id;
     group.visible = false;
+    addRegionalLandscape(group, spec, staticColliders, 2063);
     // Roadside gateway sign: a legible landmark that marks the transition out of the capital.
     const signX = spec.x + (spec.corridor === 'west' ? 20 : spec.corridor === 'east' ? -20 : 20);
     const signZ = spec.z + (spec.corridor === 'south' ? -20 : 20);
