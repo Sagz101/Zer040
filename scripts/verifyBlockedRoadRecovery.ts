@@ -65,9 +65,9 @@ for (let i = 0; i < rerouted.nodeIds.length - 1; i++) {
 const self: SolidObbBody = { id: 'self', kind: 'sedan', x: 0, z: 0, heading: 0, speed: 0, dir: 1, elevation: 0, halfHeight: 0.9 };
 const clearBodies: SolidObbBody[] = [self];
 assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, clearBodies, []), true, 'empty rear lane permits a controlled reverse');
-const rearVehicle: SolidObbBody = { ...self, id: 'rear', x: 0, z: 5, dir: 1 };
+const rearVehicle: SolidObbBody = { ...self, id: 'rear', x: 0, z: -5, dir: 1 };
 assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, [self, rearVehicle], []), false, 'vehicle behind blocks reverse');
-const rearObstacle = { x: 0, z: 5, radius: 1, blocksLane: true } as const;
+const rearObstacle = { x: 0, z: -5, radius: 1, blocksLane: true } as const;
 assert.equal(isTrafficReversePathClear(0, 'z', 0, 0, 1, clearBodies, [rearObstacle]), false, 'static obstacle behind blocks reverse');
 
 console.log('ZERO40 blocked-road and safe-reverse recovery checks passed.');
