@@ -8,6 +8,27 @@ assert.ok(cityRoute, 'a route should connect the city core to the southern outer
 assert.ok(cityRoute.nodeIds.length >= 4, 'citywide route should traverse intermediate road links');
 assert.ok(cityRoute.distance > 0 && cityRoute.estimatedSeconds > 0, 'route should expose distance and travel-time estimates');
 
+
+const spillbackTraffic = new CityTrafficControl();
+const upstreamApproach = spillbackTraffic.getEffectiveEdgeCongestion('boulevardNorth', 'm1Merge');
+assert.equal(upstreamApproach, 0, 'an uncongested approach starts without downstream queue pressure');
+spillbackTraffic.setEdgeCongestion('m1Merge', 'southgateMain', 1);
+assert.ok(
+  spillbackTraffic.getEffectiveEdgeCongestion('boulevardNorth', 'm1Merge') >= 0.71,
+  'a queue on the next link propagates to the upstream approach',
+);
+assert.ok(
+  spillbackTraffic.getEffectiveEdgeCongestion('anprGantry', 'boulevardNorth') >= 0.47,
+  'spillback propagates across a second connected link with attenuation',
+);
+const emergencyApproach = spillbackTraffic.planRoute('boulevardNorth', 'southgateMain', true);
+const ordinaryApproach = spillbackTraffic.planRoute('boulevardNorth', 'southgateMain', false);
+assert.ok(emergencyApproach && ordinaryApproach);
+assert.ok(
+  ordinaryApproach.estimatedSeconds > emergencyApproach.estimatedSeconds,
+  'ordinary routing responds more strongly to downstream queues than emergency routing',
+);
+
 const directLink = traffic.planRoute('m1Merge', 'southgateMain');
 assert.equal(directLink?.nodeIds.length, 2, 'the M1-to-Southgate connection should initially be direct');
 traffic.setRoadClosure('m1Merge', 'southgateMain', 2);
