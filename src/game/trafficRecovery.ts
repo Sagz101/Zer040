@@ -11,12 +11,16 @@ export interface TrafficRecoveryInput {
   obstructionAhead: boolean;
   madeProgress: boolean;
   rearClear?: boolean;
+  /** Distinguishes a carriageway-wide/static blockage from a single blocked lane. */
+  roadClosureRecommended?: boolean;
 }
 
 export interface TrafficRecoveryResult {
   state: TrafficRecoveryState;
   shouldReplan: boolean;
   shouldReverse: boolean;
+  /** True only when the obstruction warrants closing a mapped road edge. */
+  shouldCloseRoad: boolean;
 }
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
@@ -40,12 +44,12 @@ export function stepTrafficRecovery(
   if (!input.obstructionAhead || input.madeProgress) {
     state.blockedSeconds = 0;
     if (!input.obstructionAhead) state.attempts = 0;
-    return { state, shouldReplan: false, shouldReverse: false };
+    return { state, shouldReplan: false, shouldReverse: false, shouldCloseRoad: false };
   }
 
   state.blockedSeconds = Math.min(blockedThresholdSeconds, state.blockedSeconds + dt);
   if (state.blockedSeconds < blockedThresholdSeconds || state.retryCooldownSeconds > 0) {
-    return { state, shouldReplan: false, shouldReverse: false };
+    return { state, shouldReplan: false, shouldReverse: false, shouldCloseRoad: false };
   }
 
   state.blockedSeconds = 0;
@@ -53,7 +57,7 @@ export function stepTrafficRecovery(
   state.attempts++;
   const shouldReverse = input.rearClear === true;
   state.reverseSecondsRemaining = shouldReverse ? 1.1 : 0;
-  return { state, shouldReplan: true, shouldReverse };
+  return { state, shouldReplan: true, shouldReverse, shouldCloseRoad: input.roadClosureRecommended === true };
 }
 
 /** Advances the reverse window and cancels it immediately if the rear path becomes occupied. */
