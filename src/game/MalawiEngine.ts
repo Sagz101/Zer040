@@ -14766,7 +14766,7 @@ export class MalawiEngine {
         }
         const forwardX = dx / path.length * t.dir;
         const forwardZ = dz / path.length * t.dir;
-        let targetSpeed = path.speedLimit;
+        let targetSpeed = t.stunTimer > 0 ? 0 : Math.min(path.speedLimit, t.speed);
         for (let bodyIndex = 0; bodyIndex < this.solidObbScratch.length; bodyIndex++) {
           if (bodyIndex === this.trafficObbIdx[idx]) continue;
           const body = this.solidObbScratch[bodyIndex];
@@ -14776,6 +14776,25 @@ export class MalawiEngine {
           const lateral = Math.abs(rx * -forwardZ + rz * forwardX);
           if (ahead > 0 && ahead < 15 && lateral < 2.7) {
             targetSpeed = Math.min(targetSpeed, Math.max(0, (ahead - 5) * 0.75));
+          }
+        }
+        for (const obstacle of this.laneObstacleScratch) {
+          const rx = obstacle.x - t.x;
+          const rz = obstacle.z - t.z;
+          const ahead = rx * forwardX + rz * forwardZ;
+          const lateral = Math.abs(rx * -forwardZ + rz * forwardX);
+          if (obstacle.blocksLane && ahead > 0 && ahead < 12 && lateral < obstacle.radius + 1.1) {
+            targetSpeed = 0;
+            break;
+          }
+        }
+        for (const pedestrian of activePedestrianHazards) {
+          const rx = pedestrian.x - t.x;
+          const rz = pedestrian.z - t.z;
+          const ahead = rx * forwardX + rz * forwardZ;
+          const lateral = Math.abs(rx * -forwardZ + rz * forwardX);
+          if (ahead > 0 && ahead < 9 && lateral < 2.2) {
+            targetSpeed = Math.min(targetSpeed, Math.max(0, (ahead - 2.2) * 0.8));
           }
         }
         t.curSpeed = THREE.MathUtils.damp(t.curSpeed, targetSpeed, 2.4, dt);
