@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
+import { REGIONAL_SETTLEMENTS, getRegionalStreamingThresholds } from '../src/game/regionalWorld';
 import { isOnProceduralRoad } from '../src/game/proceduralCity';
 import { getRoadSurfaceAt } from '../src/game/worldData';
 import { getRegionalRoadAt } from '../src/game/regionalRoadNetwork';
@@ -13,6 +13,9 @@ assert.deepEqual(
   'regional hubs have stable, unique identities',
 );
 assert.equal(new Set(REGIONAL_SETTLEMENTS.map((s) => s.id)).size, REGIONAL_SETTLEMENTS.length);
+assert.deepEqual(getRegionalStreamingThresholds(0), { enter: 245, exit: 305 }, 'ground streaming keeps the normal enter/exit radii');
+assert.deepEqual(getRegionalStreamingThresholds(50), { enter: 505, exit: 565 }, 'airborne streaming loads regional hubs earlier');
+assert.ok(getRegionalStreamingThresholds(100).exit > getRegionalStreamingThresholds(50).exit, 'higher altitude expands the regional preview radius');
 for (const settlement of REGIONAL_SETTLEMENTS) {
   assert.ok(settlement.x >= WORLD_BOUNDS.minX && settlement.x <= WORLD_BOUNDS.maxX, settlement.id + ' lies within world X bounds');
   assert.ok(settlement.z >= WORLD_BOUNDS.minZ && settlement.z <= WORLD_BOUNDS.maxZ, settlement.id + ' lies within world Z bounds');
