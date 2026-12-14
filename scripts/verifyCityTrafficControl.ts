@@ -32,9 +32,18 @@ assert.ok(
 const directLink = traffic.planRoute('m1Merge', 'southgateMain');
 assert.equal(directLink?.nodeIds.length, 2, 'the M1-to-Southgate connection should initially be direct');
 traffic.setRoadClosure('m1Merge', 'southgateMain', 2);
-assert.equal(traffic.planRoute('m1Merge', 'southgateMain'), null, 'closed links must be excluded from routing');
+const closureDetour = traffic.planRoute('m1Merge', 'southgateMain');
+assert.ok(closureDetour, 'the expanded regional network should provide an alternate route around a closed link');
+assert.equal(
+  closureDetour!.nodeIds.some((id, index, ids) =>
+    (id === 'm1Merge' && ids[index + 1] === 'southgateMain') ||
+    (id === 'southgateMain' && ids[index + 1] === 'm1Merge')),
+  false,
+  'closed links must be excluded from the selected route',
+);
 for (let i = 0; i < 9; i++) traffic.step(0.25);
-assert.ok(traffic.planRoute('m1Merge', 'southgateMain'), 'expired closures should reopen the road link');
+const reopenedRoute = traffic.planRoute('m1Merge', 'southgateMain');
+assert.equal(reopenedRoute?.nodeIds.length, 2, 'expired closures should restore the direct road link');
 
 // The central corridor offsets compensate for travel time between signals.
 const oldTownOffset = traffic.getCoordinatedSignalOffset('sig_old_town');

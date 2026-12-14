@@ -103,9 +103,9 @@ const spanZ = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
 assert.ok(spanX >= 2200, `Expected extended X span >= 2200m, got ${spanX}`);
 assert.ok(spanZ >= 2400, `Expected extended Z span >= 2400m, got ${spanZ}`);
 
-// 2. All 7 mountain passes stay inside world bounds, climb smoothly (<= 16% grade),
+// 2. All 16 mountain highways and connector links stay inside world bounds, climb smoothly (<= 16% grade),
 //    match groundHeightAt cleanly without vertical steps/gaps, and avoid Lake Malawi water.
-assert.equal(MOUNTAIN_POLYLINES.length, 7);
+assert.equal(MOUNTAIN_POLYLINES.length, 16);
 let maxObservedPassY = 0;
 for (const route of MOUNTAIN_POLYLINES) {
   for (let i = 0; i < route.points.length; i++) {
@@ -206,5 +206,9 @@ assert(mapModalHtml.includes('DEDZA PASS'), 'MapFleetModal missing DEDZA PASS la
 assert(mapModalHtml.includes('MULANJE GRAVEL PASS'), 'MapFleetModal missing MULANJE GRAVEL PASS label');
 assert(mapModalHtml.includes('CHIKANGAWA CREST'), 'MapFleetModal missing CHIKANGAWA CREST label');
 assert(mapModalHtml.includes('CAPE MACLEAR'), 'MapFleetModal missing CAPE MACLEAR label');
+assert(mapModalHtml.includes('CHIKANGAWA GATEWAY'), 'MapFleetModal missing Chikangawa settlement marker');
+assert(mapModalHtml.includes('MULANJE GATEWAY'), 'MapFleetModal missing Mulanje settlement marker');
+assert(mapModalHtml.includes('CAPE MACLEAR SETTLEMENT'), 'MapFleetModal missing Cape Maclear settlement marker');
+assert(mapModalHtml.includes('DEDZA ESCARPMENT GATEWAY'), 'MapFleetModal missing Dedza escarpment settlement marker');
 
 console.log('ZERO40 extended map bounds, mountain passes (tarmac & laterite gravel), headland shoreline, and 3D scenery verified.');

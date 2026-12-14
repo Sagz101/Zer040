@@ -3,8 +3,9 @@ import type { StaticCollider } from './collisionPhysics';
 import { getRoadSurfaceAt, groundHeightAt } from './worldData';
 import { addRegionalLandscape } from './regionalLandscape';
 import { REGIONAL_ROAD_SEGMENTS, getRegionalRoadAt } from './regionalRoadNetwork';
+import { isOnMountainRoad } from './mountainRoads';
 
-export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu';
+export type RegionalSettlementId = 'mchinji' | 'dowa' | 'salima' | 'dedza' | 'mponela' | 'nkhoma' | 'chipoka' | 'lifuwu' | 'chikangawa' | 'mulanje' | 'capeMaclear' | 'dedzaEscarpment';
 export interface RegionalSettlementSpec {
   id: RegionalSettlementId;
   name: string;
@@ -24,6 +25,10 @@ export const REGIONAL_SETTLEMENTS: readonly RegionalSettlementSpec[] = [
   { id: 'nkhoma', name: 'Nkhoma Mission', corridor: 'south', x: -105, z: 700, character: 'highlands', description: 'Southern foothill mission and roadside settlement' },
   { id: 'chipoka', name: 'Chipoka Road Junction', corridor: 'east', x: 455, z: 390, character: 'lakeshore', description: 'Eastern rural road junction and lakeshore services' },
   { id: 'lifuwu', name: 'Lifuwu Trading Centre', corridor: 'east', x: 555, z: 475, character: 'lakeshore', description: 'Eastern lakeshore farming and trading settlement' },
+  { id: 'chikangawa', name: 'Chikangawa Forestry Gateway', corridor: 'north', x: 0, z: -830, character: 'highlands', description: 'Northern highland forestry and roadside services' },
+  { id: 'mulanje', name: 'Mulanje Highlands Gateway', corridor: 'south', x: 25, z: 985, character: 'highlands', description: 'Southern highland tea and mountain communities' },
+  { id: 'capeMaclear', name: 'Cape Maclear Lakeshore Gateway', corridor: 'east', x: 895, z: -395, character: 'lakeshore', description: 'Lake Malawi coastal tourism and fishing settlement' },
+  { id: 'dedzaEscarpment', name: 'Dedza Escarpment Pass', corridor: 'west', x: -1020, z: -205, character: 'highlands', description: 'Western escarpment pass and highland villages' },
 ] as const;
 
 
@@ -72,6 +77,12 @@ export interface RegionalStreamSector {
   active: boolean;
 }
 
+/** Expand the regional-sector load radius while airborne so distant settlements do not pop in late. */
+export function getRegionalStreamingThresholds(altitudeM = 0): { enter: number; exit: number } {
+  const altitudeBoost = Math.min(280, Math.max(0, altitudeM - 10) * 6.5);
+  return { enter: 245 + altitudeBoost, exit: 305 + altitudeBoost };
+}
+
 /** Build compact, recognisable rural trading hubs along the four regional exits from Lilongwe. */
 export function buildMalawiRegionalSettlements(
   parent: THREE.Group,
@@ -113,7 +124,7 @@ export function buildMalawiRegionalSettlements(
     const halfW = width * 0.5;
     const halfD = depth * 0.5;
     const footprintSamples: Array<[number, number]> = [[x, z], [x - halfW, z - halfD], [x + halfW, z - halfD], [x - halfW, z + halfD], [x + halfW, z + halfD]];
-    if (overlaps(x, z, halfW, halfD) || footprintSamples.some(([sx, sz]) => getRoadSurfaceAt(sx, sz) === 'tarmac' || getRegionalRoadAt(sx, sz, 2) !== null)) return false;
+    if (overlaps(x, z, halfW, halfD) || footprintSamples.some(([sx, sz]) => getRoadSurfaceAt(sx, sz) === 'tarmac' || getRegionalRoadAt(sx, sz, 2) !== null || isOnMountainRoad(sx, sz, 2))) return false;
     const y = groundHeightAt(x, z);
     const wall = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMats[index % wallMats.length]);
     wall.position.set(x, y + height * 0.5, z);
@@ -180,7 +191,7 @@ export function buildMalawiRegionalSettlements(
     const marketX = spec.x + (spec.corridor === 'west' ? -34 : 34);
     const marketZ = spec.z + (spec.corridor === 'north' ? 34 : -34);
     const marketCorners: Array<[number, number]> = [[marketX, marketZ], [marketX - 7, marketZ - 5], [marketX + 7, marketZ - 5], [marketX - 7, marketZ + 5], [marketX + 7, marketZ + 5]];
-    if (!overlaps(marketX, marketZ, 7, 5) && marketCorners.every(([sx, sz]) => getRoadSurfaceAt(sx, sz) !== 'tarmac' && getRegionalRoadAt(sx, sz, 2) === null)) {
+    if (!overlaps(marketX, marketZ, 7, 5) && marketCorners.every(([sx, sz]) => getRoadSurfaceAt(sx, sz) !== 'tarmac' && getRegionalRoadAt(sx, sz, 2) === null && !isOnMountainRoad(sx, sz, 2))) {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(14, 0.42, 10), marketMat);
       roof.position.set(marketX, groundHeightAt(marketX, marketZ) + 4.0, marketZ);
       roof.castShadow = true;
@@ -199,7 +210,7 @@ export function buildMalawiRegionalSettlements(
     // Water tower and elevated grain-storage marker vary the skyline of the four hubs.
     const utilityX = spec.x + (spec.corridor === 'east' ? 18 : -18);
     const utilityZ = spec.z + (spec.corridor === 'north' ? -24 : 24);
-    if (getRoadSurfaceAt(utilityX, utilityZ) !== 'tarmac' && getRegionalRoadAt(utilityX, utilityZ, 2) === null && !overlaps(utilityX, utilityZ, 2.5, 2.5)) {
+    if (getRoadSurfaceAt(utilityX, utilityZ) !== 'tarmac' && getRegionalRoadAt(utilityX, utilityZ, 2) === null && !isOnMountainRoad(utilityX, utilityZ, 2) && !overlaps(utilityX, utilityZ, 2.5, 2.5)) {
       const utilityY = groundHeightAt(utilityX, utilityZ);
       const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.25, 5.8, 10), signMats[regionIndex]);
       tower.position.set(utilityX, utilityY + 8.2, utilityZ);

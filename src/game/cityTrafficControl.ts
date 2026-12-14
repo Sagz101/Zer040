@@ -52,6 +52,7 @@ export class CityTrafficControl {
   private readonly edgesByNode = new Map<string, RuntimeEdge[]>(
     DISTRICT_GRAPH_NODES.map((node) => [node.id, this.edges.filter((edge) => edge.from === node.id || edge.to === node.id)]),
   );
+  private readonly edgeByKey = new Map(this.edges.map((edge) => [edge.key, edge]));
   private readonly congestion = new Map<string, number>();
   private readonly blockedUntil = new Map<string, number>();
   private readonly emergencyRequests = new Map<string, { approach: CityTrafficApproach; requestedAt: number; expiresAt: number }>();
@@ -156,9 +157,9 @@ export class CityTrafficControl {
       if (current === destinationId) break;
       pending.delete(current);
 
-      for (const edge of this.edges) {
-        const next = edge.from === current ? edge.to : edge.to === current ? edge.from : null;
-        if (!next || !pending.has(next) || this.isEdgeBlocked(edge.from, edge.to)) continue;
+      for (const edge of this.edgesByNode.get(current) ?? []) {
+        const next = edge.from === current ? edge.to : edge.from;
+        if (!pending.has(next) || this.isEdgeBlocked(edge.from, edge.to)) continue;
         const congestion = this.getEffectiveEdgeCongestion(current, next);
         // Emergency vehicles still account for spillback, but receive a smaller penalty.
         const trafficPenalty = emergency ? 1 + congestion * 0.25 : 1 + congestion * 2.8;
@@ -185,7 +186,7 @@ export class CityTrafficControl {
     }
     const speedLimitsMps = nodeIds.slice(0, -1).map((from, index) => {
       const to = nodeIds[index + 1];
-      const edge = this.edges.find((item) => (item.from === from && item.to === to) || (item.from === to && item.to === from));
+      const edge = this.edgeByKey.get(edgeKey(from, to));
       return (edge?.speedLimitKmh ?? 90) / 3.6;
     });
     return {

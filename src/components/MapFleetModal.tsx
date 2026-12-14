@@ -865,6 +865,18 @@ export function MapFleetModal({
                   CAPE MACLEAR
                 </text>
 
+                {/* Remote regional settlements connected by the mountain highway network */}
+                <g>
+                  <circle cx={mapX(0)} cy={mapY(-830)} r="5" fill="#a3e635" stroke="#365314" strokeWidth="1.4" />
+                  <text x={mapX(22)} y={mapY(-852)} fill="#d9f99d" fontSize="7" fontWeight="bold">CHIKANGAWA GATEWAY</text>
+                  <circle cx={mapX(25)} cy={mapY(985)} r="5" fill="#fbbf24" stroke="#78350f" strokeWidth="1.4" />
+                  <text x={mapX(75)} y={mapY(1010)} fill="#fde68a" fontSize="7" fontWeight="bold">MULANJE GATEWAY</text>
+                  <circle cx={mapX(895)} cy={mapY(-395)} r="5" fill="#2dd4bf" stroke="#134e4a" strokeWidth="1.4" />
+                  <text x={mapX(895)} y={mapY(-365)} fill="#99f6e4" fontSize="7" fontWeight="bold" textAnchor="middle">CAPE MACLEAR SETTLEMENT</text>
+                  <circle cx={mapX(-1020)} cy={mapY(-205)} r="5" fill="#c4b5fd" stroke="#4c1d95" strokeWidth="1.4" />
+                  <text x={mapX(-1010)} y={mapY(-175)} fill="#ddd6fe" fontSize="7" fontWeight="bold" textAnchor="middle">DEDZA ESCARPMENT GATEWAY</text>
+                </g>
+
                 {/* Shuttle Bay Markers */}
                 {SHUTTLE_STOPS.map((s) => (
                   <circle
