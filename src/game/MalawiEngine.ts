@@ -11436,7 +11436,7 @@ export class MalawiEngine {
           ped.active && Math.hypot(ped.x - o.x, ped.z - o.z) < 48,
         ).length;
         const settlementNearby = REGIONAL_SETTLEMENTS.some((settlement) =>
-          Math.hypot(settlement.x - o.x, settlement.z - o.z) < 165,
+          Math.hypot(settlement.x - o.x, settlement.z - o.z) < 85,
         );
         if (this.playerRole === 'driver' && shouldDispatchWitnessReport(witnesses, settlementNearby)) {
           const startsWitnessPursuit = this.pursuitLevel === 0 && !this.plateAlertActive;
@@ -11504,16 +11504,32 @@ export class MalawiEngine {
         if (o.def.kind === 'marketCrowd') {
           this.applyDamage(8);
           this.setAlertReason('Market crowd near-miss — slow down near stalls (-100 pts)!', 3.5);
-          if (this.playerRole === 'driver') {
-            this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Market Crowd Zone');
+          if (this.playerRole === 'driver' && this.pursuitLevel === 0 && !this.plateAlertActive && this.offences.length === 0) {
             this.triggerPolicePursuit(
-              'Market crowd scattering triggered Police 990 response!',
-              'Mwapanikiza anthu pamsika! Apolisi 990 akubwera!',
+              'Market witnesses reported a vehicle striking pedestrians! Malawi Police 990 are searching for the vehicle.',
+              'Anthu a pamsika anena za galimoto yomwe yagunda anthu! Apolisi 990 akufufuza galimotoyo.',
             );
+            this.plateRecorded = false;
+            this.witnessReportPursuitTimer = 8.5;
           }
         } else {
           this.applyDamage(12);
           this.setAlertReason('Livestock crossing — goats scattered safely (-100 pts)!', 3.5);
+          const witnesses = this.pedestrians.filter((ped) =>
+            ped.active && Math.hypot(ped.x - o.x, ped.z - o.z) < 48,
+          ).length;
+          const settlementNearby = REGIONAL_SETTLEMENTS.some((settlement) =>
+            Math.hypot(settlement.x - o.x, settlement.z - o.z) < 85,
+          );
+          if (this.playerRole === 'driver' && this.pursuitLevel === 0 && !this.plateAlertActive &&
+              this.offences.length === 0 && shouldDispatchWitnessReport(witnesses, settlementNearby)) {
+            this.triggerPolicePursuit(
+              'Roadside witnesses reported a vehicle striking livestock! Malawi Police 990 are searching for the vehicle.',
+              'Anthu aona galimoto ikugunda ziweto! Apolisi 990 akufufuza galimotoyo.',
+            );
+            this.plateRecorded = false;
+            this.witnessReportPursuitTimer = 8.5;
+          }
         }
       } else {
         // Parked sedan, solid concrete barrier, minibus pullout, tobacco convoy, or procession
