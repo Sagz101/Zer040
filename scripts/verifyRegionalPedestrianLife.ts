@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { stepRuralAmbientActor, type RuralAmbientActorState } from '../src/game/regionalPedestrianLife';
+import { stepRuralAmbientActor, sweptRuralActorHit, type RuralAmbientActorState } from '../src/game/regionalPedestrianLife';
 
 const makeActor = (kind: RuralAmbientActorState['kind'], x: number, z: number): RuralAmbientActorState => ({
   kind, x, z, anchorX: x, anchorZ: z, radiusX: 3, radiusZ: 2,
@@ -66,3 +66,10 @@ const stopped = stepRuralAmbientActor(first, 0);
 assert.equal(stopped.x, first.x, 'zero-delta step does not move the actor');
 assert.equal(stopped.speedScale, 0, 'zero-delta step does not advance movement');
 console.log('Rural pedestrian and livestock simulation checks passed.');
+
+const sweptHit = sweptRuralActorHit(-12, 0, 12, 0, 0, 0, 1.4);
+assert.ok(sweptHit, 'a fast vehicle crossing an actor between frames is detected');
+assert.equal(sweptHit?.x, 0, 'swept collision reports the closest point on the player path');
+assert.equal(sweptRuralActorHit(-12, 4, 12, 4, 0, 0, 1.4), null, 'nearby but separated paths do not collide');
+assert.ok(sweptRuralActorHit(0, 0, 0, 0, 0.5, 0, 1.4), 'overlapping actors are detected even when the player is stationary');
+console.log('Swept rural actor collision checks passed.');
