@@ -165,6 +165,12 @@ export class CityTrafficControl {
     };
   }
 
+  /** Plan from the nearest graph node while preserving an actor's existing destination. */
+  planRouteFromPosition(x: number, z: number, destinationId: string, emergency = false): CityTrafficRoute | null {
+    const origin = nearestDistrictNode(x, z);
+    return this.planRoute(origin.id, destinationId, emergency);
+  }
+
   chooseDestination(originId: string, district: CityDistrictId, period: TrafficTimePeriod, seed: number): string {
     const profile = DISTRICT_TRAFFIC_PROFILES[district];
     const candidates = DISTRICT_GRAPH_NODES.filter((node) => node.id !== originId);
