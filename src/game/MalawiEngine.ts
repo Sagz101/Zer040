@@ -11330,7 +11330,7 @@ export class MalawiEngine {
         o.z = crossing.z;
         o.y = groundHeightAt(o.x, o.z);
         o.mesh.position.set(o.x, o.y, o.z);
-        o.mesh.rotation.y = Math.atan2(crossing.endX - crossing.startX, crossing.endZ - crossing.startZ);
+        o.mesh.rotation.y = headingFromVelocityXZ(crossing.endX - crossing.startX, crossing.endZ - crossing.startZ);
         if (!crossing.active) {
           o.mesh.visible = false;
           o.cooldown = 18;
@@ -12573,7 +12573,7 @@ export class MalawiEngine {
       roadWidth,
       kind,
       Math.random() < 0.5 ? -1 : 1,
-      kind === 'person' ? 4.2 + Math.random() * 1.4 : 5.0 + Math.random() * 1.8,
+      kind === 'person' ? 6.5 + Math.random() * 2.0 : 6.0 + Math.random() * 2.5,
     );
     actor.x = actor.crossingState.x;
     actor.z = actor.crossingState.z;
