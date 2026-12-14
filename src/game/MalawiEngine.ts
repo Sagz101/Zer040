@@ -11307,9 +11307,10 @@ export class MalawiEngine {
         const awayX = actor.x - hit.x;
         const awayZ = actor.z - hit.z;
         const awayLength = Math.hypot(awayX, awayZ) || 1;
-        actor.x += (awayX / awayLength) * 0.85;
-        actor.z += (awayZ / awayLength) * 0.85;
-        actor.startleHeading = Math.atan2(-(actor.x - hit.x), -(actor.z - hit.z));
+        actor.impactVelocityX = (awayX / awayLength) * (actor.kind === 'livestock' ? 4.8 : 3.6);
+        actor.impactVelocityZ = (awayZ / awayLength) * (actor.kind === 'livestock' ? 4.8 : 3.6);
+        actor.impactRemaining = actor.kind === 'livestock' ? 0.72 : 0.58;
+        actor.startleHeading = Math.atan2(-awayX, -awayZ);
         actor.startleRemaining = actor.kind === 'livestock' ? 1.5 : 1.1;
         actor.pauseRemaining = 0;
 
