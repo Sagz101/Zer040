@@ -11439,7 +11439,6 @@ export class MalawiEngine {
           Math.hypot(settlement.x - o.x, settlement.z - o.z) < 165,
         );
         if (this.playerRole === 'driver' && shouldDispatchWitnessReport(witnesses, settlementNearby)) {
-          this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, o.def.kind === 'marketCrowd' ? 'Pedestrian collision' : 'Livestock collision');
           const startsWitnessPursuit = this.pursuitLevel === 0 && !this.plateAlertActive;
           this.triggerPolicePursuit(
             o.def.kind === 'marketCrowd'
@@ -12509,7 +12508,7 @@ export class MalawiEngine {
       !this.running || this.paused || this.showcaseActive || this.rocketActive ||
       this.playerRole !== 'driver' ||
       (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck') ||
-      this.currentCarDisabled || this.pursuitLevel > 0 || this.plateAlertActive
+      this.currentCarDisabled || this.pursuitLevel > 0 || this.plateAlertActive || this.offences.length > 0
     ) return;
     if (this.unexpectedCrossingActors.some((actor) => actor.crossingState?.active)) return;
 
