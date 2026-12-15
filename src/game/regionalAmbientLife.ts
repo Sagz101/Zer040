@@ -555,6 +555,9 @@ export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettle
   vehicles: number;
   traders: number;
   livestock: number;
+  cattle: number;
+  dogs: number;
+  chickens: number;
   route: RegionalAmbientRoute | null;
 } {
   const route = findRegionalAmbientRoute(spec);
