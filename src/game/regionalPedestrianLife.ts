@@ -206,6 +206,27 @@ export function stepRuralAmbientActor(
     actor.animalBehaviour = animalBehaviour;
   }
 
+  // Nearby goats copy an alarm response, but with a short delay and a milder first turn.
+  // This makes a small herd react as a group without synchronising every animal perfectly.
+  if (actor.kind === 'livestock' && actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {
+    const alarmed = neighbours.find((other) => other !== actor && other.kind === 'livestock'
+      && (other.animalBehaviour === 'alert' || other.animalBehaviour === 'fleeing')
+      && Math.hypot(other.x - actor.x, other.z - actor.z) < 8);
+    if (alarmed) {
+      const awayX = actor.x - alarmed.x;
+      const awayZ = actor.z - alarmed.z;
+      actor.startleHeading = Math.atan2(-awayX, -awayZ);
+      actor.startleRemaining = 0.92;
+      actor.vehicleReactCooldown = 2.4;
+      actor.pauseRemaining = 0;
+      actor.animalBehaviour = 'alert';
+      actor.animalAlertRemaining = 0.2;
+      actor.animalFleeRemaining = 0.62;
+      actor.animalRecoveryRemaining = 0.9;
+      actor.animalFleeHeading = actor.startleHeading;
+    }
+  }
+
   // A rural walker occasionally stops to look around; goats pause more often to graze.
   if (actor.phase >= actor.nextPauseAt && actor.pauseRemaining <= 0 && actor.startleRemaining <= 0) {
     actor.pauseRemaining = actor.kind === 'livestock' ? 1.4 + hash01(identity + actor.phase) * 2.2 : 0.45 + hash01(identity + actor.phase) * 0.9;
