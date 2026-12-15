@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
-import { calculateRuralArticulatedPose, calculateRuralIdlePose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
 
 let roadTrafficHubs = 0;
 for (const settlement of REGIONAL_SETTLEMENTS) {
@@ -40,3 +40,11 @@ const traderRest = calculateRuralIdlePose(1.2, 'trader', 'grazing');
 assert.ok(Math.abs(traderRest.headLook) <= 0.16, 'resting traders scan their surroundings within a natural range');
 assert.notEqual(traderRest.traderGesture, 0, 'resting traders perform a subtle idle hand gesture');
 console.log('Regional ambient idle-life checks passed.');
+
+const walkingLimbs = calculateRuralLimbPose(Math.PI / 6.8, 1, 0);
+assert.ok(walkingLimbs.kneeFlex > 0.12 && walkingLimbs.oppositeKneeFlex > 0.12, 'human lower-leg joints flex during gait');
+assert.ok(walkingLimbs.elbowFlex > 0.18, 'human elbows retain a natural bend while walking');
+assert.ok(Math.abs(walkingLimbs.hoofFlex) <= 0.12, 'livestock hoof articulation remains bounded');
+const bracedLimbs = calculateRuralLimbPose(0, 0, 1);
+assert.ok(bracedLimbs.kneeFlex > walkingLimbs.kneeFlex, 'impact bracing increases secondary knee flex');
+console.log('Regional secondary-joint articulation checks passed.');
