@@ -109,7 +109,16 @@ const herdGoat = {
   radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.38, turnRate: 1.8,
 };
 const herdReaction = stepRuralAmbientActor(herdGoat, 0.05, [leadGoat, herdGoat], []);
+
 assert.equal(herdReaction.animalBehaviour, 'alert', 'nearby goats copy a herd alarm with a short delay');
+const chickenLead = { kind: 'livestock' as const, animalSpecies: 'chicken' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0, radiusX: 4, radiusZ: 4, heading: 0, phase: 0, speed: 0.2, turnRate: 3, animalBehaviour: 'fleeing' as const };
+const chickenFollower = { kind: 'livestock' as const, animalSpecies: 'chicken' as const, x: 2, z: 0, anchorX: 2, anchorZ: 0, radiusX: 4, radiusZ: 4, heading: 0, phase: 0, speed: 0.2, turnRate: 3 };
+const chickenFlockReaction = stepRuralAmbientActor(chickenFollower, 0.05, [chickenLead, chickenFollower], []);
+assert.equal(chickenFlockReaction.animalBehaviour, 'alert', 'nearby chickens copy a flock alarm and scatter');
+const dogLead = { kind: 'livestock' as const, animalSpecies: 'dog' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0, radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.58, turnRate: 2.2, animalBehaviour: 'alert' as const };
+const dogFollower = { kind: 'livestock' as const, animalSpecies: 'dog' as const, x: 3, z: 0, anchorX: 3, anchorZ: 0, radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.58, turnRate: 2.2 };
+const dogPackReaction = stepRuralAmbientActor(dogFollower, 0.05, [dogLead, dogFollower], []);
+assert.equal(dogPackReaction.animalBehaviour, 'alert', 'nearby village dogs react to another dog’s alarm');
 console.log('Regional livestock threat-response checks passed.');
 
 const goatGrazing = calculateRuralIdlePose(1.2, 'livestock', 'grazing');
