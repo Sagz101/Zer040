@@ -32,6 +32,7 @@ export interface KeyBindings {
   confirmPlate: string;
   dismissDecoy: string;
   handoff: string;
+  callPolice?: string;
   pause: string;
 }
 
@@ -941,6 +942,90 @@ export interface TelemetrySnapshot {
   oneTimeHintId?: string | null;
   oneTimeHintEn?: string | null;
   oneTimeHintNy?: string | null;
+
+  // Rural Bandit Ambush Telemetry
+  ambush?: AmbushTelemetryState;
+}
+
+export interface AmbushTelemetryState {
+  phase: 'IDLE' | 'WARNING' | 'AMBUSH' | 'RESOLUTION' | 'COOLDOWN';
+  outcome: 'NONE' | 'ESCAPED' | 'POLICE_RESCUED' | 'HIJACKED' | 'ABORTED';
+  roadTag: string;
+  corridorName: string;
+  banditCount: number;
+  banditPositions: Array<{ x: number; z: number; role: string }>;
+  hijackMeterPct: number;
+  hijackInGrace: boolean;
+  signalBars: 0 | 1 | 2 | 3 | 4;
+  policeStatus: 'IDLE' | 'DISPATCHED' | 'LOCKED_OUT';
+  policeEtaSec: number | null;
+  lockoutRemainingSec: number | null;
+  cleanSlateCooldownSec: number;
+  zeroSignalAttemptsRemaining: number;
+  wheelsPct: [number, number, number, number];
+  windowsPct: number;
+  enginePct: number;
+  fuelPct: number;
+  fuelLeaking: boolean;
+  crackStage: 0 | 1 | 2 | 3;
+  puncturedWheels: number;
+  ambushFineTotalMk: number;
+  tutorialHint: string | null;
+  counters: {
+    triggers: number;
+    escapes: number;
+    policeRescues: number;
+    hijacks: number;
+    falseReports: number;
+    fullWaivers: number;
+    partialWaivers: number;
+    shotsFired: number;
+    subsystemHits: number;
+  };
+  lastEligibilityReason: string;
+  signalOverrideBars: number | null;
+}
+
+export interface PersistedAmbushSaveState {
+  schemaVersion: number;
+  phase: 'IDLE' | 'WARNING' | 'AMBUSH' | 'RESOLUTION' | 'COOLDOWN';
+  lastOutcome: 'NONE' | 'ESCAPED' | 'POLICE_RESCUED' | 'HIJACKED' | 'ABORTED';
+  damage: {
+    wheelsPct: [number, number, number, number];
+    windowsPct: number;
+    enginePct: number;
+    fuelPct: number;
+    fuelLeaking: boolean;
+    crackStage?: 0 | 1 | 2 | 3;
+    puncturedWheels?: number;
+  };
+  police: {
+    zeroSignalAttempts: number;
+    lockoutRemainingSec: number;
+    cleanSlateCooldownSec: number;
+    lastWaiverTier: 'FULL' | 'PARTIAL' | null;
+  };
+  ledger: {
+    outstandingMk: number;
+    totalRecordedMk: number;
+    totalWaivedMk: number;
+    totalPaidMk: number;
+    nextEntryId: number;
+    auditLog: Array<{
+      id: number;
+      action: 'RECORD' | 'WAIVE_FULL' | 'WAIVE_PARTIAL' | 'PAY' | 'SYNC';
+      reason: string;
+      deltaMk: number;
+      balanceAfterMk: number;
+      timestampSec: number;
+    }>;
+  };
+  directorCooldowns: {
+    lastTriggerSec: number;
+    hasTriggeredOnce: boolean;
+    corridors: Record<string, number>;
+  };
+  counters: AmbushTelemetryState['counters'];
 }
 
 export interface PersistentProgress {

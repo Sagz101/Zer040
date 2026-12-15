@@ -69,6 +69,7 @@ import {
   MinimapBlip,
   OffenceType,
   OnFootGait,
+  PersistedAmbushSaveState,
   PickupToastPayload,
   PlayerCarId,
   PlayerRole,
@@ -90,6 +91,9 @@ import {
   WeatherMode,
 } from '../types/game';
 import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS, GAME_CONFIG } from './gameConfig';
+import { AMBUSH_CONFIG } from './ambush/ambushConfig';
+import { AmbushSystem, type AmbushTickOutput } from './ambush/ambushSystem';
+import { clampAmbushTopSpeedMs } from './ambush/vehicleDamageModel';
 import { soundEngine } from '../audio/soundEngine';
 import {
   AIRCRAFT_PARKING_SPOTS,
@@ -442,6 +446,7 @@ export interface EngineCallbacks {
   }) => void;
   onTogglePause?: () => void;
   onGamepadRoleAction?: (action: 'policePullOver' | 'directorateHandoff', pos?: { x: number; z: number }) => void;
+  onAmbushPersist?: (state: PersistedAmbushSaveState) => void;
 }
 
 interface TrafficActor {
@@ -1315,12 +1320,21 @@ export class MalawiEngine {
   private activeUnitRoles = { chasers: 0, blockers: 0, spotters: 0 };
   private usedVehicleSwapInRun = false;
 
+  // Rural Bandit Ambush System & 3D Pools
+  private ambushSystem!: AmbushSystem;
+  private ambushBanditMeshes: Array<{ root: THREE.Group; beacon: THREE.Mesh }> = [];
+  private ambushProjectileMeshes: THREE.Mesh[] = [];
+  private lastAmbushTickOutput: AmbushTickOutput | null = null;
+  private ambushCallRequested = false;
+  private ambushPursuitSuppressSec = 0;
+
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
     this.callbacks = callbacks;
     this.initRendererAndScene();
     this.buildWorld();
     this.buildActors();
+    this.initAmbushSystem();
     applySceneVisualQuality(this.scene, this.renderer, this.graphicsPreset);
     this.buildRainSystem();
     this.updateRainBudget();
@@ -3782,6 +3796,17 @@ export class MalawiEngine {
     }
     if (!e.repeat && this.vehicleMode === 'onFoot' && this.matchesBoundKey(e.code, 'swapOutfit')) {
       this.swapOutfitOnFoot();
+    }
+    if (
+      !e.repeat &&
+      this.running &&
+      !this.paused &&
+      !this.showcaseActive &&
+      (this.vehicleMode === 'car' || this.vehicleMode === 'truck') &&
+      this.playerRole === 'driver' &&
+      this.matchesBoundKey(e.code, 'callPolice')
+    ) {
+      this.callPoliceForAmbush();
     }
     soundEngine.unlock();
   };
@@ -6479,6 +6504,9 @@ export class MalawiEngine {
     this.lastTime = performance.now();
     this.clearAllInputs();
     this.resetWorldPositions();
+    this.ambushSystem?.reset(true);
+    this.ambushPursuitSuppressSec = 0;
+    this.syncAmbushVisualPools();
 
     const lvl = LEVEL_DEFS[this.careerLevel];
     if (this.playerRole === 'police') {
@@ -6566,6 +6594,7 @@ export class MalawiEngine {
           witnessRendezvousConfirmed: true,
           savedAt: Date.now(),
         });
+        this.persistAmbushAtCheckpoint();
       } else if (lvl.spawnRoadblock) {
         this.spawnRoadblockAhead(lvl.checkpoint?.z ?? null);
       }
@@ -6688,6 +6717,9 @@ export class MalawiEngine {
     this.playerRole = 'driver';
     this.clearAllInputs();
     this.resetWorldPositions();
+    this.ambushSystem?.reset(true);
+    this.ambushPursuitSuppressSec = 0;
+    this.syncAmbushVisualPools();
     soundEngine.silenceContinuous();
   }
 
@@ -7616,6 +7648,12 @@ export class MalawiEngine {
 
   public resolveFineAndResume(paidAmount: number): void {
     this.cash = Math.max(0, this.cash - paidAmount);
+    this.ambushSystem?.ledger.payFines(
+      paidAmount,
+      'Paid traffic fine modal',
+      this.ambushSystem.clock.getElapsedSec(),
+    );
+    this.persistAmbushAtCheckpoint();
     this.gameMode = 'freeRoam';
     this.offences = [];
     this.pursuitLevel = 0;
@@ -8885,6 +8923,12 @@ export class MalawiEngine {
       timestamp,
     });
     this.cleanBonusMultiplier = Math.max(1.0, this.cleanBonusMultiplier - 0.15);
+    this.ambushSystem?.ledger.recordFine(
+      fineAmount,
+      `${type}: ${location}`,
+      this.ambushSystem.clock.getElapsedSec(),
+    );
+    this.persistAmbushAtCheckpoint();
     if (playSound) soundEngine.playChime('offence');
   }
 
@@ -9219,6 +9263,9 @@ export class MalawiEngine {
     this.redLightCrossCooldown = Math.max(0, this.redLightCrossCooldown - dt);
     this.speedCameraCooldown = Math.max(0, this.speedCameraCooldown - dt);
     this.levelCheckpointWarnCooldown = Math.max(0, this.levelCheckpointWarnCooldown - dt);
+    if (this.ambushPursuitSuppressSec > 0) {
+      this.ambushPursuitSuppressSec = Math.max(0, this.ambushPursuitSuppressSec - dt);
+    }
     if (this.nearMissFovPulseTimer > 0) this.nearMissFovPulseTimer = Math.max(0, this.nearMissFovPulseTimer - dt);
     if (this.outfitSwapCooldown > 0) this.outfitSwapCooldown = Math.max(0, this.outfitSwapCooldown - dt);
     if (this.pickupToastTimer > 0) {
@@ -9600,6 +9647,10 @@ export class MalawiEngine {
           },
         });
       }
+    }
+
+    if (!this.showcaseActive) {
+      this.stepAmbushSystem(dt);
     }
 
     this.telemetryAccum += dt;
@@ -10758,6 +10809,16 @@ export class MalawiEngine {
     if (this.boosting) {
       maxSpeed = (hoverRig ? 57 : isTruck ? 38 : 52 * (carSpec ? carSpec.topSpeedMult : 1.0)) * upgradeMult * damageSpeedFactor;
     }
+    const ambushFx = !hoverRig ? this.lastAmbushTickOutput?.drivingEffects : undefined;
+    if (ambushFx) {
+      maxSpeed *= ambushFx.topSpeedMult;
+      const isStandardCar =
+        !isTruck &&
+        this.playerRole === 'driver' &&
+        !this.inGetawayCar &&
+        (!hoverRig);
+      maxSpeed = clampAmbushTopSpeedMs(maxSpeed, isStandardCar);
+    }
     const accelRate =
       (hoverRig
         ? 25.0
@@ -10818,11 +10879,13 @@ export class MalawiEngine {
       (hoverRig ? 1.0 : surfaceGripMult) *
       boostSteerFactor *
       gripSteerFactor *
-      damageSteerFactor;
+      damageSteerFactor *
+      (ambushFx ? ambushFx.gripMult : 1.0);
 
     const wobbleScale = (this.assistSettings.steeringAssist ? 0.35 : 1.0) / mult.wobbleDampen;
     const wobbleYaw = this.wobbleTimer > 0 ? Math.sin(this.elapsed * 26) * 0.42 * this.wobbleTimer * wobbleScale : 0;
     const damagePull = this.steeringDamaged ? this.steeringDamagePull * speedFactor * wobbleScale : 0;
+    const ambushPull = ambushFx ? ambushFx.steeringPullRadPerSec * speedFactor : 0;
     const breezeCrosswindYaw =
       this.lastAppliedWeatherMods.activeEvent === 'lakeBreeze' && Math.abs(this.playerSpeed) > 19
         ? Math.sin(this.elapsed * 1.45) *
@@ -10832,7 +10895,7 @@ export class MalawiEngine {
         : 0;
 
     this.steerSmoothed = THREE.MathUtils.damp(this.steerSmoothed, steerInput, 10, dt);
-    this.playerHeading += (steerInput * steerRate * speedFactor * dirSign + wobbleYaw + damagePull + breezeCrosswindYaw) * dt;
+    this.playerHeading += (steerInput * steerRate * speedFactor * dirSign + wobbleYaw + damagePull + ambushPull + breezeCrosswindYaw) * dt;
 
     // Steering damage recovery: pass through any Garage or come to a clean stop in open space for 1.6s
     if (this.steeringDamaged) {
@@ -12211,6 +12274,7 @@ export class MalawiEngine {
             getawayCollisions: this.getawayCollisions,
             savedAt: Date.now(),
           });
+          this.persistAmbushAtCheckpoint();
         }
         this.emitTelemetry();
       }
@@ -14663,6 +14727,7 @@ export class MalawiEngine {
           ch1RouteChoice: this.ch1RouteChoice,
           savedAt: Date.now(),
         });
+        this.persistAmbushAtCheckpoint();
       }
 
       if (ch1Res.triggerEvidencePickup) {
@@ -14697,6 +14762,7 @@ export class MalawiEngine {
           ch1RouteChoice: this.ch1RouteChoice,
           savedAt: Date.now(),
         });
+        this.persistAmbushAtCheckpoint();
       }
 
       if (ch1Res.blockedByPursuitAtReturn && this.levelCheckpointWarnCooldown <= 0) {
@@ -14867,6 +14933,7 @@ export class MalawiEngine {
             storyChoices: {},
             savedAt: Date.now(),
           });
+          this.persistAmbushAtCheckpoint();
         }
       }
     }
@@ -17345,6 +17412,9 @@ export class MalawiEngine {
           oneTimeHintId: this.oneTimeHintTimer > 0 ? this.oneTimeHintId : null,
           oneTimeHintEn: this.oneTimeHintTimer > 0 ? this.oneTimeHintEn : null,
           oneTimeHintNy: this.oneTimeHintTimer > 0 ? this.oneTimeHintNy : null,
+          ambush:
+            this.lastAmbushTickOutput?.telemetryState ??
+            this.ambushSystem?.buildTelemetryState(this.assistSettings.steeringAssist),
         };
       })(),
     });
@@ -17446,6 +17516,345 @@ export class MalawiEngine {
     };
   }
 
+  private initAmbushSystem(): void {
+    this.ambushSystem = new AmbushSystem(2063);
+    const bus = this.ambushSystem.bus;
+
+    bus.on('ambush:started', (p) => {
+      soundEngine.playChime('warning');
+      this.emitRadio(
+        'Road Watch · Rural Alert',
+        `Rural ambush ahead on ${p.corridorName}! Keep above 84 km/h, take the clear shoulder gap, or Call 990 [${this.getKeyBindings().callPolice ?? 'KeyC'}].`,
+        `Ambush ya m'mudzi pa ${p.corridorName}! Pitirirani liwiro >84 km/h kapena imbirani 990.`,
+        'alert',
+      );
+    });
+
+    bus.on('ambush:resolved', (p) => {
+      if (p.outcome === 'ESCAPED') {
+        soundEngine.playChime('success');
+        this.emitRadio(
+          'Road Watch',
+          `Ambush evaded in ${p.durationSec}s! Repair any flat tires or fuel leak at a Garage or Fuel Stop.`,
+          `Mwathawa ambush! Konzani matayala kapena mafuta ku Garage.`,
+          'info',
+        );
+      } else if (p.outcome === 'HIJACKED') {
+        soundEngine.playChime('crash');
+        this.emitRadio(
+          'Roadside Tow · Recovery',
+          `Vehicle overwhelmed — towed ${AMBUSH_CONFIG.hijack.recoveryRespawnAheadM}m clear ahead (MK ${AMBUSH_CONFIG.hijack.recoveryFineMk} recovery fee logged).`,
+          `Galimoto yathandizidwa ndikupititsidwa mtsogolo (MK ${AMBUSH_CONFIG.hijack.recoveryFineMk}).`,
+          'warning',
+        );
+      }
+      this.persistAmbushAtCheckpoint();
+    });
+
+    bus.on('bandit:telegraph', () => {
+      soundEngine.playChime('warning');
+    });
+
+    bus.on('weapon:shotFired', (p) => {
+      soundEngine.playChime('shot');
+      this.vfx.emitCollisionSparks(p.x, p.y, p.z, 3);
+    });
+
+    bus.on('vehicle:subsystemHit', (p) => {
+      soundEngine.playChime('crash');
+      this.shakeIntensity = Math.min(0.65, this.shakeIntensity + 0.28);
+      this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.75, this.playerZ, 8);
+      if (p.kind === 'fuel' && p.fuelLeaking) {
+        this.emitRadio(
+          'Vehicle Damage',
+          'Fuel tank punctured — slow fuel leak down to 22% reserve. Visit any Garage or Fuel Stop to seal!',
+          'Thanki la mafuta laboola — konzani ku Garage kapena Fuel Stop!',
+          'warning',
+        );
+      }
+    });
+
+    bus.on('police:arrived', (p) => {
+      soundEngine.playChime('success');
+      this.emitRadio(
+        'MPS 990 Rapid Response',
+        p.tier === 'FULL'
+          ? `990 patrol arrived! Bandits dispersed — Clean Slate 100% waiver applied (-MK ${p.waivedMk.toLocaleString()}).`
+          : `990 patrol arrived! Bandits dispersed — 50% waiver applied (-MK ${p.waivedMk.toLocaleString()}, MK ${p.remainingMk.toLocaleString()} due).`,
+        `Apolisi 990 afika! Mlandu wachepetsedwa ndi -MK ${p.waivedMk.toLocaleString()}.`,
+        'info',
+      );
+      this.persistAmbushAtCheckpoint();
+    });
+
+    bus.on('police:falseReport', (p) => {
+      soundEngine.playChime('offence');
+      this.emitRadio(
+        'MPS 990 Control',
+        `False 990 distress report! x2 penalty MK ${p.amountMk.toLocaleString()} added to your ledger.`,
+        `Kuitana 990 popanda ngozi! Mlandu wa MK ${p.amountMk.toLocaleString()} walembedwa.`,
+        'alert',
+      );
+      this.persistAmbushAtCheckpoint();
+    });
+
+    // Pooled 3 bandit sedans + amber roof beacons (zero runtime allocation)
+    const plates = ['BW 914 MW', 'MN 308 MW', 'ZA 622 MW'] as const;
+    const colors = [0x2b2d30, 0x4a2518, 0x3a3228] as const;
+    const beaconGeo = new THREE.BoxGeometry(0.46, 0.16, 0.24);
+    for (let i = 0; i < AMBUSH_CONFIG.banditPool.maxPoolSize; i++) {
+      const root = createPlateSedan(this.textures, plates[i % plates.length], colors[i % colors.length]);
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xd97706,
+        emissiveIntensity: 1.5,
+      });
+      const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+      beacon.position.set(0, 1.56, 0.05);
+      root.add(beacon);
+      root.visible = false;
+      this.scene.add(root);
+      this.ambushBanditMeshes.push({ root, beacon });
+    }
+
+    // Pooled tracer projectile bolts (24)
+    const boltGeo = new THREE.SphereGeometry(0.16, 6, 6);
+    const boltMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    for (let i = 0; i < AMBUSH_CONFIG.banditPool.projectilePoolSize; i++) {
+      const bolt = new THREE.Mesh(boltGeo, boltMat);
+      bolt.visible = false;
+      this.scene.add(bolt);
+      this.ambushProjectileMeshes.push(bolt);
+    }
+  }
+
+  private stepAmbushSystem(dt: number): void {
+    if (!this.ambushSystem) return;
+    const isGround = this.vehicleMode === 'car' || this.vehicleMode === 'truck';
+    const eligible =
+      this.gameMode === 'freeRoam' &&
+      this.playerRole === 'driver' &&
+      isGround &&
+      !this.inGetawayCar &&
+      !this.coopModeKind;
+
+    const nearGarage = LANDMARKS.garages.some(
+      (g) => Math.hypot(this.playerX - g.x, this.playerZ - g.z) < 15,
+    );
+    const nearFuelStop = LANDMARKS.fuelStops.some(
+      (f) => Math.hypot(this.playerX - f.x, this.playerZ - f.z) < 16,
+    );
+    const extraExcluded: Array<{ id: string; x: number; z: number }> = [];
+    if (this.roadblockActive) {
+      extraExcluded.push({ id: 'activeRoadblock', x: this.roadblockX, z: this.roadblockZ });
+    }
+
+    const totalOutstanding = this.offences.reduce((sum, o) => sum + o.fineAmount, 0);
+    const callFlag = this.ambushCallRequested;
+    this.ambushCallRequested = false;
+
+    const hourOfDay = this.timeOfDay === 'night' ? 21.5 : this.timeOfDay === 'dawn' ? 5.75 : 13.5;
+    const output = this.ambushSystem.tick({
+      rawDtSec: dt,
+      paused: this.paused || !this.running,
+      hourOfDay,
+      eligibleMode: eligible,
+      drivingGroundVehicle: isGround,
+      playerX: this.playerX,
+      playerY: this.playerY,
+      playerZ: this.playerZ,
+      playerHeading: this.playerHeading,
+      playerSpeedMs: this.playerSpeed,
+      playerHealth: this.playerHealth,
+      pursuitActive:
+        this.pursuitLevel > 0 || this.plateAlertActive || this.ambushPursuitSuppressSec > 0,
+      steeringAssist: this.assistSettings.steeringAssist,
+      slowerHazards: this.assistSettings.slowerHazards,
+      nearGarage,
+      nearFuelStop,
+      externalOutstandingFineMk: totalOutstanding,
+      extraExcludedPoints: extraExcluded,
+      requestPoliceCall: callFlag,
+    });
+    this.lastAmbushTickOutput = output;
+
+    if (output.policeCallResult) {
+      this.handlePoliceCallFeedback(output.policeCallResult);
+    }
+
+    if (output.hijackRecovery) {
+      const rec = output.hijackRecovery;
+      this.playerX = rec.respawnX;
+      this.playerY = rec.respawnY;
+      this.playerZ = rec.respawnZ;
+      this.playerHeading = rec.respawnHeading;
+      this.playerSpeed = 14;
+      this.playerHealth = Math.max(this.playerHealth, 70);
+      this.recordOffence('failureToStop', rec.recoveryFineMk, 'Rural Ambush Tow', false);
+    }
+
+    if (output.policeArrival) {
+      this.ambushPursuitSuppressSec = Math.max(
+        this.ambushPursuitSuppressSec,
+        output.policeArrival.pursuitSuppressSec,
+      );
+      this.pursuitLevel = 0;
+      this.pursuitTimer = 0;
+      this.pursuitEscapeProgress = 0;
+      if (output.policeArrival.tier === 'FULL') {
+        this.offences = [];
+      } else if (this.offences.length > 0) {
+        this.offences = this.offences.map((o) => ({
+          ...o,
+          fineAmount: Math.max(10, Math.round(o.fineAmount * 0.5)),
+        }));
+      }
+    }
+
+    this.syncAmbushVisualPools();
+  }
+
+  private handlePoliceCallFeedback(res: import('./ambush/policeReportSystem').PoliceCallResult): void {
+    switch (res.reason) {
+      case 'DISPATCHED':
+        soundEngine.playChime('radio');
+        this.emitRadio(
+          'MPS 990 Dispatch',
+          `990 Patrol dispatched! Signal ${res.signalBars}/4 — ETA ${res.etaSec}s. Keep moving until patrol arrives!`,
+          `Apolisi 990 akuthamangira! Adzafika mu masekondi ${res.etaSec}.`,
+          'info',
+        );
+        break;
+      case 'NO_SIGNAL':
+        soundEngine.playChime('warning');
+        this.emitRadio(
+          '990 Signal Lost',
+          `No cellular bars (0/4). Move toward M1 or a settlement (${res.attemptsRemaining} attempts left before 20s lockout).`,
+          `Palibe netiweki (0/4). Pitani pafupi ndi msewu wa M1.`,
+          'warning',
+        );
+        break;
+      case 'LOCKED_OUT':
+        soundEngine.playChime('offence');
+        this.emitRadio(
+          '990 Lockout',
+          `Dialer locked for ${res.lockoutRemainingSec}s due to repeated zero-signal calls.`,
+          `Foni yatsekedwa kwa masekondi ${res.lockoutRemainingSec}.`,
+          'alert',
+        );
+        break;
+      case 'ALREADY_DISPATCHED':
+        this.emitRadio(
+          'MPS 990 Dispatch',
+          `Patrol already en route — ETA ${res.etaSec ?? 0}s.`,
+          `Apolisi ali m’njira — masekondi ${res.etaSec ?? 0}.`,
+          'info',
+        );
+        break;
+      case 'FALSE_REPORT':
+        break;
+    }
+  }
+
+  private syncAmbushVisualPools(): void {
+    if (!this.ambushSystem) return;
+    const agentPool = this.ambushSystem.agents.getPool();
+    const flash = Math.floor(this.elapsed * 8) % 2 === 0;
+    for (let i = 0; i < this.ambushBanditMeshes.length; i++) {
+      const visual = this.ambushBanditMeshes[i];
+      const state = agentPool[i];
+      if (!state || !state.active) {
+        visual.root.visible = false;
+        continue;
+      }
+      visual.root.visible = true;
+      visual.root.position.set(state.x, state.y, state.z);
+      visual.root.rotation.set(0, state.heading, 0);
+      const beaconMat = visual.beacon.material as THREE.MeshStandardMaterial;
+      if (state.telegraphTimerSec > 0) {
+        beaconMat.emissive.setHex(0xef4444);
+        beaconMat.emissiveIntensity = flash ? 3.5 : 0.9;
+      } else {
+        beaconMat.emissive.setHex(0xd97706);
+        beaconMat.emissiveIntensity = flash ? 2.1 : 0.45;
+      }
+
+      // Check light physical ram between player and active bandit sedan
+      const d = Math.hypot(this.playerX - state.x, this.playerZ - state.z);
+      if (d < 3.6 && Math.abs(this.playerSpeed) > 6 && this.running && !this.paused) {
+        this.ambushSystem.agents.applyRamImpact(state.id);
+      }
+    }
+
+    const projPool = this.ambushSystem.weapons.getProjectiles();
+    for (let i = 0; i < this.ambushProjectileMeshes.length; i++) {
+      const mesh = this.ambushProjectileMeshes[i];
+      const slot = projPool[i];
+      if (!slot || !slot.active) {
+        mesh.visible = false;
+        continue;
+      }
+      mesh.visible = true;
+      mesh.position.set(slot.x, slot.y, slot.z);
+    }
+  }
+
+  public callPoliceForAmbush(): void {
+    if (!this.ambushSystem || !this.running || this.paused) return;
+    if (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck') return;
+    if (this.playerRole !== 'driver') return;
+    const res = this.ambushSystem.callPolice(this.playerX, this.playerZ);
+    this.handlePoliceCallFeedback(res);
+    if (res.reason === 'FALSE_REPORT' && res.falseReportFineMk > 0) {
+      this.recordOffence('failureToStop', res.falseReportFineMk, '990 False Report', false);
+    }
+    this.emitTelemetry();
+  }
+
+  public loadAmbushSaveState(state?: PersistedAmbushSaveState | null): void {
+    if (!this.ambushSystem) return;
+    this.ambushSystem.deserialize(state);
+    this.syncAmbushVisualPools();
+    this.emitTelemetry();
+  }
+
+  public debugForceAmbush(): boolean {
+    if (!this.ambushSystem) return false;
+    const triggered = this.ambushSystem.forceTriggerAmbush(
+      this.playerX,
+      this.playerZ,
+      this.playerHeading,
+    );
+    this.syncAmbushVisualPools();
+    this.emitTelemetry();
+    return triggered;
+  }
+
+  public debugResetAmbushCooldowns(): void {
+    if (!this.ambushSystem) return;
+    this.ambushSystem.director.resetCooldowns();
+    this.ambushSystem.police.resetAll();
+    this.emitTelemetry();
+  }
+
+  public debugInjectAmbushFine(amountMk = AMBUSH_CONFIG.ledger.defaultTrafficFineMk): void {
+    if (!this.ambushSystem) return;
+    this.recordOffence('speeding', amountMk, 'Debug Rural Citation', false);
+    this.emitTelemetry();
+  }
+
+  public debugSetAmbushSignalOverride(bars: number | null): void {
+    if (!this.ambushSystem) return;
+    this.ambushSystem.police.setSignalOverride(bars);
+    this.ambushSystem.police.updateSignalSample(this.playerX, this.playerZ);
+    this.emitTelemetry();
+  }
+
+  private persistAmbushAtCheckpoint(): void {
+    if (!this.ambushSystem) return;
+    this.callbacks.onAmbushPersist?.(this.ambushSystem.serialize());
+  }
+
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
@@ -17464,6 +17873,7 @@ export class MalawiEngine {
     this.wildlifeSystem?.dispose();
     this.wildlifeSystem = null;
     this.vfx?.dispose();
+    this.ambushSystem?.telemetry.dispose();
     if (this.ghostTrailLine) {
       this.ghostTrailLine.geometry.dispose();
       (this.ghostTrailLine.material as THREE.Material).dispose();

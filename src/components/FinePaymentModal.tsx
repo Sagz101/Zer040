@@ -8,6 +8,7 @@ interface FinePaymentModalProps {
   offences: RecordedOffence[];
   surrendered: boolean;
   fineBreakdown?: FineBreakdown | null;
+  ambushFineTotalMk?: number;
   cash: number;
   language: Language;
   onPaySuccess: (resolution: FineResolution) => void;
@@ -18,6 +19,7 @@ export function FinePaymentModal({
   offences,
   surrendered,
   fineBreakdown,
+  ambushFineTotalMk = 0,
   cash,
   language,
   onPaySuccess,
@@ -118,6 +120,12 @@ export function FinePaymentModal({
               {breakdown.driverSlot !== null && (
                 <div className="text-[10px] text-sky-300 pt-0.5">
                   Co-op Driver P{breakdown.driverSlot} ring discount applied
+                </div>
+              )}
+              {ambushFineTotalMk > 0 && (
+                <div className="flex justify-between text-amber-300 pt-1 border-t border-white/10">
+                  <span>990 Rural Dispatch Ledger</span>
+                  <span>MK {ambushFineTotalMk.toLocaleString()}</span>
                 </div>
               )}
             </div>

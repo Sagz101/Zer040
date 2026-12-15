@@ -10,6 +10,7 @@ import {
   LevelMedalRecord,
   LifetimeStats,
   MidRunCheckpoint,
+  PersistedAmbushSaveState,
   PersistentProgress,
   RadioTrackId,
   StoryChoiceId,
@@ -24,8 +25,9 @@ import {
 } from './progressionData';
 import { RADIO_TRACKS } from './radioData';
 import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS } from './gameConfig';
+import { AMBUSH_CONFIG } from './ambush/ambushConfig';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = AMBUSH_CONFIG.saveSchemaVersion;
 export const SAVE_KEY_V2 = 'zero40_save_v2';
 export const LEGACY_PROGRESS_KEY = 'malawi_pursuit_progress_v2';
 export const LEGACY_CLAIMED_KEY = 'malawi_pursuit_claimed_runs_v1';
@@ -85,6 +87,170 @@ export interface Zero40SaveV2 {
   notoriety: number;
   shownHints: string[];
   flipSidesUnlocked: boolean;
+  ambushState?: PersistedAmbushSaveState;
+}
+
+export function createDefaultAmbushState(): PersistedAmbushSaveState {
+  return {
+    schemaVersion: SAVE_VERSION,
+    phase: 'IDLE',
+    lastOutcome: 'NONE',
+    damage: {
+      wheelsPct: [100, 100, 100, 100],
+      windowsPct: 100,
+      enginePct: 100,
+      fuelPct: 100,
+      fuelLeaking: false,
+    },
+    police: {
+      zeroSignalAttempts: 0,
+      lockoutRemainingSec: 0,
+      cleanSlateCooldownSec: 0,
+      lastWaiverTier: null,
+    },
+    ledger: {
+      outstandingMk: 0,
+      totalRecordedMk: 0,
+      totalWaivedMk: 0,
+      totalPaidMk: 0,
+      nextEntryId: 1,
+      auditLog: [],
+    },
+    directorCooldowns: {
+      lastTriggerSec: -99999,
+      hasTriggeredOnce: false,
+      corridors: {},
+    },
+    counters: {
+      triggers: 0,
+      escapes: 0,
+      policeRescues: 0,
+      hijacks: 0,
+      falseReports: 0,
+      fullWaivers: 0,
+      partialWaivers: 0,
+      shotsFired: 0,
+      subsystemHits: 0,
+    },
+  };
+}
+
+export function sanitizeAmbushState(raw: unknown): PersistedAmbushSaveState {
+  const def = createDefaultAmbushState();
+  const obj = recordOf(raw);
+  if (Object.keys(obj).length === 0) return def;
+
+  const rawPhase = String(obj.phase ?? 'IDLE');
+  const midAmbushSaved = rawPhase === 'WARNING' || rawPhase === 'AMBUSH';
+  const phase: PersistedAmbushSaveState['phase'] = midAmbushSaved
+    ? 'COOLDOWN'
+    : rawPhase === 'RESOLUTION' || rawPhase === 'COOLDOWN'
+      ? (rawPhase as PersistedAmbushSaveState['phase'])
+      : 'IDLE';
+
+  const rawOutcome = String(obj.lastOutcome ?? 'NONE');
+  const lastOutcome: PersistedAmbushSaveState['lastOutcome'] = midAmbushSaved
+    ? 'ABORTED'
+    : rawOutcome === 'ESCAPED' ||
+        rawOutcome === 'POLICE_RESCUED' ||
+        rawOutcome === 'HIJACKED' ||
+        rawOutcome === 'ABORTED'
+      ? (rawOutcome as PersistedAmbushSaveState['lastOutcome'])
+      : 'NONE';
+
+  const dmgRaw = recordOf(obj.damage);
+  const rawWheels = Array.isArray(dmgRaw.wheelsPct) ? dmgRaw.wheelsPct : [100, 100, 100, 100];
+  const wheelsPct: [number, number, number, number] = [
+    finiteRange(rawWheels[0], 100, 0, 100),
+    finiteRange(rawWheels[1], 100, 0, 100),
+    finiteRange(rawWheels[2], 100, 0, 100),
+    finiteRange(rawWheels[3], 100, 0, 100),
+  ];
+
+  const polRaw = recordOf(obj.police);
+  const ledRaw = recordOf(obj.ledger);
+  const maxMk = AMBUSH_CONFIG.ledger.maxBalanceMk;
+  const rawAudit = Array.isArray(ledRaw.auditLog) ? ledRaw.auditLog : [];
+  const auditLog = rawAudit
+    .slice(-AMBUSH_CONFIG.ledger.maxAuditEntries)
+    .filter((e) => e && typeof e === 'object')
+    .map((e, idx) => {
+      const item = recordOf(e);
+      const act = String(item.action ?? 'SYNC');
+      const validAction =
+        act === 'RECORD' || act === 'WAIVE_FULL' || act === 'WAIVE_PARTIAL' || act === 'PAY' || act === 'SYNC'
+          ? act
+          : 'SYNC';
+      const deltaNum = typeof item.deltaMk === 'number' && Number.isFinite(item.deltaMk) ? Math.round(item.deltaMk) : 0;
+      return {
+        id: finiteWhole(item.id, idx + 1, 1, 1_000_000_000),
+        action: validAction as PersistedAmbushSaveState['ledger']['auditLog'][number]['action'],
+        reason: typeof item.reason === 'string' ? item.reason.slice(0, 120) : 'Sync',
+        deltaMk: Math.max(-maxMk, Math.min(maxMk, deltaNum)),
+        balanceAfterMk: finiteWhole(item.balanceAfterMk, 0, 0, maxMk),
+        timestampSec: finiteRange(item.timestampSec, 0, 0, 100_000_000),
+      };
+    });
+
+  const cdRaw = recordOf(obj.directorCooldowns);
+  const rawCorridors = recordOf(cdRaw.corridors);
+  const corridors: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rawCorridors)) {
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      corridors[k] = v;
+    }
+  }
+
+  const cntRaw = recordOf(obj.counters);
+
+  return {
+    schemaVersion: SAVE_VERSION,
+    phase,
+    lastOutcome,
+    damage: {
+      wheelsPct,
+      windowsPct: finiteRange(dmgRaw.windowsPct, 100, 0, 100),
+      enginePct: finiteRange(dmgRaw.enginePct, 100, 0, 100),
+      fuelPct: finiteRange(dmgRaw.fuelPct, 100, AMBUSH_CONFIG.damage.fuelFloorPct, 100),
+      fuelLeaking: dmgRaw.fuelLeaking === true,
+    },
+    police: {
+      zeroSignalAttempts: finiteWhole(polRaw.zeroSignalAttempts, 0, 0, 10),
+      lockoutRemainingSec: finiteWhole(polRaw.lockoutRemainingSec, 0, 0, 600),
+      cleanSlateCooldownSec: finiteWhole(polRaw.cleanSlateCooldownSec, 0, 0, 3600),
+      lastWaiverTier:
+        polRaw.lastWaiverTier === 'FULL' || polRaw.lastWaiverTier === 'PARTIAL'
+          ? polRaw.lastWaiverTier
+          : null,
+    },
+    ledger: {
+      outstandingMk: finiteWhole(ledRaw.outstandingMk, 0, 0, maxMk),
+      totalRecordedMk: finiteWhole(ledRaw.totalRecordedMk, 0, 0, maxMk),
+      totalWaivedMk: finiteWhole(ledRaw.totalWaivedMk, 0, 0, maxMk),
+      totalPaidMk: finiteWhole(ledRaw.totalPaidMk, 0, 0, maxMk),
+      nextEntryId: finiteWhole(ledRaw.nextEntryId, 1, 1, 1_000_000_000),
+      auditLog,
+    },
+    directorCooldowns: {
+      lastTriggerSec:
+        typeof cdRaw.lastTriggerSec === 'number' && Number.isFinite(cdRaw.lastTriggerSec)
+          ? cdRaw.lastTriggerSec
+          : -99999,
+      hasTriggeredOnce: cdRaw.hasTriggeredOnce === true,
+      corridors,
+    },
+    counters: {
+      triggers: finiteWhole(cntRaw.triggers, 0, 0, 1_000_000),
+      escapes: finiteWhole(cntRaw.escapes, 0, 0, 1_000_000),
+      policeRescues: finiteWhole(cntRaw.policeRescues, 0, 0, 1_000_000),
+      hijacks: finiteWhole(cntRaw.hijacks, 0, 0, 1_000_000),
+      falseReports: finiteWhole(cntRaw.falseReports, 0, 0, 1_000_000),
+      fullWaivers: finiteWhole(cntRaw.fullWaivers, 0, 0, 1_000_000),
+      partialWaivers: finiteWhole(cntRaw.partialWaivers, 0, 0, 1_000_000),
+      shotsFired: finiteWhole(cntRaw.shotsFired, 0, 0, 10_000_000),
+      subsystemHits: finiteWhole(cntRaw.subsystemHits, 0, 0, 10_000_000),
+    },
+  };
 }
 
 export const DEFAULT_ASSISTS: AssistSettings = {
@@ -195,6 +361,7 @@ export function createDefaultSaveV2(): Zero40SaveV2 {
     notoriety: 0,
     shownHints: [],
     flipSidesUnlocked: false,
+    ambushState: createDefaultAmbushState(),
   };
 }
 
@@ -430,6 +597,7 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
       ? Array.from(new Set(input.shownHints.filter((hint): hint is string => typeof hint === 'string' && hint.length <= 100))).slice(0, 500)
       : [],
     flipSidesUnlocked: input.flipSidesUnlocked === true || completedLevels[2] || completedLevels[3] || completedLevels[4] || completedLevels[5],
+    ambushState: sanitizeAmbushState(input.ambushState),
   };
 }
 
@@ -555,6 +723,7 @@ export function migrateRawSave(
             parsed.progress?.completedLevels?.[4] ||
             parsed.progress?.completedLevels?.[5],
         ),
+        ambushState: sanitizeAmbushState(parsed.ambushState),
       };
       // Ensure finite numbers for cash and stats
       if (!Number.isFinite(merged.progress.cash) || merged.progress.cash < 0) {

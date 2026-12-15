@@ -104,6 +104,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   confirmPlate: 'KeyV',
   dismissDecoy: 'KeyX',
   handoff: 'KeyB',
+  callPolice: 'KeyC',
   pause: 'Escape',
 };
 

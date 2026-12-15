@@ -779,6 +779,30 @@ export function Minimap({
       }
     }
 
+    // Active Rural Bandit Ambush diamond markers
+    if (telemetry.ambush && telemetry.ambush.banditPositions.length > 0) {
+      for (const bpos of telemetry.ambush.banditPositions) {
+        const [bx, by] = toScreen(bpos.x, bpos.z);
+        if (bx < 6 || bx > w - 6 || by < 6 || by > h - 6) continue;
+        ctx.fillStyle = pal.roadblock;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 7);
+        ctx.lineTo(bx + 7, by);
+        ctx.lineTo(bx, by + 7);
+        ctx.lineTo(bx - 7, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 7px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('B', bx, by + 0.5);
+      }
+    }
+
     // Draw labelled blips
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

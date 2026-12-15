@@ -26,6 +26,7 @@ import {
   MapPin,
   MessageSquare,
   Pause,
+  PhoneCall,
   Plane,
   Radio,
   Rocket,
@@ -88,6 +89,7 @@ interface GameHUDProps {
   onToggleFlaps?: () => void;
   onToggleGear?: () => void;
   onSwapOutfit?: () => void;
+  onCallPolice?: () => void;
   onDismissOneTimeHint?: (hintId: string) => void;
   starterHintVisible?: boolean;
   minimalHud?: boolean;
@@ -366,6 +368,7 @@ export function GameHUD({
   onToggleFlaps,
   onToggleGear,
   onSwapOutfit,
+  onCallPolice,
   onDismissOneTimeHint,
   starterHintVisible,
   minimalHud = false,
@@ -1669,8 +1672,38 @@ export function GameHUD({
   const interfaceMode = isAir ? (isHeliMode ? 'HELICOPTER' : 'FLIGHT') : telemetry.playerRole === 'police' ? 'POLICE 990' : telemetry.playerRole === 'directorate' ? 'DIRECTORATE' : isGround ? 'DRIVING' : 'ON FOOT';
   const interfaceClock = telemetry.timeClockLabel || (telemetry.timeOfDay === 'night' ? 'NIGHT' : telemetry.timeOfDay === 'dawn' ? 'DAWN' : 'DAY');
 
+  const crackStage = telemetry.ambush?.crackStage ?? 0;
+
   return (
     <div data-ui-screen="game-hud" className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between safe-area-hud select-none">
+      {/* Hairline SVG Windshield Crack Overlay (stages 1-3) */}
+      {isGround && crackStage > 0 && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 800"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full pointer-events-none opacity-65"
+        >
+          <g stroke="rgba(226, 232, 240, 0.72)" strokeWidth="1.5" fill="none" strokeLinecap="round">
+            <path d="M 105 90 L 168 152 L 152 215 L 204 256" />
+            <path d="M 168 152 L 238 144 L 285 184" />
+            {crackStage >= 2 && (
+              <>
+                <path d="M 1075 110 L 990 175 L 1015 245 L 950 302" />
+                <path d="M 990 175 L 920 162 L 875 208" />
+                <path d="M 152 215 L 92 260 L 65 320" />
+              </>
+            )}
+            {crackStage >= 3 && (
+              <>
+                <path d="M 96 675 L 185 605 L 245 628 L 310 572" />
+                <path d="M 1095 660 L 1005 592 L 945 612 L 892 555" />
+                <path d="M 1015 245 L 1110 278" />
+              </>
+            )}
+          </g>
+        </svg>
+      )}
       {!minimalHud && (
         <section aria-label="Mission status" className="z40-status-bar pointer-events-none">
           <div className="z40-status-brand"><span className="z40-status-mark">40</span><span><strong>ZERO40</strong><small> MALAWI PURSUIT</small></span></div>
@@ -1753,6 +1786,140 @@ export function GameHUD({
             language={language}
             colorBlindMode={accessibility.colorBlindMode}
           />
+
+          {/* Compact Rural Bandit Ambush & 990 Dispatch Strip */}
+          {telemetry.playerRole === 'driver' &&
+            isGround &&
+            telemetry.ambush &&
+            (telemetry.ambush.phase === 'WARNING' ||
+              telemetry.ambush.phase === 'AMBUSH' ||
+              telemetry.ambush.phase === 'RESOLUTION' ||
+              telemetry.ambush.roadTag === 'rural' ||
+              telemetry.ambush.roadTag === 'mountainRural' ||
+              telemetry.ambush.policeStatus !== 'IDLE' ||
+              (telemetry.ambush.lockoutRemainingSec ?? 0) > 0 ||
+              telemetry.ambush.puncturedWheels > 0 ||
+              telemetry.ambush.fuelLeaking ||
+              telemetry.ambush.crackStage > 0) && (() => {
+              const amb = telemetry.ambush!;
+              const callKey = (accessibility.keyBindings?.callPolice ?? 'KeyC').replace('Key', '');
+              const activeThreat = amb.phase === 'WARNING' || amb.phase === 'AMBUSH';
+              return (
+                <div
+                  data-testid="rural-ambush-hud"
+                  className={`w-[228px] sm:w-[258px] rounded-xl border px-2.5 py-2 text-[10px] space-y-1.5 backdrop-blur-sm shadow-lg ${
+                    activeThreat
+                      ? 'border-red-400/55 bg-[#1b0b0d]/90 text-red-50'
+                      : 'border-white/15 bg-[#0a1318]/88 text-stone-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-display font-bold truncate">
+                      <ShieldAlert className={`w-3.5 h-3.5 shrink-0 ${activeThreat ? 'text-red-400' : 'text-amber-300'}`} />
+                      <span className="truncate">
+                        {amb.phase === 'WARNING'
+                          ? 'AMBUSH AHEAD'
+                          : amb.phase === 'AMBUSH'
+                            ? 'RURAL AMBUSH'
+                            : amb.phase === 'RESOLUTION'
+                              ? amb.outcome
+                              : 'RURAL CORRIDOR'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 font-mono-tabular shrink-0" aria-label={`Cellular signal ${amb.signalBars} of 4 bars`}>
+                      <div className="flex items-end gap-0.5 h-3">
+                        {[1, 2, 3, 4].map((bar) => (
+                          <span
+                            key={bar}
+                            className={`w-1 rounded-xs ${
+                              amb.signalBars >= bar
+                                ? amb.signalBars >= 2
+                                  ? 'bg-emerald-400'
+                                  : 'bg-amber-400'
+                                : 'bg-stone-700'
+                            }`}
+                            style={{ height: `${bar * 25}%` }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[9px] text-stone-300">{amb.signalBars}/4</span>
+                    </div>
+                  </div>
+
+                  {accessibility.muteSafeCues && activeThreat && (
+                    <div className="rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                      VISUAL ALERT · SHOTS / ROADBLOCK ACTIVE
+                    </div>
+                  )}
+
+                  {amb.hijackMeterPct > 0 || amb.hijackInGrace ? (
+                    <div className="space-y-0.5 font-mono-tabular">
+                      <div className="flex justify-between text-[9px] text-red-200 font-bold">
+                        <span>{amb.hijackInGrace ? 'STALLED · MOVE NOW' : 'HIJACK RISK'}</span>
+                        <span>{amb.hijackMeterPct}%</span>
+                      </div>
+                      <div className="h-1.5 w-full rounded bg-black/50 overflow-hidden">
+                        <div
+                          className="h-full bg-red-500 transition-[width] duration-75"
+                          style={{ width: `${Math.min(100, amb.hijackMeterPct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center justify-between gap-1 font-mono-tabular text-[9px] text-stone-300">
+                    <span>
+                      Wheels {4 - amb.puncturedWheels}/4 · Eng {amb.enginePct}%
+                    </span>
+                    <span className={amb.fuelLeaking ? 'text-amber-300 font-bold' : ''}>
+                      Fuel {amb.fuelPct}%{amb.fuelLeaking ? ' LEAK' : ''}
+                    </span>
+                  </div>
+
+                  {amb.policeStatus === 'DISPATCHED' && amb.policeEtaSec !== null && (
+                    <div className="font-mono-tabular text-[10px] font-bold text-sky-300">
+                      990 En Route · ETA {amb.policeEtaSec}s
+                    </div>
+                  )}
+                  {amb.lockoutRemainingSec !== null && amb.lockoutRemainingSec > 0 && (
+                    <div className="font-mono-tabular text-[10px] font-bold text-amber-300">
+                      990 Lockout · {amb.lockoutRemainingSec}s
+                    </div>
+                  )}
+
+                  {!accessibility.hintsDisabled && amb.tutorialHint && (
+                    <div className="text-[9px] leading-snug text-teal-200 bg-black/30 rounded px-1.5 py-1">
+                      {amb.tutorialHint}
+                    </div>
+                  )}
+
+                  {onCallPolice && (
+                    <button
+                      type="button"
+                      data-testid="call-990-btn"
+                      onClick={onCallPolice}
+                      disabled={amb.policeStatus === 'DISPATCHED' || (amb.lockoutRemainingSec ?? 0) > 0}
+                      className={`w-full min-h-[48px] rounded-lg border px-2.5 flex items-center justify-center gap-1.5 font-display text-[11px] font-bold cursor-pointer touch-btn ${
+                        amb.policeStatus === 'DISPATCHED' || (amb.lockoutRemainingSec ?? 0) > 0
+                          ? 'bg-stone-800/80 border-white/10 text-stone-400 cursor-not-allowed'
+                          : activeThreat
+                            ? 'bg-sky-500 hover:bg-sky-400 border-sky-300 text-[#06131c]'
+                            : 'bg-[#122029] hover:bg-[#192c38] border-sky-400/35 text-sky-200'
+                      }`}
+                    >
+                      <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {amb.policeStatus === 'DISPATCHED'
+                          ? `990 ETA ${amb.policeEtaSec ?? 0}s`
+                          : (amb.lockoutRemainingSec ?? 0) > 0
+                            ? `Locked ${amb.lockoutRemainingSec}s`
+                            : `Call 990${showKeyHints ? ` [${callKey}]` : ''}`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
           {/* Slim Police Awareness & Unit Chip tucked cleanly under Minimap */}
           {telemetry.playerRole === 'driver' &&

@@ -24,6 +24,7 @@ import {
   MedalTier,
   MidRunCheckpoint,
   OutfitId,
+  PersistedAmbushSaveState,
   PersistentProgress,
   PlateStyleId,
   PlayerCarId,
@@ -1000,6 +1001,12 @@ export default function App() {
           coopClientRef.current?.sendHazardCallout('plateConfirmed');
         }
       },
+      onAmbushPersist: (ambushState: PersistedAmbushSaveState) => {
+        setSave((prev) => ({
+          ...prev,
+          ambushState,
+        }));
+      },
     });
 
     engineRef.current = engine;
@@ -1011,6 +1018,7 @@ export default function App() {
     engine.setCollectedIds(initSave.collectibles);
     engine.setShownHints(initSave.shownHints || []);
     engine.setRadioConfig(initSave.radioTrack, initSave.dynamicRadio);
+    engine.loadAmbushSaveState(initSave.ambushState);
     soundEngine.setRadioTrack(initSave.radioTrack);
 
     setPostProcessingEnabled(engine.isPostProcessingEnabled());
@@ -1999,6 +2007,7 @@ export default function App() {
           onToggleFlaps={() => engineRef.current?.toggleFlaps()}
           onToggleGear={() => engineRef.current?.toggleLandingGear()}
           onSwapOutfit={() => engineRef.current?.swapOutfitOnFoot()}
+          onCallPolice={() => engineRef.current?.callPoliceForAmbush()}
           onDismissOneTimeHint={(hintId) =>
             setSave((prev) =>
               prev.shownHints.includes(hintId)
@@ -2074,6 +2083,7 @@ export default function App() {
           offences={fineData.offences}
           surrendered={fineData.surrendered}
           fineBreakdown={fineData.fineBreakdown}
+          ambushFineTotalMk={telemetry?.ambush?.ambushFineTotalMk ?? save.ambushState?.ledger?.outstandingMk ?? 0}
           cash={telemetry ? telemetry.cash : progress.cash}
           language={language}
           onPaySuccess={handleFinePaySuccess}
@@ -2178,8 +2188,25 @@ export default function App() {
             const fresh = resetSaveInStorage();
             setSave(fresh);
             engineRef.current?.setShownHints([]);
+            engineRef.current?.loadAmbushSaveState(fresh.ambushState);
             setHardMode(false);
             showToast('Save Reset Complete', 0);
+          }}
+          ambushTelemetry={telemetry?.ambush ?? null}
+          onDebugForceAmbush={() => {
+            const ok = engineRef.current?.debugForceAmbush();
+            showToast(ok ? 'Rural Ambush Triggered' : 'Unable to trigger ambush', 0);
+          }}
+          onDebugResetAmbushCooldowns={() => {
+            engineRef.current?.debugResetAmbushCooldowns();
+            showToast('Ambush & 990 Cooldowns Reset', 0);
+          }}
+          onDebugInjectAmbushFine={() => {
+            engineRef.current?.debugInjectAmbushFine(500);
+            showToast('Injected MK 500 Citation', 0);
+          }}
+          onDebugSetAmbushSignalOverride={(bars) => {
+            engineRef.current?.debugSetAmbushSignalOverride(bars);
           }}
           onClose={closeModalBack}
         />

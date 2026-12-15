@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AccessibilitySettings,
+  AmbushTelemetryState,
   AssistSettings,
   ColorBlindMode,
   GamepadBindings,
@@ -27,6 +28,7 @@ import {
   MapPin,
   Radio,
   RotateCcw,
+  ShieldAlert,
   Sliders,
   Smartphone,
   Volume2,
@@ -81,6 +83,11 @@ interface SettingsModalProps {
   onResetSave: () => void;
   onClose: () => void;
   initialTab?: SettingsTab;
+  ambushTelemetry?: AmbushTelemetryState | null;
+  onDebugForceAmbush?: () => void;
+  onDebugResetAmbushCooldowns?: () => void;
+  onDebugInjectAmbushFine?: () => void;
+  onDebugSetAmbushSignalOverride?: (bars: number | null) => void;
 }
 
 type SettingsTab = 'general' | 'controls' | 'developer';
@@ -93,6 +100,7 @@ const REBINDABLE_KEYS: Array<{ id: keyof KeyBindings; labelEn: string; labelNy: 
   { id: 'boost', labelEn: 'Boost / Sprint', labelNy: 'Boost / Kuthamanga' },
   { id: 'interact', labelEn: 'Enter / Exit / Board', labelNy: 'Lowani / Tulukani' },
   { id: 'swapOutfit', labelEn: 'Swap Outfit / Air Descend', labelNy: 'Sinthani Chovala' },
+  { id: 'callPolice', labelEn: 'Call 990 Rural Dispatch', labelNy: 'Imbirani Apolisi 990' },
   { id: 'flightClimb', labelEn: 'Climb / Handbrake', labelNy: 'Kwerani' },
   { id: 'yawLeft', labelEn: 'Aircraft Yaw Left', labelNy: 'Yaw Kumanzere' },
   { id: 'yawRight', labelEn: 'Aircraft Yaw Right', labelNy: 'Yaw Kumanja' },
@@ -147,6 +155,11 @@ export function SettingsModal({
   onResetSave,
   onClose,
   initialTab = 'general',
+  ambushTelemetry = null,
+  onDebugForceAmbush,
+  onDebugResetAmbushCooldowns,
+  onDebugInjectAmbushFine,
+  onDebugSetAmbushSignalOverride,
 }: SettingsModalProps) {
   const t = TRANSLATIONS[language];
   const devParam =
@@ -756,7 +769,7 @@ export function SettingsModal({
                     >
                       <span className="truncate">{language === 'en' ? item.labelEn : item.labelNy}</span>
                       <span className="font-mono-tabular font-bold text-amber-300 shrink-0">
-                        {capturingKey === item.id ? t.pressKeyToBind : keyBindings[item.id]}
+                        {capturingKey === item.id ? t.pressKeyToBind : keyBindings[item.id] ?? DEFAULT_KEY_BINDINGS[item.id]}
                       </span>
                     </button>
                   ))}
@@ -933,6 +946,101 @@ export function SettingsModal({
                 {webgpuTrialNote && (
                   <div className="rounded-lg bg-[#070c10] border border-sky-400/25 px-3 py-2 font-mono-tabular text-[11px] text-sky-200">
                     {webgpuTrialNote}
+                  </div>
+                )}
+              </div>
+
+              {/* Rural Bandit Ambush Debug */}
+              <div className="rounded-xl border border-amber-400/25 bg-[#0b1115] p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-display font-bold text-amber-300">
+                    <ShieldAlert className="w-4 h-4" />
+                    <span>Rural Bandit Ambush Debug</span>
+                  </div>
+                  <span className="font-mono-tabular text-[11px] text-stone-400">
+                    {ambushTelemetry ? `${ambushTelemetry.phase} · ${ambushTelemetry.roadTag}` : 'IDLE'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {onDebugForceAmbush && (
+                    <button
+                      type="button"
+                      onClick={onDebugForceAmbush}
+                      className="rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0c1215] px-3 min-h-[44px] font-display font-bold cursor-pointer"
+                    >
+                      Force Ambush
+                    </button>
+                  )}
+                  {onDebugResetAmbushCooldowns && (
+                    <button
+                      type="button"
+                      onClick={onDebugResetAmbushCooldowns}
+                      className="rounded-lg bg-[#16242d] hover:bg-[#1f3441] border border-white/15 px-3 min-h-[44px] font-display font-bold text-stone-200 cursor-pointer"
+                    >
+                      Reset Cooldowns
+                    </button>
+                  )}
+                  {onDebugInjectAmbushFine && (
+                    <button
+                      type="button"
+                      onClick={onDebugInjectAmbushFine}
+                      className="rounded-lg bg-[#16242d] hover:bg-[#1f3441] border border-white/15 px-3 min-h-[44px] font-display font-bold text-amber-200 cursor-pointer"
+                    >
+                      Inject MK 500 Fine
+                    </button>
+                  )}
+                </div>
+
+                {onDebugSetAmbushSignalOverride && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-stone-400 mr-1">Signal Override:</span>
+                    {([null, 0, 1, 2, 3, 4] as const).map((bars) => {
+                      const active = (ambushTelemetry?.signalOverrideBars ?? null) === bars;
+                      return (
+                        <button
+                          key={bars === null ? 'auto' : String(bars)}
+                          type="button"
+                          onClick={() => onDebugSetAmbushSignalOverride(bars)}
+                          className={`rounded-lg px-2.5 min-h-[38px] font-mono-tabular text-[11px] font-bold border cursor-pointer ${
+                            active
+                              ? 'bg-emerald-500 text-[#07140d] border-emerald-400'
+                              : 'bg-[#121b21] text-stone-300 border-white/10 hover:border-white/25'
+                          }`}
+                        >
+                          {bars === null ? 'Auto' : `${bars} bar`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {ambushTelemetry && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-tabular">
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Triggers / Esc</div>
+                      <div className="text-white font-bold">
+                        {ambushTelemetry.counters.triggers} / {ambushTelemetry.counters.escapes}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">990 Rescues / Hijacks</div>
+                      <div className="text-white font-bold">
+                        {ambushTelemetry.counters.policeRescues} / {ambushTelemetry.counters.hijacks}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Waivers (Full/Part)</div>
+                      <div className="text-emerald-300 font-bold">
+                        {ambushTelemetry.counters.fullWaivers} / {ambushTelemetry.counters.partialWaivers}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Ledger / Director</div>
+                      <div className="text-amber-300 font-bold truncate">
+                        MK {ambushTelemetry.ambushFineTotalMk.toLocaleString()} · {ambushTelemetry.lastEligibilityReason}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
