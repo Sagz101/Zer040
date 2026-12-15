@@ -64,6 +64,9 @@ export interface RuralArticulatedPose {
   bodyPitch: number;
   headCounter: number;
   weightShift: number;
+  kneeFlex: number;
+  oppositeKneeFlex: number;
+  elbowFlex: number;
 }
 
 /** Deterministic joint pose shared by rural human and livestock rigs. */
@@ -93,6 +96,9 @@ export function calculateRuralArticulatedPose(
     bodyPitch: Math.cos(stridePhase) * stride * 0.035,
     headCounter: -gait * 0.18,
     weightShift: Math.cos(stridePhase) * stride * 0.035,
+    kneeFlex: Math.max(0, Math.sin(stridePhase + 0.45)) * stride * 0.48,
+    oppositeKneeFlex: Math.max(0, Math.sin(stridePhase + Math.PI + 0.45)) * stride * 0.48,
+    elbowFlex: 0.12 + Math.max(0, Math.sin(stridePhase + 0.6)) * stride * 0.22,
   };
 }
 
@@ -166,12 +172,18 @@ function addWalkingTrader(
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.13, 0.76, 0);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.72, 6), trousers);
-    leg.position.y = -0.36;
-    hip.add(leg);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.38, 6), trousers);
+    thigh.position.y = -0.19;
+    hip.add(thigh);
+    const knee = new THREE.Group();
+    knee.position.y = -0.38;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.34, 6), trousers);
+    shin.position.y = -0.17;
+    knee.add(shin);
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.34), trousers);
-    shoe.position.set(0, -0.69, -0.105);
-    hip.add(shoe);
+    shoe.position.set(0, -0.37, -0.105);
+    knee.add(shoe);
+    hip.add(knee);
     actor.add(hip);
     legs.push(hip);
     knees.push(knee);
@@ -186,6 +198,9 @@ function addWalkingTrader(
     const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.29, 6), skin);
     forearm.position.y = -0.145;
     elbow.add(forearm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 5), skin);
+    hand.position.y = -0.3;
+    elbow.add(hand);
     shoulder.add(elbow);
     actor.add(shoulder);
     arms.push(shoulder);
@@ -215,12 +230,16 @@ function addWalkingTrader(
     legs[1].position.y = 0.76 + pose.oppositeFootLift;
     legs[0].position.x = -0.13 - pose.weightShift * 0.18;
     legs[1].position.x = 0.13 + pose.weightShift * 0.18;
+    knees[0].rotation.x = pose.kneeFlex;
+    knees[1].rotation.x = pose.oppositeKneeFlex;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
     elbows[0].rotation.x = limb.elbowFlex;
     elbows[1].rotation.x = limb.elbowFlex;
     arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : idle.traderGesture;
     arms[1].rotation.z = result.behaviour === 'startled' ? 0.24 * pose.impactBrace : -idle.traderGesture;
+    elbows[0].rotation.x = pose.elbowFlex + (result.behaviour === 'startled' ? 0.32 * pose.impactBrace : 0);
+    elbows[1].rotation.x = pose.elbowFlex + (result.behaviour === 'startled' ? 0.32 * pose.impactBrace : 0);
   }, parent);
   parent.add(actor);
 }
