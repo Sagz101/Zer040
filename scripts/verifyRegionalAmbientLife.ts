@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
-import { calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, calculateRuralHoofPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { addRegionalAmbientLife, calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, calculateRuralHoofPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
 import { advanceRuralGaitPhase, blendRuralGait, stepRuralAmbientActor } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
@@ -19,6 +20,22 @@ for (const id of ['mchinji', 'dowa', 'salima', 'dedza', 'mponela', 'nkhoma', 'ch
   assert.ok(findRegionalAmbientRoute(settlement), id + ' has a moving minibus/pickup corridor');
 }
 console.log('Regional ambient life route checks passed.');
+
+const agriculturalSettlement = REGIONAL_SETTLEMENTS.find((item) => item.character === 'agricultural')!;
+const villageSettlement = REGIONAL_SETTLEMENTS.find((item) => item.character !== 'agricultural' && item.character !== 'lakeshore')!;
+const agriculturalScene = new THREE.Group();
+const agriculturalLife = addRegionalAmbientLife(agriculturalScene, agriculturalSettlement, 2);
+const villageScene = new THREE.Group();
+const villageLife = addRegionalAmbientLife(villageScene, villageSettlement, 3);
+assert.equal(agriculturalLife.cattle, 1, 'agricultural settlements include cattle');
+assert.equal(agriculturalLife.dogs, 1, 'agricultural settlements include a village dog');
+assert.equal(agriculturalLife.chickens, 4, 'farm settlements include a small free-ranging chicken group');
+assert.equal(villageLife.cattle, 0, 'cattle remain concentrated in agricultural and lakeshore settlements');
+assert.equal(villageLife.dogs, 1, 'ordinary villages include a roaming dog');
+assert.equal(villageLife.chickens, 3, 'ordinary villages include free-ranging chickens');
+const species = (agriculturalScene.userData.ruralAmbientActors as Array<{ animalSpecies?: string }>).map((actor) => actor.animalSpecies);
+for (const animal of ['goat', 'cattle', 'dog', 'chicken']) assert.ok(species.includes(animal), animal + ' is represented in the rural scene');
+console.log('Regional cattle, dog and chicken population checks passed.');
 
 const walkingPose = calculateRuralArticulatedPose(Math.PI / 6.8, 1, 0, false);
 assert.ok(walkingPose.gait > 0.99, 'walking gait drives articulated leg joints');
