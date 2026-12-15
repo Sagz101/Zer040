@@ -234,8 +234,8 @@ function addWalkingTrader(
     knees[1].rotation.x = pose.oppositeKneeFlex;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
-    elbows[0].rotation.x = limb.elbowFlex;
-    elbows[1].rotation.x = limb.elbowFlex;
+    elbows[0].rotation.x = pose.elbowFlex + (result.behaviour === 'startled' ? 0.32 * pose.impactBrace : 0);
+    elbows[1].rotation.x = pose.elbowFlex + (result.behaviour === 'startled' ? 0.32 * pose.impactBrace : 0);
     arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : idle.traderGesture;
     arms[1].rotation.z = result.behaviour === 'startled' ? 0.24 * pose.impactBrace : -idle.traderGesture;
     elbows[0].rotation.x = pose.elbowFlex + (result.behaviour === 'startled' ? 0.32 * pose.impactBrace : 0);
@@ -289,12 +289,18 @@ function addGoat(
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.34, 0.48, fore * 0.34);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.52, 5), dark);
-    leg.position.y = -0.26;
-    hip.add(leg);
+    const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.28, 5), dark);
+    upperLeg.position.y = -0.14;
+    hip.add(upperLeg);
+    const hock = new THREE.Group();
+    hock.position.y = -0.28;
+    const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.23, 5), dark);
+    lowerLeg.position.y = -0.115;
+    hock.add(lowerLeg);
     const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.12, 5), dark);
-    hoof.position.set(0, -0.52, -0.035);
-    hip.add(hoof);
+    hoof.position.set(0, -0.25, -0.035);
+    hock.add(hoof);
+    hip.add(hock);
     goat.add(hip);
     legs.push(hip);
     hocks.push(hock);
@@ -327,6 +333,10 @@ function addGoat(
     legs[3].rotation.x = stride;
     legs[1].rotation.x = counterStride;
     legs[2].rotation.x = counterStride;
+    hocks[0].rotation.x = pose.kneeFlex * 0.45;
+    hocks[3].rotation.x = pose.kneeFlex * 0.45;
+    hocks[1].rotation.x = pose.oppositeKneeFlex * 0.45;
+    hocks[2].rotation.x = pose.oppositeKneeFlex * 0.45;
     legs[0].position.y = 0.48 + pose.footLift * 0.45;
     legs[3].position.y = 0.48 + pose.footLift * 0.45;
     legs[1].position.y = 0.48 + pose.oppositeFootLift * 0.45;
