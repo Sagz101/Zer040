@@ -540,7 +540,7 @@ function addVillageDog(parent: THREE.Group, x: number, z: number, phase: number,
   actors.push(state);
   attachAmbientMotion(body, state, actors, (result) => {
     dog.position.set(result.x, groundHeightAt(result.x, result.z), result.z); dog.rotation.y = result.heading;
-    const dogMode = result.animalBehaviour ?? 'walking';
+    const dogMode = result.animalBehaviour === 'grazing' ? 'walking' : result.animalBehaviour ?? 'walking';
     const pose = calculateRuralDogPose(state.phase, result.gaitPhase, result.speedScale, dogMode);
     body.position.y = 0.62 + pose.bodyBob;
     body.rotation.z = Math.sin(state.phase * 2) * 0.025;
@@ -585,7 +585,7 @@ function addChicken(parent: THREE.Group, x: number, z: number, phase: number, ac
   actors.push(state);
   attachAmbientMotion(body, state, actors, (result) => {
     bird.position.set(result.x, groundHeightAt(result.x, result.z), result.z); bird.rotation.y = result.heading;
-    const birdMode = result.animalBehaviour ?? 'walking';
+    const birdMode = result.animalBehaviour === 'grazing' ? 'walking' : result.animalBehaviour ?? 'walking';
     const pose = calculateRuralChickenPose(state.phase, result.gaitPhase, result.speedScale, birdMode);
     neck.rotation.x = pose.neckPitch;
     body.position.y = 0.34 + pose.bodyBob;
