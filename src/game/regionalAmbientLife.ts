@@ -14,6 +14,35 @@ export interface RegionalAmbientRoute {
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
+export interface RuralArticulatedPose {
+  gait: number;
+  oppositeGait: number;
+  armSwing: number;
+  bodyLean: number;
+  headLift: number;
+  impactBrace: number;
+}
+
+/** Deterministic joint pose shared by rural human and livestock rigs. */
+export function calculateRuralArticulatedPose(
+  phase: number,
+  speedScale: number,
+  impactSpeed: number,
+  startled: boolean,
+): RuralArticulatedPose {
+  const gait = Math.sin(phase * 3.4) * clamp01(speedScale);
+  const impactBrace = clamp01(impactSpeed / 4.8);
+  return {
+    gait,
+    oppositeGait: -gait,
+    armSwing: -gait * 0.72,
+    bodyLean: (startled ? -0.16 : 0) * impactBrace,
+    headLift: (startled ? -0.14 : 0) * impactBrace,
+    impactBrace,
+  };
+}
+
+
 /** Find the closest authored regional highway or rural road for ambient traffic. */
 export function findRegionalAmbientRoute(spec: RegionalSettlementSpec): RegionalAmbientRoute | null {
   let best: RegionalAmbientRoute | null = null;
@@ -52,6 +81,7 @@ function attachAmbientMotion(
   };
 }
 
+
 function addWalkingTrader(
   parent: THREE.Group,
   x: number,
@@ -67,14 +97,33 @@ function addWalkingTrader(
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.92, 7), shirt);
   torso.position.y = 1.12;
   actor.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 7), skin);
-  head.position.y = 1.78;
+  const head = new THREE.Group();
+  head.position.set(0, 1.68, -0.015);
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 7), skin);
+  headMesh.position.y = 0.1;
+  head.add(headMesh);
   actor.add(head);
+
+  const legs: THREE.Group[] = [];
+  const arms: THREE.Group[] = [];
   for (const side of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.13, 0.76, 0);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.72, 6), trousers);
-    leg.position.set(side * 0.13, 0.38, 0);
-    actor.add(leg);
+    leg.position.y = -0.36;
+    hip.add(leg);
+    actor.add(hip);
+    legs.push(hip);
+
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.34, 1.48, 0);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.58, 6), skin);
+    arm.position.y = -0.29;
+    shoulder.add(arm);
+    actor.add(shoulder);
+    arms.push(shoulder);
   }
+
   const state: RuralAmbientActorState = {
     kind: 'trader', x, z, anchorX: x, anchorZ: z, radiusX: 3.5, radiusZ: 2.5,
     heading: 0, phase, speed: 0.72, turnRate: 2.4,
@@ -83,18 +132,17 @@ function addWalkingTrader(
   attachAmbientMotion(torso, state, actors, (result) => {
     actor.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
     actor.rotation.y = result.heading;
-    const walk = Math.sin(state.phase * 3.4);
-    const impactLean = Math.min(1, result.impactSpeed / 4.8);
-    torso.rotation.z = walk * 0.045 + (result.behaviour === 'startled' ? -0.2 * impactLean : 0);
-    torso.rotation.x = result.behaviour === 'startled' ? 0.08 * impactLean : 0;
-    head.rotation.x = result.behaviour === 'startled' ? -0.12 * impactLean : 0;
-    for (const child of actor.children) {
-      if (child !== torso && child !== head) {
-        child.rotation.x = result.behaviour === 'startled'
-          ? -0.16 * impactLean
-          : walk * 0.12;
-      }
-    }
+    const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
+    torso.rotation.z = pose.bodyLean;
+    torso.rotation.x = result.behaviour === 'startled' ? 0.07 * pose.impactBrace : 0;
+    head.rotation.x = pose.headLift;
+    head.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
+    legs[0].rotation.x = pose.gait - pose.impactBrace * 0.12;
+    legs[1].rotation.x = pose.oppositeGait - pose.impactBrace * 0.12;
+    arms[0].rotation.x = pose.armSwing;
+    arms[1].rotation.x = -pose.armSwing;
+    arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : 0;
+    arms[1].rotation.z = result.behaviour === 'startled' ? 0.24 * pose.impactBrace : 0;
   }, parent);
   parent.add(actor);
 }
@@ -113,20 +161,30 @@ function addGoat(
   body.scale.set(1.35, 0.78, 0.78);
   body.position.y = 0.72;
   goat.add(body);
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.91, -0.55);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 7), coat);
-  head.position.set(0, 1.02, -0.72);
-  goat.add(head);
+  head.position.set(0, 0.08, -0.22);
+  neck.add(head);
   for (const side of [-1, 1]) {
     const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.38, 5), dark);
-    horn.position.set(side * 0.17, 1.35, -0.7);
+    horn.position.set(side * 0.17, 0.42, -0.2);
     horn.rotation.z = side * -0.25;
-    goat.add(horn);
+    neck.add(horn);
   }
+  goat.add(neck);
+
+  const legs: THREE.Group[] = [];
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.34, 0.48, fore * 0.34);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.52, 5), dark);
-    leg.position.set(side * 0.34, 0.28, fore * 0.34);
-    goat.add(leg);
+    leg.position.y = -0.26;
+    hip.add(leg);
+    goat.add(hip);
+    legs.push(hip);
   }
+
   const state: RuralAmbientActorState = {
     kind: 'livestock', x, z, anchorX: x, anchorZ: z, radiusX: 2.0, radiusZ: 1.6,
     heading: 0, phase, speed: 0.38, turnRate: 1.8,
@@ -135,16 +193,24 @@ function addGoat(
   attachAmbientMotion(body, state, actors, (result) => {
     goat.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
     goat.rotation.y = result.heading;
-    const impactLean = Math.min(1, result.impactSpeed / 4.8);
-    body.rotation.z = result.behaviour === 'startled' ? -0.18 * impactLean : 0;
-    body.rotation.x = result.behaviour === 'startled' ? 0.1 * impactLean : 0;
-    head.rotation.x = result.behaviour === 'startled'
-      ? -0.2 * impactLean
+    const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
+    body.rotation.z = pose.bodyLean;
+    body.rotation.x = result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0;
+    neck.rotation.x = result.behaviour === 'startled'
+      ? pose.headLift - 0.12 * pose.impactBrace
       : Math.sin(state.phase * 1.7) * 0.08;
-    for (const child of goat.children) {
-      if (child !== body && child !== head && child instanceof THREE.Mesh && child.geometry.type === 'CylinderGeometry') {
-        child.rotation.x = result.behaviour === 'startled' ? -0.22 * impactLean : 0;
+    neck.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
+    const stride = pose.gait * 0.58;
+    legs[0].rotation.x = stride;
+    legs[1].rotation.x = -stride;
+    legs[2].rotation.x = -stride;
+    legs[3].rotation.x = stride;
+    if (result.behaviour === 'startled') {
+      for (let i = 0; i < legs.length; i++) {
+        legs[i].rotation.z = (i % 2 === 0 ? -1 : 1) * 0.08 * pose.impactBrace;
       }
+    } else {
+      for (const leg of legs) leg.rotation.z = 0;
     }
   }, parent);
   parent.add(goat);
