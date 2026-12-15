@@ -166,7 +166,7 @@ function addWalkingTrader(
   attachAmbientMotion(torso, state, actors, (result) => {
     actor.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
     actor.rotation.y = result.heading;
-    const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
+    const pose = calculateRuralArticulatedPose(result.gaitPhase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'trader', result.behaviour);
     actor.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
     torso.rotation.z = pose.bodyLean;
