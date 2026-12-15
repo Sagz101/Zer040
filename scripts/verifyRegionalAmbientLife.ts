@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
-import { calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { calculateRuralArticulatedPose, calculateRuralIdlePose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { advanceRuralGaitPhase, blendRuralGait } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
 for (const settlement of REGIONAL_SETTLEMENTS) {
@@ -23,6 +24,10 @@ const walkingPose = calculateRuralArticulatedPose(Math.PI / 6.8, 1, 0, false);
 assert.ok(walkingPose.gait > 0.99, 'walking gait drives articulated leg joints');
 assert.ok(walkingPose.armSwing < 0, 'human arm swing counterbalances the leg gait');
 assert.ok(walkingPose.oppositeGait < 0, 'opposing leg joints use an alternating gait');
+assert.ok(walkingPose.footLift > 0 && walkingPose.footLift <= 0.22, 'swinging foot lifts clear of the ground within a bounded stride');
+assert.equal(walkingPose.oppositeFootLift, 0, 'the opposite foot remains planted during the first half of the stride');
+const oppositeStridePose = calculateRuralArticulatedPose(3 * Math.PI / 6.8, 1, 0, false);
+assert.ok(oppositeStridePose.oppositeFootLift > 0 && oppositeStridePose.footLift === 0, 'foot lift alternates cleanly between stride phases');
 const pausedPose = calculateRuralArticulatedPose(Math.PI / 6.8, 0, 0, false);
 assert.equal(pausedPose.gait, 0, 'paused actors settle their articulated limbs');
 const impactPose = calculateRuralArticulatedPose(Math.PI / 6.8, 0.5, 4.8, true);
@@ -41,10 +46,19 @@ assert.ok(Math.abs(traderRest.headLook) <= 0.16, 'resting traders scan their sur
 assert.notEqual(traderRest.traderGesture, 0, 'resting traders perform a subtle idle hand gesture');
 console.log('Regional ambient idle-life checks passed.');
 
-const walkingLimbs = calculateRuralLimbPose(Math.PI / 6.8, 1, 0);
-assert.ok(walkingLimbs.kneeFlex > 0.12 && walkingLimbs.oppositeKneeFlex > 0.12, 'human lower-leg joints flex during gait');
-assert.ok(walkingLimbs.elbowFlex > 0.18, 'human elbows retain a natural bend while walking');
-assert.ok(Math.abs(walkingLimbs.hoofFlex) <= 0.12, 'livestock hoof articulation remains bounded');
-const bracedLimbs = calculateRuralLimbPose(0, 0, 1);
-assert.ok(bracedLimbs.kneeFlex > walkingLimbs.kneeFlex, 'impact bracing increases secondary knee flex');
-console.log('Regional secondary-joint articulation checks passed.');
+const gaitStarting = blendRuralGait(0, 1, 0.05);
+assert.ok(gaitStarting > 0 && gaitStarting < 1, 'walking gait blends in progressively rather than snapping on');
+const gaitSettling = blendRuralGait(gaitStarting, 0, 0.05);
+assert.ok(gaitSettling > 0 && gaitSettling < gaitStarting, 'paused gait settles progressively rather than snapping off');
+assert.equal(blendRuralGait(1.2, 1.2, 0.05), 1.2, 'steady gait preserves its target speed');
+assert.equal(blendRuralGait(0, 9, 0.1), 1.75 * (1 - Math.exp(-0.8)), 'gait acceleration remains within the livestock startle bound');
+console.log('Regional gait-transition checks passed.');
+
+const strideAtRest = advanceRuralGaitPhase(2, 0, 0.1);
+assert.equal(strideAtRest, 2, 'the limb cycle holds its planted phase when the actor is stationary');
+const slowStride = advanceRuralGaitPhase(2, 0.25, 0.1);
+assert.equal(slowStride, 2.025, 'slow movement advances the stride proportionally');
+const fullStride = advanceRuralGaitPhase(2, 1, 0.1);
+assert.equal(fullStride, 2.1, 'normal walking advances the stride at its full cadence');
+assert.ok(slowStride - 2 < fullStride - 2, 'slower locomotion produces a proportionally slower limb cycle');
+console.log('Regional stride-motion synchronization checks passed.');

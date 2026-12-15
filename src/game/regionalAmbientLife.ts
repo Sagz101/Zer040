@@ -58,6 +58,8 @@ export interface RuralArticulatedPose {
   bodyLean: number;
   headLift: number;
   impactBrace: number;
+  footLift: number;
+  oppositeFootLift: number;
 }
 
 /** Deterministic joint pose shared by rural human and livestock rigs. */
@@ -67,7 +69,11 @@ export function calculateRuralArticulatedPose(
   impactSpeed: number,
   startled: boolean,
 ): RuralArticulatedPose {
-  const gait = Math.sin(phase * 3.4) * clamp01(speedScale);
+  const stridePhase = phase * 3.4;
+  const stride = clamp01(speedScale);
+  const gait = Math.sin(stridePhase) * stride;
+  const footLift = Math.max(0, Math.sin(stridePhase)) * stride * 0.22;
+  const oppositeFootLift = Math.max(0, Math.sin(stridePhase + Math.PI)) * stride * 0.22;
   const impactBrace = clamp01(impactSpeed / 4.8);
   return {
     gait,
@@ -76,6 +82,8 @@ export function calculateRuralArticulatedPose(
     bodyLean: (startled ? -0.16 : 0) * impactBrace,
     headLift: (startled ? -0.14 : 0) * impactBrace,
     impactBrace,
+    footLift,
+    oppositeFootLift,
   };
 }
 
@@ -149,18 +157,12 @@ function addWalkingTrader(
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.13, 0.76, 0);
-    const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.4, 6), trousers);
-    upperLeg.position.y = -0.2;
-    hip.add(upperLeg);
-    const knee = new THREE.Group();
-    knee.position.y = -0.4;
-    const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.36, 6), trousers);
-    lowerLeg.position.y = -0.18;
-    knee.add(lowerLeg);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.25), boots);
-    shoe.position.set(0, -0.36, -0.055);
-    knee.add(shoe);
-    hip.add(knee);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.72, 6), trousers);
+    leg.position.y = -0.36;
+    hip.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.34), trousers);
+    shoe.position.set(0, -0.69, -0.105);
+    hip.add(shoe);
     actor.add(hip);
     legs.push(hip);
     knees.push(knee);
@@ -189,10 +191,9 @@ function addWalkingTrader(
   attachAmbientMotion(torso, state, actors, (result) => {
     actor.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
     actor.rotation.y = result.heading;
-    const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
+    const pose = calculateRuralArticulatedPose(result.gaitPhase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'trader', result.behaviour);
-    const limb = calculateRuralLimbPose(state.phase, result.speedScale, pose.impactBrace);
-    actor.position.y += idle.bodyBob;
+    actor.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
     torso.rotation.z = pose.bodyLean;
     torso.rotation.x = result.behaviour === 'startled' ? 0.07 * pose.impactBrace : 0;
     head.rotation.x = pose.headLift + idle.headDip * 0.18;
@@ -200,8 +201,8 @@ function addWalkingTrader(
     head.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
     legs[0].rotation.x = pose.gait - pose.impactBrace * 0.12;
     legs[1].rotation.x = pose.oppositeGait - pose.impactBrace * 0.12;
-    knees[0].rotation.x = limb.kneeFlex;
-    knees[1].rotation.x = limb.oppositeKneeFlex;
+    legs[0].position.y = 0.76 + pose.footLift;
+    legs[1].position.y = 0.76 + pose.oppositeFootLift;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
     elbows[0].rotation.x = limb.elbowFlex;
@@ -257,18 +258,12 @@ function addGoat(
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.34, 0.48, fore * 0.34);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.27, 5), coat);
-    upper.position.y = -0.135;
-    hip.add(upper);
-    const hock = new THREE.Group();
-    hock.position.y = -0.27;
-    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.23, 5), dark);
-    lower.position.y = -0.115;
-    hock.add(lower);
-    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.15), dark);
-    hoof.position.set(0, -0.24, -0.025);
-    hock.add(hoof);
-    hip.add(hock);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.52, 5), dark);
+    leg.position.y = -0.26;
+    hip.add(leg);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.12, 5), dark);
+    hoof.position.set(0, -0.52, -0.035);
+    hip.add(hoof);
     goat.add(hip);
     legs.push(hip);
     hocks.push(hock);
@@ -284,8 +279,7 @@ function addGoat(
     goat.rotation.y = result.heading;
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'livestock', result.behaviour);
-    const limb = calculateRuralLimbPose(state.phase, result.speedScale, pose.impactBrace);
-    goat.position.y += idle.bodyBob;
+    goat.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
     body.rotation.z = pose.bodyLean;
     body.rotation.x = result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0;
     neck.rotation.x = result.behaviour === 'startled'
@@ -295,14 +289,17 @@ function addGoat(
     jaw.rotation.x = idle.jawOpen;
     tail.rotation.x = idle.tailWag;
     const stride = pose.gait * 0.58;
+    const counterStride = pose.oppositeGait * 0.58;
+    // Diagonal pairs move together in a natural goat trot; the opposite pair
+    // supports the body while the swinging pair clears the ground.
     legs[0].rotation.x = stride;
-    legs[1].rotation.x = -stride;
-    legs[2].rotation.x = -stride;
     legs[3].rotation.x = stride;
-    hocks[0].rotation.x = limb.hoofFlex + limb.kneeFlex * 0.35;
-    hocks[1].rotation.x = -limb.hoofFlex + limb.oppositeKneeFlex * 0.35;
-    hocks[2].rotation.x = -limb.hoofFlex + limb.oppositeKneeFlex * 0.35;
-    hocks[3].rotation.x = limb.hoofFlex + limb.kneeFlex * 0.35;
+    legs[1].rotation.x = counterStride;
+    legs[2].rotation.x = counterStride;
+    legs[0].position.y = 0.48 + pose.footLift * 0.45;
+    legs[3].position.y = 0.48 + pose.footLift * 0.45;
+    legs[1].position.y = 0.48 + pose.oppositeFootLift * 0.45;
+    legs[2].position.y = 0.48 + pose.oppositeFootLift * 0.45;
     if (result.behaviour === 'startled') {
       for (let i = 0; i < legs.length; i++) {
         legs[i].rotation.z = (i % 2 === 0 ? -1 : 1) * 0.08 * pose.impactBrace;
