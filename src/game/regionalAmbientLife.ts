@@ -14,6 +14,29 @@ export interface RegionalAmbientRoute {
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
+export interface RuralIdlePose {
+  headDip: number;
+  headLook: number;
+  jawOpen: number;
+  tailWag: number;
+  bodyBob: number;
+  traderGesture: number;
+}
+
+/** Procedural idle actions distinguish grazing livestock from resting traders. */
+export function calculateRuralIdlePose(phase: number, kind: 'trader' | 'livestock', behaviour: RuralAmbientActorStep['behaviour']): RuralIdlePose {
+  const paused = behaviour === 'grazing';
+  const grazing = paused && kind === 'livestock';
+  return {
+    headDip: grazing ? -0.38 + Math.sin(phase * 2.1) * 0.035 : Math.sin(phase * 0.63) * 0.035,
+    headLook: kind === 'trader' ? Math.sin(phase * 0.57) * 0.16 : 0,
+    jawOpen: grazing ? Math.max(0, Math.sin(phase * 5.2)) * 0.13 : 0,
+    tailWag: kind === 'livestock' ? Math.sin(phase * (grazing ? 4.2 : 6.4)) * (grazing ? 0.12 : 0.24) : 0,
+    bodyBob: Math.sin(phase * 2.2) * (paused ? 0.008 : 0.018),
+    traderGesture: kind === 'trader' && paused ? Math.sin(phase * 2.8) * 0.17 : 0,
+  };
+}
+
 export interface RuralArticulatedPose {
   gait: number;
   oppositeGait: number;
@@ -133,16 +156,19 @@ function addWalkingTrader(
     actor.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
     actor.rotation.y = result.heading;
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
+    const idle = calculateRuralIdlePose(state.phase, 'trader', result.behaviour);
+    actor.position.y += idle.bodyBob;
     torso.rotation.z = pose.bodyLean;
     torso.rotation.x = result.behaviour === 'startled' ? 0.07 * pose.impactBrace : 0;
-    head.rotation.x = pose.headLift;
+    head.rotation.x = pose.headLift + idle.headDip * 0.18;
+    head.rotation.y = idle.headLook;
     head.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
     legs[0].rotation.x = pose.gait - pose.impactBrace * 0.12;
     legs[1].rotation.x = pose.oppositeGait - pose.impactBrace * 0.12;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
-    arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : 0;
-    arms[1].rotation.z = result.behaviour === 'startled' ? 0.24 * pose.impactBrace : 0;
+    arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : idle.traderGesture;
+    arms[1].rotation.z = result.behaviour === 'startled' ? 0.24 * pose.impactBrace : -idle.traderGesture;
   }, parent);
   parent.add(actor);
 }
@@ -173,6 +199,19 @@ function addGoat(
     neck.add(horn);
   }
   goat.add(neck);
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.12, -0.36);
+  const jawMesh = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 5), coat);
+  jawMesh.scale.set(1, 0.55, 1.25);
+  jaw.add(jawMesh);
+  neck.add(jaw);
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.82, 0.72);
+  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.34, 5), coat);
+  tailMesh.position.y = 0.15;
+  tailMesh.rotation.x = -0.35;
+  tail.add(tailMesh);
+  goat.add(tail);
 
   const legs: THREE.Group[] = [];
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
@@ -194,12 +233,16 @@ function addGoat(
     goat.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
     goat.rotation.y = result.heading;
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
+    const idle = calculateRuralIdlePose(state.phase, 'livestock', result.behaviour);
+    goat.position.y += idle.bodyBob;
     body.rotation.z = pose.bodyLean;
     body.rotation.x = result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0;
     neck.rotation.x = result.behaviour === 'startled'
       ? pose.headLift - 0.12 * pose.impactBrace
-      : Math.sin(state.phase * 1.7) * 0.08;
+      : idle.headDip + Math.sin(state.phase * 1.7) * 0.025;
     neck.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
+    jaw.rotation.x = idle.jawOpen;
+    tail.rotation.x = idle.tailWag;
     const stride = pose.gait * 0.58;
     legs[0].rotation.x = stride;
     legs[1].rotation.x = -stride;
