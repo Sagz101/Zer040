@@ -94,6 +94,10 @@ import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS, GAME_CONFIG } from './g
 import { AMBUSH_CONFIG } from './ambush/ambushConfig';
 import { AmbushSystem, type AmbushTickOutput } from './ambush/ambushSystem';
 import { clampAmbushTopSpeedMs } from './ambush/vehicleDamageModel';
+import { CRASH_DAMAGE_CONFIG } from './damage/crashDamageConfig';
+import { computeNormalImpactSpeed } from './damage/damageable';
+import { CrashDamageCoordinator } from './damage/crashDamageCoordinator';
+import { poseRagdollCharacterRig } from './damage/ragdollController';
 import { soundEngine } from '../audio/soundEngine';
 import {
   AIRCRAFT_PARKING_SPOTS,
@@ -749,6 +753,8 @@ export class MalawiEngine {
   private prevPlayerPitch = 0;
   private playerHealth = 100;
   private vehicleDamage = createVehicleDamageState();
+  private crashDamage: CrashDamageCoordinator = new CrashDamageCoordinator();
+  private applyingCrashDamageSync = false;
   private cargoIntegrity = 100;
   private steerSmoothed = 0;
   private smoothedCamHeading = 0;
@@ -1405,6 +1411,7 @@ export class MalawiEngine {
     pmremGenerator.dispose();
 
     this.vfx = new VFXSystem(this.scene);
+    this.initCrashDamageSystem();
 
     this.hemiLight = new THREE.HemisphereLight(0x8ec5ea, 0xa85d3b, 0.78);
     this.scene.add(this.hemiLight);
@@ -3808,6 +3815,24 @@ export class MalawiEngine {
     ) {
       this.callPoliceForAmbush();
     }
+    if (
+      !e.repeat &&
+      this.running &&
+      !this.paused &&
+      !this.showcaseActive &&
+      (this.vehicleMode === 'car' || this.vehicleMode === 'truck') &&
+      !this.getActiveHoverBikeRig()
+    ) {
+      if (this.matchesBoundKey(e.code, 'toggleSeatbelt')) {
+        this.toggleSeatbelt();
+      } else if (e.code === CRASH_DAMAGE_CONFIG.debug.dropTestKey) {
+        this.debugDropPlayerCar(
+          e.shiftKey
+            ? CRASH_DAMAGE_CONFIG.debug.lethalDropTestHeightM
+            : CRASH_DAMAGE_CONFIG.debug.dropTestHeightM,
+        );
+      }
+    }
     soundEngine.unlock();
   };
 
@@ -5316,10 +5341,15 @@ export class MalawiEngine {
     this.vehicleMode = 'car';
     this.parkedCarX = cp.x;
     this.parkedCarZ = cp.z;
+    this.crashDamage.resetAll(this.playerY);
+    this.crashDamage.syncExternalVehicleHealth(this.playerHealth);
+    this.playerCar.root.scale.set(1, 1, 1);
+    this.playerTruck.root.scale.set(1, 1, 1);
     const rig = this.getActiveGroundRig();
     const charRig = this.getActiveCharRig();
     rig.seatMount.add(charRig.root);
     charRig.root.position.set(0, 0, 0);
+    charRig.root.rotation.set(0, 0, 0);
     rig.root.position.set(this.playerX, this.playerY, this.playerZ);
     rig.root.rotation.set(0, this.playerHeading, 0);
     this.cityWorld?.update(this.playerX, this.playerZ, this.elapsed, 0.016, this.graphicsPreset, this.timeOfDay, {
@@ -6964,6 +6994,11 @@ export class MalawiEngine {
     this.vfx?.clearSkidMarks();
     this.playerHealth = 100;
     this.vehicleDamage = createVehicleDamageState();
+    this.crashDamage.resetAll(this.playerY);
+    this.crashDamage.resetWorldEntities();
+    this.playerCar.root.scale.set(1, 1, 1);
+    this.playerTruck.root.scale.set(1, 1, 1);
+    if (this.playerChar.shadowDisc) this.playerChar.shadowDisc.visible = true;
     this.cargoIntegrity = 100;
     this.steerSmoothed = 0;
     this.walkAnimPhase = 0;
@@ -10214,6 +10249,8 @@ export class MalawiEngine {
           this.vehicleMode = 'car';
           this.currentCarDisabled = false;
           this.playerHealth = 100;
+          this.crashDamage.resetAll(groundHeightAt(targetSpare.def.x, targetSpare.def.z));
+          this.playerCar.root.scale.set(1, 1, 1);
           this.steeringDamaged = false;
           this.steeringDamagePull = 0;
           this.handlingStatus = 'none';
@@ -10401,10 +10438,30 @@ export class MalawiEngine {
       this.playerZ = resolved.z;
     }
     const pavementY = this.marketPavementFloorY(this.playerX, this.playerZ);
-    this.playerY = resolveGradeSeparatedSurfaceElevation(this.playerX, this.playerZ, this.playerY, pavementY).elevation;
+    const footFallRes = this.crashDamage.stepOnFootFall(
+      dt,
+      this.prevPlayerX,
+      this.prevPlayerY,
+      this.prevPlayerZ,
+      this.playerX,
+      this.playerZ,
+      vx,
+      vz,
+      (sx, sz, ry) => resolveGradeSeparatedSurfaceElevation(sx, sz, ry, this.marketPavementFloorY(sx, sz)).elevation,
+    );
+    this.playerY = footFallRes.y;
+    this.playerVertVel = this.crashDamage.onFootFall.vy;
+    if (footFallRes.hitKillZone && !this.showcaseActive) {
+      this.endRunWithResult('wrecked');
+      return;
+    }
+    if (Math.abs(this.playerY - pavementY) < 0.1 && this.crashDamage.onFootFall.grounded) {
+      this.playerVertVel = 0;
+    }
     this.totalDistanceM += Math.abs(this.playerSpeed) * dt;
 
     charRig.root.position.set(this.playerX, this.playerY, this.playerZ);
+    charRig.root.rotation.order = 'YXZ';
     charRig.root.rotation.set(0, this.playerHeading, 0);
 
     const moving = Math.abs(this.playerSpeed) > 0.35;
@@ -10566,14 +10623,75 @@ export class MalawiEngine {
       return;
     }
 
-    // Disabled car cannot accelerate — flash hazard lights & emit engine smoke until player exits [E]
+    this.crashDamage.setVehicleClass(isTruck);
+    this.crashDamage.stepTimers(dt);
+
+    if (this.crashDamage.explosionBurstRemainingSec > 0 && Math.random() < 0.85) {
+      this.vfx.emitFireFlame(this.parkedCarX, this.parkedCarY + 0.65, this.parkedCarZ);
+    }
+
+    // Ejected occupant ragdoll physics (on lethal / destroyed non-killZone crash)
+    if (this.crashDamage.ejectedRagdoll.active) {
+      if (charRig.root.parent !== this.scene) {
+        this.scene.add(charRig.root);
+      }
+      const ragRes = this.crashDamage.stepEjectedRagdoll(dt, (sx, sz, ry) =>
+        resolveGradeSeparatedSurfaceElevation(sx, sz, ry, groundHeightAt(sx, sz)).elevation,
+      );
+      const rag = this.crashDamage.ejectedRagdoll;
+      this.playerX = rag.x;
+      this.playerY = rag.y;
+      this.playerZ = rag.z;
+      this.playerSpeed = Math.hypot(rag.vx, rag.vz);
+      poseRagdollCharacterRig(charRig, rag, this.elapsed);
+
+      if (!hoverRig && this.crashDamage.getTelemetrySummary().fireActive && Math.random() < 0.5) {
+        this.vfx.emitFireFlame(this.parkedCarX, this.parkedCarY + 0.65, this.parkedCarZ);
+      } else if (!hoverRig && Math.random() < 0.25) {
+        this.vfx.emitTyreSpray(this.parkedCarX, this.parkedCarY + 0.75, this.parkedCarZ, 0x374151);
+      }
+
+      if (ragRes.hitKillZone) {
+        rag.active = false;
+        this.endRunWithResult('wrecked');
+        return;
+      }
+      if (ragRes.settled) {
+        rag.active = false;
+        if (charRig.shadowDisc) charRig.shadowDisc.visible = true;
+        if (this.crashDamage.playerOccupant.isDestroyed) {
+          this.endRunWithResult('wrecked');
+          return;
+        }
+        this.vehicleMode = 'onFoot';
+        this.playerSpeed = 0;
+        this.playerVertVel = 0;
+        charRig.root.rotation.order = 'YXZ';
+        charRig.root.rotation.set(0, this.playerHeading, 0);
+        this.emitRadio(
+          'Ejected From Wreck',
+          'You survived the ejection! Move on foot [WASD] & find a green Spare Car.',
+          'Mwapulumuka pangozi! Yendani ndi kupeza galimoto yobiriwira!',
+          'alert',
+        );
+      }
+      return;
+    }
+
+    // Disabled car cannot accelerate — flash hazard lights & emit engine smoke/fire until player exits [E]
     if (this.currentCarDisabled) {
       this.boosting = false;
       this.playerSpeed = THREE.MathUtils.damp(this.playerSpeed, 0, 5.5, dt);
       if (!hoverRig) {
         rig.brakeLights.emissiveIntensity = Math.floor(this.elapsed * 4) % 2 === 0 ? 2.6 : 0.25;
       }
-      if (Math.random() < 0.25) {
+      if (!hoverRig && this.crashDamage.getTelemetrySummary().fireActive && Math.random() < 0.45) {
+        this.vfx.emitFireFlame(
+          this.playerX - Math.sin(this.playerHeading) * 1.4,
+          this.playerY + 0.72,
+          this.playerZ - Math.cos(this.playerHeading) * 1.4,
+        );
+      } else if (Math.random() < 0.25) {
         this.vfx.emitTyreSpray(
           this.playerX - Math.sin(this.playerHeading) * 1.4,
           this.playerY + 0.7,
@@ -10894,8 +11012,9 @@ export class MalawiEngine {
           (this.assistSettings.steeringAssist ? 0.35 : 1.0)
         : 0;
 
+    const airborneSteerScale = !hoverRig && this.crashDamage.vehicleFall.airborne ? 0.12 : 1.0;
     this.steerSmoothed = THREE.MathUtils.damp(this.steerSmoothed, steerInput, 10, dt);
-    this.playerHeading += (steerInput * steerRate * speedFactor * dirSign + wobbleYaw + damagePull + ambushPull + breezeCrosswindYaw) * dt;
+    this.playerHeading += (steerInput * steerRate * airborneSteerScale * speedFactor * dirSign + wobbleYaw + damagePull + ambushPull + breezeCrosswindYaw) * dt;
 
     // Steering damage recovery: pass through any Garage or come to a clean stop in open space for 1.6s
     if (this.steeringDamaged) {
@@ -10940,6 +11059,17 @@ export class MalawiEngine {
       if (resolved.hit) {
         const impactSpeedKmh = Math.abs(this.playerSpeed) * 3.6;
         const intoWall = -(fwdX * resolved.nx + fwdZ * resolved.nz);
+        const normalImpactMs = computeNormalImpactSpeed(
+          { x: vx, y: 0, z: vz },
+          { x: resolved.nx, y: 0, z: resolved.nz },
+        );
+        const wallImpact = this.crashDamage.applyPlayerVehicleImpact({
+          impactSpeedMs: normalImpactMs,
+          normal: { x: resolved.nx, y: 0, z: resolved.nz },
+          point: { x: this.playerX, y: this.playerY + 0.55, z: this.playerZ },
+          source: 'wall',
+        });
+
         if (intoWall > 0.6 && impactSpeedKmh > 14) {
           // Direct solid wall contact: cancel forward motion completely and block push-through
           this.playerSpeed = 0;
@@ -10947,21 +11077,19 @@ export class MalawiEngine {
           this.boostCooldownTimer = Math.max(this.boostCooldownTimer, 2.2);
           this.shakeIntensity = Math.min(1.3, this.shakeIntensity + 0.42);
           this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, impactSpeedKmh > 35 ? 10 : 5);
-          if (impactSpeedKmh > 35) {
+          if (wallImpact.tier === 'moderate' || wallImpact.tier === 'severe' || wallImpact.tier === 'lethal') {
             this.breakCombo();
-            this.applyDamage(Math.min(26, Math.round(impactSpeedKmh * 0.22)));
             soundEngine.playImpact('hard');
             this.vibrate(55);
           } else {
             soundEngine.playImpact('scrape');
           }
         } else {
-          // Glancing scrape along wall: slow car, nudge slightly clear, minor scrape damage
+          // Glancing scrape along wall: slow car, nudge slightly clear
           this.playerSpeed *= 0.66;
           this.shakeIntensity = Math.min(1.0, this.shakeIntensity + 0.16);
           if (impactSpeedKmh > 32) {
             this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.5, this.playerZ, 5);
-            this.applyDamage(Math.min(10, Math.round(impactSpeedKmh * 0.08)));
             soundEngine.playImpact('scrape');
           }
         }
@@ -10975,12 +11103,22 @@ export class MalawiEngine {
     }
 
     this.prevPlayerY = this.playerY;
-    this.playerY = resolveGradeSeparatedSurfaceElevation(
+    const vehFallRes = this.crashDamage.stepVehicleFall(
+      dt,
+      this.prevPlayerX,
+      this.prevPlayerY,
+      this.prevPlayerZ,
       this.playerX,
       this.playerZ,
-      this.playerY,
-      groundHeightAt(this.playerX, this.playerZ),
-    ).elevation;
+      vx,
+      vz,
+      (sx, sz, ry) => resolveGradeSeparatedSurfaceElevation(sx, sz, ry, groundHeightAt(sx, sz)).elevation,
+    );
+    this.playerY = vehFallRes.y;
+    this.playerVertVel = this.crashDamage.vehicleFall.vy;
+    if (vehFallRes.hitKillZone) {
+      return;
+    }
 
     // Sample terrain pitch & roll along vehicle axes so climbs & mountain switchbacks look grounded
     const rightX = Math.cos(this.playerHeading);
@@ -11028,9 +11166,23 @@ export class MalawiEngine {
     } else {
       const dv = (this.playerSpeed - this.prevGroundSpeed) / Math.max(0.01, dt);
       this.prevGroundSpeed = this.playerSpeed;
-      const targetSquatPitch = slopePitch + THREE.MathUtils.clamp(dv * 0.0028 + (this.boosting ? 0.022 : 0), -0.055, 0.045);
-      this.playerPitch = THREE.MathUtils.damp(this.playerPitch, targetSquatPitch, 9, dt);
-      this.playerRoll = THREE.MathUtils.damp(this.playerRoll, slopeRoll + steerInput * speedFactor * 0.11 + wobbleRoll, 10, dt);
+      const airborne = this.crashDamage.vehicleFall.airborne;
+      const targetSquatPitch = airborne
+        ? THREE.MathUtils.clamp(
+            Math.atan2(this.playerVertVel, Math.max(8, Math.abs(this.playerSpeed))) * 0.45,
+            -0.65,
+            0.38,
+          )
+        : slopePitch + THREE.MathUtils.clamp(dv * 0.0028 + (this.boosting ? 0.022 : 0), -0.055, 0.045);
+      this.playerPitch = THREE.MathUtils.damp(this.playerPitch, targetSquatPitch, airborne ? 5 : 9, dt);
+      this.playerRoll = THREE.MathUtils.damp(
+        this.playerRoll,
+        airborne ? wobbleRoll : slopeRoll + steerInput * speedFactor * 0.11 + wobbleRoll,
+        10,
+        dt,
+      );
+      const crumple = this.crashDamage.playerVehicle.crumpleLevel;
+      rig.root.scale.set(1 + crumple * 0.04, 1 - crumple * 0.14, 1 - crumple * 0.08);
       rig.root.position.set(this.playerX, this.playerY, this.playerZ);
       rig.root.rotation.order = 'YXZ';
       rig.root.rotation.set(this.playerPitch, this.playerHeading, this.playerRoll);
@@ -11078,7 +11230,11 @@ export class MalawiEngine {
             ? 1.55
             : 0.45;
     }
-    if (!hoverRig && this.playerHealth < 50 && Math.random() < (this.playerHealth < 25 ? 0.35 : 0.14)) {
+    if (!hoverRig && this.crashDamage.getTelemetrySummary().fireActive && Math.random() < 0.45) {
+      const hoodX = this.playerX - Math.sin(this.playerHeading) * 1.45;
+      const hoodZ = this.playerZ - Math.cos(this.playerHeading) * 1.45;
+      this.vfx.emitFireFlame(hoodX, this.playerY + 0.72, hoodZ);
+    } else if (!hoverRig && this.playerHealth <= 50 && Math.random() < (this.playerHealth < 25 ? 0.35 : 0.14)) {
       const hoodX = this.playerX - Math.sin(this.playerHeading) * 1.45;
       const hoodZ = this.playerZ - Math.cos(this.playerHeading) * 1.45;
       this.vfx.emitTyreSpray(hoodX, this.playerY + 0.72, hoodZ, this.playerHealth < 25 ? 0x374151 : 0x9ca3af);
@@ -11382,7 +11538,27 @@ export class MalawiEngine {
         this.boosting = false;
         this.ringPoints = Math.max(0, this.ringPoints - 100);
         this.breakCombo();
-        this.applyDamage(actor.kind === 'livestock' ? 12 : 18);
+        const actorDamageType =
+          actor.kind === 'trader'
+            ? 'person'
+            : actor.animalSpecies === 'cattle'
+              ? 'largeAnimal'
+              : 'smallAnimal';
+        const impactMs = Math.abs(this.playerSpeed);
+        this.crashDamage.applyVehicleToEntityImpact(
+          `rural_${actor.kind}_${Math.round(actor.anchorX)}_${Math.round(actor.anchorZ)}`,
+          actorDamageType,
+          impactMs,
+          { x: awayX / awayLength, y: 0, z: awayZ / awayLength },
+          { x: actor.x, y: this.playerY, z: actor.z },
+          'vehicleCollision',
+        );
+        this.crashDamage.applyPlayerVehicleImpact({
+          impactSpeedMs: impactMs * (actorDamageType === 'largeAnimal' ? 0.85 : 0.45),
+          normal: { x: -awayX / awayLength, y: 0, z: -awayZ / awayLength },
+          point: { x: this.playerX, y: this.playerY + 0.4, z: this.playerZ },
+          source: actorDamageType === 'person' ? 'pedestrian' : 'animal',
+        });
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
         this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.32);
         this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.35, this.playerZ, 8);
@@ -11577,7 +11753,22 @@ export class MalawiEngine {
         this.playerSpeed *= speedKmh > 55 ? 0.12 : 0.34;
         this.boosting = false;
         this.breakCombo();
-        this.applyDamage(o.def.kind === 'marketCrowd' ? 18 : 12);
+        const crossingEntityType = o.def.kind === 'marketCrowd' ? 'person' : 'smallAnimal';
+        const crossingSpeedMs = Math.abs(this.playerSpeed);
+        this.crashDamage.applyVehicleToEntityImpact(
+          `crossing_${o.def.kind}_${Math.round(o.x)}_${Math.round(o.z)}`,
+          crossingEntityType,
+          crossingSpeedMs,
+          { x: toX, y: 0, z: toZ },
+          { x: o.x, y: o.y, z: o.z },
+          'vehicleCollision',
+        );
+        this.crashDamage.applyPlayerVehicleImpact({
+          impactSpeedMs: crossingSpeedMs * 0.5,
+          normal: { x: -toX, y: 0, z: -toZ },
+          point: { x: hitX, y: this.playerY + 0.4, z: hitZ },
+          source: crossingEntityType === 'person' ? 'pedestrian' : 'animal',
+        });
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
         soundEngine.playImpact('hard');
         this.vibrate([65, 35, 65]);
@@ -15926,19 +16117,52 @@ export class MalawiEngine {
           this.cleanBonusMultiplier = Math.max(1.0, this.cleanBonusMultiplier - 0.2);
 
           if (t.kind === 'bicycle') {
+            const bikeImpactMs = Math.abs(this.playerSpeed) * 0.65;
             this.playerSpeed *= 0.65;
-            this.applyDamage(6);
+            this.crashDamage.applyVehicleToEntityImpact(
+              `traffic_bike_${Math.round(t.x)}_${Math.round(t.z)}`,
+              'person',
+              Math.abs(this.playerSpeed),
+              { x: -dx / distSafe, y: 0, z: -dz / distSafe },
+              { x: t.x, y: trafficSurfaceY, z: t.z },
+              'vehicleCollision',
+            );
+            this.crashDamage.applyPlayerVehicleImpact({
+              impactSpeedMs: bikeImpactMs,
+              normal: { x: dx / distSafe, y: 0, z: dz / distSafe },
+              point: { x: this.playerX, y: this.playerY + 0.4, z: this.playerZ },
+              source: 'bicycle',
+            });
             this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.4, this.playerZ, 4);
             soundEngine.playImpact('scrape');
           } else {
-            const massScale = t.kind === 'truck' || t.kind === 'shuttle' ? 1.3 : 1.0;
-            const dmg = Math.round(THREE.MathUtils.clamp(speedKmh * 0.26 * massScale, 8, 38));
+            const massScale = t.kind === 'truck' || t.kind === 'shuttle' ? 1.2 : 1.0;
+            const relNormalMs = computeNormalImpactSpeed(
+              { x: fwdX * this.playerSpeed, y: 0, z: fwdZ * this.playerSpeed },
+              { x: dx / distSafe, y: 0, z: dz / distSafe },
+            ) * massScale;
+            const trafficImpact = this.crashDamage.applyPlayerVehicleImpact({
+              impactSpeedMs: Math.max(relNormalMs, Math.abs(this.playerSpeed) * 0.55 * massScale),
+              normal: { x: dx / distSafe, y: 0, z: dz / distSafe },
+              point: { x: this.playerX, y: this.playerY + 0.55, z: this.playerZ },
+              source: 'trafficVehicle',
+            });
+            this.crashDamage.applyVehicleToEntityImpact(
+              `traffic_${t.kind}_${t.mesh.id}`,
+              t.kind === 'truck' || t.kind === 'shuttle' ? 'truck' : 'car',
+              Math.max(relNormalMs, Math.abs(this.playerSpeed)),
+              { x: -dx / distSafe, y: 0, z: -dz / distSafe },
+              { x: t.x, y: trafficSurfaceY, z: t.z },
+              'vehicleCollision',
+            );
             if (this.inGetawayCar) {
               this.heavyCollisionAfterLanding = true;
             }
             this.playerSpeed = intoTraffic > 0.52 ? 0 : this.playerSpeed * 0.5;
-            this.cargoIntegrity = Math.max(15, this.cargoIntegrity - Math.round(dmg * 0.8));
-            this.applyDamage(dmg);
+            this.cargoIntegrity = Math.max(
+              15,
+              this.cargoIntegrity - Math.round(Math.max(trafficImpact.appliedDamage, speedKmh * 0.16) * 0.8),
+            );
             this.hitstopTimer = 0.05;
             this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, 12);
             soundEngine.playImpact('hard');
@@ -16383,6 +16607,8 @@ export class MalawiEngine {
   private repairVehicle(amount: number): void {
     this.playerHealth = Math.min(100, this.playerHealth + amount);
     this.vehicleDamage = repairVehicleComponents(this.vehicleDamage, amount);
+    this.crashDamage.playerVehicle.heal(amount);
+    this.crashDamage.playerOccupant.heal(amount * 0.5);
   }
 
   private applyDamage(amount: number): void {
@@ -16390,6 +16616,9 @@ export class MalawiEngine {
     this.playerHealth = Math.max(0, this.playerHealth - amount);
     if (!isAirVehicleMode(this.vehicleMode)) {
       this.vehicleDamage = applyVehicleComponentDamage(this.vehicleDamage, amount, 'front');
+    }
+    if (!this.applyingCrashDamageSync) {
+      this.crashDamage.syncExternalVehicleHealth(this.playerHealth);
     }
     this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.65);
     soundEngine.playChime('crash');
@@ -17415,6 +17644,7 @@ export class MalawiEngine {
           ambush:
             this.lastAmbushTickOutput?.telemetryState ??
             this.ambushSystem?.buildTelemetryState(this.assistSettings.steeringAssist),
+          crash: this.crashDamage.getTelemetrySummary(),
         };
       })(),
     });
@@ -17853,6 +18083,164 @@ export class MalawiEngine {
   private persistAmbushAtCheckpoint(): void {
     if (!this.ambushSystem) return;
     this.callbacks.onAmbushPersist?.(this.ambushSystem.serialize());
+  }
+
+  private initCrashDamageSystem(): void {
+    this.crashDamage.setCallbacks({
+      onVehicleImpact: (payload) => {
+        if (payload.tier === 'minor') {
+          this.vfx?.emitCollisionSparks(this.playerX, this.playerY + 0.45, this.playerZ, 6);
+          soundEngine.playImpact('scrape');
+        }
+      },
+      onVehicleDamaged: (tier, damage, healthAfter, source) => {
+        const hpRatio = Math.max(0, Math.min(100, (healthAfter / Math.max(1, this.crashDamage.playerVehicle.maxHealth)) * 100));
+        const deltaPct = Math.max(0, this.playerHealth - hpRatio);
+        this.applyingCrashDamageSync = true;
+        try {
+          if (deltaPct > 0.1) {
+            this.applyDamage(deltaPct);
+          } else {
+            this.playerHealth = hpRatio;
+          }
+        } finally {
+          this.applyingCrashDamageSync = false;
+        }
+        if (tier === 'moderate' || tier === 'severe' || tier === 'lethal') {
+          this.wobbleTimer = Math.max(this.wobbleTimer, tier === 'moderate' ? 0.65 : 1.1);
+          this.reducedGripTimer = Math.max(this.reducedGripTimer, tier === 'moderate' ? 1.4 : 2.6);
+          if (tier === 'severe' || tier === 'lethal') {
+            this.steeringDamaged = true;
+            this.steeringDamagePull = (Math.random() > 0.5 ? 1 : -1) * 0.22;
+            this.setHandlingStatus('steeringDamaged', 3.0);
+          } else {
+            this.setHandlingStatus('wobble', 1.5);
+          }
+          if (source === 'fall') {
+            this.vfx?.emitCollisionSparks(this.playerX, this.playerY + 0.35, this.playerZ, tier === 'lethal' ? 16 : 9);
+            this.shakeIntensity = Math.min(1.5, this.shakeIntensity + (tier === 'lethal' ? 1.1 : 0.55));
+            soundEngine.playImpact('hard');
+            this.vibrate(tier === 'lethal' ? [95, 40, 95] : 60);
+          }
+        }
+        if (damage > 0) {
+          this.cargoIntegrity = Math.max(10, this.cargoIntegrity - Math.round(damage * 0.45));
+        }
+      },
+      onVehicleDestroyed: (payload, ejectRagdoll) => {
+        this.vfx?.emitExplosionBurst(this.playerX, this.playerY + 0.6, this.playerZ);
+        this.vfx?.emitCollisionSparks(this.playerX, this.playerY + 0.6, this.playerZ, 18);
+        this.shakeIntensity = 1.5;
+        soundEngine.playImpact('hard');
+        if (payload.killZone) {
+          this.endRunWithResult('wrecked');
+          return;
+        }
+        const hoverRig = this.getActiveHoverBikeRig();
+        const canEject =
+          ejectRagdoll &&
+          !this.rocketActive &&
+          !hoverRig &&
+          !this.coopModeKind &&
+          !this.inGetawayCar &&
+          (this.vehicleMode === 'car' || this.vehicleMode === 'truck');
+        if (canEject) {
+          this.parkedCarX = this.playerX;
+          this.parkedCarY = this.playerY;
+          this.parkedCarZ = this.playerZ;
+          this.parkedCarHeading = this.playerHeading;
+          const fwdX = -Math.sin(this.playerHeading);
+          const fwdZ = -Math.cos(this.playerHeading);
+          this.crashDamage.ejectOccupantRagdoll(
+            this.playerX,
+            this.playerY,
+            this.playerZ,
+            this.playerHeading,
+            fwdX * this.playerSpeed,
+            this.playerVertVel,
+            fwdZ * this.playerSpeed,
+          );
+        }
+      },
+      onOccupantHurt: (_dmg, occHp, tier) => {
+        if (tier === 'severe' && occHp > 0 && !this.crashDamage.ejectedRagdoll.active) {
+          this.setAlertReason(
+            this.crashDamage.seatbeltFastened
+              ? `Heavy crash! Seatbelt absorbed impact (Occupant HP ${Math.round(occHp)}%).`
+              : `Severe crash without seatbelt! Press [G] to buckle up (Occupant HP ${Math.round(occHp)}%).`,
+            3.8,
+          );
+        }
+      },
+      onOccupantDestroyed: () => {
+        if (!this.crashDamage.ejectedRagdoll.active) {
+          this.endRunWithResult('wrecked');
+        }
+      },
+    });
+  }
+
+  public debugDropPlayerCar(heightM: number = CRASH_DAMAGE_CONFIG.debug.dropTestHeightM): boolean {
+    if (!this.running || this.showcaseActive) return false;
+    if (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck') return false;
+    const surfaceY = resolveGradeSeparatedSurfaceElevation(
+      this.playerX,
+      this.playerZ,
+      this.playerY,
+      groundHeightAt(this.playerX, this.playerZ),
+    ).elevation;
+    const dropY = this.crashDamage.prepareDebugDrop(surfaceY, heightM);
+    this.playerY = dropY;
+    this.prevPlayerY = dropY;
+    this.playerVertVel = 0;
+    this.paused = false;
+    this.emitRadio(
+      'Crash Test Drop',
+      `Dropped vehicle from ${Math.round(heightM)} m!`,
+      `Galimoto yagwetsedwa kuchokera pa ${Math.round(heightM)} m!`,
+      heightM >= CRASH_DAMAGE_CONFIG.debug.lethalDropTestHeightM ? 'alert' : 'warning',
+    );
+    this.emitTelemetry();
+    return true;
+  }
+
+  public toggleSeatbelt(): boolean {
+    const buckled = this.crashDamage.toggleSeatbelt();
+    soundEngine.playChime(buckled ? 'success' : 'warning');
+    this.setAlertReason(
+      buckled
+        ? 'Seatbelt buckled (40% crash transfer).'
+        : 'Seatbelt unbuckled (75% crash transfer)!',
+      2.6,
+    );
+    this.emitTelemetry();
+    return buckled;
+  }
+
+  public debugRepairCrashDamage(): void {
+    this.currentCarDisabled = false;
+    this.playerHealth = 100;
+    this.vehicleDamage = createVehicleDamageState();
+    this.steeringDamaged = false;
+    this.steeringDamagePull = 0;
+    this.handlingStatus = 'none';
+    const groundY = groundHeightAt(this.playerX, this.playerZ);
+    this.crashDamage.resetAll(groundY);
+    this.playerY = groundY;
+    this.prevPlayerY = groundY;
+    this.playerVertVel = 0;
+    this.playerCar.root.scale.set(1, 1, 1);
+    this.playerTruck.root.scale.set(1, 1, 1);
+    if (this.vehicleMode === 'onFoot' && this.playerRole === 'driver') {
+      const rig = this.getActiveGroundRig();
+      const charRig = this.getActiveCharRig();
+      this.vehicleMode = this.groundBodyChoice;
+      rig.seatMount.add(charRig.root);
+      charRig.root.position.set(0, 0, 0);
+      charRig.root.rotation.set(0, 0, 0);
+    }
+    if (this.playerChar.shadowDisc) this.playerChar.shadowDisc.visible = true;
+    this.emitTelemetry();
   }
 
   public dispose(): void {

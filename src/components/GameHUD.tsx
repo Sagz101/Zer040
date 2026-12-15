@@ -90,6 +90,7 @@ interface GameHUDProps {
   onToggleGear?: () => void;
   onSwapOutfit?: () => void;
   onCallPolice?: () => void;
+  onToggleSeatbelt?: () => void;
   onDismissOneTimeHint?: (hintId: string) => void;
   starterHintVisible?: boolean;
   minimalHud?: boolean;
@@ -369,6 +370,7 @@ export function GameHUD({
   onToggleGear,
   onSwapOutfit,
   onCallPolice,
+  onToggleSeatbelt,
   onDismissOneTimeHint,
   starterHintVisible,
   minimalHud = false,
@@ -1786,6 +1788,57 @@ export function GameHUD({
             language={language}
             colorBlindMode={accessibility.colorBlindMode}
           />
+
+          {/* Compact Seatbelt & Crash Integrity Strip */}
+          {isGround && telemetry.crash && (() => {
+            const c = telemetry.crash;
+            const beltKey = (accessibility.keyBindings?.toggleSeatbelt ?? 'KeyG').replace('Key', '');
+            const danger = c.ejectedRagdollActive || c.fireActive || c.wrecked || c.occupantHealth < 60;
+            return (
+              <div
+                data-testid="crash-seatbelt-hud"
+                className={`w-[228px] sm:w-[258px] rounded-xl border px-2.5 py-1.5 text-[10px] backdrop-blur-sm shadow-md flex items-center justify-between gap-2 ${
+                  danger
+                    ? 'border-rose-400/55 bg-[#1b0b0d]/90 text-rose-100'
+                    : 'border-white/15 bg-[#0a1318]/85 text-stone-200'
+                }`}
+              >
+                <div className="min-w-0 font-mono-tabular">
+                  <div className="font-bold truncate">
+                    {c.ejectedRagdollActive
+                      ? 'OCCUPANT EJECTED'
+                      : c.fireActive
+                        ? 'VEHICLE BURNING'
+                        : c.wrecked
+                          ? 'CHASSIS WRECKED'
+                          : c.airborne
+                            ? 'AIRBORNE'
+                            : `OCCUPANT ${c.occupantHealth}%`}
+                  </div>
+                  {(c.lastFallDropM > 0 || c.lastImpactSpeedKmh > 0) && (
+                    <div className="text-[9px] text-stone-400 truncate">
+                      Last: {c.lastImpactSpeedKmh} km/h · Drop {c.lastFallDropM.toFixed(1)}m ({c.lastTier})
+                    </div>
+                  )}
+                </div>
+                {onToggleSeatbelt && (
+                  <button
+                    type="button"
+                    data-testid="toggle-seatbelt-btn"
+                    onClick={onToggleSeatbelt}
+                    className={`rounded-lg border px-2.5 min-h-[44px] font-display text-[10px] font-bold shrink-0 cursor-pointer touch-btn ${
+                      c.seatbeltFastened
+                        ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                        : 'border-amber-400/60 bg-amber-500/25 text-amber-200 hover:bg-amber-500/35'
+                    }`}
+                  >
+                    {c.seatbeltFastened ? 'BELT ON' : 'NO BELT'}
+                    {showKeyHints ? ` [${beltKey}]` : ''}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Compact Rural Bandit Ambush & 990 Dispatch Strip */}
           {telemetry.playerRole === 'driver' &&

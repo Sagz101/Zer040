@@ -259,6 +259,62 @@ export class VFXSystem {
     }
   }
 
+  public emitFireFlame(x: number, y: number, z: number): void {
+    const flameColors = [0xfef08a, 0xf97316, 0xef4444];
+    const col = flameColors[Math.floor(Math.random() * flameColors.length)];
+    this.spawnParticle(
+      x + (Math.random() - 0.5) * 0.7,
+      y + 0.55,
+      z + (Math.random() - 0.5) * 0.7,
+      (Math.random() - 0.5) * 1.1,
+      2.6 + Math.random() * 2.4,
+      (Math.random() - 0.5) * 1.1,
+      col,
+      0.52,
+      0.65,
+      0.22,
+      1.8,
+    );
+    if (Math.random() < 0.6) {
+      this.spawnParticle(
+        x + (Math.random() - 0.5) * 0.85,
+        y + 1.05,
+        z + (Math.random() - 0.5) * 0.85,
+        (Math.random() - 0.5) * 1.4,
+        1.8 + Math.random() * 1.6,
+        (Math.random() - 0.5) * 1.4,
+        0x1f2937,
+        1.1,
+        0.7,
+        2.1,
+        0.65,
+      );
+    }
+  }
+
+  public emitExplosionBurst(x: number, y: number, z: number): void {
+    const blastCount = 26;
+    for (let i = 0; i < blastCount; i++) {
+      const angle = (i / blastCount) * Math.PI * 2 + Math.random() * 0.35;
+      const spd = 4.5 + Math.random() * 8.5;
+      const isSmoke = i % 3 === 0;
+      const color = isSmoke ? 0x18181b : i % 2 === 0 ? 0xfbbf24 : 0xef4444;
+      this.spawnParticle(
+        x + (Math.random() - 0.5) * 0.6,
+        y + 0.85,
+        z + (Math.random() - 0.5) * 0.6,
+        Math.cos(angle) * spd,
+        4.0 + Math.random() * 6.5,
+        Math.sin(angle) * spd,
+        color,
+        isSmoke ? 1.35 : 0.75,
+        isSmoke ? 0.95 : 1.15,
+        isSmoke ? 2.8 : 0.3,
+        isSmoke ? 0.8 : -7.5,
+      );
+    }
+  }
+
   public emitWindDustStreak(x: number, y: number, z: number, vx: number, vz: number, colorHex = 0xc9936a): void {
     this.spawnParticle(
       x,

@@ -19,6 +19,7 @@ import {
   resolveDynamicRadioTrack,
 } from '../game/radioData';
 import type { GovernorSnapshot, RenderResolutionSpec } from '../game/renderPipeline';
+import type { CrashTelemetrySummary } from '../game/damage/crashDamageCoordinator';
 import {
   Cpu,
   Disc,
@@ -88,6 +89,10 @@ interface SettingsModalProps {
   onDebugResetAmbushCooldowns?: () => void;
   onDebugInjectAmbushFine?: () => void;
   onDebugSetAmbushSignalOverride?: (bars: number | null) => void;
+  crashTelemetry?: CrashTelemetrySummary | null;
+  onDebugDropCar?: (heightM: number) => void;
+  onToggleSeatbelt?: () => void;
+  onDebugRepairCrash?: () => void;
 }
 
 type SettingsTab = 'general' | 'controls' | 'developer';
@@ -101,6 +106,7 @@ const REBINDABLE_KEYS: Array<{ id: keyof KeyBindings; labelEn: string; labelNy: 
   { id: 'interact', labelEn: 'Enter / Exit / Board', labelNy: 'Lowani / Tulukani' },
   { id: 'swapOutfit', labelEn: 'Swap Outfit / Air Descend', labelNy: 'Sinthani Chovala' },
   { id: 'callPolice', labelEn: 'Call 990 Rural Dispatch', labelNy: 'Imbirani Apolisi 990' },
+  { id: 'toggleSeatbelt', labelEn: 'Toggle Seatbelt', labelNy: 'Lamba la Mpando' },
   { id: 'flightClimb', labelEn: 'Climb / Handbrake', labelNy: 'Kwerani' },
   { id: 'yawLeft', labelEn: 'Aircraft Yaw Left', labelNy: 'Yaw Kumanzere' },
   { id: 'yawRight', labelEn: 'Aircraft Yaw Right', labelNy: 'Yaw Kumanja' },
@@ -160,6 +166,10 @@ export function SettingsModal({
   onDebugResetAmbushCooldowns,
   onDebugInjectAmbushFine,
   onDebugSetAmbushSignalOverride,
+  crashTelemetry = null,
+  onDebugDropCar,
+  onToggleSeatbelt,
+  onDebugRepairCrash,
 }: SettingsModalProps) {
   const t = TRANSLATIONS[language];
   const devParam =
@@ -861,6 +871,87 @@ export function SettingsModal({
                     >
                       Cancel
                     </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Crash & Fall Damage Debug */}
+              <div className="rounded-xl border border-rose-400/25 bg-[#0b1115] p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-display font-bold text-rose-300">
+                    <ShieldAlert className="w-4 h-4" />
+                    <span>Crash &amp; Fall Damage Debug</span>
+                  </div>
+                  <span className="font-mono-tabular text-[11px] text-stone-400 uppercase">
+                    {crashTelemetry ? `${crashTelemetry.vehicleState} · ${crashTelemetry.lastTier}` : 'INTACT'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {onDebugDropCar && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onDebugDropCar(18)}
+                        className="rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0c1215] px-3 min-h-[44px] font-display font-bold cursor-pointer"
+                      >
+                        Drop Car (18m)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDebugDropCar(32)}
+                        className="rounded-lg bg-rose-500 hover:bg-rose-400 text-white px-3 min-h-[44px] font-display font-bold cursor-pointer"
+                      >
+                        Drop Car (32m Lethal)
+                      </button>
+                    </>
+                  )}
+                  {onToggleSeatbelt && (
+                    <button
+                      type="button"
+                      onClick={onToggleSeatbelt}
+                      className="rounded-lg bg-[#16242d] hover:bg-[#1f3441] border border-white/15 px-3 min-h-[44px] font-display font-bold text-stone-200 cursor-pointer"
+                    >
+                      Seatbelt: {crashTelemetry?.seatbeltFastened === false ? 'OFF (75%)' : 'ON (40%)'}
+                    </button>
+                  )}
+                  {onDebugRepairCrash && (
+                    <button
+                      type="button"
+                      onClick={onDebugRepairCrash}
+                      className="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-3 min-h-[44px] font-display font-bold cursor-pointer"
+                    >
+                      Repair / Reset Wreck
+                    </button>
+                  )}
+                </div>
+
+                {crashTelemetry && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-tabular">
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Impact / Tier</div>
+                      <div className="text-white font-bold">
+                        {crashTelemetry.lastImpactSpeedKmh} km/h · {crashTelemetry.lastTier}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Last Fall Drop</div>
+                      <div className="text-white font-bold">
+                        {crashTelemetry.lastFallDropM.toFixed(1)} m {crashTelemetry.airborne ? '(AIR)' : ''}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Crumple / FX</div>
+                      <div className="text-amber-300 font-bold">
+                        {crashTelemetry.crumplePct}% {crashTelemetry.fireActive ? '· FIRE' : crashTelemetry.smokeActive ? '· SMOKE' : ''}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#121b21] p-2">
+                      <div className="text-stone-400">Occupant HP</div>
+                      <div className="text-emerald-300 font-bold">
+                        {crashTelemetry.occupantHealth}% {crashTelemetry.ejectedRagdollActive ? '· EJECTED' : ''}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

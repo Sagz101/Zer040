@@ -33,6 +33,7 @@ export interface KeyBindings {
   dismissDecoy: string;
   handoff: string;
   callPolice?: string;
+  toggleSeatbelt?: string;
   pause: string;
 }
 
@@ -945,6 +946,22 @@ export interface TelemetrySnapshot {
 
   // Rural Bandit Ambush Telemetry
   ambush?: AmbushTelemetryState;
+
+  // Unified Crash & Fall Damage Telemetry
+  crash?: {
+    vehicleState: string;
+    lastTier: 'none' | 'minor' | 'moderate' | 'severe' | 'lethal';
+    lastImpactSpeedKmh: number;
+    lastFallDropM: number;
+    airborne: boolean;
+    crumplePct: number;
+    occupantHealth: number;
+    seatbeltFastened: boolean;
+    ejectedRagdollActive: boolean;
+    smokeActive: boolean;
+    fireActive: boolean;
+    wrecked: boolean;
+  };
 }
 
 export interface AmbushTelemetryState {

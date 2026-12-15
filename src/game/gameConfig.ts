@@ -105,6 +105,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   dismissDecoy: 'KeyX',
   handoff: 'KeyB',
   callPolice: 'KeyC',
+  toggleSeatbelt: 'KeyG',
   pause: 'Escape',
 };
 

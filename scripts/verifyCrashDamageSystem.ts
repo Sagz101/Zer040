@@ -1,0 +1,226 @@
+/**
+ * Verification Suite: Unified Crash & Fall Damage System
+ * Run with: npx tsx scripts/verifyCrashDamageSystem.ts
+ */
+import assert from 'node:assert/strict';
+import {
+  CRASH_DAMAGE_CONFIG,
+  ENTITY_DAMAGE_PROFILES,
+  type DamageEntityType,
+} from '../src/game/damage/crashDamageConfig';
+import {
+  computeDeltaVImpactSpeed,
+  computeImpactDamageAmount,
+  computeNormalImpactSpeed,
+  DamageableEntity,
+} from '../src/game/damage/damageable';
+import {
+  createFallTrackState,
+  stepVerticalFallAndSurface,
+} from '../src/game/damage/fallDetector';
+import { CrashDamageCoordinator } from '../src/game/damage/crashDamageCoordinator';
+
+// 1. Exact formula: damage = (impactSpeed - tolerance)^1.5 * fragility (ignored below tolerance)
+{
+  const carProfile = ENTITY_DAMAGE_PROFILES.car;
+  assert.equal(computeImpactDamageAmount(carProfile.toleranceMs - 1, carProfile.toleranceMs, carProfile.fragility), 0);
+  assert.equal(computeImpactDamageAmount(carProfile.toleranceMs, carProfile.toleranceMs, carProfile.fragility), 0);
+
+  const speed = 20.5;
+  const expected = Math.pow(speed - carProfile.toleranceMs, 1.5) * carProfile.fragility;
+  const actual = computeImpactDamageAmount(speed, carProfile.toleranceMs, carProfile.fragility);
+  assert.ok(Math.abs(actual - expected) < 1e-9, `Formula mismatch: ${actual} !== ${expected}`);
+}
+
+// 2. Normal-projected speed vs raw speed & delta-V
+{
+  // Moving parallel to a wall (normal perpendicular to velocity) -> 0 normal impact speed
+  const glancing = computeNormalImpactSpeed({ x: 30, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  assert.equal(glancing, 0, 'Parallel scrape should yield 0 normal impact speed');
+
+  // Head-on into wall normal
+  const headOn = computeNormalImpactSpeed({ x: 0, y: 0, z: -24 }, { x: 0, y: 0, z: 1 });
+  assert.equal(headOn, 24);
+
+  // Delta-V across sudden stop
+  const dv = computeDeltaVImpactSpeed({ x: 18, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+  assert.equal(dv, 18);
+}
+
+// 3. All 5 entity types & 4 severity tiers + signals
+{
+  const entityTypes: DamageEntityType[] = ['car', 'truck', 'person', 'smallAnimal', 'largeAnimal'];
+  for (const kind of entityTypes) {
+    const ent = new DamageableEntity(`test_${kind}`, kind);
+    let impacts = 0;
+    let damaged = 0;
+    let destroyed = 0;
+    ent.on('onImpact', () => impacts++);
+    ent.on('onDamaged', () => damaged++);
+    ent.on('onDestroyed', () => destroyed++);
+
+    // Below tolerance: no damage
+    const safeRes = ent.takeImpact({ impactSpeedMs: ent.toleranceMs * 0.8 });
+    assert.equal(safeRes.appliedDamage, 0);
+    assert.equal(ent.health, ent.maxHealth);
+
+    // Lethal impact
+    const lethalSpeed = ent.toleranceMs + Math.pow((ent.maxHealth * 1.5) / ent.fragility, 2 / 3);
+    const lethalRes = ent.takeImpact({ impactSpeedMs: lethalSpeed, source: 'cliff' });
+    assert.equal(lethalRes.tier, 'lethal');
+    assert.equal(ent.isDestroyed, true);
+    assert.equal(impacts >= 1, true);
+    assert.equal(damaged >= 1, true);
+    assert.equal(destroyed, 1);
+  }
+
+  // Minor -> Moderate -> Severe progression on a fresh car
+  const car = new DamageableEntity('tier_car', 'car');
+  const minor = car.takeImpact({ impactSpeedMs: 11.0 });
+  assert.equal(minor.tier, 'minor');
+  car.impactCooldownRemaining = 0;
+
+  const moderate = car.takeImpact({ impactSpeedMs: 17.5 });
+  assert.equal(moderate.tier, 'moderate');
+  car.impactCooldownRemaining = 0;
+
+  const severe = car.takeImpact({ impactSpeedMs: 24.0 });
+  assert.equal(severe.tier, 'severe');
+  assert.ok(car.state === 'wrecked' || car.state === 'burning');
+}
+
+// 4. Cliff/edge fall detection + swept anti-tunneling + safeFallHeight
+{
+  const cliffSurface = (x: number) => (x < 10 ? 24 : 0); // 24m drop cliff edge at x=10
+  const car = new DamageableEntity('cliff_car', 'car');
+  const fall = createFallTrackState(24);
+  let y = 24;
+  let x = 9;
+  let landedDrop = 0;
+  let landed = false;
+
+  for (let i = 0; i < 180; i++) {
+    const nextX = x + 15 * 0.016;
+    const res = stepVerticalFallAndSurface({
+      dt: 0.016,
+      prevX: x,
+      prevY: y,
+      prevZ: 0,
+      nextX,
+      nextZ: 0,
+      vx: 15,
+      vz: 0,
+      fallState: fall,
+      damageable: car,
+      sampleSurfaceY: (sx) => cliffSurface(sx),
+    });
+    x = nextX;
+    y = res.y;
+    if (res.landed) {
+      landed = true;
+      landedDrop = res.fallDropM;
+      break;
+    }
+  }
+
+  assert.equal(landed, true, 'Car driving off cliff edge must land cleanly');
+  assert.ok(landedDrop >= 23.5, `Expected ~24m fall drop, got ${landedDrop}`);
+  assert.ok(car.health < car.maxHealth, 'Car must take fall damage after 24m cliff drop');
+  assert.ok(y >= 0, 'Anti-tunneling must prevent passing below ground surface');
+
+  // Swept anti-tunneling check with huge velocity / large dt
+  const fastCar = new DamageableEntity('tunnel_car', 'car');
+  const fastFall = createFallTrackState(30);
+  fastFall.grounded = false;
+  fastFall.airborne = true;
+  fastFall.leaveGroundY = 30;
+  fastFall.peakY = 30;
+  fastFall.vy = -55;
+  const swept = stepVerticalFallAndSurface({
+    dt: 0.1,
+    prevX: 0,
+    prevY: 2.0,
+    prevZ: 0,
+    nextX: 1,
+    nextZ: 0,
+    vx: 10,
+    vz: 0,
+    fallState: fastFall,
+    damageable: fastCar,
+    sampleSurfaceY: () => 0,
+  });
+  assert.equal(swept.landed, true, 'Swept substep must catch ground intersection even at high downward speed');
+  assert.equal(swept.y, 0);
+}
+
+// 5. Kill-zone below -18m destroys entity without ejection
+{
+  const coord = new CrashDamageCoordinator();
+  let destroyedPayloadKillZone = false;
+  let ejectedFlag = true;
+  coord.setCallbacks({
+    onVehicleDestroyed: (payload, eject) => {
+      destroyedPayloadKillZone = payload.killZone;
+      ejectedFlag = eject;
+    },
+  });
+  coord.vehicleFall.grounded = false;
+  coord.vehicleFall.airborne = true;
+  coord.vehicleFall.vy = -40;
+  const kz = coord.stepVehicleFall(0.05, 0, -17.5, 0, 0, 0, 0, 0, () => -40);
+  assert.equal(kz.hitKillZone, true);
+  assert.equal(coord.playerVehicle.isDestroyed, true);
+  assert.equal(destroyedPayloadKillZone, true);
+  assert.equal(ejectedFlag, false);
+}
+
+// 6. Seatbelt damage transfer (40% vs 75%), debug drop 18m/32m, & ejected ragdoll physics
+{
+  const belted = new CrashDamageCoordinator();
+  belted.seatbeltFastened = true;
+  belted.applyPlayerVehicleImpact({ impactSpeedMs: 18, source: 'wall' });
+  const beltedDmg = 100 - belted.playerOccupant.health;
+
+  const unbelted = new CrashDamageCoordinator();
+  unbelted.seatbeltFastened = false;
+  unbelted.applyPlayerVehicleImpact({ impactSpeedMs: 18, source: 'wall' });
+  const unbeltedDmg = 100 - unbelted.playerOccupant.health;
+
+  assert.ok(unbeltedDmg > beltedDmg * 1.75, 'Unbuckled occupant must suffer ~75% vs 40% buckled damage');
+
+  // Debug 32m lethal drop -> destroyed -> ejects ragdoll carrying velocity -> ragdoll lands
+  const dropCoord = new CrashDamageCoordinator();
+  let ejectTriggered = false;
+  dropCoord.setCallbacks({
+    onVehicleDestroyed: (_p, eject) => {
+      ejectTriggered = eject;
+      if (eject) {
+        dropCoord.ejectOccupantRagdoll(0, 0, 0, 0, 12, dropCoord.vehicleFall.vy, 0);
+      }
+    },
+  });
+  let dropY = dropCoord.prepareDebugDrop(0, CRASH_DAMAGE_CONFIG.debug.lethalDropTestHeightM);
+  let prevY = dropY;
+  for (let i = 0; i < 200; i++) {
+    const stepRes = dropCoord.stepVehicleFall(0.02, 0, prevY, 0, 0, 0, 12, 0, () => 0);
+    prevY = dropY;
+    dropY = stepRes.y;
+    if (stepRes.landed) break;
+  }
+  assert.equal(dropCoord.playerVehicle.isDestroyed, true, '32m drop should destroy car');
+  assert.equal(ejectTriggered, true, 'Lethal non-killZone crash should trigger occupant ejection');
+  assert.equal(dropCoord.ejectedRagdoll.active, true);
+  assert.ok(dropCoord.ejectedRagdoll.vx >= 10, 'Ejected ragdoll must inherit car horizontal speed');
+
+  let ragSettled = false;
+  for (let i = 0; i < 400; i++) {
+    const ragStep = dropCoord.stepEjectedRagdoll(0.02, () => 0);
+    if (ragStep.settled) {
+      ragSettled = true;
+      break;
+    }
+  }
+  assert.equal(ragSettled, true, 'Ejected ragdoll must tumble and settle cleanly on terrain');
+}
+
+console.log('✅ verifyCrashDamageSystem passed (formula, normal speed, 5 profiles, 4 tiers, cliff fall, anti-tunneling, kill-zone, seatbelt, ragdoll ejection).');

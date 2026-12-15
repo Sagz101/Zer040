@@ -2008,6 +2008,7 @@ export default function App() {
           onToggleGear={() => engineRef.current?.toggleLandingGear()}
           onSwapOutfit={() => engineRef.current?.swapOutfitOnFoot()}
           onCallPolice={() => engineRef.current?.callPoliceForAmbush()}
+          onToggleSeatbelt={() => engineRef.current?.toggleSeatbelt()}
           onDismissOneTimeHint={(hintId) =>
             setSave((prev) =>
               prev.shownHints.includes(hintId)
@@ -2207,6 +2208,24 @@ export default function App() {
           }}
           onDebugSetAmbushSignalOverride={(bars) => {
             engineRef.current?.debugSetAmbushSignalOverride(bars);
+          }}
+          crashTelemetry={telemetry?.crash ?? null}
+          onDebugDropCar={(heightM) => {
+            const ok = engineRef.current?.debugDropPlayerCar(heightM);
+            if (ok) {
+              setScreen('playing');
+              showToast(`Drop Test (${heightM}m)`, 0);
+            } else {
+              showToast('Drive a car/truck first to run Drop Test', 0);
+            }
+          }}
+          onToggleSeatbelt={() => {
+            const buckled = engineRef.current?.toggleSeatbelt();
+            showToast(buckled ? 'Seatbelt Buckled (40%)' : 'Seatbelt Unbuckled (75%)', 0);
+          }}
+          onDebugRepairCrash={() => {
+            engineRef.current?.debugRepairCrashDamage();
+            showToast('Vehicle & Occupant Repaired', 0);
           }}
           onClose={closeModalBack}
         />
