@@ -14,6 +14,49 @@ export interface RegionalAmbientRoute {
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
+export interface RuralDogPose {
+  gait: number; oppositeGait: number; bodyBob: number; headPitch: number;
+  headLook: number; tailWag: number; earAlert: number; jawOpen: number; pawLift: number;
+}
+
+/** Species-specific dog posture separates a relaxed village trot from alarm and flight. */
+export function calculateRuralDogPose(phase: number, gaitPhase: number, speedScale: number, behaviour: 'walking' | 'alert' | 'fleeing' | 'recovering'): RuralDogPose {
+  const speed = clamp01(speedScale);
+  const stride = gaitPhase * 3.4;
+  const gait = Math.sin(stride) * speed;
+  const alert = behaviour === 'alert';
+  const fleeing = behaviour === 'fleeing';
+  return {
+    gait, oppositeGait: -gait,
+    bodyBob: Math.abs(Math.sin(stride * 2)) * speed * 0.035,
+    headPitch: alert ? -0.2 : fleeing ? 0.12 : behaviour === 'recovering' ? -0.05 : Math.sin(phase * 0.8) * 0.07,
+    headLook: Math.sin(phase * 0.55) * 0.16,
+    tailWag: Math.sin(phase * 5.5) * (alert ? 0.1 : fleeing ? 0.18 : behaviour === 'recovering' ? 0.22 : 0.5),
+    earAlert: alert ? 0.12 : fleeing ? -0.08 : 0,
+    jawOpen: alert && Math.sin(phase * 11) > 0.15 ? 0.34 : 0,
+    pawLift: Math.max(0, Math.sin(stride)) * speed * 0.075,
+  };
+}
+
+export interface RuralChickenPose {
+  peck: number; neckPitch: number; bodyBob: number; legStride: number; wingFlap: number;
+}
+
+/** Pecking, stepping and alarm flapping are driven by distinct, bounded poses. */
+export function calculateRuralChickenPose(phase: number, gaitPhase: number, speedScale: number, behaviour: 'walking' | 'alert' | 'fleeing' | 'recovering'): RuralChickenPose {
+  const speed = clamp01(speedScale);
+  const fleeing = behaviour === 'fleeing';
+  const alert = behaviour === 'alert';
+  const peck = behaviour === 'walking' ? Math.max(0, Math.sin(phase * 1.7)) * 0.55 : 0;
+  return {
+    peck,
+    neckPitch: alert ? -0.32 : fleeing ? 0.18 : behaviour === 'recovering' ? -0.08 : peck,
+    bodyBob: Math.abs(Math.sin(gaitPhase * 6.8)) * speed * 0.025,
+    legStride: Math.sin(gaitPhase * 6.8) * speed * 0.42,
+    wingFlap: fleeing ? 0.3 + Math.sin(phase * 24) * 0.16 : alert ? 0.12 : Math.sin(phase * 2) * 0.025,
+  };
+}
+
 export interface RuralIdlePose {
   headDip: number;
   headLook: number;
@@ -497,14 +540,21 @@ function addVillageDog(parent: THREE.Group, x: number, z: number, phase: number,
   actors.push(state);
   attachAmbientMotion(body, state, actors, (result) => {
     dog.position.set(result.x, groundHeightAt(result.x, result.z), result.z); dog.rotation.y = result.heading;
-    const gait = Math.sin(result.gaitPhase * 3.4) * result.speedScale;
+    const dogMode = result.animalBehaviour ?? 'walking';
+    const pose = calculateRuralDogPose(state.phase, result.gaitPhase, result.speedScale, dogMode);
+    body.position.y = 0.62 + pose.bodyBob;
     body.rotation.z = Math.sin(state.phase * 2) * 0.025;
-    head.rotation.x = result.animalBehaviour === 'alert' ? -0.2 : Math.sin(state.phase * 0.8) * 0.07;
-    head.rotation.y = Math.sin(state.phase * 0.55) * 0.16;
-    jaw.rotation.x = result.animalBehaviour === 'alert' && Math.sin(state.phase * 11) > 0.15 ? 0.34 : 0;
-    for (let i = 0; i < ears.length; i++) ears[i].rotation.z = Math.sin(state.phase * 3 + i) * 0.08 + (result.animalBehaviour === 'alert' ? (i ? -0.12 : 0.12) : 0);
-    tail.rotation.x = Math.sin(state.phase * 5.5) * (result.animalBehaviour === 'alert' ? 0.1 : 0.5);
-    for (let i = 0; i < 4; i++) legs[i].rotation.x = (i === 0 || i === 3 ? 1 : -1) * gait * (result.animalBehaviour === 'fleeing' ? 1.4 : 0.7);
+    head.rotation.x = pose.headPitch;
+    head.rotation.y = pose.headLook;
+    jaw.rotation.x = pose.jawOpen;
+    for (let i = 0; i < ears.length; i++) ears[i].rotation.z = Math.sin(state.phase * 3 + i) * 0.08 + (i ? -pose.earAlert : pose.earAlert);
+    tail.rotation.x = pose.tailWag;
+    const flightBoost = dogMode === 'fleeing' ? 1.4 : dogMode === 'recovering' ? 0.65 : 0.7;
+    for (let i = 0; i < 4; i++) {
+      const diagonalGait = i === 0 || i === 3 ? pose.gait : pose.oppositeGait;
+      legs[i].rotation.x = diagonalGait * flightBoost;
+      legs[i].position.y = 0.48 + (i === 0 || i === 3 ? pose.pawLift : Math.max(0, -Math.sin(result.gaitPhase * 3.4)) * result.speedScale * 0.075);
+    }
   }, parent);
   parent.add(dog);
 }
@@ -535,12 +585,14 @@ function addChicken(parent: THREE.Group, x: number, z: number, phase: number, ac
   actors.push(state);
   attachAmbientMotion(body, state, actors, (result) => {
     bird.position.set(result.x, groundHeightAt(result.x, result.z), result.z); bird.rotation.y = result.heading;
-    const peck = Math.max(0, Math.sin(state.phase * 1.7)) * 0.55;
-    neck.rotation.x = result.animalBehaviour === 'alert' ? -0.32 : result.animalBehaviour === 'fleeing' ? 0.18 : peck;
+    const birdMode = result.animalBehaviour ?? 'walking';
+    const pose = calculateRuralChickenPose(state.phase, result.gaitPhase, result.speedScale, birdMode);
+    neck.rotation.x = pose.neckPitch;
+    body.position.y = 0.34 + pose.bodyBob;
     body.rotation.z = Math.sin(state.phase * 2.8) * 0.035;
     for (let i = 0; i < 2; i++) {
-      legs[i].rotation.x = (i ? -1 : 1) * Math.sin(result.gaitPhase * 6.8) * result.speedScale * 0.42;
-      wingGroups[i].rotation.z = result.animalBehaviour === 'fleeing' ? (i ? -1 : 1) * (0.3 + Math.sin(state.phase * 24) * 0.16) : Math.sin(state.phase * 2 + i) * 0.025;
+      legs[i].rotation.x = (i ? -1 : 1) * pose.legStride;
+      wingGroups[i].rotation.z = (i ? -1 : 1) * pose.wingFlap;
     }
   }, parent);
   parent.add(bird);
