@@ -174,10 +174,14 @@ for (const speed of [0, 0.25, 0.6, 1]) {
   const calmCattle = calculateRuralCattlePose(0.9, 0.7, speed, 'walking');
   const alertCattle = calculateRuralCattlePose(0.9, 0.7, speed, 'alert');
   const fleeingCattle = calculateRuralCattlePose(0.9, 0.7, speed, 'fleeing');
+  const grazingCattle = calculateRuralCattlePose(0.9, 0.7, 0, 'grazing');
   assert.ok(Math.abs(calmCattle.gait) <= 1 && Math.abs(calmCattle.oppositeGait) <= 1, 'cattle alternating gait remains bounded');
   assert.ok(calmCattle.bodyBob >= 0 && calmCattle.bodyBob <= 0.022, 'walking cattle body bounce remains subtle');
   assert.ok(calmCattle.hoofLift >= 0 && calmCattle.hoofLift <= 0.09, 'cattle hoof clearance remains bounded');
   assert.equal(alertCattle.neckPitch, -0.2, 'alert cattle raise the neck');
+  assert.ok(grazingCattle.neckPitch >= 0.305 && grazingCattle.neckPitch <= 0.375, 'grazing cattle lower the neck towards forage');
+  assert.ok(grazingCattle.jawChew >= 0 && grazingCattle.jawChew <= 0.12, 'grazing cattle chew within a bounded jaw cycle');
+  assert.equal(grazingCattle.hoofLift, 0, 'stationary grazing cattle keep their hooves planted');
   assert.equal(fleeingCattle.neckPitch, 0.16, 'fleeing cattle extend the neck');
   assert.ok(fleeingCattle.hockFlex <= 0.34, 'flight hock flex remains bounded');
 }

@@ -16,23 +16,26 @@ const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
 export interface RuralCattlePose {
   gait: number; oppositeGait: number; bodyBob: number; bodyRoll: number;
-  neckPitch: number; headPitch: number; tailSwish: number; hoofLift: number; hockFlex: number;
+  neckPitch: number; headPitch: number; jawChew: number; tailSwish: number; hoofLift: number; hockFlex: number;
 }
 
 /** Four-beat cattle gait with bounded hoof clearance and distinct alert/flight posture. */
-export function calculateRuralCattlePose(phase: number, gaitPhase: number, speedScale: number, behaviour: 'walking' | 'alert' | 'fleeing' | 'recovering'): RuralCattlePose {
+export function calculateRuralCattlePose(phase: number, gaitPhase: number, speedScale: number, behaviour: 'walking' | 'grazing' | 'alert' | 'fleeing' | 'recovering'): RuralCattlePose {
   const speed = clamp01(speedScale);
   const stride = gaitPhase * 3.4;
   const gait = Math.sin(stride) * speed;
   const alert = behaviour === 'alert';
   const fleeing = behaviour === 'fleeing';
+  const grazing = behaviour === 'grazing';
+  const chew = grazing ? Math.max(0, Math.sin(phase * 5.2)) : 0;
   return {
     gait,
     oppositeGait: -gait,
-    bodyBob: Math.abs(Math.sin(stride * 2)) * speed * (fleeing ? 0.045 : 0.022),
+    bodyBob: Math.abs(Math.sin(stride * 2)) * speed * (fleeing ? 0.045 : 0.022) + (grazing ? Math.sin(phase * 2.2) * 0.008 : 0),
     bodyRoll: Math.sin(stride) * speed * 0.018,
-    neckPitch: alert ? -0.2 : fleeing ? 0.16 : behaviour === 'recovering' ? -0.04 : -0.1 + Math.sin(phase * 0.7) * 0.055,
-    headPitch: alert ? -0.14 : fleeing ? 0.1 : Math.sin(phase * 1.4) * 0.035,
+    neckPitch: alert ? -0.2 : fleeing ? 0.16 : grazing ? 0.34 + Math.sin(phase * 2.1) * 0.035 : behaviour === 'recovering' ? -0.04 : -0.1 + Math.sin(phase * 0.7) * 0.055,
+    headPitch: alert ? -0.14 : fleeing ? 0.1 : grazing ? 0.12 + chew * 0.08 : Math.sin(phase * 1.4) * 0.035,
+    jawChew: chew * 0.12,
     tailSwish: Math.sin(phase * (fleeing ? 6.5 : 3.1)) * (alert ? 0.08 : fleeing ? 0.28 : 0.2),
     hoofLift: speed * (fleeing ? 0.16 : 0.09),
     hockFlex: speed * (fleeing ? 0.34 : 0.2),
@@ -500,6 +503,8 @@ function addCattle(parent: THREE.Group, x: number, z: number, phase: number, act
   const head = new THREE.Group(); head.position.set(0, 0.12, -0.48);
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.31, 8, 7), coat); skull.scale.set(0.9, 0.9, 1.15); head.add(skull);
   const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 7, 6), dark); muzzle.position.set(0, -0.12, -0.27); head.add(muzzle);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.2, -0.31);
+  const jawMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 5), dark); jawMesh.scale.set(1.15, 0.48, 1.25); jaw.add(jawMesh); head.add(jaw);
   for (const side of [-1, 1]) {
     const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.36, 6), dark);
     horn.position.set(side * 0.23, 0.28, -0.03); horn.rotation.z = side * -0.8; head.add(horn);
@@ -523,13 +528,14 @@ function addCattle(parent: THREE.Group, x: number, z: number, phase: number, act
   actors.push(state);
   attachAmbientMotion(body, state, actors, (result) => {
     animal.position.set(result.x, groundHeightAt(result.x, result.z), result.z); animal.rotation.y = result.heading;
-    const cattleMode = result.animalBehaviour === 'grazing' ? 'walking' : result.animalBehaviour ?? 'walking';
+    const cattleMode = result.animalBehaviour ?? 'walking';
     const pose = calculateRuralCattlePose(state.phase, result.gaitPhase, result.speedScale, cattleMode);
     body.position.y = 1.12 + pose.bodyBob;
     body.rotation.z = pose.bodyRoll;
     body.rotation.x = Math.cos(result.gaitPhase * 3.4) * result.speedScale * 0.018;
     neck.rotation.x = pose.neckPitch;
     head.rotation.x = pose.headPitch;
+    jaw.rotation.x = pose.jawChew;
     tail.rotation.z = pose.tailSwish;
     for (let i = 0; i < 4; i++) {
       const foreHindPhase = i === 0 || i === 3 ? 1 : -1;
