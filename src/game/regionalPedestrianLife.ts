@@ -159,7 +159,7 @@ export function stepRuralAmbientActor(
   }
 
   // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
-  if (actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {
+  if ((actor.vehicleReactCooldown ?? 0) <= 0 && (actor.startleRemaining ?? 0) <= 0) {
     const reactionRange = actor.kind === 'livestock' ? (actor.animalSpecies === 'chicken' ? 10 : actor.animalSpecies === 'dog' ? 20 : 24) : 17;
     let closest: RuralVehicleThreat | null = null;
     let closestDistanceSq = reactionRange * reactionRange;
