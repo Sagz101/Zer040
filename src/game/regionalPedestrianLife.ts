@@ -1,5 +1,6 @@
 export type RuralAmbientActorKind = 'trader' | 'livestock';
 export type RuralAnimalBehaviour = 'grazing' | 'alert' | 'fleeing' | 'recovering' | 'walking';
+export type RuralAnimalSpecies = 'goat' | 'cattle' | 'dog' | 'chicken';
 
 export interface RuralAmbientActorState {
   kind: RuralAmbientActorKind;
@@ -26,6 +27,7 @@ export interface RuralAmbientActorState {
   gaitBlend?: number;
   gaitPhase?: number;
   animalBehaviour?: RuralAnimalBehaviour;
+  animalSpecies?: RuralAnimalSpecies;
   animalAlertRemaining?: number;
   animalFleeRemaining?: number;
   animalRecoveryRemaining?: number;
@@ -158,7 +160,7 @@ export function stepRuralAmbientActor(
 
   // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
   if (actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {
-    const reactionRange = actor.kind === 'livestock' ? 24 : 17;
+    const reactionRange = actor.kind === 'livestock' ? (actor.animalSpecies === 'chicken' ? 10 : actor.animalSpecies === 'dog' ? 20 : 24) : 17;
     let closest: RuralVehicleThreat | null = null;
     let closestDistanceSq = reactionRange * reactionRange;
     for (const vehicle of vehicles) {
@@ -174,14 +176,14 @@ export function stepRuralAmbientActor(
       const awayX = actor.x - closest.x;
       const awayZ = actor.z - closest.z;
       actor.startleHeading = Math.atan2(-awayX, -awayZ);
-      actor.startleRemaining = actor.kind === 'livestock' ? 1.55 : 0.8;
-      actor.vehicleReactCooldown = actor.kind === 'livestock' ? 2.8 : 1.8;
+      actor.startleRemaining = actor.kind === 'livestock' ? (actor.animalSpecies === 'chicken' ? 0.72 : actor.animalSpecies === 'dog' ? 0.95 : 1.55) : 0.8;
+      actor.vehicleReactCooldown = actor.kind === 'livestock' ? (actor.animalSpecies === 'chicken' ? 1.5 : 2.8) : 1.8;
       actor.pauseRemaining = 0;
       if (actor.kind === 'livestock') {
         actor.animalBehaviour = 'alert';
         actor.animalAlertRemaining = 0.28;
-        actor.animalFleeRemaining = 1.05;
-        actor.animalRecoveryRemaining = 1.35;
+        actor.animalFleeRemaining = actor.animalSpecies === 'chicken' ? 0.48 : actor.animalSpecies === 'dog' ? 0.62 : 1.05;
+        actor.animalRecoveryRemaining = actor.animalSpecies === 'chicken' ? 0.8 : actor.animalSpecies === 'dog' ? 1.0 : 1.35;
         actor.animalFleeHeading = actor.startleHeading;
       }
     }
@@ -208,7 +210,7 @@ export function stepRuralAmbientActor(
 
   // Nearby goats copy an alarm response, but with a short delay and a milder first turn.
   // This makes a small herd react as a group without synchronising every animal perfectly.
-  if (actor.kind === 'livestock' && actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {
+  if (actor.kind === 'livestock' && (actor.animalSpecies === 'goat' || actor.animalSpecies === 'cattle') && actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {
     const alarmed = neighbours.find((other) => other !== actor && other.kind === 'livestock'
       && (other.animalBehaviour === 'alert' || other.animalBehaviour === 'fleeing')
       && Math.hypot(other.x - actor.x, other.z - actor.z) < 8);
@@ -266,7 +268,8 @@ export function stepRuralAmbientActor(
     const ox = actor.x - other.x;
     const oz = actor.z - other.z;
     const distanceSq = ox * ox + oz * oz;
-    const livestockPair = actor.kind === 'livestock' && other.kind === 'livestock';
+    const livestockPair = actor.kind === 'livestock' && other.kind === 'livestock'
+      && (actor.animalSpecies ?? 'goat') === (other.animalSpecies ?? 'goat');
     const clearance = livestockPair ? 2.8 : 1.55;
     if (distanceSq > 0.0001 && distanceSq < clearance * clearance) {
       const distance = Math.sqrt(distanceSq);
@@ -274,7 +277,7 @@ export function stepRuralAmbientActor(
       desiredX += (ox / distance) * strength * (livestockPair ? 2.5 : 2.2);
       desiredZ += (oz / distance) * strength * (livestockPair ? 2.5 : 2.2);
     }
-    if (livestockPair && distanceSq < 36) {
+    if (livestockPair && distanceSq < (actor.animalSpecies === 'chicken' ? 12 : 36)) {
       nearbyHerd++;
       herdX += other.x;
       herdZ += other.z;
@@ -308,7 +311,9 @@ export function stepRuralAmbientActor(
 
   const isPaused = actor.pauseRemaining > 0 && actor.startleRemaining <= 0;
   const isStartled = actor.startleRemaining > 0;
-  const targetSpeedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? (animalBehaviour === 'alert' ? 0.35 : animalBehaviour === 'fleeing' ? 1.75 : 0.8) : 1.15) : animalBehaviour === 'recovering' ? 0.62 : edge > 0.88 ? 0.55 : 1;
+  const speciesCruise = actor.animalSpecies === 'dog' ? 1.25 : actor.animalSpecies === 'chicken' ? 0.72 : actor.animalSpecies === 'cattle' ? 0.82 : 1;
+  const speciesFlight = actor.animalSpecies === 'dog' ? 1.35 : actor.animalSpecies === 'chicken' ? 1.2 : 1.75;
+  const targetSpeedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? (animalBehaviour === 'alert' ? 0.35 : animalBehaviour === 'fleeing' ? speciesFlight : 0.8) : 1.15) : animalBehaviour === 'recovering' ? 0.62 : edge > 0.88 ? 0.55 : speciesCruise;
   actor.gaitBlend = blendRuralGait(actor.gaitBlend ?? 0, targetSpeedScale, step);
   const speedScale = actor.gaitBlend;
   actor.gaitPhase = advanceRuralGaitPhase(actor.gaitPhase ?? actor.phase, speedScale, step);
