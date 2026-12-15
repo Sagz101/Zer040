@@ -547,9 +547,9 @@ function addChicken(parent: THREE.Group, x: number, z: number, phase: number, ac
 }
 
 /**
- * Adds locally simulated rural activity. Traders and livestock use bounded,
- * fixed-step movement with separation steering and remain inside their streamed
- * roadside compounds; highway vehicles are handled by the main traffic system.
+ * Adds locally simulated rural activity. Traders, goats, cattle, dogs and chickens
+ * use bounded, fixed-step movement with species-aware steering and remain inside
+ * their streamed roadside compounds; highway vehicles use the main traffic system.
  */
 export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettlementSpec, regionIndex: number): {
   vehicles: number;
