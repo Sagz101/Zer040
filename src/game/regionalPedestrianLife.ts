@@ -23,6 +23,7 @@ export interface RuralAmbientActorState {
   impactVelocityZ?: number;
   impactRemaining?: number;
   gaitBlend?: number;
+  gaitPhase?: number;
 }
 
 export interface RuralVehicleThreat {
@@ -39,6 +40,7 @@ export interface RuralAmbientActorStep {
   speedScale: number;
   behaviour: 'walking' | 'grazing' | 'startled' | 'turning';
   impactSpeed: number;
+  gaitPhase: number;
 }
 
 
@@ -73,6 +75,13 @@ const wrapAngle = (angle: number) => {
   if (result < -Math.PI) result += Math.PI * 2;
   return result;
 };
+/** Advances the limb cycle in proportion to actual blended locomotion speed. */
+export function advanceRuralGaitPhase(current: number, speedScale: number, dt: number): number {
+  const step = clamp(dt, 0, 0.1);
+  const speed = clamp(speedScale, 0, 1.75);
+  return current + step * speed;
+}
+
 /** Smoothly accelerates and settles articulated gait without abrupt pose snaps. */
 export function blendRuralGait(current: number, target: number, dt: number): number {
   const step = clamp(dt, 0, 0.1);
@@ -95,7 +104,7 @@ export function stepRuralAmbientActor(
 ): RuralAmbientActorStep {
   const step = Math.max(0, Math.min(dt, 0.1));
   if (step === 0) {
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing', impactSpeed: 0 };
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing', impactSpeed: 0, gaitPhase: actor.gaitPhase ?? actor.phase };
   }
 
   const identity = actor.anchorX * 0.173 + actor.anchorZ * 0.319 + (actor.kind === 'trader' ? 13 : 29);
@@ -132,10 +141,11 @@ export function stepRuralAmbientActor(
     }
     if (impactSpeed > 0.001) actor.heading = Math.atan2(-(actor.impactVelocityX ?? 0), -(actor.impactVelocityZ ?? 0));
     actor.gaitBlend = blendRuralGait(actor.gaitBlend ?? 0, 0, step);
+    actor.gaitPhase = advanceRuralGaitPhase(actor.gaitPhase ?? actor.phase, actor.gaitBlend, step);
     actor.phase += step;
     actor.pauseRemaining = 0;
     actor.startleRemaining = Math.max(0, (actor.startleRemaining ?? 0) - step);
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: actor.gaitBlend, behaviour: 'startled', impactSpeed };
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: actor.gaitBlend, behaviour: 'startled', impactSpeed, gaitPhase: actor.gaitPhase };
   }
 
   // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
@@ -245,6 +255,7 @@ export function stepRuralAmbientActor(
   const targetSpeedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? 1.75 : 1.15) : edge > 0.88 ? 0.55 : 1;
   actor.gaitBlend = blendRuralGait(actor.gaitBlend ?? 0, targetSpeedScale, step);
   const speedScale = actor.gaitBlend;
+  actor.gaitPhase = advanceRuralGaitPhase(actor.gaitPhase ?? actor.phase, speedScale, step);
   const velocityX = -Math.sin(actor.heading) * actor.speed * speedScale;
   const velocityZ = -Math.cos(actor.heading) * actor.speed * speedScale;
   let x = actor.x + velocityX * step;
@@ -264,5 +275,5 @@ export function stepRuralAmbientActor(
   actor.pauseRemaining = Math.max(0, actor.pauseRemaining - step);
   actor.startleRemaining = Math.max(0, actor.startleRemaining - step);
   const behaviour = isStartled ? 'startled' : isPaused ? 'grazing' : Math.abs(angle) > 0.65 ? 'turning' : 'walking';
-  return { x, z, heading: actor.heading, speedScale, behaviour, impactSpeed: 0 };
+  return { x, z, heading: actor.heading, speedScale, behaviour, impactSpeed: 0, gaitPhase: actor.gaitPhase };
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
 import { calculateRuralArticulatedPose, calculateRuralIdlePose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
-import { blendRuralGait } from '../src/game/regionalPedestrianLife';
+import { advanceRuralGaitPhase, blendRuralGait } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
 for (const settlement of REGIONAL_SETTLEMENTS) {
@@ -53,3 +53,12 @@ assert.ok(gaitSettling > 0 && gaitSettling < gaitStarting, 'paused gait settles 
 assert.equal(blendRuralGait(1.2, 1.2, 0.05), 1.2, 'steady gait preserves its target speed');
 assert.equal(blendRuralGait(0, 9, 0.1), 1.75 * (1 - Math.exp(-0.8)), 'gait acceleration remains within the livestock startle bound');
 console.log('Regional gait-transition checks passed.');
+
+const strideAtRest = advanceRuralGaitPhase(2, 0, 0.1);
+assert.equal(strideAtRest, 2, 'the limb cycle holds its planted phase when the actor is stationary');
+const slowStride = advanceRuralGaitPhase(2, 0.25, 0.1);
+assert.equal(slowStride, 2.025, 'slow movement advances the stride proportionally');
+const fullStride = advanceRuralGaitPhase(2, 1, 0.1);
+assert.equal(fullStride, 2.1, 'normal walking advances the stride at its full cadence');
+assert.ok(slowStride - 2 < fullStride - 2, 'slower locomotion produces a proportionally slower limb cycle');
+console.log('Regional stride-motion synchronization checks passed.');
