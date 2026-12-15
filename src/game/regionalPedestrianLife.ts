@@ -95,7 +95,7 @@ export function stepRuralAmbientActor(
 ): RuralAmbientActorStep {
   const step = Math.max(0, Math.min(dt, 0.1));
   if (step === 0) {
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: actor.gaitBlend ?? 0, behaviour: 'grazing', impactSpeed: 0 };
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing', impactSpeed: 0 };
   }
 
   const identity = actor.anchorX * 0.173 + actor.anchorZ * 0.319 + (actor.kind === 'trader' ? 13 : 29);
