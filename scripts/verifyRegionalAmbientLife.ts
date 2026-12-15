@@ -27,7 +27,7 @@ const agriculturalScene = new THREE.Group();
 const agriculturalLife = addRegionalAmbientLife(agriculturalScene, agriculturalSettlement, 2);
 const villageScene = new THREE.Group();
 const villageLife = addRegionalAmbientLife(villageScene, villageSettlement, 3);
-assert.equal(agriculturalLife.cattle, 1, 'agricultural settlements include cattle');
+assert.equal(agriculturalLife.cattle, 2, 'agricultural settlements include a small cattle herd');
 assert.equal(agriculturalLife.dogs, 1, 'agricultural settlements include a village dog');
 assert.equal(agriculturalLife.chickens, 4, 'farm settlements include a small free-ranging chicken group');
 assert.equal(villageLife.cattle, 0, 'cattle remain concentrated in agricultural and lakeshore settlements');
