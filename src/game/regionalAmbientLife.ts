@@ -79,8 +79,8 @@ export function calculateRuralHoofPose(phase: number, speedScale: number, impact
       planted,
     };
   };
-  const leading = poseFor(0, 0);
-  const trailing = poseFor(Math.PI, 0);
+  const leading = poseFor(0);
+  const trailing = poseFor(Math.PI);
   return {
     leadingFlex: leading.flex,
     trailingFlex: trailing.flex,
