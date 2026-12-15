@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
 import { calculateRuralArticulatedPose, calculateRuralIdlePose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { blendRuralGait } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
 for (const settlement of REGIONAL_SETTLEMENTS) {
@@ -40,3 +41,11 @@ const traderRest = calculateRuralIdlePose(1.2, 'trader', 'grazing');
 assert.ok(Math.abs(traderRest.headLook) <= 0.16, 'resting traders scan their surroundings within a natural range');
 assert.notEqual(traderRest.traderGesture, 0, 'resting traders perform a subtle idle hand gesture');
 console.log('Regional ambient idle-life checks passed.');
+
+const gaitStarting = blendRuralGait(0, 1, 0.05);
+assert.ok(gaitStarting > 0 && gaitStarting < 1, 'walking gait blends in progressively rather than snapping on');
+const gaitSettling = blendRuralGait(gaitStarting, 0, 0.05);
+assert.ok(gaitSettling > 0 && gaitSettling < gaitStarting, 'paused gait settles progressively rather than snapping off');
+assert.equal(blendRuralGait(1.2, 1.2, 0.05), 1.2, 'steady gait preserves its target speed');
+assert.equal(blendRuralGait(0, 9, 0.1), 1.75 * (1 - Math.exp(-0.8)), 'gait acceleration remains within the livestock startle bound');
+console.log('Regional gait-transition checks passed.');
