@@ -210,7 +210,7 @@ export function stepRuralAmbientActor(
 
   // Nearby goats copy an alarm response, but with a short delay and a milder first turn.
   // This makes a small herd react as a group without synchronising every animal perfectly.
-  if (actor.kind === 'livestock' && (actor.animalSpecies === 'goat' || actor.animalSpecies === 'cattle') && actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {
+  if (actor.kind === 'livestock' && ((actor.animalSpecies ?? 'goat') === 'goat' || actor.animalSpecies === 'cattle') && (actor.vehicleReactCooldown ?? 0) <= 0 && actor.startleRemaining <= 0) {
     const alarmed = neighbours.find((other) => other !== actor && other.kind === 'livestock'
       && (other.animalBehaviour === 'alert' || other.animalBehaviour === 'fleeing')
       && Math.hypot(other.x - actor.x, other.z - actor.z) < 8);
