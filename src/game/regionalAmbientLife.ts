@@ -51,6 +51,46 @@ export function calculateRuralLimbPose(phase: number, speedScale: number, impact
   };
 }
 
+export interface RuralHoofPose {
+  leadingFlex: number;
+  trailingFlex: number;
+  leadingLift: number;
+  trailingLift: number;
+  leadingPlanted: boolean;
+  trailingPlanted: boolean;
+}
+
+/** Keeps the supporting diagonal pair visually planted while the opposite pair swings. */
+export function calculateRuralHoofPose(phase: number, speedScale: number, impactBrace: number): RuralHoofPose {
+  const stridePhase = phase * 3.4;
+  const speed = clamp01(speedScale);
+  const brace = clamp01(impactBrace);
+  const poseFor = (offset: number) => {
+    const wave = Math.sin(stridePhase + offset);
+    const swing = clamp01((wave - 0.05) / 0.25);
+    const planted = swing < 0.05;
+    const hipPitch = wave * speed * 0.58 * 0.58;
+    const lowerLegPitch = Math.max(0, Math.cos(stridePhase + offset)) * 0.34 * speed * 0.45;
+    const stanceCompensation = planted ? -(hipPitch + lowerLegPitch) : 0;
+    const toeOff = -swing * 0.10 * speed;
+    return {
+      flex: Math.max(-0.22, Math.min(0.22, stanceCompensation + toeOff + brace * 0.035)),
+      lift: swing * 0.028 * speed,
+      planted,
+    };
+  };
+  const leading = poseFor(0);
+  const trailing = poseFor(Math.PI);
+  return {
+    leadingFlex: leading.flex,
+    trailingFlex: trailing.flex,
+    leadingLift: leading.lift,
+    trailingLift: trailing.lift,
+    leadingPlanted: leading.planted,
+    trailingPlanted: trailing.planted,
+  };
+}
+
 export interface RuralArticulatedPose {
   gait: number;
   oppositeGait: number;
@@ -267,6 +307,17 @@ function addGoat(
     horn.rotation.z = side * -0.25;
     neck.add(horn);
   }
+  const ears: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Group();
+    ear.position.set(side * 0.22, 0.18, -0.12);
+    const earMesh = new THREE.Mesh(new THREE.SphereGeometry(0.105, 6, 5), coat);
+    earMesh.scale.set(0.55, 0.48, 1.65);
+    earMesh.rotation.x = -0.22;
+    ear.add(earMesh);
+    neck.add(ear);
+    ears.push(ear);
+  }
   goat.add(neck);
   const jaw = new THREE.Group();
   jaw.position.set(0, -0.12, -0.36);
@@ -322,14 +373,20 @@ function addGoat(
     goat.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
     body.rotation.z = pose.bodyLean + pose.bodyRoll * 0.7;
     body.rotation.x = pose.bodyPitch + (result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0);
-    neck.rotation.x = result.behaviour === 'startled'
+    const animalMode = result.animalBehaviour ?? 'walking';
+    neck.rotation.x = animalMode === 'alert' ? -0.16 : animalMode === 'fleeing' ? 0.08 : animalMode === 'recovering' ? -0.05 : result.behaviour === 'startled'
       ? pose.headLift - 0.12 * pose.impactBrace
       : idle.headDip + Math.sin(state.phase * 1.7) * 0.025 - pose.bodyPitch * 0.6;
+    for (let i = 0; i < ears.length; i++) {
+      const side = i === 0 ? -1 : 1;
+      ears[i].rotation.z = animalMode === 'alert' ? side * -0.42 : animalMode === 'fleeing' ? side * 0.2 : Math.sin(state.phase * 1.8 + i) * 0.045;
+    }
     neck.rotation.z = pose.headCounter * 0.55 + (result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0);
     jaw.rotation.x = idle.jawOpen;
-    tail.rotation.x = idle.tailWag;
-    const stride = pose.gait * 0.58;
-    const counterStride = pose.oppositeGait * 0.58;
+    tail.rotation.x = animalMode === 'alert' ? -0.18 : animalMode === 'fleeing' ? 0.42 : animalMode === 'recovering' ? 0.18 : idle.tailWag;
+    const strideBoost = animalMode === 'fleeing' ? 1.18 : animalMode === 'recovering' ? 0.68 : 1;
+    const stride = pose.gait * 0.58 * strideBoost;
+    const counterStride = pose.oppositeGait * 0.58 * strideBoost;
     // Diagonal pairs move together in a natural goat trot; the opposite pair
     // supports the body while the swinging pair clears the ground.
     legs[0].rotation.x = stride;
@@ -341,9 +398,11 @@ function addGoat(
     hocks[3].rotation.x = limbPose.kneeFlex * 0.45;
     hocks[1].rotation.x = limbPose.oppositeKneeFlex * 0.45;
     hocks[2].rotation.x = limbPose.oppositeKneeFlex * 0.45;
+    const hoofPose = calculateRuralHoofPose(result.gaitPhase, result.speedScale, pose.impactBrace);
     for (let i = 0; i < hoofs.length; i++) {
-      const swing = i === 0 || i === 3 ? limbPose.hoofFlex : -limbPose.hoofFlex;
-      hoofs[i].rotation.x = swing + (result.behaviour === 'startled' ? 0.18 * pose.impactBrace : 0);
+      const leadingPair = i === 0 || i === 3;
+      hoofs[i].rotation.x = leadingPair ? hoofPose.leadingFlex : hoofPose.trailingFlex;
+      hoofs[i].position.y = -0.23 + (leadingPair ? hoofPose.leadingLift : hoofPose.trailingLift);
     }
     legs[0].position.y = 0.48 + pose.footLift * 0.45;
     legs[3].position.y = 0.48 + pose.footLift * 0.45;
