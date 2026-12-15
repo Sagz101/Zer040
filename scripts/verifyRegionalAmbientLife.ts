@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
-import { addRegionalAmbientLife, calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, calculateRuralHoofPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { addRegionalAmbientLife, calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, calculateRuralHoofPose, calculateRuralDogPose, calculateRuralChickenPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
 import { advanceRuralGaitPhase, blendRuralGait, stepRuralAmbientActor } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
@@ -146,3 +146,26 @@ const fullStride = advanceRuralGaitPhase(2, 1, 0.1);
 assert.equal(fullStride, 2.1, 'normal walking advances the stride at its full cadence');
 assert.ok(slowStride - 2 < fullStride - 2, 'slower locomotion produces a proportionally slower limb cycle');
 console.log('Regional stride-motion synchronization checks passed.');
+
+for (const speed of [0, 0.25, 0.6, 1]) {
+  const relaxedDog = calculateRuralDogPose(1.1, 0.8, speed, 'walking');
+  const alarmedDog = calculateRuralDogPose(1.1, 0.8, speed, 'alert');
+  const fleeingDog = calculateRuralDogPose(1.1, 0.8, speed, 'fleeing');
+  assert.ok(Math.abs(relaxedDog.gait) <= 1 && Math.abs(relaxedDog.oppositeGait) <= 1, 'dog diagonal trot stays bounded');
+  assert.ok(relaxedDog.bodyBob >= 0 && relaxedDog.bodyBob <= 0.035, 'dog body bounce remains subtle');
+  assert.ok(relaxedDog.pawLift >= 0 && relaxedDog.pawLift <= 0.075, 'dog paw clearance remains bounded');
+  assert.equal(alarmedDog.headPitch, -0.2, 'alert dog raises its head into an attentive posture');
+  assert.ok(alarmedDog.jawOpen === 0 || alarmedDog.jawOpen === 0.34, 'dog bark jaw animation uses a discrete bounded opening');
+  assert.equal(fleeingDog.headPitch, 0.12, 'fleeing dog leans its head forward');
+  assert.ok(Math.abs(fleeingDog.tailWag) <= 0.18, 'flight tail motion remains controlled');
+}
+const restingChicken = calculateRuralChickenPose(1.2, 0.4, 0, 'walking');
+const alarmChicken = calculateRuralChickenPose(1.2, 0.4, 0.8, 'alert');
+const fleeingChicken = calculateRuralChickenPose(1.2, 0.4, 1, 'fleeing');
+assert.ok(restingChicken.peck >= 0 && restingChicken.peck <= 0.55, 'chicken peck depth remains bounded');
+assert.equal(restingChicken.legStride, 0, 'stationary chicken legs do not cycle');
+assert.equal(alarmChicken.peck, 0, 'alert chickens stop pecking');
+assert.equal(alarmChicken.neckPitch, -0.32, 'alert chickens lift their head and neck');
+assert.ok(fleeingChicken.wingFlap >= 0.14 && fleeingChicken.wingFlap <= 0.46, 'chicken escape wingbeats remain within the authored range');
+assert.ok(Math.abs(fleeingChicken.legStride) <= 0.42, 'chicken escape steps remain bounded');
+console.log('Regional dog trot and chicken peck/escape pose checks passed.');
