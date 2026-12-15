@@ -179,6 +179,9 @@ for (const speed of [0, 0.25, 0.6, 1]) {
   assert.ok(calmCattle.bodyBob >= 0 && calmCattle.bodyBob <= 0.022, 'walking cattle body bounce remains subtle');
   assert.ok(calmCattle.hoofLift >= 0 && calmCattle.hoofLift <= 0.09, 'cattle hoof clearance remains bounded');
   assert.equal(alertCattle.neckPitch, -0.2, 'alert cattle raise the neck');
+  assert.ok(Math.abs(grazingCattle.headLook) <= 0.09, 'grazing cattle scan their surroundings subtly');
+  assert.ok(alertCattle.earFlick >= 0.22 && alertCattle.earFlick <= 0.4, 'alert cattle raise and flick their ears');
+  assert.ok(calmCattle.earFlick >= 0 && calmCattle.earFlick <= 0.32, 'relaxed ear flicks remain bounded');
   assert.ok(grazingCattle.neckPitch >= 0.305 && grazingCattle.neckPitch <= 0.375, 'grazing cattle lower the neck towards forage');
   assert.ok(grazingCattle.jawChew >= 0 && grazingCattle.jawChew <= 0.12, 'grazing cattle chew within a bounded jaw cycle');
   assert.equal(grazingCattle.hoofLift, 0, 'stationary grazing cattle keep their hooves planted');
