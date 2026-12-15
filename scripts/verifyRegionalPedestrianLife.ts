@@ -83,6 +83,15 @@ for (let i = 0; i < 18; i++) stepRuralAmbientActor(impactedGoat, 1 / 60);
 assert.ok(impactedGoat.x > 0.5, 'impact impulse displaces livestock away from the collision');
 assert.ok(Math.hypot(impactedGoat.impactVelocityX ?? 0, impactedGoat.impactVelocityZ ?? 0) < initialImpactSpeed,
   'impact velocity is damped over time');
+assert.ok(stepRuralAmbientActor(makeActor('trader', 0, 0), 1 / 60).impactSpeed === 0,
+  'ordinary movement exposes no impact animation intensity');
+const animationActor = makeActor('livestock', 0, 0);
+animationActor.impactVelocityX = 4.8;
+animationActor.impactRemaining = 0.72;
+const impactPose = stepRuralAmbientActor(animationActor, 1 / 60);
+assert.ok(impactPose.impactSpeed > 0, 'impact state exposes a non-zero animation intensity');
+const laterPose = stepRuralAmbientActor(animationActor, 1 / 60);
+assert.ok(laterPose.impactSpeed < impactPose.impactSpeed, 'impact animation intensity fades with physical impulse');
 for (let i = 0; i < 180; i++) stepRuralAmbientActor(impactedGoat, 1 / 60);
 const impactNx = (impactedGoat.x - impactedGoat.anchorX) / impactedGoat.radiusX;
 const impactNz = (impactedGoat.z - impactedGoat.anchorZ) / impactedGoat.radiusZ;
