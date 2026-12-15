@@ -22,6 +22,7 @@ export interface RuralAmbientActorState {
   impactVelocityX?: number;
   impactVelocityZ?: number;
   impactRemaining?: number;
+  gaitBlend?: number;
 }
 
 export interface RuralVehicleThreat {
@@ -72,6 +73,14 @@ const wrapAngle = (angle: number) => {
   if (result < -Math.PI) result += Math.PI * 2;
   return result;
 };
+/** Smoothly accelerates and settles articulated gait without abrupt pose snaps. */
+export function blendRuralGait(current: number, target: number, dt: number): number {
+  const step = clamp(dt, 0, 0.1);
+  const boundedTarget = clamp(target, 0, 1.75);
+  const boundedCurrent = clamp(current, 0, 1.75);
+  return boundedCurrent + (boundedTarget - boundedCurrent) * (1 - Math.exp(-8 * step));
+}
+
 const hash01 = (value: number) => {
   const n = Math.sin(value * 127.1 + 311.7) * 43758.5453;
   return n - Math.floor(n);
@@ -122,10 +131,11 @@ export function stepRuralAmbientActor(
       actor.impactRemaining = 0;
     }
     if (impactSpeed > 0.001) actor.heading = Math.atan2(-(actor.impactVelocityX ?? 0), -(actor.impactVelocityZ ?? 0));
+    actor.gaitBlend = blendRuralGait(actor.gaitBlend ?? 0, 0, step);
     actor.phase += step;
     actor.pauseRemaining = 0;
     actor.startleRemaining = Math.max(0, (actor.startleRemaining ?? 0) - step);
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'startled', impactSpeed };
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: actor.gaitBlend, behaviour: 'startled', impactSpeed };
   }
 
   // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
@@ -232,7 +242,9 @@ export function stepRuralAmbientActor(
 
   const isPaused = actor.pauseRemaining > 0 && actor.startleRemaining <= 0;
   const isStartled = actor.startleRemaining > 0;
-  const speedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? 1.75 : 1.15) : edge > 0.88 ? 0.55 : 1;
+  const targetSpeedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? 1.75 : 1.15) : edge > 0.88 ? 0.55 : 1;
+  actor.gaitBlend = blendRuralGait(actor.gaitBlend ?? 0, targetSpeedScale, step);
+  const speedScale = actor.gaitBlend;
   const velocityX = -Math.sin(actor.heading) * actor.speed * speedScale;
   const velocityZ = -Math.cos(actor.heading) * actor.speed * speedScale;
   let x = actor.x + velocityX * step;
