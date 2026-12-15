@@ -1,4 +1,5 @@
 export type RuralAmbientActorKind = 'trader' | 'livestock';
+export type RuralAnimalBehaviour = 'grazing' | 'alert' | 'fleeing' | 'recovering' | 'walking';
 
 export interface RuralAmbientActorState {
   kind: RuralAmbientActorKind;
@@ -24,6 +25,11 @@ export interface RuralAmbientActorState {
   impactRemaining?: number;
   gaitBlend?: number;
   gaitPhase?: number;
+  animalBehaviour?: RuralAnimalBehaviour;
+  animalAlertRemaining?: number;
+  animalFleeRemaining?: number;
+  animalRecoveryRemaining?: number;
+  animalFleeHeading?: number;
 }
 
 export interface RuralVehicleThreat {
@@ -41,6 +47,7 @@ export interface RuralAmbientActorStep {
   behaviour: 'walking' | 'grazing' | 'startled' | 'turning';
   impactSpeed: number;
   gaitPhase: number;
+  animalBehaviour?: RuralAnimalBehaviour;
 }
 
 
@@ -104,7 +111,7 @@ export function stepRuralAmbientActor(
 ): RuralAmbientActorStep {
   const step = Math.max(0, Math.min(dt, 0.1));
   if (step === 0) {
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing', impactSpeed: 0, gaitPhase: actor.gaitPhase ?? actor.phase };
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing', impactSpeed: 0, gaitPhase: actor.gaitPhase ?? actor.phase, animalBehaviour: actor.kind === 'livestock' ? (actor.animalBehaviour ?? 'grazing') : undefined };
   }
 
   const identity = actor.anchorX * 0.173 + actor.anchorZ * 0.319 + (actor.kind === 'trader' ? 13 : 29);
@@ -145,7 +152,8 @@ export function stepRuralAmbientActor(
     actor.phase += step;
     actor.pauseRemaining = 0;
     actor.startleRemaining = Math.max(0, (actor.startleRemaining ?? 0) - step);
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: actor.gaitBlend, behaviour: 'startled', impactSpeed, gaitPhase: actor.gaitPhase };
+    if (actor.kind === 'livestock') actor.animalBehaviour = 'recovering';
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: actor.gaitBlend, behaviour: 'startled', impactSpeed, gaitPhase: actor.gaitPhase, animalBehaviour: actor.kind === 'livestock' ? 'recovering' : undefined };
   }
 
   // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
@@ -166,10 +174,36 @@ export function stepRuralAmbientActor(
       const awayX = actor.x - closest.x;
       const awayZ = actor.z - closest.z;
       actor.startleHeading = Math.atan2(-awayX, -awayZ);
-      actor.startleRemaining = actor.kind === 'livestock' ? 1.25 : 0.8;
-      actor.vehicleReactCooldown = actor.kind === 'livestock' ? 2.2 : 1.8;
+      actor.startleRemaining = actor.kind === 'livestock' ? 1.55 : 0.8;
+      actor.vehicleReactCooldown = actor.kind === 'livestock' ? 2.8 : 1.8;
       actor.pauseRemaining = 0;
+      if (actor.kind === 'livestock') {
+        actor.animalBehaviour = 'alert';
+        actor.animalAlertRemaining = 0.28;
+        actor.animalFleeRemaining = 1.05;
+        actor.animalRecoveryRemaining = 1.35;
+        actor.animalFleeHeading = actor.startleHeading;
+      }
     }
+  }
+
+  // Livestock use an explicit threat-response state machine: alert, flee, recover.
+  // Timers are simulation-step based, so the behaviour is deterministic at different frame rates.
+  let animalBehaviour: RuralAnimalBehaviour | undefined;
+  if (actor.kind === 'livestock') {
+    if (actor.animalAlertRemaining && actor.animalAlertRemaining > 0) {
+      actor.animalAlertRemaining = Math.max(0, actor.animalAlertRemaining - step);
+      animalBehaviour = 'alert';
+    } else if (actor.animalFleeRemaining && actor.animalFleeRemaining > 0) {
+      actor.animalFleeRemaining = Math.max(0, actor.animalFleeRemaining - step);
+      animalBehaviour = 'fleeing';
+    } else if (actor.animalRecoveryRemaining && actor.animalRecoveryRemaining > 0) {
+      actor.animalRecoveryRemaining = Math.max(0, actor.animalRecoveryRemaining - step);
+      animalBehaviour = 'recovering';
+    } else {
+      animalBehaviour = actor.pauseRemaining && actor.pauseRemaining > 0 ? 'grazing' : 'walking';
+    }
+    actor.animalBehaviour = animalBehaviour;
   }
 
   // A rural walker occasionally stops to look around; goats pause more often to graze.
@@ -252,7 +286,7 @@ export function stepRuralAmbientActor(
 
   const isPaused = actor.pauseRemaining > 0 && actor.startleRemaining <= 0;
   const isStartled = actor.startleRemaining > 0;
-  const targetSpeedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? 1.75 : 1.15) : edge > 0.88 ? 0.55 : 1;
+  const targetSpeedScale = isPaused ? 0 : isStartled ? (actor.kind === 'livestock' ? (animalBehaviour === 'alert' ? 0.35 : animalBehaviour === 'fleeing' ? 1.75 : 0.8) : 1.15) : animalBehaviour === 'recovering' ? 0.62 : edge > 0.88 ? 0.55 : 1;
   actor.gaitBlend = blendRuralGait(actor.gaitBlend ?? 0, targetSpeedScale, step);
   const speedScale = actor.gaitBlend;
   actor.gaitPhase = advanceRuralGaitPhase(actor.gaitPhase ?? actor.phase, speedScale, step);
@@ -275,5 +309,5 @@ export function stepRuralAmbientActor(
   actor.pauseRemaining = Math.max(0, actor.pauseRemaining - step);
   actor.startleRemaining = Math.max(0, actor.startleRemaining - step);
   const behaviour = isStartled ? 'startled' : isPaused ? 'grazing' : Math.abs(angle) > 0.65 ? 'turning' : 'walking';
-  return { x, z, heading: actor.heading, speedScale, behaviour, impactSpeed: 0, gaitPhase: actor.gaitPhase };
+  return { x, z, heading: actor.heading, speedScale, behaviour, impactSpeed: 0, gaitPhase: actor.gaitPhase, animalBehaviour: actor.kind === 'livestock' ? animalBehaviour : undefined };
 }
