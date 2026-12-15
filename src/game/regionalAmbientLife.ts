@@ -361,7 +361,7 @@ function addGoat(
   }
 
   const state: RuralAmbientActorState = {
-    kind: 'livestock', x, z, anchorX: x, anchorZ: z, radiusX: 2.0, radiusZ: 1.6,
+    kind: 'livestock', animalSpecies: 'goat', x, z, anchorX: x, anchorZ: z, radiusX: 2.0, radiusZ: 1.6,
     heading: 0, phase, speed: 0.38, turnRate: 1.8,
   };
   actors.push(state);
