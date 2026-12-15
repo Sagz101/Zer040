@@ -661,8 +661,13 @@ export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettle
   for (let i = 0; i < livestockCount; i++) {
     addGoat(parent, spec.x + (i ? 22 : -24), spec.z + (i ? -18 : 16), i + regionIndex * 0.4, actors);
   }
-  const cattleCount = spec.character === 'lakeshore' || spec.character === 'agricultural' ? 1 : 0;
-  for (let i = 0; i < cattleCount; i++) addCattle(parent, spec.x + 30, spec.z + 28, i + regionIndex * 0.7, actors);
+  const cattleCount = spec.character === 'lakeshore' || spec.character === 'agricultural' ? 2 : 0;
+  // Small, loosely spaced cattle groups create visible herd cohesion without crowding compounds.
+  const cattleOffsets: Array<[number, number]> = [[30, 28], [35, 29]];
+  for (let i = 0; i < cattleCount; i++) {
+    const [dx, dz] = cattleOffsets[i];
+    addCattle(parent, spec.x + dx, spec.z + dz, i + regionIndex * 0.7, actors);
+  }
   const dogCount = 1;
   addVillageDog(parent, spec.x + 7, spec.z - 24, regionIndex * 0.9 + 0.4, actors);
   const chickenCount = spec.character === 'agricultural' || spec.character === 'lakeshore' ? 4 : 3;
