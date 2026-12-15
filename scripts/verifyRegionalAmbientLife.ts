@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
-import { calculateRuralArticulatedPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { calculateRuralArticulatedPose, calculateRuralIdlePose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
 
 let roadTrafficHubs = 0;
 for (const settlement of REGIONAL_SETTLEMENTS) {
@@ -31,3 +31,12 @@ assert.ok(impactPose.bodyLean < 0 && impactPose.headLift < 0, 'torso and head jo
 const recoveringPose = calculateRuralArticulatedPose(Math.PI / 6.8, 0.5, 1.2, true);
 assert.ok(Math.abs(recoveringPose.bodyLean) < Math.abs(impactPose.bodyLean), 'joint bracing fades as impact energy decays');
 console.log('Regional articulated actor pose checks passed.');
+
+const goatGrazing = calculateRuralIdlePose(1.2, 'livestock', 'grazing');
+assert.ok(goatGrazing.headDip < -0.3, 'a resting goat lowers its head to graze');
+assert.ok(goatGrazing.jawOpen >= 0 && goatGrazing.jawOpen <= 0.13, 'goat chewing remains bounded');
+assert.notEqual(goatGrazing.tailWag, 0, 'goats animate their tails while grazing');
+const traderRest = calculateRuralIdlePose(1.2, 'trader', 'grazing');
+assert.ok(Math.abs(traderRest.headLook) <= 0.16, 'resting traders scan their surroundings within a natural range');
+assert.notEqual(traderRest.traderGesture, 0, 'resting traders perform a subtle idle hand gesture');
+console.log('Regional ambient idle-life checks passed.');
