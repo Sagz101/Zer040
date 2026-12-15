@@ -90,8 +90,9 @@ console.log('Regional hoof-ground contact checks passed.');
 // Cattle maintain a wider grazing distance while still responding to herd movement.
 const cattleLeader = { kind: 'livestock' as const, animalSpecies: 'cattle' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0, radiusX: 12, radiusZ: 10, heading: 0, phase: 0, speed: 0.3, turnRate: 1.25, animalBehaviour: 'walking' as const };
 const cattleFollower = { kind: 'livestock' as const, animalSpecies: 'cattle' as const, x: 8, z: 0, anchorX: 8, anchorZ: 0, radiusX: 12, radiusZ: 10, heading: Math.PI / 2, phase: 1.1, speed: 0.3, turnRate: 1.25, animalBehaviour: 'walking' as const };
+const cattleFollowerStart = { x: cattleFollower.x, z: cattleFollower.z };
 const cattleSpacingStep = stepRuralAmbientActor(cattleFollower, 0.05, [cattleLeader, cattleFollower], []);
-assert.ok(Math.abs(cattleSpacingStep.x - cattleFollower.x) + Math.abs(cattleSpacingStep.z - cattleFollower.z) > 0, 'cattle continue moving while maintaining herd cohesion');
+assert.ok(Math.hypot(cattleSpacingStep.x - cattleFollowerStart.x, cattleSpacingStep.z - cattleFollowerStart.z) > 0.00001, 'cattle continue moving while maintaining herd cohesion');
 const crowdedCattle = { ...cattleFollower, x: 2.2, z: 0, heading: 0 };
 const separationStep = stepRuralAmbientActor(crowdedCattle, 0.05, [cattleLeader, crowdedCattle], []);
 assert.ok(separationStep.x > crowdedCattle.x, 'cattle turn away when another herd member enters their wider personal space');
