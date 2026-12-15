@@ -219,7 +219,8 @@ export function stepRuralAmbientActor(
       actor.startleRemaining = 0.92;
       actor.vehicleReactCooldown = 2.4;
       actor.pauseRemaining = 0;
-      actor.animalBehaviour = 'alert';
+      animalBehaviour = 'alert';
+      actor.animalBehaviour = animalBehaviour;
       actor.animalAlertRemaining = 0.2;
       actor.animalFleeRemaining = 0.62;
       actor.animalRecoveryRemaining = 0.9;
