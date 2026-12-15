@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
-import { calculateRuralArticulatedPose, calculateRuralIdlePose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
 import { advanceRuralGaitPhase, blendRuralGait } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
@@ -42,6 +42,18 @@ assert.ok(impactPose.bodyLean < 0 && impactPose.headLift < 0, 'torso and head jo
 const recoveringPose = calculateRuralArticulatedPose(Math.PI / 6.8, 0.5, 1.2, true);
 assert.ok(Math.abs(recoveringPose.bodyLean) < Math.abs(impactPose.bodyLean), 'joint bracing fades as impact energy decays');
 console.log('Regional articulated actor pose checks passed.');
+
+for (const speed of [0, 0.25, 0.5, 1]) {
+  for (const brace of [0, 0.5, 1]) {
+    const limbs = calculateRuralLimbPose(Math.PI / 3.4, speed, brace);
+    assert.ok(limbs.kneeFlex >= 0.12 && limbs.kneeFlex <= 0.62, 'goat hock flexion stays bounded through gait and impact');
+    assert.ok(limbs.oppositeKneeFlex >= 0.12 && limbs.oppositeKneeFlex <= 0.62, 'opposite goat hock flexion stays bounded');
+    assert.ok(Math.abs(limbs.hoofFlex) <= 0.12, 'goat hoof articulation remains within its natural range');
+    assert.ok(limbs.elbowFlex >= 0.18 && limbs.elbowFlex <= 0.5, 'secondary limb flexion remains bounded');
+  }
+}
+assert.equal(calculateRuralLimbPose(0, 0, 0).hoofFlex, 0, 'stationary goats keep hoof pivots neutral');
+console.log('Regional goat hock and hoof articulation checks passed.');
 
 const goatGrazing = calculateRuralIdlePose(1.2, 'livestock', 'grazing');
 assert.ok(goatGrazing.headDip < -0.3, 'a resting goat lowers its head to graze');
