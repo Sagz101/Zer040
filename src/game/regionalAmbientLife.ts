@@ -60,6 +60,10 @@ export interface RuralArticulatedPose {
   impactBrace: number;
   footLift: number;
   oppositeFootLift: number;
+  bodyRoll: number;
+  bodyPitch: number;
+  headCounter: number;
+  weightShift: number;
 }
 
 /** Deterministic joint pose shared by rural human and livestock rigs. */
@@ -84,6 +88,11 @@ export function calculateRuralArticulatedPose(
     impactBrace,
     footLift,
     oppositeFootLift,
+    // Subtle counter-rotation and lateral loading make the torso follow the support leg.
+    bodyRoll: gait * 0.055,
+    bodyPitch: Math.cos(stridePhase) * stride * 0.035,
+    headCounter: -gait * 0.18,
+    weightShift: Math.cos(stridePhase) * stride * 0.035,
   };
 }
 
@@ -194,15 +203,18 @@ function addWalkingTrader(
     const pose = calculateRuralArticulatedPose(result.gaitPhase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'trader', result.behaviour);
     actor.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
-    torso.rotation.z = pose.bodyLean;
-    torso.rotation.x = result.behaviour === 'startled' ? 0.07 * pose.impactBrace : 0;
-    head.rotation.x = pose.headLift + idle.headDip * 0.18;
+    torso.rotation.z = pose.bodyLean + pose.bodyRoll;
+    torso.rotation.x = pose.bodyPitch + (result.behaviour === 'startled' ? 0.07 * pose.impactBrace : 0);
+    torso.rotation.y = -pose.bodyRoll * 0.35;
+    head.rotation.x = pose.headLift + idle.headDip * 0.18 - pose.bodyPitch * 0.45;
     head.rotation.y = idle.headLook;
-    head.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
+    head.rotation.z = pose.headCounter + (result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0);
     legs[0].rotation.x = pose.gait - pose.impactBrace * 0.12;
     legs[1].rotation.x = pose.oppositeGait - pose.impactBrace * 0.12;
     legs[0].position.y = 0.76 + pose.footLift;
     legs[1].position.y = 0.76 + pose.oppositeFootLift;
+    legs[0].position.x = -0.13 - pose.weightShift * 0.18;
+    legs[1].position.x = 0.13 + pose.weightShift * 0.18;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
     elbows[0].rotation.x = limb.elbowFlex;
@@ -280,12 +292,12 @@ function addGoat(
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'livestock', result.behaviour);
     goat.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
-    body.rotation.z = pose.bodyLean;
-    body.rotation.x = result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0;
+    body.rotation.z = pose.bodyLean + pose.bodyRoll * 0.7;
+    body.rotation.x = pose.bodyPitch + (result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0);
     neck.rotation.x = result.behaviour === 'startled'
       ? pose.headLift - 0.12 * pose.impactBrace
-      : idle.headDip + Math.sin(state.phase * 1.7) * 0.025;
-    neck.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
+      : idle.headDip + Math.sin(state.phase * 1.7) * 0.025 - pose.bodyPitch * 0.6;
+    neck.rotation.z = pose.headCounter * 0.55 + (result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0);
     jaw.rotation.x = idle.jawOpen;
     tail.rotation.x = idle.tailWag;
     const stride = pose.gait * 0.58;
