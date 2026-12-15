@@ -37,6 +37,20 @@ export function calculateRuralIdlePose(phase: number, kind: 'trader' | 'livestoc
   };
 }
 
+export interface RuralLimbPose { kneeFlex: number; oppositeKneeFlex: number; elbowFlex: number; hoofFlex: number; }
+
+/** Secondary flex for articulated lower limbs. */
+export function calculateRuralLimbPose(phase: number, speedScale: number, impactBrace: number): RuralLimbPose {
+  const gait = Math.sin(phase * 3.4) * clamp01(speedScale);
+  const lift = Math.max(0, Math.cos(phase * 3.4));
+  return {
+    kneeFlex: 0.12 + lift * 0.34 * clamp01(speedScale) + clamp01(impactBrace) * 0.16,
+    oppositeKneeFlex: 0.12 + Math.max(0, -Math.cos(phase * 3.4)) * 0.34 * clamp01(speedScale) + clamp01(impactBrace) * 0.16,
+    elbowFlex: 0.18 + Math.abs(gait) * 0.2 + clamp01(impactBrace) * 0.12,
+    hoofFlex: Math.sin(phase * 3.4 + Math.PI / 3) * 0.12 * clamp01(speedScale),
+  };
+}
+
 export interface RuralArticulatedPose {
   gait: number;
   oppositeGait: number;
@@ -125,6 +139,7 @@ function addWalkingTrader(
   const shirt = new THREE.MeshStandardMaterial({ color: shirtColour, roughness: 0.9 });
   const trousers = new THREE.MeshStandardMaterial({ color: 0x353c3d, roughness: 1 });
   const skin = new THREE.MeshStandardMaterial({ color: 0x70452f, roughness: 0.95 });
+  const boots = new THREE.MeshStandardMaterial({ color: 0x242321, roughness: 1 });
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.92, 7), shirt);
   torso.position.y = 1.12;
   actor.add(torso);
@@ -136,7 +151,9 @@ function addWalkingTrader(
   actor.add(head);
 
   const legs: THREE.Group[] = [];
+  const knees: THREE.Group[] = [];
   const arms: THREE.Group[] = [];
+  const elbows: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.13, 0.76, 0);
@@ -148,14 +165,22 @@ function addWalkingTrader(
     hip.add(shoe);
     actor.add(hip);
     legs.push(hip);
+    knees.push(knee);
 
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.34, 1.48, 0);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.58, 6), skin);
-    arm.position.y = -0.29;
-    shoulder.add(arm);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.31, 6), skin);
+    upperArm.position.y = -0.155;
+    shoulder.add(upperArm);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.31;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.29, 6), skin);
+    forearm.position.y = -0.145;
+    elbow.add(forearm);
+    shoulder.add(elbow);
     actor.add(shoulder);
     arms.push(shoulder);
+    elbows.push(elbow);
   }
 
   const state: RuralAmbientActorState = {
@@ -180,6 +205,8 @@ function addWalkingTrader(
     legs[1].position.y = 0.76 + pose.oppositeFootLift;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
+    elbows[0].rotation.x = limb.elbowFlex;
+    elbows[1].rotation.x = limb.elbowFlex;
     arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : idle.traderGesture;
     arms[1].rotation.z = result.behaviour === 'startled' ? 0.24 * pose.impactBrace : -idle.traderGesture;
   }, parent);
@@ -227,6 +254,7 @@ function addGoat(
   goat.add(tail);
 
   const legs: THREE.Group[] = [];
+  const hocks: THREE.Group[] = [];
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.34, 0.48, fore * 0.34);
@@ -238,6 +266,7 @@ function addGoat(
     hip.add(hoof);
     goat.add(hip);
     legs.push(hip);
+    hocks.push(hock);
   }
 
   const state: RuralAmbientActorState = {
