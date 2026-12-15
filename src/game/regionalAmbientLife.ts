@@ -51,6 +51,46 @@ export function calculateRuralLimbPose(phase: number, speedScale: number, impact
   };
 }
 
+export interface RuralHoofPose {
+  leadingFlex: number;
+  trailingFlex: number;
+  leadingLift: number;
+  trailingLift: number;
+  leadingPlanted: boolean;
+  trailingPlanted: boolean;
+}
+
+/** Keeps the supporting diagonal pair visually planted while the opposite pair swings. */
+export function calculateRuralHoofPose(phase: number, speedScale: number, impactBrace: number): RuralHoofPose {
+  const stridePhase = phase * 3.4;
+  const speed = clamp01(speedScale);
+  const brace = clamp01(impactBrace);
+  const poseFor = (offset: number, hockFlex: number) => {
+    const wave = Math.sin(stridePhase + offset);
+    const swing = clamp01((wave + 0.08) / 0.24);
+    const planted = swing < 0.05;
+    const hipPitch = wave * speed * 0.58 * 0.58;
+    const lowerLegPitch = Math.max(0, Math.cos(stridePhase + offset)) * 0.34 * speed * 0.45;
+    const stanceCompensation = planted ? -(hipPitch + lowerLegPitch) : 0;
+    const toeOff = -swing * 0.10 * speed;
+    return {
+      flex: Math.max(-0.22, Math.min(0.22, stanceCompensation + toeOff + brace * 0.035)),
+      lift: swing * 0.028 * speed,
+      planted,
+    };
+  };
+  const leading = poseFor(0, 0);
+  const trailing = poseFor(Math.PI, 0);
+  return {
+    leadingFlex: leading.flex,
+    trailingFlex: trailing.flex,
+    leadingLift: leading.lift,
+    trailingLift: trailing.lift,
+    leadingPlanted: leading.planted,
+    trailingPlanted: trailing.planted,
+  };
+}
+
 export interface RuralArticulatedPose {
   gait: number;
   oppositeGait: number;
@@ -341,9 +381,11 @@ function addGoat(
     hocks[3].rotation.x = limbPose.kneeFlex * 0.45;
     hocks[1].rotation.x = limbPose.oppositeKneeFlex * 0.45;
     hocks[2].rotation.x = limbPose.oppositeKneeFlex * 0.45;
+    const hoofPose = calculateRuralHoofPose(result.gaitPhase, result.speedScale, pose.impactBrace);
     for (let i = 0; i < hoofs.length; i++) {
-      const swing = i === 0 || i === 3 ? limbPose.hoofFlex : -limbPose.hoofFlex;
-      hoofs[i].rotation.x = swing + (result.behaviour === 'startled' ? 0.18 * pose.impactBrace : 0);
+      const leadingPair = i === 0 || i === 3;
+      hoofs[i].rotation.x = leadingPair ? hoofPose.leadingFlex : hoofPose.trailingFlex;
+      hoofs[i].position.y = -0.23 + (leadingPair ? hoofPose.leadingLift : hoofPose.trailingLift);
     }
     legs[0].position.y = 0.48 + pose.footLift * 0.45;
     legs[3].position.y = 0.48 + pose.footLift * 0.45;
