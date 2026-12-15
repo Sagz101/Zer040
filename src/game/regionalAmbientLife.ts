@@ -361,7 +361,7 @@ function addGoat(
   }
 
   const state: RuralAmbientActorState = {
-    kind: 'livestock', x, z, anchorX: x, anchorZ: z, radiusX: 2.0, radiusZ: 1.6,
+    kind: 'livestock', animalSpecies: 'goat', x, z, anchorX: x, anchorZ: z, radiusX: 2.0, radiusZ: 1.6,
     heading: 0, phase, speed: 0.38, turnRate: 1.8,
   };
   actors.push(state);
@@ -419,15 +419,145 @@ function addGoat(
   parent.add(goat);
 }
 
+ 
+function addCattle(parent: THREE.Group, x: number, z: number, phase: number, actors: RuralAmbientActorState[]): void {
+  const animal = new THREE.Group();
+  const coat = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0x9a7654 : 0xd0b995, roughness: 1 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x40372d, roughness: 1 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), coat);
+  body.scale.set(1.55, 0.92, 0.88); body.position.set(0, 1.12, 0); animal.add(body);
+  const neck = new THREE.Group(); neck.position.set(0, 1.22, -0.62);
+  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.82, 8), coat);
+  neckMesh.position.set(0, -0.04, -0.18); neckMesh.rotation.x = -0.42; neck.add(neckMesh);
+  const head = new THREE.Group(); head.position.set(0, 0.12, -0.48);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.31, 8, 7), coat); skull.scale.set(0.9, 0.9, 1.15); head.add(skull);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 7, 6), dark); muzzle.position.set(0, -0.12, -0.27); head.add(muzzle);
+  for (const side of [-1, 1]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.36, 6), dark);
+    horn.position.set(side * 0.23, 0.28, -0.03); horn.rotation.z = side * -0.8; head.add(horn);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), coat);
+    ear.scale.set(1.7, 0.45, 0.65); ear.position.set(side * 0.32, 0.02, 0.02); head.add(ear);
+  }
+  neck.add(head); animal.add(neck);
+  const tail = new THREE.Group(); tail.position.set(0, 1.38, 0.92);
+  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.62, 5), coat);
+  tailMesh.position.y = -0.27; tailMesh.rotation.x = -0.45; tail.add(tailMesh); animal.add(tail);
+  const legs: THREE.Group[] = [], hocks: THREE.Group[] = [];
+  for (const side of [-1, 1]) for (const fore of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(side * 0.48, 0.82, fore * 0.48);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.48, 6), coat); upper.position.y = -0.22; hip.add(upper);
+    const knee = new THREE.Group(); knee.position.y = -0.45;
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.4, 6), dark); lower.position.y = -0.19; knee.add(lower);
+    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.12, 0.2), dark); hoof.position.set(0, -0.42, -0.035); knee.add(hoof);
+    hip.add(knee); animal.add(hip); legs.push(hip); hocks.push(knee);
+  }
+  const state: RuralAmbientActorState = { kind: 'livestock', animalSpecies: 'cattle', x, z, anchorX: x, anchorZ: z, radiusX: 5.2, radiusZ: 4.2, heading: 0, phase, speed: 0.3, turnRate: 1.25 };
+  actors.push(state);
+  attachAmbientMotion(body, state, actors, (result) => {
+    animal.position.set(result.x, groundHeightAt(result.x, result.z), result.z); animal.rotation.y = result.heading;
+    const p = result.gaitPhase * 3.4, gait = Math.sin(p) * result.speedScale;
+    body.rotation.z = Math.sin(p) * 0.025; body.rotation.x = Math.cos(p) * 0.018;
+    neck.rotation.x = result.animalBehaviour === 'alert' ? -0.18 : result.animalBehaviour === 'fleeing' ? 0.12 : -0.12 + Math.sin(state.phase * 0.7) * 0.08;
+    head.rotation.x = Math.sin(state.phase * 1.4) * 0.035 + (result.animalBehaviour === 'alert' ? -0.12 : 0);
+    tail.rotation.z = Math.sin(state.phase * 3.1) * (result.animalBehaviour === 'alert' ? 0.06 : 0.22);
+    for (let i = 0; i < 4; i++) {
+      const swing = (i === 0 || i === 3 ? 1 : -1) * gait * (result.animalBehaviour === 'fleeing' ? 1.2 : 0.5);
+      legs[i].rotation.x = swing; hocks[i].rotation.x = Math.max(0, Math.cos(p + (i === 0 || i === 3 ? 0 : Math.PI))) * result.speedScale * 0.22;
+    }
+  }, parent);
+  parent.add(animal);
+}
+
+function addVillageDog(parent: THREE.Group, x: number, z: number, phase: number, actors: RuralAmbientActorState[]): void {
+  const dog = new THREE.Group();
+  const fur = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0x76543b : 0x4b4035, roughness: 1 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x28231f, roughness: 1 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 9, 7), fur); body.scale.set(1.45, 0.82, 0.82); body.position.y = 0.62; dog.add(body);
+  const head = new THREE.Group(); head.position.set(0, 0.82, -0.48);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 7), fur); skull.scale.set(0.9, 0.92, 1.1); head.add(skull);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 6), dark); muzzle.position.set(0, -0.1, -0.23); head.add(muzzle);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.16, -0.23);
+  const jawMesh = new THREE.Mesh(new THREE.SphereGeometry(0.105, 7, 5), fur); jawMesh.scale.set(1, 0.48, 1.2); jaw.add(jawMesh); head.add(jaw);
+  const ears: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Group(); ear.position.set(side * 0.18, 0.2, -0.02);
+    const earMesh = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 5), fur); earMesh.position.y = 0.1; ear.add(earMesh); head.add(ear); ears.push(ear);
+  }
+  dog.add(head);
+  const tail = new THREE.Group(); tail.position.set(0, 0.82, 0.58);
+  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.48, 5), fur); tailMesh.position.y = 0.2; tailMesh.rotation.x = -0.65; tail.add(tailMesh); dog.add(tail);
+  const legs: THREE.Group[] = [];
+  for (const side of [-1, 1]) for (const fore of [-1, 1]) {
+    const leg = new THREE.Group(); leg.position.set(side * 0.24, 0.48, fore * 0.28);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.29, 6), fur); upper.position.y = -0.14; leg.add(upper);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 5), dark); paw.position.set(0, -0.3, -0.025); leg.add(paw);
+    dog.add(leg); legs.push(leg);
+  }
+  const state: RuralAmbientActorState = { kind: 'livestock', animalSpecies: 'dog', x, z, anchorX: x, anchorZ: z, radiusX: 6.5, radiusZ: 5.5, heading: phase * 0.3, phase, speed: 0.58, turnRate: 2.2 };
+  actors.push(state);
+  attachAmbientMotion(body, state, actors, (result) => {
+    dog.position.set(result.x, groundHeightAt(result.x, result.z), result.z); dog.rotation.y = result.heading;
+    const gait = Math.sin(result.gaitPhase * 3.4) * result.speedScale;
+    body.rotation.z = Math.sin(state.phase * 2) * 0.025;
+    head.rotation.x = result.animalBehaviour === 'alert' ? -0.2 : Math.sin(state.phase * 0.8) * 0.07;
+    head.rotation.y = Math.sin(state.phase * 0.55) * 0.16;
+    jaw.rotation.x = result.animalBehaviour === 'alert' && Math.sin(state.phase * 11) > 0.15 ? 0.34 : 0;
+    for (let i = 0; i < ears.length; i++) ears[i].rotation.z = Math.sin(state.phase * 3 + i) * 0.08 + (result.animalBehaviour === 'alert' ? (i ? -0.12 : 0.12) : 0);
+    tail.rotation.x = Math.sin(state.phase * 5.5) * (result.animalBehaviour === 'alert' ? 0.1 : 0.5);
+    for (let i = 0; i < 4; i++) legs[i].rotation.x = (i === 0 || i === 3 ? 1 : -1) * gait * (result.animalBehaviour === 'fleeing' ? 1.4 : 0.7);
+  }, parent);
+  parent.add(dog);
+}
+
+function addChicken(parent: THREE.Group, x: number, z: number, phase: number, actors: RuralAmbientActorState[]): void {
+  const bird = new THREE.Group();
+  const feathers = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0xb58a55 : 0xe0d7c4, roughness: 1 });
+  const red = new THREE.MeshStandardMaterial({ color: 0x9e3027, roughness: 1 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xd5a23d, roughness: 0.9 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 7), feathers); body.scale.set(1.35, 0.95, 1.65); body.position.y = 0.34; bird.add(body);
+  const wingGroups: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Group(); wing.position.set(side * 0.2, 0.42, 0.02);
+    const feather = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 6), feathers); feather.scale.set(0.42, 0.72, 1.15); wing.add(feather); bird.add(wing); wingGroups.push(wing);
+  }
+  const neck = new THREE.Group(); neck.position.set(0, 0.42, -0.22);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 6), feathers); head.position.set(0, 0.12, -0.12); neck.add(head);
+  const comb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 5), red); comb.scale.set(0.65, 1.4, 0.6); comb.position.set(0, 0.24, -0.12); neck.add(comb);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 5), beakMat); beak.rotation.x = -Math.PI / 2; beak.position.set(0, 0.08, -0.25); neck.add(beak);
+  bird.add(neck);
+  const legs: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Group(); leg.position.set(side * 0.1, 0.22, 0.02);
+    const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.2, 5), beakMat); shank.position.y = -0.1; leg.add(shank);
+    const toes = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.08), beakMat); toes.position.set(0, -0.2, -0.035); leg.add(toes); bird.add(leg); legs.push(leg);
+  }
+  const state: RuralAmbientActorState = { kind: 'livestock', animalSpecies: 'chicken', x, z, anchorX: x, anchorZ: z, radiusX: 2.6, radiusZ: 2.2, heading: phase, phase, speed: 0.2, turnRate: 3.4 };
+  actors.push(state);
+  attachAmbientMotion(body, state, actors, (result) => {
+    bird.position.set(result.x, groundHeightAt(result.x, result.z), result.z); bird.rotation.y = result.heading;
+    const peck = Math.max(0, Math.sin(state.phase * 1.7)) * 0.55;
+    neck.rotation.x = result.animalBehaviour === 'alert' ? -0.32 : result.animalBehaviour === 'fleeing' ? 0.18 : peck;
+    body.rotation.z = Math.sin(state.phase * 2.8) * 0.035;
+    for (let i = 0; i < 2; i++) {
+      legs[i].rotation.x = (i ? -1 : 1) * Math.sin(result.gaitPhase * 6.8) * result.speedScale * 0.42;
+      wingGroups[i].rotation.z = result.animalBehaviour === 'fleeing' ? (i ? -1 : 1) * (0.3 + Math.sin(state.phase * 24) * 0.16) : Math.sin(state.phase * 2 + i) * 0.025;
+    }
+  }, parent);
+  parent.add(bird);
+}
+
 /**
- * Adds locally simulated rural activity. Traders and livestock use bounded,
- * fixed-step movement with separation steering and remain inside their streamed
- * roadside compounds; highway vehicles are handled by the main traffic system.
+ * Adds locally simulated rural activity. Traders, goats, cattle, dogs and chickens
+ * use bounded, fixed-step movement with species-aware steering and remain inside
+ * their streamed roadside compounds; highway vehicles use the main traffic system.
  */
 export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettlementSpec, regionIndex: number): {
   vehicles: number;
   traders: number;
   livestock: number;
+  cattle: number;
+  dogs: number;
+  chickens: number;
   route: RegionalAmbientRoute | null;
 } {
   const route = findRegionalAmbientRoute(spec);
@@ -441,7 +571,16 @@ export function addRegionalAmbientLife(parent: THREE.Group, spec: RegionalSettle
   for (let i = 0; i < livestockCount; i++) {
     addGoat(parent, spec.x + (i ? 22 : -24), spec.z + (i ? -18 : 16), i + regionIndex * 0.4, actors);
   }
+  const cattleCount = spec.character === 'lakeshore' || spec.character === 'agricultural' ? 1 : 0;
+  for (let i = 0; i < cattleCount; i++) addCattle(parent, spec.x + 30, spec.z + 28, i + regionIndex * 0.7, actors);
+  const dogCount = 1;
+  addVillageDog(parent, spec.x + 7, spec.z - 24, regionIndex * 0.9 + 0.4, actors);
+  const chickenCount = spec.character === 'agricultural' || spec.character === 'lakeshore' ? 4 : 3;
+  for (let i = 0; i < chickenCount; i++) {
+    const angle = (i / chickenCount) * Math.PI * 2 + regionIndex * 0.35;
+    addChicken(parent, spec.x + Math.cos(angle) * 7, spec.z + Math.sin(angle) * 5, i * 0.7 + regionIndex, actors);
+  }
   parent.userData.ruralAmbientActors = actors;
   parent.userData.ruralVehicleThreats = [];
-  return { vehicles, traders: traderOffsets.length, livestock: livestockCount, route };
+  return { vehicles, traders: traderOffsets.length, livestock: livestockCount, cattle: cattleCount, dogs: dogCount, chickens: chickenCount, route };
 }
