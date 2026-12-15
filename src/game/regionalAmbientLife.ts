@@ -16,7 +16,7 @@ const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
 export interface RuralCattlePose {
   gait: number; oppositeGait: number; bodyBob: number; bodyRoll: number;
-  neckPitch: number; headPitch: number; jawChew: number; tailSwish: number; hoofLift: number; hockFlex: number;
+  neckPitch: number; headPitch: number; headLook: number; earFlick: number; jawChew: number; tailSwish: number; hoofLift: number; hockFlex: number;
 }
 
 /** Four-beat cattle gait with bounded hoof clearance and distinct alert/flight posture. */
@@ -35,6 +35,8 @@ export function calculateRuralCattlePose(phase: number, gaitPhase: number, speed
     bodyRoll: Math.sin(stride) * speed * 0.018,
     neckPitch: alert ? -0.2 : fleeing ? 0.16 : grazing ? 0.34 + Math.sin(phase * 2.1) * 0.035 : behaviour === 'recovering' ? -0.04 : -0.1 + Math.sin(phase * 0.7) * 0.055,
     headPitch: alert ? -0.14 : fleeing ? 0.1 : grazing ? 0.12 + chew * 0.08 : Math.sin(phase * 1.4) * 0.035,
+    headLook: alert ? Math.sin(phase * 1.8) * 0.13 : grazing ? Math.sin(phase * 0.9) * 0.09 : Math.sin(phase * 0.65) * 0.055,
+    earFlick: alert ? 0.22 + Math.max(0, Math.sin(phase * 7.5)) * 0.18 : Math.pow(Math.max(0, Math.sin(phase * 1.9 + 0.7)), 10) * 0.32,
     jawChew: chew * 0.12,
     tailSwish: Math.sin(phase * (fleeing ? 6.5 : 3.1)) * (alert ? 0.08 : fleeing ? 0.28 : 0.2),
     hoofLift: speed * (fleeing ? 0.16 : 0.09),
@@ -512,6 +514,13 @@ function addCattle(parent: THREE.Group, x: number, z: number, phase: number, act
     ear.scale.set(1.7, 0.45, 0.65); ear.position.set(side * 0.32, 0.02, 0.02); head.add(ear);
   }
   neck.add(head); animal.add(neck);
+  const ears: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Group(); ear.position.set(side * 0.31, 0.08, -0.02);
+    const earMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), coat);
+    earMesh.scale.set(1.7, 0.45, 0.65); earMesh.position.x = side * 0.04; ear.add(earMesh);
+    head.add(ear); ears.push(ear);
+  }
   const tail = new THREE.Group(); tail.position.set(0, 1.38, 0.92);
   const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.62, 5), coat);
   tailMesh.position.y = -0.27; tailMesh.rotation.x = -0.45; tail.add(tailMesh); animal.add(tail);
@@ -535,6 +544,8 @@ function addCattle(parent: THREE.Group, x: number, z: number, phase: number, act
     body.rotation.x = Math.cos(result.gaitPhase * 3.4) * result.speedScale * 0.018;
     neck.rotation.x = pose.neckPitch;
     head.rotation.x = pose.headPitch;
+    head.rotation.y = pose.headLook;
+    for (let i = 0; i < ears.length; i++) ears[i].rotation.z = (i === 0 ? -1 : 1) * pose.earFlick;
     jaw.rotation.x = pose.jawChew;
     tail.rotation.z = pose.tailSwish;
     for (let i = 0; i < 4; i++) {
