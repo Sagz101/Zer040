@@ -65,9 +65,9 @@ export function calculateRuralHoofPose(phase: number, speedScale: number, impact
   const stridePhase = phase * 3.4;
   const speed = clamp01(speedScale);
   const brace = clamp01(impactBrace);
-  const poseFor = (offset: number, hockFlex: number) => {
+  const poseFor = (offset: number) => {
     const wave = Math.sin(stridePhase + offset);
-    const swing = clamp01((wave + 0.08) / 0.24);
+    const swing = clamp01((wave - 0.05) / 0.25);
     const planted = swing < 0.05;
     const hipPitch = wave * speed * 0.58 * 0.58;
     const lowerLegPitch = Math.max(0, Math.cos(stridePhase + offset)) * 0.34 * speed * 0.45;
