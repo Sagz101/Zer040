@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
-import { addRegionalAmbientLife, calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, calculateRuralHoofPose, calculateRuralDogPose, calculateRuralChickenPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
+import { addRegionalAmbientLife, calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, calculateRuralHoofPose, calculateRuralDogPose, calculateRuralChickenPose, calculateRuralCattlePose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
 import { advanceRuralGaitPhase, blendRuralGait, stepRuralAmbientActor } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
@@ -169,3 +169,16 @@ assert.equal(alarmChicken.neckPitch, -0.32, 'alert chickens lift their head and 
 assert.ok(fleeingChicken.wingFlap >= 0.14 && fleeingChicken.wingFlap <= 0.46, 'chicken escape wingbeats remain within the authored range');
 assert.ok(Math.abs(fleeingChicken.legStride) <= 0.42, 'chicken escape steps remain bounded');
 console.log('Regional dog trot and chicken peck/escape pose checks passed.');
+
+for (const speed of [0, 0.25, 0.6, 1]) {
+  const calmCattle = calculateRuralCattlePose(0.9, 0.7, speed, 'walking');
+  const alertCattle = calculateRuralCattlePose(0.9, 0.7, speed, 'alert');
+  const fleeingCattle = calculateRuralCattlePose(0.9, 0.7, speed, 'fleeing');
+  assert.ok(Math.abs(calmCattle.gait) <= 1 && Math.abs(calmCattle.oppositeGait) <= 1, 'cattle alternating gait remains bounded');
+  assert.ok(calmCattle.bodyBob >= 0 && calmCattle.bodyBob <= 0.022, 'walking cattle body bounce remains subtle');
+  assert.ok(calmCattle.hoofLift >= 0 && calmCattle.hoofLift <= 0.09, 'cattle hoof clearance remains bounded');
+  assert.equal(alertCattle.neckPitch, -0.2, 'alert cattle raise the neck');
+  assert.equal(fleeingCattle.neckPitch, 0.16, 'fleeing cattle extend the neck');
+  assert.ok(fleeingCattle.hockFlex <= 0.34, 'flight hock flex remains bounded');
+}
+console.log('Regional cattle locomotion and threat-pose checks passed.');
