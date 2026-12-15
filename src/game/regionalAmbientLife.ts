@@ -37,6 +37,20 @@ export function calculateRuralIdlePose(phase: number, kind: 'trader' | 'livestoc
   };
 }
 
+export interface RuralLimbPose { kneeFlex: number; oppositeKneeFlex: number; elbowFlex: number; hoofFlex: number; }
+
+/** Secondary flex for articulated lower limbs. */
+export function calculateRuralLimbPose(phase: number, speedScale: number, impactBrace: number): RuralLimbPose {
+  const gait = Math.sin(phase * 3.4) * clamp01(speedScale);
+  const lift = Math.max(0, Math.cos(phase * 3.4));
+  return {
+    kneeFlex: 0.12 + lift * 0.34 * clamp01(speedScale) + clamp01(impactBrace) * 0.16,
+    oppositeKneeFlex: 0.12 + Math.max(0, -Math.cos(phase * 3.4)) * 0.34 * clamp01(speedScale) + clamp01(impactBrace) * 0.16,
+    elbowFlex: 0.18 + Math.abs(gait) * 0.2 + clamp01(impactBrace) * 0.12,
+    hoofFlex: Math.sin(phase * 3.4 + Math.PI / 3) * 0.12 * clamp01(speedScale),
+  };
+}
+
 export interface RuralArticulatedPose {
   gait: number;
   oppositeGait: number;
@@ -117,6 +131,7 @@ function addWalkingTrader(
   const shirt = new THREE.MeshStandardMaterial({ color: shirtColour, roughness: 0.9 });
   const trousers = new THREE.MeshStandardMaterial({ color: 0x353c3d, roughness: 1 });
   const skin = new THREE.MeshStandardMaterial({ color: 0x70452f, roughness: 0.95 });
+  const boots = new THREE.MeshStandardMaterial({ color: 0x242321, roughness: 1 });
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.92, 7), shirt);
   torso.position.y = 1.12;
   actor.add(torso);
@@ -128,23 +143,42 @@ function addWalkingTrader(
   actor.add(head);
 
   const legs: THREE.Group[] = [];
+  const knees: THREE.Group[] = [];
   const arms: THREE.Group[] = [];
+  const elbows: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.13, 0.76, 0);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.72, 6), trousers);
-    leg.position.y = -0.36;
-    hip.add(leg);
+    const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.4, 6), trousers);
+    upperLeg.position.y = -0.2;
+    hip.add(upperLeg);
+    const knee = new THREE.Group();
+    knee.position.y = -0.4;
+    const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.36, 6), trousers);
+    lowerLeg.position.y = -0.18;
+    knee.add(lowerLeg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.25), boots);
+    shoe.position.set(0, -0.36, -0.055);
+    knee.add(shoe);
+    hip.add(knee);
     actor.add(hip);
     legs.push(hip);
+    knees.push(knee);
 
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.34, 1.48, 0);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.58, 6), skin);
-    arm.position.y = -0.29;
-    shoulder.add(arm);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.31, 6), skin);
+    upperArm.position.y = -0.155;
+    shoulder.add(upperArm);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.31;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.29, 6), skin);
+    forearm.position.y = -0.145;
+    elbow.add(forearm);
+    shoulder.add(elbow);
     actor.add(shoulder);
     arms.push(shoulder);
+    elbows.push(elbow);
   }
 
   const state: RuralAmbientActorState = {
@@ -157,6 +191,7 @@ function addWalkingTrader(
     actor.rotation.y = result.heading;
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'trader', result.behaviour);
+    const limb = calculateRuralLimbPose(state.phase, result.speedScale, pose.impactBrace);
     actor.position.y += idle.bodyBob;
     torso.rotation.z = pose.bodyLean;
     torso.rotation.x = result.behaviour === 'startled' ? 0.07 * pose.impactBrace : 0;
@@ -165,8 +200,12 @@ function addWalkingTrader(
     head.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
     legs[0].rotation.x = pose.gait - pose.impactBrace * 0.12;
     legs[1].rotation.x = pose.oppositeGait - pose.impactBrace * 0.12;
+    knees[0].rotation.x = limb.kneeFlex;
+    knees[1].rotation.x = limb.oppositeKneeFlex;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
+    elbows[0].rotation.x = limb.elbowFlex;
+    elbows[1].rotation.x = limb.elbowFlex;
     arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : idle.traderGesture;
     arms[1].rotation.z = result.behaviour === 'startled' ? 0.24 * pose.impactBrace : -idle.traderGesture;
   }, parent);
@@ -214,14 +253,25 @@ function addGoat(
   goat.add(tail);
 
   const legs: THREE.Group[] = [];
+  const hocks: THREE.Group[] = [];
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.34, 0.48, fore * 0.34);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.52, 5), dark);
-    leg.position.y = -0.26;
-    hip.add(leg);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.27, 5), coat);
+    upper.position.y = -0.135;
+    hip.add(upper);
+    const hock = new THREE.Group();
+    hock.position.y = -0.27;
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.23, 5), dark);
+    lower.position.y = -0.115;
+    hock.add(lower);
+    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.15), dark);
+    hoof.position.set(0, -0.24, -0.025);
+    hock.add(hoof);
+    hip.add(hock);
     goat.add(hip);
     legs.push(hip);
+    hocks.push(hock);
   }
 
   const state: RuralAmbientActorState = {
@@ -234,6 +284,7 @@ function addGoat(
     goat.rotation.y = result.heading;
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'livestock', result.behaviour);
+    const limb = calculateRuralLimbPose(state.phase, result.speedScale, pose.impactBrace);
     goat.position.y += idle.bodyBob;
     body.rotation.z = pose.bodyLean;
     body.rotation.x = result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0;
@@ -248,6 +299,10 @@ function addGoat(
     legs[1].rotation.x = -stride;
     legs[2].rotation.x = -stride;
     legs[3].rotation.x = stride;
+    hocks[0].rotation.x = limb.hoofFlex + limb.kneeFlex * 0.35;
+    hocks[1].rotation.x = -limb.hoofFlex + limb.oppositeKneeFlex * 0.35;
+    hocks[2].rotation.x = -limb.hoofFlex + limb.oppositeKneeFlex * 0.35;
+    hocks[3].rotation.x = limb.hoofFlex + limb.kneeFlex * 0.35;
     if (result.behaviour === 'startled') {
       for (let i = 0; i < legs.length; i++) {
         legs[i].rotation.z = (i % 2 === 0 ? -1 : 1) * 0.08 * pose.impactBrace;
