@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { REGIONAL_SETTLEMENTS } from '../src/game/regionalWorld';
 import { calculateRuralArticulatedPose, calculateRuralIdlePose, calculateRuralLimbPose, calculateRuralHoofPose, findRegionalAmbientRoute } from '../src/game/regionalAmbientLife';
-import { advanceRuralGaitPhase, blendRuralGait } from '../src/game/regionalPedestrianLife';
+import { advanceRuralGaitPhase, blendRuralGait, stepRuralAmbientActor } from '../src/game/regionalPedestrianLife';
 
 let roadTrafficHubs = 0;
 for (const settlement of REGIONAL_SETTLEMENTS) {
@@ -69,6 +69,20 @@ assert.equal(plantedHooves.trailingPlanted, true, 'trailing hoof is planted at t
 const swingHooves = calculateRuralHoofPose(Math.PI / 6.8, 1, 0);
 assert.ok(swingHooves.leadingLift > 0, 'swinging hoof clears the ground');
 console.log('Regional hoof-ground contact checks passed.');
+
+const goatState = {
+  kind: 'livestock' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0,
+  radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.38, turnRate: 1.8,
+};
+const approachingVehicle = { x: 0, z: 8, velocityX: 0, velocityZ: -8 };
+const alertStep = stepRuralAmbientActor(goatState, 0.05, [goatState], [approachingVehicle]);
+assert.equal(alertStep.animalBehaviour, 'alert', 'goats enter an alert posture when a vehicle closes in');
+let fleeStep = alertStep;
+for (let i = 0; i < 8; i++) fleeStep = stepRuralAmbientActor(goatState, 0.05, [goatState], []);
+assert.equal(fleeStep.animalBehaviour, 'fleeing', 'goats transition from alert to flight');
+for (let i = 0; i < 25; i++) fleeStep = stepRuralAmbientActor(goatState, 0.05, [goatState], []);
+assert.equal(fleeStep.animalBehaviour, 'recovering', 'goats recover after the flight response');
+console.log('Regional livestock threat-response checks passed.');
 
 const goatGrazing = calculateRuralIdlePose(1.2, 'livestock', 'grazing');
 assert.ok(goatGrazing.headDip < -0.3, 'a resting goat lowers its head to graze');
