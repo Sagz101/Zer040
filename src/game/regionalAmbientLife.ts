@@ -157,7 +157,7 @@ function addWalkingTrader(
     actor.rotation.y = result.heading;
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'trader', result.behaviour);
-    actor.position.y += idle.bodyBob;
+    actor.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
     torso.rotation.z = pose.bodyLean;
     torso.rotation.x = result.behaviour === 'startled' ? 0.07 * pose.impactBrace : 0;
     head.rotation.x = pose.headLift + idle.headDip * 0.18;
@@ -234,7 +234,7 @@ function addGoat(
     goat.rotation.y = result.heading;
     const pose = calculateRuralArticulatedPose(state.phase, result.speedScale, result.impactSpeed, result.behaviour === 'startled');
     const idle = calculateRuralIdlePose(state.phase, 'livestock', result.behaviour);
-    goat.position.y += idle.bodyBob;
+    goat.position.y = groundHeightAt(result.x, result.z) + idle.bodyBob;
     body.rotation.z = pose.bodyLean;
     body.rotation.x = result.behaviour === 'startled' ? 0.08 * pose.impactBrace : 0;
     neck.rotation.x = result.behaviour === 'startled'
