@@ -82,6 +82,17 @@ for (let i = 0; i < 8; i++) fleeStep = stepRuralAmbientActor(goatState, 0.05, [g
 assert.equal(fleeStep.animalBehaviour, 'fleeing', 'goats transition from alert to flight');
 for (let i = 0; i < 25; i++) fleeStep = stepRuralAmbientActor(goatState, 0.05, [goatState], []);
 assert.equal(fleeStep.animalBehaviour, 'recovering', 'goats recover after the flight response');
+const leadGoat = {
+  kind: 'livestock' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0,
+  radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.38, turnRate: 1.8,
+  animalBehaviour: 'fleeing' as const,
+};
+const herdGoat = {
+  kind: 'livestock' as const, x: 2, z: 0, anchorX: 2, anchorZ: 0,
+  radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.38, turnRate: 1.8,
+};
+const herdReaction = stepRuralAmbientActor(herdGoat, 0.05, [leadGoat, herdGoat], []);
+assert.equal(herdReaction.animalBehaviour, 'alert', 'nearby goats copy a herd alarm with a short delay');
 console.log('Regional livestock threat-response checks passed.');
 
 const goatGrazing = calculateRuralIdlePose(1.2, 'livestock', 'grazing');
