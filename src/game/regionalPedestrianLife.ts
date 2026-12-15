@@ -208,24 +208,28 @@ export function stepRuralAmbientActor(
     actor.animalBehaviour = animalBehaviour;
   }
 
-  // Nearby goats copy an alarm response, but with a short delay and a milder first turn.
-  // This makes a small herd react as a group without synchronising every animal perfectly.
-  if (actor.kind === 'livestock' && ((actor.animalSpecies ?? 'goat') === 'goat' || actor.animalSpecies === 'cattle') && (actor.vehicleReactCooldown ?? 0) <= 0 && actor.startleRemaining <= 0) {
+  // Rural animals relay alarms within their own species: goats/cattle form a herd,
+  // dogs alert nearby dogs, and chickens scatter as a loose flock. A delayed response
+  // prevents every actor from moving in lockstep.
+  if (actor.kind === 'livestock' && (actor.vehicleReactCooldown ?? 0) <= 0 && (actor.startleRemaining ?? 0) <= 0) {
+    const species = actor.animalSpecies ?? 'goat';
+    const alarmRadius = species === 'chicken' ? 5 : species === 'dog' ? 9 : 8;
     const alarmed = neighbours.find((other) => other !== actor && other.kind === 'livestock'
+      && (other.animalSpecies ?? 'goat') === species
       && (other.animalBehaviour === 'alert' || other.animalBehaviour === 'fleeing')
-      && Math.hypot(other.x - actor.x, other.z - actor.z) < 8);
+      && Math.hypot(other.x - actor.x, other.z - actor.z) < alarmRadius);
     if (alarmed) {
       const awayX = actor.x - alarmed.x;
       const awayZ = actor.z - alarmed.z;
       actor.startleHeading = Math.atan2(-awayX, -awayZ);
-      actor.startleRemaining = 0.92;
-      actor.vehicleReactCooldown = 2.4;
+      actor.startleRemaining = species === 'chicken' ? 0.58 : species === 'dog' ? 0.78 : 0.92;
+      actor.vehicleReactCooldown = species === 'chicken' ? 1.35 : 2.4;
       actor.pauseRemaining = 0;
       animalBehaviour = 'alert';
       actor.animalBehaviour = animalBehaviour;
-      actor.animalAlertRemaining = 0.2;
-      actor.animalFleeRemaining = 0.62;
-      actor.animalRecoveryRemaining = 0.9;
+      actor.animalAlertRemaining = species === 'chicken' ? 0.12 : 0.2;
+      actor.animalFleeRemaining = species === 'chicken' ? 0.52 : species === 'dog' ? 0.58 : 0.62;
+      actor.animalRecoveryRemaining = species === 'chicken' ? 0.72 : species === 'dog' ? 0.82 : 0.9;
       actor.animalFleeHeading = actor.startleHeading;
     }
   }
