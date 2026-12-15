@@ -37,6 +37,7 @@ export interface RuralAmbientActorStep {
   heading: number;
   speedScale: number;
   behaviour: 'walking' | 'grazing' | 'startled' | 'turning';
+  impactSpeed: number;
 }
 
 
@@ -85,7 +86,7 @@ export function stepRuralAmbientActor(
 ): RuralAmbientActorStep {
   const step = Math.max(0, Math.min(dt, 0.1));
   if (step === 0) {
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing' };
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'grazing', impactSpeed: 0 };
   }
 
   const identity = actor.anchorX * 0.173 + actor.anchorZ * 0.319 + (actor.kind === 'trader' ? 13 : 29);
@@ -124,7 +125,7 @@ export function stepRuralAmbientActor(
     actor.phase += step;
     actor.pauseRemaining = 0;
     actor.startleRemaining = Math.max(0, (actor.startleRemaining ?? 0) - step);
-    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'startled' };
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'startled', impactSpeed };
   }
 
   // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
@@ -251,5 +252,5 @@ export function stepRuralAmbientActor(
   actor.pauseRemaining = Math.max(0, actor.pauseRemaining - step);
   actor.startleRemaining = Math.max(0, actor.startleRemaining - step);
   const behaviour = isStartled ? 'startled' : isPaused ? 'grazing' : Math.abs(angle) > 0.65 ? 'turning' : 'walking';
-  return { x, z, heading: actor.heading, speedScale, behaviour };
+  return { x, z, heading: actor.heading, speedScale, behaviour, impactSpeed: 0 };
 }

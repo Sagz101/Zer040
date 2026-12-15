@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { groundHeightAt } from './worldData';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
-import { stepRuralAmbientActor, type RuralAmbientActorState, type RuralVehicleThreat } from './regionalPedestrianLife';
+import { stepRuralAmbientActor, type RuralAmbientActorState, type RuralAmbientActorStep, type RuralVehicleThreat } from './regionalPedestrianLife';
 import type { RegionalSettlementSpec } from './regionalWorld';
 
 export interface RegionalAmbientRoute {
@@ -41,14 +41,14 @@ function attachAmbientMotion(
   mesh: THREE.Mesh,
   actor: RuralAmbientActorState,
   actors: RuralAmbientActorState[],
-  place: (x: number, z: number, heading: number) => void,
+  place: (result: RuralAmbientActorStep) => void,
   parent: THREE.Group,
 ): void {
   const clock = new THREE.Clock();
   mesh.onBeforeRender = () => {
     const threats = (parent.userData.ruralVehicleThreats ?? []) as RuralVehicleThreat[];
     const result = stepRuralAmbientActor(actor, clock.getDelta(), actors, threats);
-    place(result.x, result.z, result.heading);
+    place(result);
   };
 }
 
@@ -80,12 +80,20 @@ function addWalkingTrader(
     heading: 0, phase, speed: 0.72, turnRate: 2.4,
   };
   actors.push(state);
-  attachAmbientMotion(torso, state, actors, (px, pz, heading) => {
-    actor.position.set(px, groundHeightAt(px, pz), pz);
-    actor.rotation.y = heading;
-    torso.rotation.z = Math.sin(state.phase * 3.4) * 0.045;
+  attachAmbientMotion(torso, state, actors, (result) => {
+    actor.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
+    actor.rotation.y = result.heading;
+    const walk = Math.sin(state.phase * 3.4);
+    const impactLean = Math.min(1, result.impactSpeed / 4.8);
+    torso.rotation.z = walk * 0.045 + (result.behaviour === 'startled' ? -0.2 * impactLean : 0);
+    torso.rotation.x = result.behaviour === 'startled' ? 0.08 * impactLean : 0;
+    head.rotation.x = result.behaviour === 'startled' ? -0.12 * impactLean : 0;
     for (const child of actor.children) {
-      if (child !== torso && child !== head) child.rotation.x = Math.sin(state.phase * 3.4) * 0.12;
+      if (child !== torso && child !== head) {
+        child.rotation.x = result.behaviour === 'startled'
+          ? -0.16 * impactLean
+          : walk * 0.12;
+      }
     }
   }, parent);
   parent.add(actor);
@@ -124,10 +132,20 @@ function addGoat(
     heading: 0, phase, speed: 0.38, turnRate: 1.8,
   };
   actors.push(state);
-  attachAmbientMotion(body, state, actors, (px, pz, heading) => {
-    goat.position.set(px, groundHeightAt(px, pz), pz);
-    goat.rotation.y = heading;
-    head.rotation.x = Math.sin(state.phase * 1.7) * 0.08;
+  attachAmbientMotion(body, state, actors, (result) => {
+    goat.position.set(result.x, groundHeightAt(result.x, result.z), result.z);
+    goat.rotation.y = result.heading;
+    const impactLean = Math.min(1, result.impactSpeed / 4.8);
+    body.rotation.z = result.behaviour === 'startled' ? -0.18 * impactLean : 0;
+    body.rotation.x = result.behaviour === 'startled' ? 0.1 * impactLean : 0;
+    head.rotation.x = result.behaviour === 'startled'
+      ? -0.2 * impactLean
+      : Math.sin(state.phase * 1.7) * 0.08;
+    for (const child of goat.children) {
+      if (child !== body && child !== head && child instanceof THREE.Mesh && child.geometry.type === 'CylinderGeometry') {
+        child.rotation.x = result.behaviour === 'startled' ? -0.22 * impactLean : 0;
+      }
+    }
   }, parent);
   parent.add(goat);
 }
