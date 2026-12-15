@@ -19,6 +19,9 @@ export interface RuralAmbientActorState {
   startleHeading?: number;
   vehicleReactCooldown?: number;
   collisionCooldown?: number;
+  impactVelocityX?: number;
+  impactVelocityZ?: number;
+  impactRemaining?: number;
 }
 
 export interface RuralVehicleThreat {
@@ -91,6 +94,38 @@ export function stepRuralAmbientActor(
   actor.pauseRemaining ??= 0;
   actor.startleRemaining ??= 0;
   actor.vehicleReactCooldown = Math.max(0, (actor.vehicleReactCooldown ?? 0) - step);
+
+  // A collision applies a short physical impulse. Damped motion carries the actor
+  // away from the impact before ordinary walking/grazing behaviour resumes.
+  if ((actor.impactRemaining ?? 0) > 0) {
+    actor.impactRemaining = Math.max(0, (actor.impactRemaining ?? 0) - step);
+    actor.x += (actor.impactVelocityX ?? 0) * step;
+    actor.z += (actor.impactVelocityZ ?? 0) * step;
+    const damp = Math.exp(-4.2 * step);
+    actor.impactVelocityX = (actor.impactVelocityX ?? 0) * damp;
+    actor.impactVelocityZ = (actor.impactVelocityZ ?? 0) * damp;
+    const nx = (actor.x - actor.anchorX) / Math.max(0.001, actor.radiusX);
+    const nz = (actor.z - actor.anchorZ) / Math.max(0.001, actor.radiusZ);
+    const edgeSq = nx * nx + nz * nz;
+    if (edgeSq > 1) {
+      const edge = Math.sqrt(edgeSq);
+      actor.x = actor.anchorX + (nx / edge) * actor.radiusX * 0.995;
+      actor.z = actor.anchorZ + (nz / edge) * actor.radiusZ * 0.995;
+      actor.impactVelocityX = -(actor.impactVelocityX ?? 0) * 0.18;
+      actor.impactVelocityZ = -(actor.impactVelocityZ ?? 0) * 0.18;
+    }
+    const impactSpeed = Math.hypot(actor.impactVelocityX ?? 0, actor.impactVelocityZ ?? 0);
+    if (impactSpeed < 0.12 || actor.impactRemaining <= 0) {
+      actor.impactVelocityX = 0;
+      actor.impactVelocityZ = 0;
+      actor.impactRemaining = 0;
+    }
+    if (impactSpeed > 0.001) actor.heading = Math.atan2(-(actor.impactVelocityX ?? 0), -(actor.impactVelocityZ ?? 0));
+    actor.phase += step;
+    actor.pauseRemaining = 0;
+    actor.startleRemaining = Math.max(0, (actor.startleRemaining ?? 0) - step);
+    return { x: actor.x, z: actor.z, heading: actor.heading, speedScale: 0, behaviour: 'startled' };
+  }
 
   // React only to a vehicle that is actually closing on the actor, not one merely nearby or moving away.
   if (actor.vehicleReactCooldown <= 0 && actor.startleRemaining <= 0) {

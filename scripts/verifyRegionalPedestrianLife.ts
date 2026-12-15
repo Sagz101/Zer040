@@ -73,3 +73,19 @@ assert.equal(sweptHit?.x, 0, 'swept collision reports the closest point on the p
 assert.equal(sweptRuralActorHit(-12, 4, 12, 4, 0, 0, 1.4), null, 'nearby but separated paths do not collide');
 assert.ok(sweptRuralActorHit(0, 0, 0, 0, 0.5, 0, 1.4), 'overlapping actors are detected even when the player is stationary');
 console.log('Swept rural actor collision checks passed.');
+
+const impactedGoat = makeActor('livestock', 0, 0);
+impactedGoat.impactVelocityX = 4.8;
+impactedGoat.impactVelocityZ = 0;
+impactedGoat.impactRemaining = 0.72;
+const initialImpactSpeed = Math.hypot(impactedGoat.impactVelocityX, impactedGoat.impactVelocityZ);
+for (let i = 0; i < 18; i++) stepRuralAmbientActor(impactedGoat, 1 / 60);
+assert.ok(impactedGoat.x > 0.5, 'impact impulse displaces livestock away from the collision');
+assert.ok(Math.hypot(impactedGoat.impactVelocityX ?? 0, impactedGoat.impactVelocityZ ?? 0) < initialImpactSpeed,
+  'impact velocity is damped over time');
+for (let i = 0; i < 180; i++) stepRuralAmbientActor(impactedGoat, 1 / 60);
+const impactNx = (impactedGoat.x - impactedGoat.anchorX) / impactedGoat.radiusX;
+const impactNz = (impactedGoat.z - impactedGoat.anchorZ) / impactedGoat.radiusZ;
+assert.ok(impactNx * impactNx + impactNz * impactNz <= 1.000001, 'impact recovery keeps livestock within its settlement bounds');
+assert.equal(impactedGoat.impactRemaining, 0, 'impact response eventually returns control to normal movement');
+console.log('Rural actor impact-physics checks passed.');
