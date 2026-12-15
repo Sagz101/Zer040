@@ -44,6 +44,8 @@ export interface RuralArticulatedPose {
   bodyLean: number;
   headLift: number;
   impactBrace: number;
+  footLift: number;
+  oppositeFootLift: number;
 }
 
 /** Deterministic joint pose shared by rural human and livestock rigs. */
@@ -53,7 +55,11 @@ export function calculateRuralArticulatedPose(
   impactSpeed: number,
   startled: boolean,
 ): RuralArticulatedPose {
-  const gait = Math.sin(phase * 3.4) * clamp01(speedScale);
+  const stridePhase = phase * 3.4;
+  const stride = clamp01(speedScale);
+  const gait = Math.sin(stridePhase) * stride;
+  const footLift = Math.max(0, Math.sin(stridePhase)) * stride * 0.22;
+  const oppositeFootLift = Math.max(0, Math.sin(stridePhase + Math.PI)) * stride * 0.22;
   const impactBrace = clamp01(impactSpeed / 4.8);
   return {
     gait,
@@ -62,6 +68,8 @@ export function calculateRuralArticulatedPose(
     bodyLean: (startled ? -0.16 : 0) * impactBrace,
     headLift: (startled ? -0.14 : 0) * impactBrace,
     impactBrace,
+    footLift,
+    oppositeFootLift,
   };
 }
 
@@ -135,6 +143,9 @@ function addWalkingTrader(
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.72, 6), trousers);
     leg.position.y = -0.36;
     hip.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.34), trousers);
+    shoe.position.set(0, -0.69, -0.105);
+    hip.add(shoe);
     actor.add(hip);
     legs.push(hip);
 
@@ -165,6 +176,8 @@ function addWalkingTrader(
     head.rotation.z = result.behaviour === 'startled' ? 0.1 * pose.impactBrace : 0;
     legs[0].rotation.x = pose.gait - pose.impactBrace * 0.12;
     legs[1].rotation.x = pose.oppositeGait - pose.impactBrace * 0.12;
+    legs[0].position.y = 0.76 + pose.footLift;
+    legs[1].position.y = 0.76 + pose.oppositeFootLift;
     arms[0].rotation.x = pose.armSwing;
     arms[1].rotation.x = -pose.armSwing;
     arms[0].rotation.z = result.behaviour === 'startled' ? -0.24 * pose.impactBrace : idle.traderGesture;
@@ -220,6 +233,9 @@ function addGoat(
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.52, 5), dark);
     leg.position.y = -0.26;
     hip.add(leg);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.12, 5), dark);
+    hoof.position.set(0, -0.52, -0.035);
+    hip.add(hoof);
     goat.add(hip);
     legs.push(hip);
   }
@@ -244,10 +260,17 @@ function addGoat(
     jaw.rotation.x = idle.jawOpen;
     tail.rotation.x = idle.tailWag;
     const stride = pose.gait * 0.58;
+    const counterStride = pose.oppositeGait * 0.58;
+    // Diagonal pairs move together in a natural goat trot; the opposite pair
+    // supports the body while the swinging pair clears the ground.
     legs[0].rotation.x = stride;
-    legs[1].rotation.x = -stride;
-    legs[2].rotation.x = -stride;
     legs[3].rotation.x = stride;
+    legs[1].rotation.x = counterStride;
+    legs[2].rotation.x = counterStride;
+    legs[0].position.y = 0.48 + pose.footLift * 0.45;
+    legs[3].position.y = 0.48 + pose.footLift * 0.45;
+    legs[1].position.y = 0.48 + pose.oppositeFootLift * 0.45;
+    legs[2].position.y = 0.48 + pose.oppositeFootLift * 0.45;
     if (result.behaviour === 'startled') {
       for (let i = 0; i < legs.length; i++) {
         legs[i].rotation.z = (i % 2 === 0 ? -1 : 1) * 0.08 * pose.impactBrace;
