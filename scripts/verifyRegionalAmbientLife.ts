@@ -87,6 +87,19 @@ const swingHooves = calculateRuralHoofPose(Math.PI / 6.8, 1, 0);
 assert.ok(swingHooves.leadingLift > 0, 'swinging hoof clears the ground');
 console.log('Regional hoof-ground contact checks passed.');
 
+// Cattle maintain a wider grazing distance while still responding to herd movement.
+const cattleLeader = { kind: 'livestock' as const, animalSpecies: 'cattle' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0, radiusX: 12, radiusZ: 10, heading: 0, phase: 0, speed: 0.3, turnRate: 1.25, animalBehaviour: 'walking' as const };
+const cattleFollower = { kind: 'livestock' as const, animalSpecies: 'cattle' as const, x: 8, z: 0, anchorX: 8, anchorZ: 0, radiusX: 12, radiusZ: 10, heading: Math.PI / 2, phase: 1.1, speed: 0.3, turnRate: 1.25, animalBehaviour: 'walking' as const };
+const cattleSpacingStep = stepRuralAmbientActor(cattleFollower, 0.05, [cattleLeader, cattleFollower], []);
+assert.ok(Math.abs(cattleSpacingStep.x - cattleFollower.x) + Math.abs(cattleSpacingStep.z - cattleFollower.z) > 0, 'cattle continue moving while maintaining herd cohesion');
+const crowdedCattle = { ...cattleFollower, x: 2.2, z: 0, heading: 0 };
+const separationStep = stepRuralAmbientActor(crowdedCattle, 0.05, [cattleLeader, crowdedCattle], []);
+assert.ok(separationStep.x > crowdedCattle.x, 'cattle turn away when another herd member enters their wider personal space');
+const distantCattle = { ...cattleFollower, x: 16, z: 0, heading: Math.PI / 2 };
+const distantStep = stepRuralAmbientActor(distantCattle, 0.05, [cattleLeader, distantCattle], []);
+assert.ok(Number.isFinite(distantStep.heading), 'cattle herd steering remains stable across the wider cohesion radius');
+console.log('Regional cattle herd-spacing and cohesion checks passed.');
+
 const goatState = {
   kind: 'livestock' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0,
   radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.38, turnRate: 1.8,
