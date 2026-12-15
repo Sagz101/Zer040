@@ -19,15 +19,15 @@ for (const id of ['mchinji', 'dowa', 'salima', 'dedza', 'mponela', 'nkhoma', 'ch
 }
 console.log('Regional ambient life route checks passed.');
 
-const walkingPose = calculateRuralArticulatedPose(Math.PI / 2, 1, 0, false);
+const walkingPose = calculateRuralArticulatedPose(Math.PI / 6.8, 1, 0, false);
 assert.ok(walkingPose.gait > 0.99, 'walking gait drives articulated leg joints');
 assert.ok(walkingPose.armSwing < 0, 'human arm swing counterbalances the leg gait');
 assert.ok(walkingPose.oppositeGait < 0, 'opposing leg joints use an alternating gait');
-const pausedPose = calculateRuralArticulatedPose(Math.PI / 2, 0, 0, false);
+const pausedPose = calculateRuralArticulatedPose(Math.PI / 6.8, 0, 0, false);
 assert.equal(pausedPose.gait, 0, 'paused actors settle their articulated limbs');
-const impactPose = calculateRuralArticulatedPose(Math.PI / 2, 0.5, 4.8, true);
+const impactPose = calculateRuralArticulatedPose(Math.PI / 6.8, 0.5, 4.8, true);
 assert.equal(impactPose.impactBrace, 1, 'full impact produces a bounded brace response');
 assert.ok(impactPose.bodyLean < 0 && impactPose.headLift < 0, 'torso and head joints react together to impact');
-const recoveringPose = calculateRuralArticulatedPose(Math.PI / 2, 0.5, 1.2, true);
+const recoveringPose = calculateRuralArticulatedPose(Math.PI / 6.8, 0.5, 1.2, true);
 assert.ok(Math.abs(recoveringPose.bodyLean) < Math.abs(impactPose.bodyLean), 'joint bracing fades as impact energy decays');
 console.log('Regional articulated actor pose checks passed.');
