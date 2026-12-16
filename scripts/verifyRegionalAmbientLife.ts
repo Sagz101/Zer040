@@ -207,6 +207,8 @@ assert.ok(dustBathingChicken.dustBath > 0 && dustBathingChicken.dustBath <= 1, '
 assert.ok(dustBathingChicken.dustBathKick >= 0 && dustBathingChicken.dustBathKick <= 0.9, 'dust-bathing leg kicks remain bounded');
 assert.equal(alarmChicken.dustBath, 0, 'alarm response interrupts dust bathing');
 assert.equal(fleeingChicken.dustBath, 0, 'flight response interrupts dust bathing');
+assert.equal(calculateRuralChickenPose(7.3, 0, 0.3, 'walking').dustBath, 0, 'moving chickens do not dust bathe while travelling');
+assert.equal(calculateRuralChickenPose(7.3, 0, 0, 'recovering').dustBath, 0, 'recovering chickens do not resume dust bathing prematurely');
 console.log('Regional dog trot and chicken peck/escape pose checks passed.');
 
 for (const speed of [0, 0.25, 0.6, 1]) {
