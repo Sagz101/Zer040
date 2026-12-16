@@ -274,14 +274,20 @@ export function stepRuralAmbientActor(
     const distanceSq = ox * ox + oz * oz;
     const livestockPair = actor.kind === 'livestock' && other.kind === 'livestock'
       && (actor.animalSpecies ?? 'goat') === (other.animalSpecies ?? 'goat');
-    const clearance = livestockPair ? 2.8 : 1.55;
+    const species = actor.animalSpecies ?? 'goat';
+    // Cattle keep a wider personal space than goats and form a loose, slowly
+    // moving herd rather than bunching into a single point. Dogs and chickens
+    // retain their tighter pack/flock spacing.
+    const clearance = livestockPair ? (species === 'cattle' ? 4.6 : species === 'chicken' ? 1.35 : species === 'dog' ? 2.1 : 2.8) : 1.55;
     if (distanceSq > 0.0001 && distanceSq < clearance * clearance) {
       const distance = Math.sqrt(distanceSq);
       const strength = (clearance - distance) / clearance;
-      desiredX += (ox / distance) * strength * (livestockPair ? 2.5 : 2.2);
-      desiredZ += (oz / distance) * strength * (livestockPair ? 2.5 : 2.2);
+      const separation = livestockPair ? (species === 'cattle' ? 3.1 : species === 'chicken' ? 1.8 : 2.5) : 2.2;
+      desiredX += (ox / distance) * strength * separation;
+      desiredZ += (oz / distance) * strength * separation;
     }
-    if (livestockPair && distanceSq < (actor.animalSpecies === 'chicken' ? 12 : 36)) {
+    const herdRadius = species === 'cattle' ? 18 : species === 'chicken' ? 4.5 : species === 'dog' ? 9 : 6;
+    if (livestockPair && distanceSq < herdRadius * herdRadius) {
       nearbyHerd++;
       herdX += other.x;
       herdZ += other.z;
@@ -290,12 +296,16 @@ export function stepRuralAmbientActor(
     }
   }
 
-  // Goats loosely follow nearby herd members without collapsing into one point.
+  // Species-specific cohesion preserves herd identity without synchronising
+  // every animal's route or forcing the group into a tight cluster.
   if (nearbyHerd > 0) {
-    const cohesionX = (herdX / nearbyHerd - actor.x) * 0.12;
-    const cohesionZ = (herdZ / nearbyHerd - actor.z) * 0.12;
-    desiredX += cohesionX + herdHeadingX / nearbyHerd * 0.28;
-    desiredZ += cohesionZ + herdHeadingZ / nearbyHerd * 0.28;
+    const species = actor.animalSpecies ?? 'goat';
+    const cohesion = species === 'cattle' ? 0.055 : species === 'chicken' ? 0.16 : 0.12;
+    const alignment = species === 'cattle' ? 0.34 : species === 'chicken' ? 0.12 : 0.28;
+    const cohesionX = (herdX / nearbyHerd - actor.x) * cohesion;
+    const cohesionZ = (herdZ / nearbyHerd - actor.z) * cohesion;
+    desiredX += cohesionX + herdHeadingX / nearbyHerd * alignment;
+    desiredZ += cohesionZ + herdHeadingZ / nearbyHerd * alignment;
   }
 
   if (actor.startleRemaining > 0 && actor.startleHeading !== undefined) {
