@@ -31,7 +31,7 @@ const governed = computeRenderResolution(1920, 1080, 2, 'medium', -0.24);
 assert.ok(governed.renderWidth < medium.renderWidth, 'performance governor must reduce 3D render resolution');
 assert.equal(Object.keys(CAMPAIGN_CHAPTERS).length, 5, 'the five playable campaign chapters remain available');
 const antagonist = CAMPAIGN_CAST.find((character) => character.id === 'nkhoma');
-assert.ok(antagonist?.summaryEn.includes('temporary') && antagonist.summaryEn.includes('contractor network'), 'Nkhoma has a stated rationalisation and accountable motive');
+assert.ok(antagonist?.summaryEn.includes('temporary') && antagonist.summaryEn.includes('contractors and officials'), 'Nkhoma has a stated rationalisation and accountable motive');
 assert.equal(resolveCampaignEnding({
   allFirstFourNoPursuit: true,
   sharedLedgerWithKachingwe: true,
