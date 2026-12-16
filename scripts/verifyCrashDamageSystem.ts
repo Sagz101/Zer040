@@ -21,7 +21,7 @@ import {
 } from '../src/game/damage/fallDetector';
 import { CrashDamageCoordinator } from '../src/game/damage/crashDamageCoordinator';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from '../src/game/vehicleDamage';
-import { applyPlayerCarCrumpleVisual, type PlayerCarRig } from '../src/game/models';
+import { applyPlayerCarCrumpleVisual } from '../src/game/models';
 
 // 0. Component damage must produce visible, reversible performance/lighting changes.
 {
@@ -38,7 +38,7 @@ import { applyPlayerCarCrumpleVisual, type PlayerCarRig } from '../src/game/mode
 // 1. Front-end deformation is visible, deterministic and reversible after repair.
 {
   const body = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4), new THREE.MeshStandardMaterial());
-  const rig = { bodyMesh: body } as PlayerCarRig;
+  const rig = { bodyMesh: body };
   const pristine = Array.from(body.geometry.getAttribute('position').array as ArrayLike<number>);
   applyPlayerCarCrumpleVisual(rig, 0.8);
   const damaged = Array.from(body.geometry.getAttribute('position').array as ArrayLike<number>);
