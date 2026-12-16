@@ -31,6 +31,10 @@ import { applyPlayerCarCrumpleVisual, applyPlayerCarComponentDamageVisual } from
   const damagedMods = getVehicleDamageModifiers(damaged);
   assert.ok(damagedMods.lighting < pristineMods.lighting, 'front impact should reduce lighting output');
   assert.ok(damagedMods.enginePower < pristineMods.enginePower, 'front impact should reduce engine power');
+  assert.ok(damagedMods.tyreInstability > pristineMods.tyreInstability, 'front impact should increase tyre instability');
+  assert.equal(pristineMods.tyreInstability, 0, 'undamaged tyres must have no induced instability');
+  const criticalTyres = getVehicleDamageModifiers({ ...pristine, tyres: 0 });
+  assert.equal(criticalTyres.tyreInstability, 1, 'fully failed tyres must reach maximum instability');
   const repaired = repairVehicleComponents(damaged, 100);
   assert.deepEqual(repaired, pristine, 'component repairs should restore the complete component state');
 }

@@ -11011,7 +11011,14 @@ export class MalawiEngine {
       (ambushFx ? ambushFx.gripMult : 1.0);
 
     const wobbleScale = (this.assistSettings.steeringAssist ? 0.35 : 1.0) / mult.wobbleDampen;
-    const wobbleYaw = this.wobbleTimer > 0 ? Math.sin(this.elapsed * 26) * 0.42 * this.wobbleTimer * wobbleScale : 0;
+    const tyreFailureYaw =
+      !hoverRig && damageMods.tyreInstability > 0.08
+        ? Math.sin(this.elapsed * (13 + Math.abs(this.playerSpeed) * 0.42)) *
+          damageMods.tyreInstability *
+          Math.min(0.16, Math.abs(this.playerSpeed) * 0.0045) *
+          (this.assistSettings.steeringAssist ? 0.35 : 1)
+        : 0;
+    const wobbleYaw = (this.wobbleTimer > 0 ? Math.sin(this.elapsed * 26) * 0.42 * this.wobbleTimer * wobbleScale : 0) + tyreFailureYaw;
     const damagePull = this.steeringDamaged ? this.steeringDamagePull * speedFactor * wobbleScale : 0;
     const ambushPull = ambushFx ? ambushFx.steeringPullRadPerSec * speedFactor : 0;
     const breezeCrosswindYaw =
