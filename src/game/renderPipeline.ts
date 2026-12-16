@@ -40,6 +40,35 @@ export interface GovernorSnapshot {
   postFxMsEma: number;
 }
 
+export interface RenderQualityProfile {
+  skyResolutionScale: number;
+  shadowMapSize: number;
+  ssaoSamples: number;
+  ssaoRadius: number;
+  bloomStrength: number;
+  exposure: number;
+}
+
+export function getRenderQualityProfile(
+  preset: GraphicsPreset,
+  timeOfDay: TimeOfDay = 'day',
+  weather: WeatherMode = 'clear',
+  beforeVariant = false,
+): RenderQualityProfile {
+  const high = preset === 'high';
+  const medium = preset === 'medium';
+  const weatherExposure = weather === 'rain' || weather === 'fog' ? 0.98 : 1.0;
+  const timeExposure = timeOfDay === 'night' ? 1.12 : timeOfDay === 'dawn' ? 1.07 : 1.0;
+  return {
+    skyResolutionScale: high ? 2 : 1,
+    shadowMapSize: high ? 4096 : medium ? 2048 : 0,
+    ssaoSamples: high ? 16 : medium ? 8 : 0,
+    ssaoRadius: high ? 5.8 : medium ? 3.8 : 0,
+    bloomStrength: beforeVariant ? 0.12 : timeOfDay === 'night' ? 0.32 : high ? 0.23 : medium ? 0.18 : 0.12,
+    exposure: beforeVariant ? 1.0 : THREE.MathUtils.clamp(timeExposure * weatherExposure, 0.88, 1.18),
+  };
+}
+
 const FORCE_WEBGL_STORAGE_KEY = 'zero40_force_webgl_v1';
 
 export function readInitialForceWebgl(): boolean {
@@ -387,11 +416,12 @@ export class PerformanceGovernor {
  * Generates an equirectangular procedural sky texture tailored to Malawian daylight,
  * golden hour, night stars, rain clouds, or mist.
  */
-function buildProceduralSkyCanvas(timeOfDay: TimeOfDay, weather: WeatherMode, beforeVariant: boolean): HTMLCanvasElement {
+function buildProceduralSkyCanvas(timeOfDay: TimeOfDay, weather: WeatherMode, beforeVariant: boolean, resolutionScale = 1): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
+  c.width = 512 * resolutionScale;
+  c.height = 256 * resolutionScale;
   const ctx = c.getContext('2d')!;
+  ctx.scale(resolutionScale, resolutionScale);
 
   let zenith = '#3876b8';
   let midSky = '#8abae0';
@@ -531,8 +561,9 @@ export function createMalawiEnvTexture(
   timeOfDay: TimeOfDay,
   weather: WeatherMode,
   beforeVariant = false,
+  resolutionScale = 1,
 ): { envTex: THREE.Texture; skyTex: THREE.CanvasTexture } {
-  const skyCanvas = buildProceduralSkyCanvas(timeOfDay, weather, beforeVariant);
+  const skyCanvas = buildProceduralSkyCanvas(timeOfDay, weather, beforeVariant, resolutionScale);
   const skyTex = new THREE.CanvasTexture(skyCanvas);
   skyTex.mapping = THREE.EquirectangularReflectionMapping;
   skyTex.colorSpace = THREE.SRGBColorSpace;
@@ -696,7 +727,7 @@ export class RenderPipeline {
       depthWrite: false,
       fog: false,
     });
-    this.skyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(780, 24, 14), this.skyDomeMat);
+    this.skyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(780, 48, 24), this.skyDomeMat);
     this.skyDomeMesh.renderOrder = -10;
     this.skyDomeMesh.frustumCulled = false;
     this.scene.add(this.skyDomeMesh);
@@ -739,12 +770,13 @@ export class RenderPipeline {
   }
 
   public updateAtmosphereProbe(timeOfDay: TimeOfDay, weather: WeatherMode, beforeVariant: boolean): void {
-    const key = `${timeOfDay}:${weather}:${beforeVariant ? 'before' : 'after'}`;
+    const profile = getRenderQualityProfile(this.preset, timeOfDay, weather, beforeVariant);
+    const key = `${timeOfDay}:${weather}:${beforeVariant ? 'before' : 'after'}:${profile.skyResolutionScale}`;
     if (key !== this.envCacheKey) {
       this.envCacheKey = key;
       const prevEnv = this.currentEnvTex;
       const prevSky = this.currentSkyTex;
-      const { envTex, skyTex } = createMalawiEnvTexture(this.renderer, timeOfDay, weather, beforeVariant);
+      const { envTex, skyTex } = createMalawiEnvTexture(this.renderer, timeOfDay, weather, beforeVariant, profile.skyResolutionScale);
       this.currentEnvTex = envTex;
       this.currentSkyTex = skyTex;
       this.scene.environment = envTex;
@@ -754,8 +786,9 @@ export class RenderPipeline {
       prevSky?.dispose();
     }
 
+    this.renderer.toneMappingExposure = profile.exposure;
     if (this.bloomPass) {
-      this.bloomPass.strength = timeOfDay === 'night' ? 0.34 : beforeVariant ? 0.14 : 0.22;
+      this.bloomPass.strength = profile.bloomStrength;
       this.bloomPass.threshold = timeOfDay === 'night' ? 0.72 : 0.88;
     }
     if (this.gradePass) {
@@ -776,7 +809,7 @@ export class RenderPipeline {
     proximityRush = 0,
   ): void {
     if (this.bloomPass) {
-      const baseBloom = timeOfDay === 'night' ? 0.34 : beforeVariant ? 0.14 : 0.22;
+      const baseBloom = getRenderQualityProfile(this.preset, timeOfDay, 'clear', beforeVariant).bloomStrength;
       this.bloomPass.strength = beforeVariant ? baseBloom : baseBloom + bloomBoost;
     }
     if (this.gradePass) {
@@ -864,25 +897,25 @@ export class RenderPipeline {
 
     // Medium and High receive contact shading; High uses a denser kernel.
     // The performance governor removes post-FX first when GPU frame time is over budget.
-    if ((this.preset === 'high' || this.preset === 'medium') && gov.stage === 0) {
-      const highQuality = this.preset === 'high';
+    const quality = getRenderQualityProfile(this.preset);
+    if (quality.ssaoSamples > 0 && gov.stage === 0) {
       const ssao = new SSAOPass(
         this.scene,
         this.camera,
         Math.max(128, Math.round(this.resolutionSpec.renderWidth * 0.5)),
         Math.max(128, Math.round(this.resolutionSpec.renderHeight * 0.5)),
-        highQuality ? 12 : 6,
+        quality.ssaoSamples,
       );
-      ssao.kernelRadius = highQuality ? 5.5 : 3.4;
+      ssao.kernelRadius = quality.ssaoRadius;
       ssao.minDistance = 0.002;
-      ssao.maxDistance = highQuality ? 0.075 : 0.052;
+      ssao.maxDistance = this.preset === 'high' ? 0.082 : 0.056;
       composer.addPass(ssao);
       this.ssaoPass = ssao;
     }
 
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(this.resolutionSpec.renderWidth, this.resolutionSpec.renderHeight),
-      0.22,
+      getRenderQualityProfile(this.preset).bloomStrength,
       0.35,
       0.88,
     );

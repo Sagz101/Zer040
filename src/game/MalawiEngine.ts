@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   computeRenderResolution,
+  getRenderQualityProfile,
   GovernorSnapshot,
   readInitialForceWebgl,
   RenderPipeline,
@@ -4132,14 +4133,21 @@ export class MalawiEngine {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderPipeline.setPresetAndResize(preset, w, h);
+    this.renderPipeline.updateAtmosphereProbe(
+      this.timeOfDay,
+      this.weather,
+      this.showcaseActive && this.showcaseVariant === 'before',
+    );
     this.updateRainBudget();
 
     if (!this.isSoftwareGl) {
       const allowShadows = preset !== 'low' && this.renderPipeline.governor.getSnapshot().allowShadows;
       this.renderer.shadowMap.enabled = allowShadows;
       this.sunLight.castShadow = allowShadows;
-      const targetShadowSize = preset === 'high' ? 3072 : 1536;
-      this.sunLight.shadow.radius = preset === 'high' ? 2.5 : 1.5;
+      const quality = getRenderQualityProfile(preset, this.timeOfDay, this.weather, this.showcaseActive && this.showcaseVariant === 'before');
+      const targetShadowSize = Math.min(quality.shadowMapSize, this.renderer.capabilities.maxTextureSize);
+      this.sunLight.shadow.radius = preset === 'high' ? 2.2 : 1.35;
+      this.sunLight.shadow.normalBias = preset === 'high' ? 0.012 : 0.018;
       if (preset !== 'low' && this.sunLight.shadow.mapSize.width !== targetShadowSize) {
         this.sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
         this.sunLight.shadow.map?.dispose();
