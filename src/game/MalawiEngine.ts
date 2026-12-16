@@ -11226,26 +11226,46 @@ export class MalawiEngine {
       vehUniforms.uWetness.value = this.playerVehicleWetness;
       vehUniforms.uDirt.value = this.playerVehicleDirt;
       if (vehUniforms.uDamage) {
-        vehUniforms.uDamage.value = THREE.MathUtils.clamp((100 - this.playerHealth) / 85, 0, 1);
+        // Combine hull condition with component wear so accumulated damage is visible,
+        // even when the vehicle still has enough health to remain drivable.
+        const hullDamage = (100 - this.playerHealth) / 100;
+        const bodyDamage = (100 - this.vehicleDamage.body) / 100;
+        const engineDamage = (100 - this.vehicleDamage.engine) / 100;
+        vehUniforms.uDamage.value = THREE.MathUtils.clamp(
+          Math.max(hullDamage, bodyDamage * 0.92, engineDamage * 0.72),
+          0,
+          1,
+        );
       }
     }
     const headlightMat = rig.root.userData.headlightMat as THREE.MeshStandardMaterial | undefined;
     if (headlightMat) {
-      headlightMat.emissiveIntensity =
+      const baseHeadlightIntensity =
         this.timeOfDay === 'night' || this.weather === 'rain' || this.weather === 'fog'
           ? 2.2
           : this.timeOfDay === 'dawn'
             ? 1.55
             : 0.45;
+      // Damaged lighting circuits visibly reduce the headlamp output; a fully
+      // failed lighting system no longer appears to illuminate the road.
+      const lightingHealth = THREE.MathUtils.clamp(this.vehicleDamage.lights / 100, 0, 1);
+      headlightMat.emissiveIntensity = baseHeadlightIntensity * (0.025 + lightingHealth * 0.975);
     }
     if (!hoverRig && this.crashDamage.getTelemetrySummary().fireActive && Math.random() < 0.45) {
       const hoodX = this.playerX - Math.sin(this.playerHeading) * 1.45;
       const hoodZ = this.playerZ - Math.cos(this.playerHeading) * 1.45;
       this.vfx.emitFireFlame(hoodX, this.playerY + 0.72, hoodZ);
-    } else if (!hoverRig && this.playerHealth <= 50 && Math.random() < (this.playerHealth < 25 ? 0.35 : 0.14)) {
-      const hoodX = this.playerX - Math.sin(this.playerHeading) * 1.45;
-      const hoodZ = this.playerZ - Math.cos(this.playerHeading) * 1.45;
-      this.vfx.emitTyreSpray(hoodX, this.playerY + 0.72, hoodZ, this.playerHealth < 25 ? 0x374151 : 0x9ca3af);
+    } else if (!hoverRig) {
+      const engineWear = 1 - THREE.MathUtils.clamp(this.vehicleDamage.engine / 100, 0, 1);
+      const hullWear = 1 - THREE.MathUtils.clamp(this.playerHealth / 100, 0, 1);
+      const smokeSeverity = Math.max(engineWear, hullWear * 0.65);
+      const smokeChance = smokeSeverity > 0.35 ? 0.08 + smokeSeverity * 0.42 : 0;
+      if (smokeChance > 0 && Math.random() < smokeChance) {
+        const hoodX = this.playerX - Math.sin(this.playerHeading) * 1.45;
+        const hoodZ = this.playerZ - Math.cos(this.playerHeading) * 1.45;
+        const smokeColor = engineWear > 0.68 ? 0x374151 : 0x9ca3af;
+        this.vfx.emitTyreSpray(hoodX, this.playerY + 0.72, hoodZ, smokeColor);
+      }
     }
 
     // Pooled VFX: boost exhaust sparks, gravel red-earth dust, rain tyre spray & persistent tyre skid marks
