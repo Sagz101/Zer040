@@ -128,6 +128,16 @@ import { CrashDamageCoordinator } from '../src/game/damage/crashDamageCoordinato
   assert.ok(car.health < car.maxHealth, 'Car must take fall damage after 24m cliff drop');
   assert.ok(y >= 0, 'Anti-tunneling must prevent passing below ground surface');
 
+  // Kill-zone destruction is idempotent and emits its terminal event only once.
+  {
+    const doomed = new DamageableEntity('killzone_once', 'car');
+    let destroyedEvents = 0;
+    doomed.on('onDestroyed', () => destroyedEvents++);
+    doomed.triggerKillZone({ x: 0, y: -18, z: 0 });
+    doomed.triggerKillZone({ x: 0, y: -25, z: 0 });
+    assert.equal(destroyedEvents, 1, 'kill-zone should destroy an entity exactly once');
+  }
+
   // Swept anti-tunneling check with huge velocity / large dt
   const fastCar = new DamageableEntity('tunnel_car', 'car');
   const fastFall = createFallTrackState(30);
