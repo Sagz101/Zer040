@@ -410,7 +410,27 @@ async function startServer() {
       res.status(404).json({ error: 'Room not found' });
       return;
     }
-    res.json(serializeRoom(room));
+    // This HTTP endpoint is intentionally a lobby-only discovery view.
+    // Live positions, pings, aircraft state, and mission telemetry are sent only
+    // over an authenticated room WebSocket.
+    if (!room.isPublic || room.phase !== 'lobby') {
+      res.status(404).json({ error: 'Room not available for public discovery' });
+      return;
+    }
+    res.json({
+      code: room.code,
+      mode: room.mode,
+      phase: room.phase,
+      isPublic: true,
+      players: room.players.map((p) => ({
+        slot: p.slot,
+        name: p.name,
+        role: p.role,
+        ready: p.ready,
+        connected: p.connected,
+      })),
+      updatedAt: room.updatedAt,
+    });
   });
 
   const server = http.createServer(app);
@@ -860,19 +880,25 @@ async function startServer() {
 
         if (msg.playerState && typeof msg.playerState === 'object') {
           const ps = msg.playerState as Record<string, unknown>;
+          const motion = validatePlayerMotion(ps, player);
+          // Reject teleports and malformed coordinates rather than accepting
+          // merely bounded client positions. Other fields are handled below.
+          if (!motion.accepted || !motion.value) return;
           if (['onFoot', 'car', 'truck', 'dornier228', 'cessna', 'twinProp', 'businessJet', 'fighterJet', 'warbird', 'cargoPlane', 'airliner', 'glider', 'gazelle', 'puma', 'medevacHeli', 'evtol', 'heavyDrone'].includes(String(ps.vehicleMode))) player.vehicleMode = ps.vehicleMode as CoopPlayerState['vehicleMode'];
           player.boardedDornier = strictBoolean(ps.boardedDornier, player.boardedDornier);
           if (ps.inGetawayCar !== undefined) player.inGetawayCar = strictBoolean(ps.inGetawayCar, player.inGetawayCar ?? false);
-          player.x = boundedNumber(ps.x, player.x, -10000, 10000);
-          player.y = boundedNumber(ps.y, player.y, -100, 5000);
-          player.z = boundedNumber(ps.z, player.z, -10000, 10000);
-          player.heading = boundedNumber(ps.heading, player.heading, -Math.PI * 100, Math.PI * 100);
-          player.speed = boundedNumber(ps.speed, player.speed, 0, 250);
-          player.steer = boundedNumber(ps.steer, player.steer, -1, 1);
+          player.x = motion.value.x;
+          player.y = motion.value.y;
+          player.z = motion.value.z;
+          player.heading = motion.value.heading;
+          player.speed = Math.max(0, motion.value.speed);
+          player.steer = motion.value.steer;
           player.sprinting = strictBoolean(ps.sprinting, player.sprinting);
           player.doorOpen = strictBoolean(ps.doorOpen, player.doorOpen);
-          player.health = boundedNumber(ps.health, player.health, 0, 100);
-          player.cargoIntegrity = boundedNumber(ps.cargoIntegrity, player.cargoIntegrity, 0, 100);
+          // Client telemetry may reduce condition, but cannot repair a vehicle
+          // or restore health/cargo integrity by sending larger values.
+          player.health = Math.min(player.health, motion.value.health);
+          player.cargoIntegrity = Math.min(player.cargoIntegrity, boundedNumber(ps.cargoIntegrity, player.cargoIntegrity, 0, 100));
           const arrivalRequested = strictBoolean(ps.arrivedConvoy, player.arrivedConvoy);
           if (
             room.mode === 'coopConvoy' &&
@@ -1048,6 +1074,7 @@ async function startServer() {
             : status === 'victory'
               ? 'driver'
               : 'law';
+        if (!validateOutcomeAuthority(player.role, status, winnerFaction)) return;
         if (
           room.mode === 'coopEscape' &&
           status === 'victory' &&

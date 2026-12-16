@@ -862,18 +862,20 @@ export class RenderPipeline {
     composer.addPass(renderPass);
     this.renderPass = renderPass;
 
-    // Optional lightweight SSAO only on High preset when governor allows
-    if (this.preset === 'high' && gov.stage === 0) {
+    // Medium and High receive contact shading; High uses a denser kernel.
+    // The performance governor removes post-FX first when GPU frame time is over budget.
+    if ((this.preset === 'high' || this.preset === 'medium') && gov.stage === 0) {
+      const highQuality = this.preset === 'high';
       const ssao = new SSAOPass(
         this.scene,
         this.camera,
         Math.max(128, Math.round(this.resolutionSpec.renderWidth * 0.5)),
         Math.max(128, Math.round(this.resolutionSpec.renderHeight * 0.5)),
-        12,
+        highQuality ? 12 : 6,
       );
-      ssao.kernelRadius = 5.5;
+      ssao.kernelRadius = highQuality ? 5.5 : 3.4;
       ssao.minDistance = 0.002;
-      ssao.maxDistance = 0.075;
+      ssao.maxDistance = highQuality ? 0.075 : 0.052;
       composer.addPass(ssao);
       this.ssaoPass = ssao;
     }
