@@ -34,6 +34,7 @@ export interface PlayerCarRig {
   frontSteerPivots: THREE.Group[];
   brakeLights: THREE.MeshStandardMaterial;
   bodyMesh: THREE.Mesh;
+  windshieldCracks?: THREE.Group;
   driverDoorPivot: THREE.Group;
   passengerDoorPivot: THREE.Group;
   seatMount: THREE.Group;
@@ -48,6 +49,36 @@ export interface PlayerCarRig {
  * The pristine vertex positions are cached once, so each frame is derived from the
  * original geometry rather than accumulating floating-point deformation.
  */
+/** Update glass fracture visibility and tyre/suspension stance from component condition. */
+export function applyPlayerCarComponentDamageVisual(
+  rig: Pick<PlayerCarRig, 'wheels' | 'frontSteerPivots' | 'windshieldCracks'>,
+  tyreHealth: number,
+  suspensionHealth: number,
+  bodyHealth: number,
+): void {
+  const tyre = THREE.MathUtils.clamp(tyreHealth / 100, 0, 1);
+  const suspension = THREE.MathUtils.clamp(suspensionHealth / 100, 0, 1);
+  const body = THREE.MathUtils.clamp(bodyHealth / 100, 0, 1);
+  for (const wheel of rig.wheels) {
+    if (!wheel.userData.damageBaseScale) wheel.userData.damageBaseScale = wheel.scale.toArray();
+    const base = wheel.userData.damageBaseScale as [number, number, number];
+    const flatFactor = 0.72 + tyre * 0.28;
+    wheel.scale.set(base[0], base[1] * flatFactor, base[2]);
+  }
+  rig.frontSteerPivots.forEach((pivot) => {
+    if (pivot.userData.damageBaseY === undefined) pivot.userData.damageBaseY = pivot.position.y;
+    pivot.position.y = (pivot.userData.damageBaseY as number) - (1 - suspension) * 0.13;
+  });
+  if (rig.windshieldCracks) {
+    const line = rig.windshieldCracks.children[0] as THREE.LineSegments | undefined;
+    const material = line?.material as THREE.LineBasicMaterial | undefined;
+    if (material) {
+      material.opacity = THREE.MathUtils.clamp((1 - body) * 1.35, 0, 0.9);
+      material.visible = material.opacity > 0.025;
+    }
+  }
+}
+
 export function applyPlayerCarCrumpleVisual(
   rig: Pick<PlayerCarRig, 'bodyMesh'>,
   crumpleLevel: number,
@@ -864,6 +895,25 @@ export function createPlayerCar(
   rearGlass.rotation.x = -0.45;
   rearGlass.renderOrder = 2;
   root.add(windshield, rearGlass);
+  // A subtle laminated-glass fracture overlay becomes visible as the windscreen loses integrity.
+  const windshieldCracks = new THREE.Group();
+  windshieldCracks.name = 'windshield-fractures';
+  windshieldCracks.position.copy(windshield.position);
+  windshieldCracks.rotation.copy(windshield.rotation);
+  windshieldCracks.renderOrder = 3;
+  const crackPoints = [
+    [-0.08, 0.02, 0.024, -0.48, 0.22, 0.024], [-0.08, 0.02, 0.024, 0.24, 0.30, 0.024],
+    [-0.08, 0.02, 0.024, 0.43, -0.18, 0.024], [-0.48, 0.22, 0.024, -0.62, 0.08, 0.024],
+    [-0.48, 0.22, 0.024, -0.42, 0.38, 0.024], [0.24, 0.30, 0.024, 0.42, 0.43, 0.024],
+    [0.24, 0.30, 0.024, 0.18, 0.48, 0.024], [0.43, -0.18, 0.024, 0.62, -0.04, 0.024],
+    [0.43, -0.18, 0.024, 0.38, -0.38, 0.024], [-0.42, 0.38, 0.024, -0.22, 0.48, 0.024],
+    [0.18, 0.48, 0.024, 0.02, 0.54, 0.024], [0.62, -0.04, 0.024, 0.72, 0.08, 0.024],
+  ];
+  const crackGeometry = new THREE.BufferGeometry();
+  crackGeometry.setAttribute('position', new THREE.Float32BufferAttribute(crackPoints.flat(), 3));
+  const crackMaterial = new THREE.LineBasicMaterial({ color: 0xe5f7ff, transparent: true, opacity: 0, depthWrite: false });
+  windshieldCracks.add(new THREE.LineSegments(crackGeometry, crackMaterial));
+  root.add(windshieldCracks);
 
   const roof = extrudeSymmetricBody(
     [
@@ -1047,6 +1097,7 @@ export function createPlayerCar(
     frontSteerPivots,
     brakeLights,
     bodyMesh: frontClip,
+    windshieldCracks,
     driverDoorPivot,
     passengerDoorPivot,
     seatMount,
