@@ -636,6 +636,20 @@ function addChicken(parent: THREE.Group, x: number, z: number, phase: number, ac
   const comb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 5), red); comb.scale.set(0.65, 1.4, 0.6); comb.position.set(0, 0.24, -0.12); neck.add(comb);
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 5), beakMat); beak.rotation.x = -Math.PI / 2; beak.position.set(0, 0.08, -0.25); neck.add(beak);
   bird.add(neck);
+  // A few faint, low dust puffs make the dust-bathing action legible without
+  // creating a persistent particle system or obscuring the chicken silhouette.
+  const dustPuffs: THREE.Mesh[] = [];
+  const dustMaterial = new THREE.MeshStandardMaterial({
+    color: 0xc2a47d, roughness: 1, transparent: true, opacity: 0,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 3; i++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.105 + i * 0.018, 7, 5), dustMaterial.clone());
+    puff.position.set((i - 1) * 0.22, 0.055, 0.18 + (i % 2) * 0.12);
+    puff.scale.set(1.25, 0.42, 0.85);
+    bird.add(puff);
+    dustPuffs.push(puff);
+  }
   const legs: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(side * 0.1, 0.22, 0.02);
@@ -652,6 +666,16 @@ function addChicken(parent: THREE.Group, x: number, z: number, phase: number, ac
     neck.rotation.y = pose.headLook;
     body.position.y = 0.34 + pose.bodyBob;
     body.rotation.z = Math.sin(state.phase * 2.8) * 0.035 + pose.dustBath * 0.18;
+    for (let i = 0; i < dustPuffs.length; i++) {
+      const puff = dustPuffs[i];
+      const pulse = Math.max(0, Math.sin(state.phase * 13 + i * 1.7));
+      const amount = pose.dustBath * (0.35 + pulse * 0.65);
+      puff.visible = amount > 0.025;
+      puff.position.y = 0.055 + amount * (0.12 + i * 0.035);
+      puff.position.x = (i - 1) * (0.22 + amount * 0.1);
+      puff.scale.set(1.25 + amount * 1.5, 0.42 + amount * 0.55, 0.85 + amount);
+      (puff.material as THREE.MeshStandardMaterial).opacity = amount * 0.2;
+    }
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       const scratchLeg = side === pose.scratchSide ? pose.scratch : 0;
