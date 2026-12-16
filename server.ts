@@ -843,7 +843,7 @@ async function startServer() {
           }
           if (msg.sharedAircraft && typeof msg.sharedAircraft === 'object') {
             const a = msg.sharedAircraft as Record<string, unknown>;
-            const motion = validateSharedEntityMotion(a, room.sharedAircraft, 500);
+            const motion = validateSharedEntityMotion(a, { ...room.sharedAircraft, steer: 0 }, 500);
             if (!motion.accepted || !motion.value) return;
             const requestedAirborne = strictBoolean(a.airborne, room.sharedAircraft.airborne);
             const airborne = requestedAirborne
