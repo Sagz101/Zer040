@@ -727,7 +727,7 @@ export class RenderPipeline {
       depthWrite: false,
       fog: false,
     });
-    this.skyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(780, 24, 14), this.skyDomeMat);
+    this.skyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(780, 48, 24), this.skyDomeMat);
     this.skyDomeMesh.renderOrder = -10;
     this.skyDomeMesh.frustumCulled = false;
     this.scene.add(this.skyDomeMesh);
