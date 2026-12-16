@@ -416,11 +416,12 @@ export class PerformanceGovernor {
  * Generates an equirectangular procedural sky texture tailored to Malawian daylight,
  * golden hour, night stars, rain clouds, or mist.
  */
-function buildProceduralSkyCanvas(timeOfDay: TimeOfDay, weather: WeatherMode, beforeVariant: boolean): HTMLCanvasElement {
+function buildProceduralSkyCanvas(timeOfDay: TimeOfDay, weather: WeatherMode, beforeVariant: boolean, resolutionScale = 1): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
+  c.width = 512 * resolutionScale;
+  c.height = 256 * resolutionScale;
   const ctx = c.getContext('2d')!;
+  ctx.scale(resolutionScale, resolutionScale);
 
   let zenith = '#3876b8';
   let midSky = '#8abae0';
@@ -560,8 +561,9 @@ export function createMalawiEnvTexture(
   timeOfDay: TimeOfDay,
   weather: WeatherMode,
   beforeVariant = false,
+  resolutionScale = 1,
 ): { envTex: THREE.Texture; skyTex: THREE.CanvasTexture } {
-  const skyCanvas = buildProceduralSkyCanvas(timeOfDay, weather, beforeVariant);
+  const skyCanvas = buildProceduralSkyCanvas(timeOfDay, weather, beforeVariant, resolutionScale);
   const skyTex = new THREE.CanvasTexture(skyCanvas);
   skyTex.mapping = THREE.EquirectangularReflectionMapping;
   skyTex.colorSpace = THREE.SRGBColorSpace;
@@ -768,7 +770,8 @@ export class RenderPipeline {
   }
 
   public updateAtmosphereProbe(timeOfDay: TimeOfDay, weather: WeatherMode, beforeVariant: boolean): void {
-    const profile = getRenderQualityProfile(this.preset, timeOfDay, weather, beforeVariant);\n    const key = `${timeOfDay}:${weather}:${beforeVariant ? 'before' : 'after'}:${profile.skyResolutionScale}`;
+    const profile = getRenderQualityProfile(this.preset, timeOfDay, weather, beforeVariant);
+    const key = `${timeOfDay}:${weather}:${beforeVariant ? 'before' : 'after'}:${profile.skyResolutionScale}`;
     if (key !== this.envCacheKey) {
       this.envCacheKey = key;
       const prevEnv = this.currentEnvTex;
@@ -783,8 +786,9 @@ export class RenderPipeline {
       prevSky?.dispose();
     }
 
+    this.renderer.toneMappingExposure = profile.exposure;
     if (this.bloomPass) {
-      this.bloomPass.strength = timeOfDay === 'night' ? 0.34 : beforeVariant ? 0.14 : 0.22;
+      this.bloomPass.strength = profile.bloomStrength;
       this.bloomPass.threshold = timeOfDay === 'night' ? 0.72 : 0.88;
     }
     if (this.gradePass) {
@@ -893,8 +897,8 @@ export class RenderPipeline {
 
     // Medium and High receive contact shading; High uses a denser kernel.
     // The performance governor removes post-FX first when GPU frame time is over budget.
-    if ((this.preset === 'high' || this.preset === 'medium') && gov.stage === 0) {
-      const highQuality = this.preset === 'high';
+    const quality = getRenderQualityProfile(this.preset);
+    if (quality.ssaoSamples > 0 && gov.stage === 0) {
       const ssao = new SSAOPass(
         this.scene,
         this.camera,
@@ -911,7 +915,7 @@ export class RenderPipeline {
 
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(this.resolutionSpec.renderWidth, this.resolutionSpec.renderHeight),
-      0.22,
+      getRenderQualityProfile(this.preset).bloomStrength,
       0.35,
       0.88,
     );
