@@ -66,3 +66,56 @@ export function getVehicleDamageModifiers(state: VehicleComponentHealth) {
     tyreInstability: Math.pow(1 - clampPct(state.tyres) / 100, 1.7),
   };
 }
+
+
+export type WheelCorner = 'frontLeft' | 'frontRight' | 'rearLeft' | 'rearRight';
+export type WheelIntegrityState = Record<WheelCorner, number>;
+
+export const WHEEL_CORNERS: WheelCorner[] = ['frontLeft', 'frontRight', 'rearLeft', 'rearRight'];
+
+export function createWheelIntegrityState(): WheelIntegrityState {
+  return { frontLeft: 100, frontRight: 100, rearLeft: 100, rearRight: 100 };
+}
+
+export function damageWheelIntegrity(
+  state: WheelIntegrityState,
+  impactSpeedMs: number,
+  localImpactX: number,
+  localImpactZ: number,
+): WheelIntegrityState {
+  const speed = Number.isFinite(impactSpeedMs) ? Math.max(0, impactSpeedMs) : 0;
+  if (speed < 8) return { ...state };
+  const severity = Math.min(100, Math.pow(speed - 8, 1.35) * 3.2);
+  const x = Number.isFinite(localImpactX) ? localImpactX : 0;
+  const z = Number.isFinite(localImpactZ) ? localImpactZ : 0;
+  let affected: WheelCorner[];
+  if (Math.abs(x) > Math.abs(z) * 1.15) {
+    affected = x < 0 ? ['frontLeft', 'rearLeft'] : ['frontRight', 'rearRight'];
+  } else if (Math.abs(z) > 0.25) {
+    affected = z < 0 ? ['frontLeft', 'frontRight'] : ['rearLeft', 'rearRight'];
+  } else {
+    affected = WHEEL_CORNERS;
+  }
+  const next = { ...state };
+  for (const corner of affected) next[corner] = clampPct(next[corner] - severity);
+  return next;
+}
+
+export function repairWheelIntegrity(state: WheelIntegrityState, repairPoints: number): WheelIntegrityState {
+  const amount = Math.max(0, Math.min(100, Number.isFinite(repairPoints) ? repairPoints : 0));
+  return Object.fromEntries(WHEEL_CORNERS.map((corner) => [corner, clampPct(state[corner] + amount)])) as WheelIntegrityState;
+}
+
+export function getWheelIntegrityModifiers(state: WheelIntegrityState) {
+  const left = (clampPct(state.frontLeft) + clampPct(state.rearLeft)) / 200;
+  const right = (clampPct(state.frontRight) + clampPct(state.rearRight)) / 200;
+  const front = (clampPct(state.frontLeft) + clampPct(state.frontRight)) / 200;
+  const rear = (clampPct(state.rearLeft) + clampPct(state.rearRight)) / 200;
+  const average = (left + right) / 2;
+  return {
+    grip: 0.35 + average * 0.65,
+    steeringPull: (right - left) * 0.18,
+    brakingStability: 0.45 + Math.min(front, rear) * 0.55,
+    failedWheelCount: WHEEL_CORNERS.filter((corner) => state[corner] <= 5).length,
+  };
+}
