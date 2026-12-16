@@ -11211,9 +11211,9 @@ export class MalawiEngine {
           const corner = (['frontLeft', 'frontRight', 'rearLeft', 'rearRight'] as const)[index];
           if (!corner) return;
           const integrity = this.wheelIntegrity[corner] / 100;
-          const base = wheel.userData.wheelIntegrityBaseScale as [number, number, number] | undefined;
-          if (!base) wheel.userData.wheelIntegrityBaseScale = wheel.scale.toArray();
-          const original = (wheel.userData.wheelIntegrityBaseScale as [number, number, number]);
+          const base = wheel.userData.damageBaseScale as [number, number, number] | undefined;
+          if (!base) wheel.userData.damageBaseScale = wheel.scale.toArray();
+          const original = (wheel.userData.damageBaseScale as [number, number, number]);
           wheel.scale.set(original[0], original[1] * (0.62 + integrity * 0.38), original[2]);
           wheel.visible = integrity > 0.015;
         });
@@ -18149,8 +18149,14 @@ export class MalawiEngine {
           const dz = (payload.point?.z ?? this.playerZ) - this.playerZ;
           const c = Math.cos(this.playerHeading);
           const s = Math.sin(this.playerHeading);
-          const localX = dx * c - dz * s;
-          const localZ = dx * s + dz * c;
+          let localX = dx * c - dz * s;
+          let localZ = dx * s + dz * c;
+          if (Math.hypot(localX, localZ) < 0.25 && payload.normal) {
+            const nx = payload.normal.x * c - payload.normal.z * s;
+            const nz = payload.normal.x * s + payload.normal.z * c;
+            localX = -nx;
+            localZ = -nz;
+          }
           this.wheelIntegrity = damageWheelIntegrity(this.wheelIntegrity, payload.effectiveImpactSpeedMs, localX, localZ);
         }
         if (payload.tier === 'minor') {
