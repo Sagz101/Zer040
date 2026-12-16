@@ -144,7 +144,7 @@ assert.equal(goatDogReaction.animalBehaviour, 'alert', 'nearby goats react to an
 const chickenNearDog = { kind: 'livestock' as const, animalSpecies: 'chicken' as const, x: 5, z: 0, anchorX: 5, anchorZ: 0, radiusX: 4, radiusZ: 4, heading: 0, phase: 0, speed: 0.2, turnRate: 3 };
 const chickenDogReaction = stepRuralAmbientActor(chickenNearDog, 0.05, [alertDog, chickenNearDog], []);
 assert.equal(chickenDogReaction.animalBehaviour, 'alert', 'nearby chickens react to an alert village dog');
-const distantCattleFromDog = { ...cattleNearDog, x: 20, z: 0, vehicleReactCooldown: 0 };
+const distantCattleFromDog = { kind: 'livestock' as const, animalSpecies: 'cattle' as const, x: 20, z: 0, anchorX: 20, anchorZ: 0, radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.3, turnRate: 1.25, vehicleReactCooldown: 0, startleRemaining: 0 };
 const distantDogReaction = stepRuralAmbientActor(distantCattleFromDog, 0.05, [alertDog, distantCattleFromDog], []);
 assert.notEqual(distantDogReaction.animalBehaviour, 'alert', 'distant cattle do not react to a dog outside their hearing range');
 console.log('Regional livestock threat-response checks passed.');
