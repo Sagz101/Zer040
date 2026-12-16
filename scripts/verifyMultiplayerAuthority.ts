@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { computeRenderResolution } from '../src/game/renderPipeline';
 import { validateOutcomeAuthority, validatePlayerMotion, computeServerReward } from '../src/net/authoritativeRules';
+import { CAMPAIGN_CHAPTERS, CAMPAIGN_CAST, resolveCampaignEnding } from '../src/game/storyData';
 
 const previous = { x: 0, y: 0, z: 100, heading: 0, speed: 20, steer: 0, health: 100 };
 const accepted = validatePlayerMotion({ x: 2, y: 0, z: 101, heading: 0.1, speed: 22, steer: 0.2, health: 98 }, previous);
@@ -21,11 +22,21 @@ assert.equal(validateOutcomeAuthority('driver', 'failed', 'law'), true);
 assert.equal(computeServerReward('victory', 'coopEscape'), 60000);
 assert.equal(computeServerReward('failed', 'coopEscape'), 0);
 
-const low = computeRenderResolution(1920, 1080, 1, 'low');
-const medium = computeRenderResolution(1920, 1080, 1, 'medium');
-const high = computeRenderResolution(1920, 1080, 1, 'high');
+const low = computeRenderResolution(1920, 1080, 2, 'low');
+const medium = computeRenderResolution(1920, 1080, 2, 'medium');
+const high = computeRenderResolution(1920, 1080, 2, 'high');
 assert.ok(medium.renderWidth > low.renderWidth, 'medium must render above low');
 assert.ok(high.renderWidth > medium.renderWidth, 'high must render above medium');
-const governed = computeRenderResolution(1920, 1080, 1, 'medium', -0.24);
+const governed = computeRenderResolution(1920, 1080, 2, 'medium', -0.24);
 assert.ok(governed.renderWidth < medium.renderWidth, 'performance governor must reduce 3D render resolution');
-console.log('ZERO40 multiplayer-authority and render-quality verification passed.');
+assert.equal(Object.keys(CAMPAIGN_CHAPTERS).length, 5, 'the five playable campaign chapters remain available');
+const antagonist = CAMPAIGN_CAST.find((character) => character.id === 'nkhoma');
+assert.ok(antagonist?.summaryEn.includes('temporary') && antagonist.summaryEn.includes('contractor network'), 'Nkhoma has a stated rationalisation and accountable motive');
+assert.equal(resolveCampaignEnding({
+  allFirstFourNoPursuit: true,
+  sharedLedgerWithKachingwe: true,
+  totalPursuitTriggersThisRun: 0,
+  offencesCount: 0,
+  kachingweTrust: 1,
+}), 'theOpenRoad', 'the clean witness route remains reachable');
+console.log('ZERO40 multiplayer-authority, render-quality and campaign verification passed.');
