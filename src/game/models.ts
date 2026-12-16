@@ -48,7 +48,12 @@ export interface PlayerCarRig {
  * The pristine vertex positions are cached once, so each frame is derived from the
  * original geometry rather than accumulating floating-point deformation.
  */
-export function applyPlayerCarCrumpleVisual(rig: Pick<PlayerCarRig, 'bodyMesh'>, crumpleLevel: number): void {
+export function applyPlayerCarCrumpleVisual(
+  rig: Pick<PlayerCarRig, 'bodyMesh'>,
+  crumpleLevel: number,
+  impactNormal?: { x: number; y: number; z: number } | null,
+  vehicleHeading = 0,
+): void {
   const mesh = rig.bodyMesh;
   const geometry = mesh.geometry;
   const position = geometry.getAttribute('position');
@@ -66,39 +71,51 @@ export function applyPlayerCarCrumpleVisual(rig: Pick<PlayerCarRig, 'bodyMesh'>,
   }
 
   const amount = THREE.MathUtils.clamp(Number.isFinite(crumpleLevel) ? crumpleLevel : 0, 0, 1);
-  const previousAmount = typeof mesh.userData.crumpleApplied === 'number' ? mesh.userData.crumpleApplied : -1;
-  if (Math.abs(previousAmount - amount) < 0.002) return;
-  let baseBounds = mesh.userData.crumpleBaseBounds as { minZ: number; depth: number } | undefined;
-  if (!baseBounds) {
+  const normal = impactNormal && Number.isFinite(impactNormal.x + impactNormal.z) ? impactNormal : null;
+  const worldNx = normal?.x ?? 0;
+  const worldNz = normal?.z ?? -1;
+  // Convert the obstacle-to-vehicle normal into the vehicle's local frame.
+  const localNx = Math.cos(vehicleHeading) * worldNx - Math.sin(vehicleHeading) * worldNz;
+  const localNz = Math.sin(vehicleHeading) * worldNx + Math.cos(vehicleHeading) * worldNz;
+  const hitX = -localNx;
+  const hitZ = -localNz;
+  const zone = Math.abs(hitX) > Math.abs(hitZ) ? (hitX < 0 ? 'left' : 'right') : (hitZ < 0 ? 'front' : 'rear');
+  const previousKey = `${amount.toFixed(3)}:${zone}`;
+  if (mesh.userData.crumpleApplied === previousKey) return;
+
+  let bounds = mesh.userData.crumpleBaseBounds as { minX: number; maxX: number; minZ: number; maxZ: number; minY: number } | undefined;
+  if (!bounds) {
     geometry.computeBoundingBox();
-    const bounds = geometry.boundingBox;
-    if (!bounds) return;
-    baseBounds = { minZ: bounds.min.z, depth: Math.max(0.01, bounds.max.z - bounds.min.z) };
-    mesh.userData.crumpleBaseBounds = baseBounds;
+    const box = geometry.boundingBox;
+    if (!box) return;
+    bounds = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, minY: box.min.y };
+    mesh.userData.crumpleBaseBounds = bounds;
   }
-  const { minZ, depth } = baseBounds;
+  const depth = Math.max(0.01, bounds.maxZ - bounds.minZ);
+  const width = Math.max(0.01, bounds.maxX - bounds.minX);
   const dentDepth = 0.34 * amount;
+  const sideSign = hitX < 0 ? -1 : 1;
 
   for (let i = 0; i < position.count; i++) {
     const x = base[i * 3];
     const y = base[i * 3 + 1];
     const z = base[i * 3 + 2];
-    const frontWeight = THREE.MathUtils.clamp((minZ + depth * 0.3 - z) / (depth * 0.3), 0, 1);
-    const verticalWeight = THREE.MathUtils.clamp((y + 0.15) / 0.7, 0, 1);
-    const dent = dentDepth * frontWeight * (0.45 + verticalWeight * 0.55);
-    position.setXYZ(
-      i,
-      x + Math.sign(x || 1) * dent * 0.12,
-      y - dent * 0.34,
-      z + dent,
-    );
+    let weight = 0;
+    if (zone === 'front') weight = THREE.MathUtils.clamp((bounds.minZ + depth * 0.32 - z) / (depth * 0.32), 0, 1);
+    else if (zone === 'rear') weight = THREE.MathUtils.clamp((z - (bounds.maxZ - depth * 0.32)) / (depth * 0.32), 0, 1);
+    else weight = THREE.MathUtils.clamp((sideSign * x - width * 0.18) / (width * 0.32), 0, 1);
+    const verticalWeight = THREE.MathUtils.clamp((y - bounds.minY) / 0.85, 0, 1);
+    const dent = dentDepth * weight * (0.4 + verticalWeight * 0.6);
+    const inwardX = zone === 'left' || zone === 'right' ? -sideSign * dent * 0.55 : Math.sign(x || 1) * dent * 0.12;
+    const inwardZ = zone === 'front' ? dent : zone === 'rear' ? -dent : 0;
+    position.setXYZ(i, x + inwardX, y - dent * 0.3, z + inwardZ);
   }
 
   position.needsUpdate = true;
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-  mesh.userData.crumpleApplied = amount;
+  mesh.userData.crumpleApplied = previousKey;
 }
 
 
