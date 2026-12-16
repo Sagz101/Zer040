@@ -61,6 +61,7 @@ export class CrashDamageCoordinator {
   public seatbeltFastened = true;
   public fireBurnTimerSec = 0;
   public explosionBurstRemainingSec = 0;
+  public lastImpactNormal: Vec3Like | null = null;
 
   private readonly entityRegistry = new Map<string, DamageableEntity>();
   private callbacks: CrashCoordinatorCallbacks;
@@ -96,6 +97,7 @@ export class CrashDamageCoordinator {
     this.ejectedRagdoll = createRagdollState();
     this.fireBurnTimerSec = 0;
     this.explosionBurstRemainingSec = 0;
+    this.lastImpactNormal = null;
   }
 
   public syncExternalVehicleHealth(healthPct: number): void {
@@ -217,6 +219,10 @@ export class CrashDamageCoordinator {
    * Applies an impact against the player's car/truck (wall, vehicle, cliff, etc.).
    */
   public applyPlayerVehicleImpact(context: ImpactContext): ImpactEventPayload {
+    if (context.normal) {
+      const length = Math.hypot(context.normal.x, context.normal.y, context.normal.z);
+      if (length > 1e-6) this.lastImpactNormal = { x: context.normal.x / length, y: context.normal.y / length, z: context.normal.z / length };
+    }
     return this.playerVehicle.takeImpact(context);
   }
 
