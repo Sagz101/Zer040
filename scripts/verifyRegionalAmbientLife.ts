@@ -134,6 +134,19 @@ const dogLead = { kind: 'livestock' as const, animalSpecies: 'dog' as const, x: 
 const dogFollower = { kind: 'livestock' as const, animalSpecies: 'dog' as const, x: 3, z: 0, anchorX: 3, anchorZ: 0, radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.58, turnRate: 2.2 };
 const dogPackReaction = stepRuralAmbientActor(dogFollower, 0.05, [dogLead, dogFollower], []);
 assert.equal(dogPackReaction.animalBehaviour, 'alert', 'nearby village dogs react to another dog’s alarm');
+const alertDog = { kind: 'livestock' as const, animalSpecies: 'dog' as const, x: 0, z: 0, anchorX: 0, anchorZ: 0, radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.58, turnRate: 2.2, animalBehaviour: 'alert' as const };
+const cattleNearDog = { kind: 'livestock' as const, animalSpecies: 'cattle' as const, x: 8, z: 0, anchorX: 8, anchorZ: 0, radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.3, turnRate: 1.25 };
+const cattleDogReaction = stepRuralAmbientActor(cattleNearDog, 0.05, [alertDog, cattleNearDog], []);
+assert.equal(cattleDogReaction.animalBehaviour, 'alert', 'nearby cattle react to an alert village dog');
+const goatNearDog = { kind: 'livestock' as const, animalSpecies: 'goat' as const, x: 7, z: 0, anchorX: 7, anchorZ: 0, radiusX: 5, radiusZ: 5, heading: 0, phase: 0, speed: 0.38, turnRate: 1.8 };
+const goatDogReaction = stepRuralAmbientActor(goatNearDog, 0.05, [alertDog, goatNearDog], []);
+assert.equal(goatDogReaction.animalBehaviour, 'alert', 'nearby goats react to an alert village dog');
+const chickenNearDog = { kind: 'livestock' as const, animalSpecies: 'chicken' as const, x: 5, z: 0, anchorX: 5, anchorZ: 0, radiusX: 4, radiusZ: 4, heading: 0, phase: 0, speed: 0.2, turnRate: 3 };
+const chickenDogReaction = stepRuralAmbientActor(chickenNearDog, 0.05, [alertDog, chickenNearDog], []);
+assert.equal(chickenDogReaction.animalBehaviour, 'alert', 'nearby chickens react to an alert village dog');
+const distantCattleFromDog = { ...cattleNearDog, x: 20, z: 0, vehicleReactCooldown: 0 };
+const distantDogReaction = stepRuralAmbientActor(distantCattleFromDog, 0.05, [alertDog, distantCattleFromDog], []);
+assert.notEqual(distantDogReaction.animalBehaviour, 'alert', 'distant cattle do not react to a dog outside their hearing range');
 console.log('Regional livestock threat-response checks passed.');
 
 const goatGrazing = calculateRuralIdlePose(1.2, 'livestock', 'grazing');
