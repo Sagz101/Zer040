@@ -66,7 +66,8 @@ export function applyPlayerCarCrumpleVisual(rig: PlayerCarRig, crumpleLevel: num
   }
 
   const amount = THREE.MathUtils.clamp(Number.isFinite(crumpleLevel) ? crumpleLevel : 0, 0, 1);
-  if (Math.abs((mesh.userData.crumpleApplied as number | undefined ?? -1) - amount) < 0.002) return;
+  const previousAmount = typeof mesh.userData.crumpleApplied === 'number' ? mesh.userData.crumpleApplied : -1;
+  if (Math.abs(previousAmount - amount) < 0.002) return;
   const bounds = geometry.boundingBox ?? (geometry.computeBoundingBox(), geometry.boundingBox);
   if (!bounds) return;
   const minZ = bounds.min.z;
