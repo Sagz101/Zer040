@@ -10970,7 +10970,7 @@ export class MalawiEngine {
       this.playerSpeed = THREE.MathUtils.damp(
         this.playerSpeed,
         0,
-        (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower,
+        (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * (hoverRig ? 1 : wheelMods.brakingStability),
         dt,
       );
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.2;
@@ -10979,7 +10979,7 @@ export class MalawiEngine {
       if (!hoverRig) rig.brakeLights.emissiveIntensity = 0.5;
     } else if (accelInput < 0) {
       if (this.playerSpeed > 1) {
-        this.playerSpeed = Math.max(0, this.playerSpeed - 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * dt);
+        this.playerSpeed = Math.max(0, this.playerSpeed - 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * wheelMods.brakingStability * dt);
         if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.0;
       } else {
         this.playerSpeed = Math.max(hoverRig ? -14 : -10, this.playerSpeed - 12 * dt);
