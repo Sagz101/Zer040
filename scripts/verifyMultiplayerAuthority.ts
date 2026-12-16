@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { computeRenderResolution } from '../src/game/renderPipeline';
-import { validateOutcomeAuthority, validatePlayerMotion, computeServerReward, validateSharedEntityMotion, canUpdateOnlineObjective, isConvoyArrival } from '../src/net/authoritativeRules';
+import { validateOutcomeAuthority, validatePlayerMotion, computeServerReward, validateSharedEntityMotion, canUpdateOnlineObjective, isConvoyArrival, isWithinExitCheckpoint, resolveOnlinePursuitOutcome } from '../src/net/authoritativeRules';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_CAST, resolveCampaignEnding } from '../src/game/storyData';
 
 const previous = { x: 0, y: 0, z: 100, heading: 0, speed: 20, steer: 0, health: 100 };
@@ -55,5 +55,18 @@ assert.equal(canUpdateOnlineObjective('police', 'attemptingCapture'), true);
 assert.equal(isConvoyArrival({ x: 0, z: -440, speed: 10 }), true);
 assert.equal(isConvoyArrival({ x: 90, z: -440, speed: 10 }), false);
 assert.equal(isConvoyArrival({ x: 0, z: -440, speed: 20 }), false);
+
+
+const exitCheckpoint = { x: 68, z: -15, radius: 10 };
+assert.equal(isWithinExitCheckpoint({ x: 70, z: -18, speed: 12 }, exitCheckpoint), true);
+assert.equal(isWithinExitCheckpoint({ x: 90, z: -18, speed: 12 }, exitCheckpoint), false);
+assert.equal(isWithinExitCheckpoint({ x: 70, z: -18, speed: 24 }, exitCheckpoint), false);
+assert.deepEqual(resolveOnlinePursuitOutcome({ driverZ: -440, policeCaptureProgress: 0 }), {
+  status: 'failed', winnerFaction: 'driver', reason: 'suspectEscaped',
+});
+assert.deepEqual(resolveOnlinePursuitOutcome({ driverZ: 0, policeCaptureProgress: 100 }), {
+  status: 'victory', winnerFaction: 'law', reason: 'captured',
+});
+assert.equal(resolveOnlinePursuitOutcome({ driverZ: 0, policeCaptureProgress: 99 }), null);
 
 console.log('ZERO40 multiplayer-authority, render-quality and campaign verification passed.');
