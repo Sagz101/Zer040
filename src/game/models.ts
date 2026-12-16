@@ -48,7 +48,7 @@ export interface PlayerCarRig {
  * The pristine vertex positions are cached once, so each frame is derived from the
  * original geometry rather than accumulating floating-point deformation.
  */
-export function applyPlayerCarCrumpleVisual(rig: PlayerCarRig, crumpleLevel: number): void {
+export function applyPlayerCarCrumpleVisual(rig: Pick<PlayerCarRig, 'bodyMesh'>, crumpleLevel: number): void {
   const mesh = rig.bodyMesh;
   const geometry = mesh.geometry;
   const position = geometry.getAttribute('position');
