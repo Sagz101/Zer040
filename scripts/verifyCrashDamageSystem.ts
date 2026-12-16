@@ -20,7 +20,7 @@ import {
   stepVerticalFallAndSurface,
 } from '../src/game/damage/fallDetector';
 import { CrashDamageCoordinator } from '../src/game/damage/crashDamageCoordinator';
-import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from '../src/game/vehicleDamage';
+import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from '../src/game/vehicleDamage';
 import { applyPlayerCarCrumpleVisual, applyPlayerCarComponentDamageVisual } from '../src/game/models';
 
 // 0. Component damage must produce visible, reversible performance/lighting changes.
