@@ -40,6 +40,35 @@ export interface GovernorSnapshot {
   postFxMsEma: number;
 }
 
+export interface RenderQualityProfile {
+  skyResolutionScale: number;
+  shadowMapSize: number;
+  ssaoSamples: number;
+  ssaoRadius: number;
+  bloomStrength: number;
+  exposure: number;
+}
+
+export function getRenderQualityProfile(
+  preset: GraphicsPreset,
+  timeOfDay: TimeOfDay = 'day',
+  weather: WeatherMode = 'clear',
+  beforeVariant = false,
+): RenderQualityProfile {
+  const high = preset === 'high';
+  const medium = preset === 'medium';
+  const weatherExposure = weather === 'rain' || weather === 'fog' ? 0.98 : 1.0;
+  const timeExposure = timeOfDay === 'night' ? 1.12 : timeOfDay === 'dawn' ? 1.07 : 1.0;
+  return {
+    skyResolutionScale: high ? 2 : 1,
+    shadowMapSize: high ? 4096 : medium ? 2048 : 0,
+    ssaoSamples: high ? 16 : medium ? 8 : 0,
+    ssaoRadius: high ? 5.8 : medium ? 3.8 : 0,
+    bloomStrength: beforeVariant ? 0.12 : timeOfDay === 'night' ? 0.32 : high ? 0.23 : medium ? 0.18 : 0.12,
+    exposure: beforeVariant ? 1.0 : THREE.MathUtils.clamp(timeExposure * weatherExposure, 0.88, 1.18),
+  };
+}
+
 const FORCE_WEBGL_STORAGE_KEY = 'zero40_force_webgl_v1';
 
 export function readInitialForceWebgl(): boolean {
@@ -739,12 +768,12 @@ export class RenderPipeline {
   }
 
   public updateAtmosphereProbe(timeOfDay: TimeOfDay, weather: WeatherMode, beforeVariant: boolean): void {
-    const key = `${timeOfDay}:${weather}:${beforeVariant ? 'before' : 'after'}`;
+    const profile = getRenderQualityProfile(this.preset, timeOfDay, weather, beforeVariant);\n    const key = `${timeOfDay}:${weather}:${beforeVariant ? 'before' : 'after'}:${profile.skyResolutionScale}`;
     if (key !== this.envCacheKey) {
       this.envCacheKey = key;
       const prevEnv = this.currentEnvTex;
       const prevSky = this.currentSkyTex;
-      const { envTex, skyTex } = createMalawiEnvTexture(this.renderer, timeOfDay, weather, beforeVariant);
+      const { envTex, skyTex } = createMalawiEnvTexture(this.renderer, timeOfDay, weather, beforeVariant, profile.skyResolutionScale);
       this.currentEnvTex = envTex;
       this.currentSkyTex = skyTex;
       this.scene.environment = envTex;
@@ -776,7 +805,7 @@ export class RenderPipeline {
     proximityRush = 0,
   ): void {
     if (this.bloomPass) {
-      const baseBloom = timeOfDay === 'night' ? 0.34 : beforeVariant ? 0.14 : 0.22;
+      const baseBloom = getRenderQualityProfile(this.preset, timeOfDay, 'clear', beforeVariant).bloomStrength;
       this.bloomPass.strength = beforeVariant ? baseBloom : baseBloom + bloomBoost;
     }
     if (this.gradePass) {
@@ -871,11 +900,11 @@ export class RenderPipeline {
         this.camera,
         Math.max(128, Math.round(this.resolutionSpec.renderWidth * 0.5)),
         Math.max(128, Math.round(this.resolutionSpec.renderHeight * 0.5)),
-        highQuality ? 12 : 6,
+        quality.ssaoSamples,
       );
-      ssao.kernelRadius = highQuality ? 5.5 : 3.4;
+      ssao.kernelRadius = quality.ssaoRadius;
       ssao.minDistance = 0.002;
-      ssao.maxDistance = highQuality ? 0.075 : 0.052;
+      ssao.maxDistance = this.preset === 'high' ? 0.082 : 0.056;
       composer.addPass(ssao);
       this.ssaoPass = ssao;
     }
