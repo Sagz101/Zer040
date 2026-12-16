@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { applySceneVisualQuality, auditSceneVisualQuality } from '../src/game/visualQuality';
+import { getRenderQualityProfile } from '../src/game/renderPipeline';
 
 const scene = new THREE.Scene();
 const geometry = new THREE.BufferGeometry();
@@ -32,4 +33,13 @@ const audit = auditSceneVisualQuality(scene);
 assert.equal(audit.meshes, 1);
 assert.equal(audit.missingNormals, 0);
 assert.equal(audit.shadowReceivers, 1);
+const medium = getRenderQualityProfile('medium', 'day', 'clear');
+const high = getRenderQualityProfile('high', 'day', 'clear');
+const night = getRenderQualityProfile('high', 'night', 'clear');
+const rain = getRenderQualityProfile('high', 'day', 'rain');
+assert.ok(high.shadowMapSize > medium.shadowMapSize, 'High must use denser shadow maps than Medium');
+assert.ok(high.skyResolutionScale > medium.skyResolutionScale, 'High must use a higher-resolution sky/environment texture');
+assert.ok(high.ssaoSamples > medium.ssaoSamples, 'High must use a denser ambient-occlusion kernel');
+assert.ok(night.exposure > high.exposure, 'night exposure must lift the darker environment');
+assert.ok(rain.exposure < high.exposure, 'rain exposure must avoid washing out overcast scenes');
 console.log('ZERO40 visual-quality verification passed.');
