@@ -41,7 +41,7 @@ import { advanceFixedSteps } from '../src/game/fixedStepSimulation';
 }
 
 {
-  const result = advanceFixedSteps(0.1, 0.1, 1 / 60, 5, () => {
+  const result = advanceFixedSteps(Number.NaN, 0.1, 1 / 60, 5, () => {
     throw new Error('invalid scheduler input must not invoke the callback');
   });
   assert.equal(result.steps, 0);
