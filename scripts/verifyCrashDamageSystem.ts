@@ -21,7 +21,7 @@ import {
 } from '../src/game/damage/fallDetector';
 import { CrashDamageCoordinator } from '../src/game/damage/crashDamageCoordinator';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from '../src/game/vehicleDamage';
-import { applyPlayerCarCrumpleVisual } from '../src/game/models';
+import { applyPlayerCarCrumpleVisual, applyPlayerCarComponentDamageVisual } from '../src/game/models';
 
 // 0. Component damage must produce visible, reversible performance/lighting changes.
 {
@@ -58,6 +58,31 @@ import { applyPlayerCarCrumpleVisual } from '../src/game/models';
   assert.deepEqual(Array.from(body.geometry.getAttribute('position').array as ArrayLike<number>), pristine, 'side-zone repair must restore pristine geometry');
   body.geometry.dispose();
   (body.material as THREE.Material).dispose();
+}
+
+// 0b. Component damage must visibly flatten tyres, lower front suspension and fracture glass.
+{
+  const root = new THREE.Group();
+  const wheelA = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  const wheelB = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  const pivotA = new THREE.Group();
+  const pivotB = new THREE.Group();
+  pivotA.position.y = 0.42; pivotB.position.y = 0.42;
+  pivotA.add(wheelA); root.add(pivotA, pivotB, wheelB);
+  const crackMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: 0 });
+  const cracks = new THREE.Group();
+  cracks.add(new THREE.LineSegments(new THREE.BufferGeometry(), crackMaterial));
+  const rig = { wheels: [wheelA, wheelB], frontSteerPivots: [pivotA], windshieldCracks: cracks };
+  applyPlayerCarComponentDamageVisual(rig, 0, 0, 0);
+  assert.ok(wheelA.scale.y < 1, 'failed tyres should visibly flatten wheels');
+  assert.ok(pivotA.position.y < 0.42, 'failed suspension should lower the front wheel assembly');
+  assert.ok(crackMaterial.opacity > 0, 'damaged body/glass integrity should reveal windscreen fractures');
+  applyPlayerCarComponentDamageVisual(rig, 100, 100, 100);
+  assert.equal(wheelA.scale.y, 1, 'repair should restore tyre profile');
+  assert.equal(pivotA.position.y, 0.42, 'repair should restore suspension ride height');
+  assert.equal(crackMaterial.opacity, 0, 'repair should clear windscreen fracture visibility');
+  root.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
+  crackMaterial.dispose();
 }
 
 // 1. Exact formula: damage = (impactSpeed - tolerance)^1.5 * fragility (ignored below tolerance)
