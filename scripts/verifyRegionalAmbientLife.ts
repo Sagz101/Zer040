@@ -202,6 +202,11 @@ assert.ok(scratchingChicken.scratchSide === -1 || scratchingChicken.scratchSide 
 assert.ok(Math.abs(scratchingChicken.headLook) <= 0.06, 'scratching chickens make short head-up scans');
 assert.equal(alarmChicken.scratch, 0, 'alarm response interrupts ground foraging');
 assert.equal(fleeingChicken.scratch, 0, 'flight response interrupts ground foraging');
+const dustBathingChicken = calculateRuralChickenPose(7.3, 0, 0, 'walking');
+assert.ok(dustBathingChicken.dustBath > 0 && dustBathingChicken.dustBath <= 1, 'stationary chickens perform a bounded dust-bathing action');
+assert.ok(dustBathingChicken.dustBathKick >= 0 && dustBathingChicken.dustBathKick <= 0.9, 'dust-bathing leg kicks remain bounded');
+assert.equal(alarmChicken.dustBath, 0, 'alarm response interrupts dust bathing');
+assert.equal(fleeingChicken.dustBath, 0, 'flight response interrupts dust bathing');
 console.log('Regional dog trot and chicken peck/escape pose checks passed.');
 
 for (const speed of [0, 0.25, 0.6, 1]) {

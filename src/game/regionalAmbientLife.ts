@@ -70,7 +70,7 @@ export function calculateRuralDogPose(phase: number, gaitPhase: number, speedSca
 
 export interface RuralChickenPose {
   peck: number; neckPitch: number; headLook: number; bodyBob: number;
-  legStride: number; scratch: number; scratchSide: number; wingFlap: number;
+  legStride: number; scratch: number; scratchSide: number; dustBath: number; dustBathKick: number; wingFlap: number;
 }
 
 /** Chickens alternate pecking, ground-scratching and brief head-up scans; alarm states interrupt foraging. */
@@ -81,17 +81,21 @@ export function calculateRuralChickenPose(phase: number, gaitPhase: number, spee
   const cycle = ((phase % 8.4) + 8.4) % 8.4;
   const scratching = behaviour === 'walking' && speed < 0.18 && cycle >= 4.8 && cycle <= 6.2;
   const scratchEnvelope = scratching ? Math.sin(((cycle - 4.8) / 1.4) * Math.PI) : 0;
-  const peckWindow = behaviour === 'walking' && !scratching && cycle < 4.5;
+  const dustBathing = behaviour === 'walking' && speed < 0.18 && cycle >= 6.5 && cycle <= 8.1;
+  const dustBathEnvelope = dustBathing ? Math.sin(((cycle - 6.5) / 1.6) * Math.PI) : 0;
+  const peckWindow = behaviour === 'walking' && !scratching && !dustBathing && cycle < 4.5;
   const peck = peckWindow ? Math.max(0, Math.sin(phase * 1.7)) * 0.55 : 0;
   return {
     peck,
     neckPitch: alert ? -0.32 : fleeing ? 0.18 : behaviour === 'recovering' ? -0.08 : scratching ? 0.08 : peck,
     headLook: alert ? 0 : scratching ? Math.sin(phase * 2.2) * 0.06 : Math.sin(phase * 0.55) * 0.18,
-    bodyBob: Math.abs(Math.sin(gaitPhase * 6.8)) * speed * 0.025,
+    bodyBob: Math.abs(Math.sin(gaitPhase * 6.8)) * speed * 0.025 + dustBathEnvelope * 0.012,
     legStride: Math.sin(gaitPhase * 6.8) * speed * 0.42,
     scratch: scratchEnvelope * (0.55 + 0.45 * Math.abs(Math.sin(phase * 17))),
     scratchSide: Math.sin(phase * 17) >= 0 ? 1 : -1,
-    wingFlap: fleeing ? 0.3 + Math.sin(phase * 24) * 0.16 : alert ? 0.12 : scratching ? Math.sin(phase * 17) * 0.035 : Math.sin(phase * 2) * 0.025,
+    dustBath: dustBathEnvelope,
+    dustBathKick: dustBathEnvelope * Math.max(0, Math.sin(phase * 13)) * 0.9,
+    wingFlap: fleeing ? 0.3 + Math.sin(phase * 24) * 0.16 : alert ? 0.12 : dustBathing ? Math.sin(phase * 13) * 0.22 : scratching ? Math.sin(phase * 17) * 0.035 : Math.sin(phase * 2) * 0.025,
   };
 }
 
@@ -647,13 +651,14 @@ function addChicken(parent: THREE.Group, x: number, z: number, phase: number, ac
     neck.rotation.x = pose.neckPitch;
     neck.rotation.y = pose.headLook;
     body.position.y = 0.34 + pose.bodyBob;
-    body.rotation.z = Math.sin(state.phase * 2.8) * 0.035;
+    body.rotation.z = Math.sin(state.phase * 2.8) * 0.035 + pose.dustBath * 0.18;
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       const scratchLeg = side === pose.scratchSide ? pose.scratch : 0;
-      legs[i].rotation.x = side * pose.legStride - scratchLeg * 0.42;
-      legs[i].rotation.z = scratchLeg * side * 0.08;
-      wingGroups[i].rotation.z = side * pose.wingFlap;
+      const dustKick = side === pose.scratchSide ? pose.dustBathKick : pose.dustBathKick * 0.35;
+      legs[i].rotation.x = side * pose.legStride - scratchLeg * 0.42 + dustKick * 0.34;
+      legs[i].rotation.z = scratchLeg * side * 0.08 + pose.dustBath * side * 0.045;
+      wingGroups[i].rotation.z = side * pose.wingFlap + pose.dustBath * side * 0.12;
     }
   }, parent);
   parent.add(bird);
