@@ -1136,7 +1136,7 @@ async function startServer() {
           const checkpoint = room.selectedLandingSite === 'highland'
             ? { x: -135, z: -16, radius: 10 }
             : { x: 68, z: -15, radius: 10 };
-          if (!isWithinExitCheckpoint(room.getawayCar, checkpoint, 18)) return;
+          if (!isWithinExitCheckpoint(room.getawayCar, { ...checkpoint, radius: checkpoint.radius + 8 }, 80)) return;
           const activePlayers = room.players.filter((p) => p.connected);
           const partnerReady = activePlayers.every((p) =>
             p.inGetawayCar ||
