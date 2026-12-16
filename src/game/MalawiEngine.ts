@@ -12,7 +12,7 @@ import {
   WebGpuTrialReport,
 } from './renderPipeline';
 import { VFXSystem } from './vfxSystem';
-import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from './vehicleDamage';
+import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
   AirfieldComplexAnimationHooks,
   buildChisambaAirfieldComplex,
@@ -756,6 +756,7 @@ export class MalawiEngine {
   private prevPlayerPitch = 0;
   private playerHealth = 100;
   private vehicleDamage = createVehicleDamageState();
+  private wheelIntegrity = createWheelIntegrityState();
   private crashDamage: CrashDamageCoordinator = new CrashDamageCoordinator();
   private applyingCrashDamageSync = false;
   private cargoIntegrity = 100;
@@ -7004,6 +7005,7 @@ export class MalawiEngine {
     this.vfx?.clearSkidMarks();
     this.playerHealth = 100;
     this.vehicleDamage = createVehicleDamageState();
+    this.wheelIntegrity = createWheelIntegrityState();
     this.crashDamage.resetAll(this.playerY);
     this.crashDamage.resetWorldEntities();
     this.playerCar.root.scale.set(1, 1, 1);
@@ -10916,6 +10918,7 @@ export class MalawiEngine {
     const upgradeMult = (1 + this.ringSpeedUpgradePct / 100) * mult.topSpeedMult;
     const healthRatio = this.playerHealth / 100;
     const damageMods = getVehicleDamageModifiers(this.vehicleDamage);
+    const wheelMods = getWheelIntegrityModifiers(this.wheelIntegrity);
     const damageSpeedFactor = THREE.MathUtils.clamp(0.68 + 0.32 * healthRatio, 0.68, 1.0) * damageMods.enginePower;
     const damageAccelFactor = THREE.MathUtils.clamp(0.58 + 0.42 * healthRatio, 0.58, 1.0) * damageMods.enginePower;
     let maxSpeed =
@@ -10999,7 +11002,7 @@ export class MalawiEngine {
       (surface === 'gravel'
         ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0) * (surfaceDetail === 'mountainGravel' ? 1.06 : 1.0)
         : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
-      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip;
+      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip;
     const steerRate =
       (hoverRig ? 2.65 : isTruck ? 1.65 : 2.15) *
       (hoverRig ? 1.0 : this.weather === 'rain' ? 0.85 : 1.0) *
@@ -11018,7 +11021,8 @@ export class MalawiEngine {
           Math.min(0.16, Math.abs(this.playerSpeed) * 0.0045) *
           (this.assistSettings.steeringAssist ? 0.35 : 1)
         : 0;
-    const wobbleYaw = (this.wobbleTimer > 0 ? Math.sin(this.elapsed * 26) * 0.42 * this.wobbleTimer * wobbleScale : 0) + tyreFailureYaw;
+    const wheelFailureYaw = !hoverRig ? wheelMods.steeringPull * speedFactor * (this.assistSettings.steeringAssist ? 0.4 : 1) : 0;
+    const wobbleYaw = (this.wobbleTimer > 0 ? Math.sin(this.elapsed * 26) * 0.42 * this.wobbleTimer * wobbleScale : 0) + tyreFailureYaw + wheelFailureYaw;
     const damagePull = this.steeringDamaged ? this.steeringDamagePull * speedFactor * wobbleScale : 0;
     const ambushPull = ambushFx ? ambushFx.steeringPullRadPerSec * speedFactor : 0;
     const breezeCrosswindYaw =
@@ -11203,6 +11207,16 @@ export class MalawiEngine {
       if (!isTruck) {
         applyPlayerCarCrumpleVisual(this.playerCar, crumple, this.crashDamage.lastImpactNormal, this.playerHeading);
         applyPlayerCarComponentDamageVisual(this.playerCar, this.vehicleDamage.tyres, this.vehicleDamage.suspension, this.vehicleDamage.body);
+        this.playerCar.wheels.forEach((wheel, index) => {
+          const corner = (['frontLeft', 'frontRight', 'rearLeft', 'rearRight'] as const)[index];
+          if (!corner) return;
+          const integrity = this.wheelIntegrity[corner] / 100;
+          const base = wheel.userData.wheelIntegrityBaseScale as [number, number, number] | undefined;
+          if (!base) wheel.userData.wheelIntegrityBaseScale = wheel.scale.toArray();
+          const original = (wheel.userData.wheelIntegrityBaseScale as [number, number, number]);
+          wheel.scale.set(original[0], original[1] * (0.62 + integrity * 0.38), original[2]);
+          wheel.visible = integrity > 0.015;
+        });
       }
       rig.root.position.set(this.playerX, this.playerY, this.playerZ);
       rig.root.rotation.order = 'YXZ';
@@ -16648,6 +16662,7 @@ export class MalawiEngine {
   private repairVehicle(amount: number): void {
     this.playerHealth = Math.min(100, this.playerHealth + amount);
     this.vehicleDamage = repairVehicleComponents(this.vehicleDamage, amount);
+    this.wheelIntegrity = repairWheelIntegrity(this.wheelIntegrity, amount);
     this.crashDamage.playerVehicle.heal(amount);
     this.crashDamage.playerOccupant.heal(amount * 0.5);
   }
@@ -18129,6 +18144,15 @@ export class MalawiEngine {
   private initCrashDamageSystem(): void {
     this.crashDamage.setCallbacks({
       onVehicleImpact: (payload) => {
+        if (payload.impactSpeedMs >= 8 && !isAirVehicleMode(this.vehicleMode)) {
+          const dx = (payload.point?.x ?? this.playerX) - this.playerX;
+          const dz = (payload.point?.z ?? this.playerZ) - this.playerZ;
+          const c = Math.cos(this.playerHeading);
+          const s = Math.sin(this.playerHeading);
+          const localX = dx * c - dz * s;
+          const localZ = dx * s + dz * c;
+          this.wheelIntegrity = damageWheelIntegrity(this.wheelIntegrity, payload.effectiveImpactSpeedMs, localX, localZ);
+        }
         if (payload.tier === 'minor') {
           this.vfx?.emitCollisionSparks(this.playerX, this.playerY + 0.45, this.playerZ, 6);
           soundEngine.playImpact('scrape');
