@@ -924,7 +924,9 @@ async function startServer() {
           }
           if (ps.stamina !== undefined) player.stamina = boundedNumber(ps.stamina, player.stamina, 0, 100);
           if (ps.onFootGait === 'walk' || ps.onFootGait === 'run' || ps.onFootGait === 'sprint') player.onFootGait = ps.onFootGait as OnFootGait;
-          player.vehicleDisabled = player.vehicleDisabled || strictBoolean(ps.vehicleDisabled, false);
+          player.vehicleDisabled = room.mode === 'onlinePursuit'
+            ? player.vehicleDisabled || strictBoolean(ps.vehicleDisabled, false)
+            : strictBoolean(ps.vehicleDisabled, player.vehicleDisabled);
           if (room.mode === 'onlinePursuit') {
             if (canUpdateOnlineObjective(player.role, 'plateConfirmed') && strictBoolean(ps.plateConfirmed, false)) {
               const driver = room.players.find((p) => p.role === 'driver');
