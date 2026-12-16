@@ -234,6 +234,32 @@ export function stepRuralAmbientActor(
     }
   }
 
+  // Livestock also read the behaviour of nearby village dogs. An alert or
+  // barking dog can disturb cattle, goats and chickens even when no vehicle is present.
+  if (actor.kind === 'livestock' && actor.animalSpecies !== 'dog'
+    && (actor.vehicleReactCooldown ?? 0) <= 0 && (actor.startleRemaining ?? 0) <= 0) {
+    const species = actor.animalSpecies ?? 'goat';
+    const hearingRadius = species === 'chicken' ? 7 : species === 'cattle' ? 13 : 10;
+    const dogAlarm = neighbours.find((other) => other !== actor && other.kind === 'livestock'
+      && other.animalSpecies === 'dog'
+      && (other.animalBehaviour === 'alert' || other.animalBehaviour === 'fleeing')
+      && Math.hypot(other.x - actor.x, other.z - actor.z) < hearingRadius);
+    if (dogAlarm) {
+      const awayX = actor.x - dogAlarm.x;
+      const awayZ = actor.z - dogAlarm.z;
+      actor.startleHeading = Math.atan2(-awayX, -awayZ);
+      actor.startleRemaining = species === 'chicken' ? 0.52 : species === 'cattle' ? 0.82 : 0.72;
+      actor.vehicleReactCooldown = species === 'chicken' ? 1.5 : 2.1;
+      actor.pauseRemaining = 0;
+      animalBehaviour = 'alert';
+      actor.animalBehaviour = animalBehaviour;
+      actor.animalAlertRemaining = species === 'chicken' ? 0.1 : 0.18;
+      actor.animalFleeRemaining = species === 'chicken' ? 0.42 : species === 'cattle' ? 0.64 : 0.54;
+      actor.animalRecoveryRemaining = species === 'chicken' ? 0.68 : 0.88;
+      actor.animalFleeHeading = actor.startleHeading;
+    }
+  }
+
   // A rural walker occasionally stops to look around; goats pause more often to graze.
   if (actor.phase >= actor.nextPauseAt && actor.pauseRemaining <= 0 && actor.startleRemaining <= 0) {
     actor.pauseRemaining = actor.kind === 'livestock' ? 1.4 + hash01(identity + actor.phase) * 2.2 : 0.45 + hash01(identity + actor.phase) * 0.9;
