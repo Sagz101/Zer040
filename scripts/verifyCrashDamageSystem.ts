@@ -27,6 +27,12 @@ import { applyPlayerCarCrumpleVisual, applyPlayerCarComponentDamageVisual } from
 {
   const pristine = createVehicleDamageState();
   const damaged = applyVehicleComponentDamage(pristine, 90, 'front');
+  const wheelPristine = createWheelIntegrityState();
+  const wheelDamaged = { ...wheelPristine, frontLeft: 0, rearLeft: 0 };
+  const wheelPristineMods = getWheelIntegrityModifiers(wheelPristine);
+  const wheelDamagedMods = getWheelIntegrityModifiers(wheelDamaged);
+  assert.ok(wheelDamagedMods.brakingStability < wheelPristineMods.brakingStability, 'failed wheels must reduce braking stability');
+  assert.equal(wheelPristineMods.brakingStability, 1, 'pristine wheels must retain full braking stability');
   const pristineMods = getVehicleDamageModifiers(pristine);
   const damagedMods = getVehicleDamageModifiers(damaged);
   assert.ok(damagedMods.lighting < pristineMods.lighting, 'front impact should reduce lighting output');
