@@ -62,5 +62,7 @@ export function getVehicleDamageModifiers(state: VehicleComponentHealth) {
     brakePower: 0.4 + 0.6 * clampPct(state.brakes) / 100,
     steeringControl: 0.6 + 0.4 * clampPct(state.suspension) / 100,
     lighting: clampPct(state.lights) / 100,
+    // Below 35% tyre health, grip loss becomes increasingly unstable rather than merely slower.
+    tyreInstability: Math.pow(1 - clampPct(state.tyres) / 100, 1.7),
   };
 }
