@@ -18113,6 +18113,19 @@ export class MalawiEngine {
             this.steeringDamaged = true;
             this.steeringDamagePull = (Math.random() > 0.5 ? 1 : -1) * 0.22;
             this.setHandlingStatus('steeringDamaged', 3.0);
+            // A severe crash is a genuine wreck state, not merely a steering penalty.
+            // Disable propulsion so the player must abandon or recover the vehicle.
+            if (!this.currentCarDisabled && this.vehicleMode !== 'onFoot' && !isAirVehicleMode(this.vehicleMode)) {
+              this.currentCarDisabled = true;
+              this.playerSpeed = 0;
+              this.boosting = false;
+              this.emitRadio(
+                'Vehicle Wrecked',
+                'Severe crash damage has disabled the vehicle. Exit on foot [E] and find a replacement or recovery point.',
+                'Galimoto yawonongeka kwambiri. Tulukani [E] ndi kupeza ina kapena malo okonzera.',
+                'alert',
+              );
+            }
           } else {
             this.setHandlingStatus('wobble', 1.5);
           }
