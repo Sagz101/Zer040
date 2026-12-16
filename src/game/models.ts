@@ -43,6 +43,59 @@ export interface PlayerCarRig {
   rocketPods?: THREE.Group;
 }
 
+/**
+ * Apply reversible, localised front-end deformation to the player's main body panel.
+ * The pristine vertex positions are cached once, so each frame is derived from the
+ * original geometry rather than accumulating floating-point deformation.
+ */
+export function applyPlayerCarCrumpleVisual(rig: PlayerCarRig, crumpleLevel: number): void {
+  const mesh = rig.bodyMesh;
+  const geometry = mesh.geometry;
+  const position = geometry.getAttribute('position');
+  if (!position || position.itemSize < 3) return;
+
+  let base = mesh.userData.crumpleBasePositions as Float32Array | undefined;
+  if (!base || base.length !== position.count * 3) {
+    base = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      base[i * 3] = position.getX(i);
+      base[i * 3 + 1] = position.getY(i);
+      base[i * 3 + 2] = position.getZ(i);
+    }
+    mesh.userData.crumpleBasePositions = base;
+  }
+
+  const amount = THREE.MathUtils.clamp(Number.isFinite(crumpleLevel) ? crumpleLevel : 0, 0, 1);
+  if (Math.abs((mesh.userData.crumpleApplied as number | undefined ?? -1) - amount) < 0.002) return;
+  const bounds = geometry.boundingBox ?? (geometry.computeBoundingBox(), geometry.boundingBox);
+  if (!bounds) return;
+  const minZ = bounds.min.z;
+  const depth = Math.max(0.01, bounds.max.z - minZ);
+  const dentDepth = 0.34 * amount;
+
+  for (let i = 0; i < position.count; i++) {
+    const x = base[i * 3];
+    const y = base[i * 3 + 1];
+    const z = base[i * 3 + 2];
+    const frontWeight = THREE.MathUtils.clamp((minZ + depth * 0.3 - z) / (depth * 0.3), 0, 1);
+    const verticalWeight = THREE.MathUtils.clamp((y + 0.15) / 0.7, 0, 1);
+    const dent = dentDepth * frontWeight * (0.45 + verticalWeight * 0.55);
+    position.setXYZ(
+      i,
+      x + Math.sign(x || 1) * dent * 0.12,
+      y - dent * 0.34,
+      z + dent,
+    );
+  }
+
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  mesh.userData.crumpleApplied = amount;
+}
+
+
 export interface PoliceCarRig {
   root: THREE.Group;
   wheels: THREE.Mesh[];
