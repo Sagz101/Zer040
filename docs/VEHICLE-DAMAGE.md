@@ -40,3 +40,14 @@ The player car/truck is stepped from `MalawiEngine.stepGroundPhysics()`; its ter
 Run `npm test` to execute the unified crash/fall regression suite, including the damage formula, normal-projected impact speed, all entity profiles, cliff landing, anti-tunnelling, kill-zone idempotency, occupant transfer and ragdoll ejection.
 
 The current project uses scripted Three.js vehicle movement rather than a rigidbody physics engine; the fall system supplies vertical integration and swept terrain contact while preserving the existing road, traffic and vehicle controllers.
+
+
+## Visible component damage
+
+The live vehicle now reflects component condition in its rendering:
+- Body and engine wear contribute to the vehicle damage shader, so accumulated component damage remains visible independently of the overall health bar.
+- Headlamp emissive output scales with the lighting component. A failed lighting system therefore produces only a minimal residual glow.
+- Engine wear contributes to smoke emission severity and changes smoke tone as damage becomes critical; the existing fire/explosion path remains authoritative for burning and destroyed states.
+- Component repair restores the visual and handling modifiers through the same component-health state.
+
+The pass intentionally uses the existing pooled particle system and material uniforms. It does not yet deform individual body panels, crack glass, or simulate separate wheel punctures.

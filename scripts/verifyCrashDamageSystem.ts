@@ -19,6 +19,19 @@ import {
   stepVerticalFallAndSurface,
 } from '../src/game/damage/fallDetector';
 import { CrashDamageCoordinator } from '../src/game/damage/crashDamageCoordinator';
+import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from '../src/game/vehicleDamage';
+
+// 0. Component damage must produce visible, reversible performance/lighting changes.
+{
+  const pristine = createVehicleDamageState();
+  const damaged = applyVehicleComponentDamage(pristine, 90, 'front');
+  const pristineMods = getVehicleDamageModifiers(pristine);
+  const damagedMods = getVehicleDamageModifiers(damaged);
+  assert.ok(damagedMods.lighting < pristineMods.lighting, 'front impact should reduce lighting output');
+  assert.ok(damagedMods.enginePower < pristineMods.enginePower, 'front impact should reduce engine power');
+  const repaired = repairVehicleComponents(damaged, 100);
+  assert.deepEqual(repaired, pristine, 'component repairs should restore the complete component state');
+}
 
 // 1. Exact formula: damage = (impactSpeed - tolerance)^1.5 * fragility (ignored below tolerance)
 {
