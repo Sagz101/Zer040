@@ -29,3 +29,53 @@ export function computeServerReward(status:'victory'|'failed',mode:'coopEscape'|
  if(status!=='victory')return 0;
  return mode==='coopConvoy'?45000:mode==='onlinePursuit'?30000:60000;
 }
+
+
+export interface SharedEntityMotion {
+  x: number; y: number; z: number; heading: number; speed: number; steer: number; health: number;
+}
+export interface EntityMotionValidation {
+  accepted: boolean;
+  value: SharedEntityMotion | null;
+  reason: string | null;
+}
+
+/** Validate a client-simulated entity against its last accepted server snapshot. */
+export function validateSharedEntityMotion(
+  raw: Record<string, unknown>,
+  previous: SharedEntityMotion,
+  maxSpeed: number,
+): EntityMotionValidation {
+  const keys = ['x', 'y', 'z', 'heading', 'speed', 'steer', 'health'] as const;
+  if (keys.some((key) => raw[key] !== undefined && !finite(raw[key]))) {
+    return { accepted: false, value: null, reason: 'Non-finite entity motion value' };
+  }
+  const value: SharedEntityMotion = {
+    x: clamp(Number(raw.x ?? previous.x), -500, 500),
+    y: clamp(Number(raw.y ?? previous.y), -20, 250),
+    z: clamp(Number(raw.z ?? previous.z), -1200, 600),
+    heading: clamp(Number(raw.heading ?? previous.heading), -Math.PI * 8, Math.PI * 8),
+    speed: clamp(Number(raw.speed ?? previous.speed), -15, maxSpeed),
+    steer: clamp(Number(raw.steer ?? previous.steer), -1, 1),
+    health: clamp(Number(raw.health ?? previous.health), 0, 100),
+  };
+  const displacement = Math.hypot(value.x - previous.x, value.y - previous.y, value.z - previous.z);
+  const displacementBudget = Math.max(4, Math.max(Math.abs(previous.speed), Math.abs(value.speed)) * 0.12 + 3);
+  if (displacement > displacementBudget) {
+    return { accepted: false, value: null, reason: 'Shared entity exceeded its movement budget' };
+  }
+  return { accepted: true, value, reason: null };
+}
+
+export function canUpdateOnlineObjective(
+  role: string,
+  objective: 'plateConfirmed' | 'handoffSent' | 'attemptingCapture',
+): boolean {
+  if (objective === 'plateConfirmed' || objective === 'handoffSent') return role === 'directorate';
+  if (objective === 'attemptingCapture') return role === 'police';
+  return false;
+}
+
+export function isConvoyArrival(position: { x: number; z: number; speed: number }): boolean {
+  return position.z <= -430 && Math.abs(position.x) < 55 && Math.abs(position.speed) < 15;
+}

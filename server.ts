@@ -3,7 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { validatePlayerMotion, validateOutcomeAuthority, computeServerReward } from './src/net/authoritativeRules';
+import { validatePlayerMotion, validateOutcomeAuthority, computeServerReward, validateSharedEntityMotion, canUpdateOnlineObjective, isConvoyArrival } from './src/net/authoritativeRules';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import type {
@@ -34,6 +34,7 @@ interface SocketMeta {
 interface InternalRoom extends CoopRoomState {
   sockets: Map<string, WebSocket>;
   authTokens: Map<string, string>;
+  captureUpdatedAt?: number;
 }
 
 const MAX_WS_MESSAGE_BYTES = 32 * 1024;
@@ -829,35 +830,34 @@ async function startServer() {
         if (room.mode === 'coopEscape' && player.slot === room.driverPilotSlot) {
           if (msg.sharedCar && typeof msg.sharedCar === 'object') {
             const c = msg.sharedCar as Record<string, unknown>;
+            const motion = validateSharedEntityMotion(c, room.sharedCar, 250);
+            if (!motion.accepted || !motion.value) return;
+            const boosting = strictBoolean(c.boosting, room.sharedCar.boosting);
             room.sharedCar = {
-              x: boundedNumber(c.x, room.sharedCar.x, -10000, 10000),
-              y: boundedNumber(c.y, room.sharedCar.y, -100, 5000),
-              z: boundedNumber(c.z, room.sharedCar.z, -10000, 10000),
-              heading: boundedNumber(c.heading, room.sharedCar.heading, -Math.PI * 100, Math.PI * 100),
-              speed: boundedNumber(c.speed, room.sharedCar.speed, 0, 250),
-              steer: boundedNumber(c.steer, room.sharedCar.steer, -1, 1),
-              boostCharge: boundedNumber(c.boostCharge, room.sharedCar.boostCharge, 0, 100),
-              boosting: strictBoolean(c.boosting, room.sharedCar.boosting),
-              health: boundedNumber(c.health, room.sharedCar.health, 0, 100),
+              ...room.sharedCar,
+              ...motion.value,
+              health: Math.min(room.sharedCar.health, motion.value.health),
+              boostCharge: Math.min(room.sharedCar.boostCharge, boundedNumber(c.boostCharge, room.sharedCar.boostCharge, 0, 100)),
+              boosting: boosting && room.sharedCar.boostCharge > 0,
             };
           }
           if (msg.sharedAircraft && typeof msg.sharedAircraft === 'object') {
             const a = msg.sharedAircraft as Record<string, unknown>;
+            const motion = validateSharedEntityMotion(a, { ...room.sharedAircraft, steer: 0 }, 500);
+            if (!motion.accepted || !motion.value) return;
+            const requestedAirborne = strictBoolean(a.airborne, room.sharedAircraft.airborne);
+            const airborne = requestedAirborne
+              ? motion.value.y > 2 && motion.value.speed > 20
+              : motion.value.y < 4;
             room.sharedAircraft = {
-              x: boundedNumber(a.x, room.sharedAircraft.x, -10000, 10000),
-              y: boundedNumber(a.y, room.sharedAircraft.y, -100, 5000),
-              z: boundedNumber(a.z, room.sharedAircraft.z, -10000, 10000),
-              heading: boundedNumber(a.heading, room.sharedAircraft.heading, -Math.PI * 100, Math.PI * 100),
-              speed: boundedNumber(a.speed, room.sharedAircraft.speed, 0, 500),
+              ...room.sharedAircraft,
+              ...motion.value,
+              health: Math.min(room.sharedAircraft.health, motion.value.health),
               pitch: boundedNumber(a.pitch, room.sharedAircraft.pitch, -Math.PI, Math.PI),
               roll: boundedNumber(a.roll, room.sharedAircraft.roll, -Math.PI, Math.PI),
-              health: boundedNumber(a.health, room.sharedAircraft.health, 0, 100),
-              airborne: strictBoolean(a.airborne, room.sharedAircraft.airborne),
+              airborne,
               tookAirFireHit: strictBoolean(a.tookAirFireHit, false) || room.sharedAircraft.tookAirFireHit,
-              enemyAirHitCount: Math.max(
-                room.sharedAircraft.enemyAirHitCount,
-                boundedInteger(a.enemyAirHitCount, room.sharedAircraft.enemyAirHitCount, 0, 1000),
-              ),
+              enemyAirHitCount: Math.max(room.sharedAircraft.enemyAirHitCount, boundedInteger(a.enemyAirHitCount, room.sharedAircraft.enemyAirHitCount, 0, 1000)),
             };
           }
           if (msg.selectedLandingSite === 'lakeside' || msg.selectedLandingSite === 'highland') {
@@ -865,15 +865,14 @@ async function startServer() {
           }
           if (msg.getawayCar && typeof msg.getawayCar === 'object') {
             const g = msg.getawayCar as Record<string, unknown>;
+            const previous = room.getawayCar ?? { x: 74, y: 0.1, z: -120, heading: Math.PI, speed: 0, steer: 0, health: 100, active: false };
+            const motion = validateSharedEntityMotion(g, previous, 250);
+            if (!motion.accepted || !motion.value) return;
             room.getawayCar = {
-              x: boundedNumber(g.x, room.getawayCar?.x ?? 74, -10000, 10000),
-              y: boundedNumber(g.y, room.getawayCar?.y ?? 0.1, -100, 5000),
-              z: boundedNumber(g.z, room.getawayCar?.z ?? -120, -10000, 10000),
-              heading: boundedNumber(g.heading, room.getawayCar?.heading ?? Math.PI, -Math.PI * 100, Math.PI * 100),
-              speed: boundedNumber(g.speed, room.getawayCar?.speed ?? 0, 0, 250),
-              steer: boundedNumber(g.steer, room.getawayCar?.steer ?? 0, -1, 1),
-              health: boundedNumber(g.health, room.getawayCar?.health ?? 100, 0, 100),
-              active: strictBoolean(g.active, room.getawayCar?.active ?? false),
+              ...previous,
+              ...motion.value,
+              health: Math.min(previous.health, motion.value.health),
+              active: previous.active || (strictBoolean(g.active, false) && !room.sharedAircraft.airborne),
             };
           }
         }
@@ -884,9 +883,27 @@ async function startServer() {
           // Reject teleports and malformed coordinates rather than accepting
           // merely bounded client positions. Other fields are handled below.
           if (!motion.accepted || !motion.value) return;
-          if (['onFoot', 'car', 'truck', 'dornier228', 'cessna', 'twinProp', 'businessJet', 'fighterJet', 'warbird', 'cargoPlane', 'airliner', 'glider', 'gazelle', 'puma', 'medevacHeli', 'evtol', 'heavyDrone'].includes(String(ps.vehicleMode))) player.vehicleMode = ps.vehicleMode as CoopPlayerState['vehicleMode'];
-          player.boardedDornier = strictBoolean(ps.boardedDornier, player.boardedDornier);
-          if (ps.inGetawayCar !== undefined) player.inGetawayCar = strictBoolean(ps.inGetawayCar, player.inGetawayCar ?? false);
+          const requestedVehicleMode = String(ps.vehicleMode);
+          const allowedModes = room.mode === 'onlinePursuit'
+            ? ['onFoot', 'car']
+            : room.mode === 'coopConvoy'
+              ? ['onFoot', 'car', 'truck']
+              : ['onFoot', 'car', 'truck', 'dornier228', 'cessna', 'twinProp', 'businessJet', 'fighterJet', 'warbird', 'cargoPlane', 'airliner', 'glider', 'gazelle', 'puma', 'medevacHeli', 'evtol', 'heavyDrone'];
+          if (allowedModes.includes(requestedVehicleMode)) player.vehicleMode = requestedVehicleMode as CoopPlayerState['vehicleMode'];
+          const requestedBoarded = strictBoolean(ps.boardedDornier, player.boardedDornier);
+          if (room.mode === 'coopEscape' && requestedBoarded) {
+            const aircraftDistance = Math.hypot(player.x - room.sharedAircraft.x, player.z - room.sharedAircraft.z);
+            if (aircraftDistance <= 20 && Math.abs(player.speed) < 4) player.boardedDornier = true;
+          } else if (room.mode === 'coopEscape' && ps.boardedDornier === false) {
+            player.boardedDornier = false;
+          }
+          const requestedGetaway = strictBoolean(ps.inGetawayCar, player.inGetawayCar ?? false);
+          if (room.mode === 'coopEscape' && requestedGetaway && room.getawayCar?.active) {
+            const getawayDistance = Math.hypot(player.x - room.getawayCar.x, player.z - room.getawayCar.z);
+            if (getawayDistance <= 9 && Math.abs(player.speed) < 4) player.inGetawayCar = true;
+          } else if (room.mode === 'coopEscape' && ps.inGetawayCar === false) {
+            player.inGetawayCar = false;
+          }
           player.x = motion.value.x;
           player.y = motion.value.y;
           player.z = motion.value.z;
@@ -899,25 +916,49 @@ async function startServer() {
           // or restore health/cargo integrity by sending larger values.
           player.health = Math.min(player.health, motion.value.health);
           player.cargoIntegrity = Math.min(player.cargoIntegrity, boundedNumber(ps.cargoIntegrity, player.cargoIntegrity, 0, 100));
-          const arrivalRequested = strictBoolean(ps.arrivedConvoy, player.arrivedConvoy);
-          if (
-            room.mode === 'coopConvoy' &&
-            arrivalRequested &&
-            player.z <= -430 &&
-            Math.abs(player.x) < 55 &&
-            Math.abs(player.speed) < 15
-          ) {
+          if (room.mode === 'coopConvoy' && isConvoyArrival({ x: player.x, z: player.z, speed: player.speed })) {
             player.arrivedConvoy = true;
           }
-          player.ringsEarned = boundedInteger(ps.ringsEarned, player.ringsEarned ?? 0, 0, 10000);
+          if (room.mode !== 'onlinePursuit') {
+            player.ringsEarned = Math.max(player.ringsEarned ?? 0, boundedInteger(ps.ringsEarned, player.ringsEarned ?? 0, 0, 10000));
+          }
           if (ps.stamina !== undefined) player.stamina = boundedNumber(ps.stamina, player.stamina, 0, 100);
           if (ps.onFootGait === 'walk' || ps.onFootGait === 'run' || ps.onFootGait === 'sprint') player.onFootGait = ps.onFootGait as OnFootGait;
-          if (ps.vehicleDisabled !== undefined) player.vehicleDisabled = strictBoolean(ps.vehicleDisabled, player.vehicleDisabled);
-          if (ps.plateConfirmed !== undefined) player.plateConfirmed = strictBoolean(ps.plateConfirmed, player.plateConfirmed);
-          if (ps.handoffSent !== undefined) player.handoffSent = strictBoolean(ps.handoffSent, player.handoffSent);
-          if (ps.attemptingCapture !== undefined) player.attemptingCapture = strictBoolean(ps.attemptingCapture, player.attemptingCapture);
-          if (ps.captureProgress !== undefined) player.captureProgress = boundedNumber(ps.captureProgress, player.captureProgress, 0, 1);
-          if (ps.directorateFleetId !== undefined) {
+          player.vehicleDisabled = room.mode === 'onlinePursuit'
+            ? player.vehicleDisabled || strictBoolean(ps.vehicleDisabled, false)
+            : strictBoolean(ps.vehicleDisabled, player.vehicleDisabled);
+          if (room.mode === 'onlinePursuit') {
+            if (canUpdateOnlineObjective(player.role, 'plateConfirmed') && strictBoolean(ps.plateConfirmed, false)) {
+              const driver = room.players.find((p) => p.role === 'driver');
+              if (driver && Math.hypot(player.x - driver.x, player.z - driver.z) <= 24) player.plateConfirmed = true;
+            }
+            if (canUpdateOnlineObjective(player.role, 'handoffSent') && player.plateConfirmed && strictBoolean(ps.handoffSent, false)) {
+              player.handoffSent = true;
+            }
+            if (canUpdateOnlineObjective(player.role, 'attemptingCapture')) {
+              const requestedCapture = strictBoolean(ps.attemptingCapture, false);
+              const suspect = room.players.find((p) => p.role === 'driver');
+              const now = Date.now();
+              const elapsedSec = Math.min(0.2, Math.max(0, (now - (room.captureUpdatedAt ?? now)) / 1000));
+              const withinCaptureRange = Boolean(
+                suspect &&
+                Math.hypot(player.x - suspect.x, player.z - suspect.z) <= 5.5 &&
+                player.vehicleMode === 'onFoot' &&
+                suspect.vehicleMode === 'onFoot' &&
+                Math.abs(player.speed) < 3 &&
+                Math.abs(suspect.speed) < 3
+              );
+              player.attemptingCapture = requestedCapture && withinCaptureRange;
+              player.captureProgress = player.attemptingCapture
+                ? Math.min(100, player.captureProgress + elapsedSec * 62.5)
+                : Math.max(0, player.captureProgress - elapsedSec * 90);
+              room.captureUpdatedAt = now;
+            } else {
+              player.attemptingCapture = false;
+              player.captureProgress = 0;
+            }
+          }
+          if (ps.directorateFleetId !== undefined && player.role === 'directorate') {
             if (ps.directorateFleetId === '040 MG 001' || ps.directorateFleetId === '040 MG 002' || ps.directorateFleetId === '040 MG 003') player.directorateFleetId = ps.directorateFleetId as DirectorateFleetId;
           }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { computeRenderResolution } from '../src/game/renderPipeline';
-import { validateOutcomeAuthority, validatePlayerMotion, computeServerReward } from '../src/net/authoritativeRules';
+import { validateOutcomeAuthority, validatePlayerMotion, computeServerReward, validateSharedEntityMotion, canUpdateOnlineObjective, isConvoyArrival } from '../src/net/authoritativeRules';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_CAST, resolveCampaignEnding } from '../src/game/storyData';
 
 const previous = { x: 0, y: 0, z: 100, heading: 0, speed: 20, steer: 0, health: 100 };
@@ -39,4 +39,21 @@ assert.equal(resolveCampaignEnding({
   offencesCount: 0,
   kachingweTrust: 1,
 }), 'theOpenRoad', 'the clean witness route remains reachable');
+
+const sharedPrevious = { x: 0, y: 0, z: 100, heading: 0, speed: 25, steer: 0, health: 100 };
+const sharedAccepted = validateSharedEntityMotion({ x: 3, y: 0, z: 102, heading: 0.05, speed: 28, steer: 0.1, health: 96 }, sharedPrevious, 250);
+assert.equal(sharedAccepted.accepted, true, 'plausible shared-car motion should be accepted');
+assert.equal(sharedAccepted.value?.health, 96);
+const sharedTeleport = validateSharedEntityMotion({ x: 100, y: 0, z: 100, heading: 0, speed: 25, steer: 0, health: 100 }, sharedPrevious, 250);
+assert.equal(sharedTeleport.accepted, false, 'shared cars must not teleport');
+const sharedRepair = validateSharedEntityMotion({ x: 1, y: 0, z: 100, heading: 0, speed: 25, steer: 0, health: 101 }, sharedPrevious, 250);
+assert.equal(sharedRepair.value?.health, 100, 'entity health is bounded before the server applies monotonic damage');
+assert.equal(canUpdateOnlineObjective('directorate', 'plateConfirmed'), true);
+assert.equal(canUpdateOnlineObjective('police', 'plateConfirmed'), false);
+assert.equal(canUpdateOnlineObjective('directorate', 'attemptingCapture'), false);
+assert.equal(canUpdateOnlineObjective('police', 'attemptingCapture'), true);
+assert.equal(isConvoyArrival({ x: 0, z: -440, speed: 10 }), true);
+assert.equal(isConvoyArrival({ x: 90, z: -440, speed: 10 }), false);
+assert.equal(isConvoyArrival({ x: 0, z: -440, speed: 20 }), false);
+
 console.log('ZERO40 multiplayer-authority, render-quality and campaign verification passed.');
