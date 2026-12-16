@@ -11192,7 +11192,7 @@ export class MalawiEngine {
       );
       const crumple = this.crashDamage.playerVehicle.crumpleLevel;
       rig.root.scale.set(1 + crumple * 0.04, 1 - crumple * 0.14, 1 - crumple * 0.08);
-      if (!isTruck) applyPlayerCarCrumpleVisual(this.playerCar, crumple);
+      if (!isTruck) applyPlayerCarCrumpleVisual(this.playerCar, crumple, this.crashDamage.lastImpactNormal, this.playerHeading);
       rig.root.position.set(this.playerX, this.playerY, this.playerZ);
       rig.root.rotation.order = 'YXZ';
       rig.root.rotation.set(this.playerPitch, this.playerHeading, this.playerRoll);
