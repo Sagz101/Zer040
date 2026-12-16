@@ -942,15 +942,13 @@ async function startServer() {
               const elapsedSec = Math.min(0.2, Math.max(0, (now - (room.captureUpdatedAt ?? now)) / 1000));
               const withinCaptureRange = Boolean(
                 suspect &&
-                Math.hypot(player.x - suspect.x, player.z - suspect.z) <= 5.5 &&
+                Math.hypot(player.x - suspect.x, player.z - suspect.z) <= 5.2 &&
                 player.vehicleMode === 'onFoot' &&
-                suspect.vehicleMode === 'onFoot' &&
-                Math.abs(player.speed) < 3 &&
-                Math.abs(suspect.speed) < 3
+                suspect.vehicleMode === 'onFoot'
               );
               player.attemptingCapture = requestedCapture && withinCaptureRange;
               player.captureProgress = player.attemptingCapture
-                ? Math.min(100, player.captureProgress + elapsedSec * 62.5)
+                ? Math.min(100, player.captureProgress + elapsedSec * (100 / 0.95))
                 : Math.max(0, player.captureProgress - elapsedSec * 90);
               room.captureUpdatedAt = now;
             } else {
