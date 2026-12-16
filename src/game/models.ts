@@ -43,6 +43,65 @@ export interface PlayerCarRig {
   rocketPods?: THREE.Group;
 }
 
+/**
+ * Apply reversible, localised front-end deformation to the player's main body panel.
+ * The pristine vertex positions are cached once, so each frame is derived from the
+ * original geometry rather than accumulating floating-point deformation.
+ */
+export function applyPlayerCarCrumpleVisual(rig: Pick<PlayerCarRig, 'bodyMesh'>, crumpleLevel: number): void {
+  const mesh = rig.bodyMesh;
+  const geometry = mesh.geometry;
+  const position = geometry.getAttribute('position');
+  if (!position || position.itemSize < 3) return;
+
+  let base = mesh.userData.crumpleBasePositions as Float32Array | undefined;
+  if (!base || base.length !== position.count * 3) {
+    base = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      base[i * 3] = position.getX(i);
+      base[i * 3 + 1] = position.getY(i);
+      base[i * 3 + 2] = position.getZ(i);
+    }
+    mesh.userData.crumpleBasePositions = base;
+  }
+
+  const amount = THREE.MathUtils.clamp(Number.isFinite(crumpleLevel) ? crumpleLevel : 0, 0, 1);
+  const previousAmount = typeof mesh.userData.crumpleApplied === 'number' ? mesh.userData.crumpleApplied : -1;
+  if (Math.abs(previousAmount - amount) < 0.002) return;
+  let baseBounds = mesh.userData.crumpleBaseBounds as { minZ: number; depth: number } | undefined;
+  if (!baseBounds) {
+    geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    if (!bounds) return;
+    baseBounds = { minZ: bounds.min.z, depth: Math.max(0.01, bounds.max.z - bounds.min.z) };
+    mesh.userData.crumpleBaseBounds = baseBounds;
+  }
+  const { minZ, depth } = baseBounds;
+  const dentDepth = 0.34 * amount;
+
+  for (let i = 0; i < position.count; i++) {
+    const x = base[i * 3];
+    const y = base[i * 3 + 1];
+    const z = base[i * 3 + 2];
+    const frontWeight = THREE.MathUtils.clamp((minZ + depth * 0.3 - z) / (depth * 0.3), 0, 1);
+    const verticalWeight = THREE.MathUtils.clamp((y + 0.15) / 0.7, 0, 1);
+    const dent = dentDepth * frontWeight * (0.45 + verticalWeight * 0.55);
+    position.setXYZ(
+      i,
+      x + Math.sign(x || 1) * dent * 0.12,
+      y - dent * 0.34,
+      z + dent,
+    );
+  }
+
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  mesh.userData.crumpleApplied = amount;
+}
+
+
 export interface PoliceCarRig {
   root: THREE.Group;
   wheels: THREE.Mesh[];

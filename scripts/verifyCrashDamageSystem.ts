@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 /**
  * Verification Suite: Unified Crash & Fall Damage System
  * Run with: npx tsx scripts/verifyCrashDamageSystem.ts
@@ -20,6 +21,7 @@ import {
 } from '../src/game/damage/fallDetector';
 import { CrashDamageCoordinator } from '../src/game/damage/crashDamageCoordinator';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents } from '../src/game/vehicleDamage';
+import { applyPlayerCarCrumpleVisual } from '../src/game/models';
 
 // 0. Component damage must produce visible, reversible performance/lighting changes.
 {
@@ -31,6 +33,22 @@ import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamage
   assert.ok(damagedMods.enginePower < pristineMods.enginePower, 'front impact should reduce engine power');
   const repaired = repairVehicleComponents(damaged, 100);
   assert.deepEqual(repaired, pristine, 'component repairs should restore the complete component state');
+}
+
+// 1. Front-end deformation is visible, deterministic and reversible after repair.
+{
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4), new THREE.MeshStandardMaterial());
+  const rig = { bodyMesh: body };
+  const pristine = Array.from(body.geometry.getAttribute('position').array as ArrayLike<number>);
+  applyPlayerCarCrumpleVisual(rig, 0.8);
+  const damaged = Array.from(body.geometry.getAttribute('position').array as ArrayLike<number>);
+  assert.notDeepEqual(damaged, pristine, 'a severe crash should deform the front body vertices');
+  applyPlayerCarCrumpleVisual(rig, 0.8);
+  assert.deepEqual(Array.from(body.geometry.getAttribute('position').array as ArrayLike<number>), damaged, 'repeated updates must not accumulate deformation');
+  applyPlayerCarCrumpleVisual(rig, 0);
+  assert.deepEqual(Array.from(body.geometry.getAttribute('position').array as ArrayLike<number>), pristine, 'repair must restore pristine body geometry');
+  body.geometry.dispose();
+  (body.material as THREE.Material).dispose();
 }
 
 // 1. Exact formula: damage = (impactSpeed - tolerance)^1.5 * fragility (ignored below tolerance)
