@@ -68,10 +68,15 @@ export function applyPlayerCarCrumpleVisual(rig: PlayerCarRig, crumpleLevel: num
   const amount = THREE.MathUtils.clamp(Number.isFinite(crumpleLevel) ? crumpleLevel : 0, 0, 1);
   const previousAmount = typeof mesh.userData.crumpleApplied === 'number' ? mesh.userData.crumpleApplied : -1;
   if (Math.abs(previousAmount - amount) < 0.002) return;
-  const bounds = geometry.boundingBox ?? (geometry.computeBoundingBox(), geometry.boundingBox);
-  if (!bounds) return;
-  const minZ = bounds.min.z;
-  const depth = Math.max(0.01, bounds.max.z - minZ);
+  let baseBounds = mesh.userData.crumpleBaseBounds as { minZ: number; depth: number } | undefined;
+  if (!baseBounds) {
+    geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    if (!bounds) return;
+    baseBounds = { minZ: bounds.min.z, depth: Math.max(0.01, bounds.max.z - bounds.min.z) };
+    mesh.userData.crumpleBaseBounds = baseBounds;
+  }
+  const { minZ, depth } = baseBounds;
   const dentDepth = 0.34 * amount;
 
   for (let i = 0; i < position.count; i++) {
