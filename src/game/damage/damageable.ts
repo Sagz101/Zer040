@@ -344,6 +344,8 @@ export class DamageableEntity implements IDamageable {
 
   public triggerKillZone(point?: Vec3Like): void {
     const prevHealth = this.health;
+    const wasAlreadyDestroyed = this.isDestroyed;
+    if (wasAlreadyDestroyed) return;
     const dmg = prevHealth;
     this.health = 0;
     this.lastTier = 'lethal';
