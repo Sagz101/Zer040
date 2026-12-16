@@ -79,3 +79,37 @@ export function canUpdateOnlineObjective(
 export function isConvoyArrival(position: { x: number; z: number; speed: number }): boolean {
   return position.z <= -430 && Math.abs(position.x) < 55 && Math.abs(position.speed) < 15;
 }
+
+
+export interface ExitCheckpoint {
+  x: number;
+  z: number;
+  radius: number;
+}
+export function isWithinExitCheckpoint(
+  position: { x: number; z: number; speed: number },
+  checkpoint: ExitCheckpoint,
+  speedLimit = 18,
+): boolean {
+  return Math.hypot(position.x - checkpoint.x, position.z - checkpoint.z) <= checkpoint.radius &&
+    Math.abs(position.speed) <= speedLimit;
+}
+
+export interface OnlinePursuitOutcomeState {
+  driverZ: number;
+  policeCaptureProgress: number;
+}
+export interface ServerPursuitOutcome {
+  status: 'victory' | 'failed';
+  winnerFaction: 'driver' | 'law';
+  reason: 'suspectEscaped' | 'captured';
+}
+export function resolveOnlinePursuitOutcome(state: OnlinePursuitOutcomeState): ServerPursuitOutcome | null {
+  if (state.driverZ <= -438) {
+    return { status: 'failed', winnerFaction: 'driver', reason: 'suspectEscaped' };
+  }
+  if (state.policeCaptureProgress >= 100) {
+    return { status: 'victory', winnerFaction: 'law', reason: 'captured' };
+  }
+  return null;
+}
