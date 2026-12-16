@@ -4145,7 +4145,7 @@ export class MalawiEngine {
       this.renderer.shadowMap.enabled = allowShadows;
       this.sunLight.castShadow = allowShadows;
       const quality = getRenderQualityProfile(preset, this.timeOfDay, this.weather, this.showcaseActive && this.showcaseVariant === 'before');
-      const targetShadowSize = quality.shadowMapSize;
+      const targetShadowSize = Math.min(quality.shadowMapSize, this.renderer.capabilities.maxTextureSize);
       this.sunLight.shadow.radius = preset === 'high' ? 2.2 : 1.35;
       this.sunLight.shadow.normalBias = preset === 'high' ? 0.012 : 0.018;
       if (preset !== 'low' && this.sunLight.shadow.mapSize.width !== targetShadowSize) {
