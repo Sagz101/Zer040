@@ -3,7 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { validatePlayerMotion, validateOutcomeAuthority, computeServerReward, validateSharedEntityMotion, canUpdateOnlineObjective, isConvoyArrival } from './src/net/authoritativeRules';
+import { validatePlayerMotion, validateOutcomeAuthority, computeServerReward, validateSharedEntityMotion, canUpdateOnlineObjective, isConvoyArrival, isWithinExitCheckpoint, resolveOnlinePursuitOutcome } from './src/net/authoritativeRules';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import type {
@@ -962,6 +962,28 @@ async function startServer() {
             if (ps.directorateFleetId === '040 MG 001' || ps.directorateFleetId === '040 MG 002' || ps.directorateFleetId === '040 MG 003') player.directorateFleetId = ps.directorateFleetId as DirectorateFleetId;
           }
 
+          if (room.mode === 'onlinePursuit' && !room.outcome) {
+            const driver = room.players.find((p) => p.role === 'driver');
+            const police = room.players.find((p) => p.role === 'police');
+            if (driver && police) {
+              const decision = resolveOnlinePursuitOutcome({
+                driverZ: driver.z,
+                policeCaptureProgress: police.captureProgress,
+              });
+              if (decision) {
+                finalizeOutcome(room, {
+                  status: decision.status,
+                  winnerFaction: decision.winnerFaction,
+                  reason: decision.reason,
+                  stageReached: 'completed',
+                  distanceM: Math.max(0, Math.round(378 - driver.z)),
+                  enemyHits: 0,
+                  captureMethod: decision.reason === 'captured' ? 'serverVerifiedOnFootCapture' : undefined,
+                });
+              }
+            }
+          }
+
           // In Convoy Contracts, check if all active players arrived cleanly at Chisamba Airstrip
           if (room.mode === 'coopConvoy') {
             const connectedPlayers = room.players.filter((p) => p.connected);
@@ -1099,14 +1121,9 @@ async function startServer() {
         // Only the active pilot may close a co-op escape. In PvP, the reporting
         // role must agree with the claimed winner; the first valid result is final.
         if (room.mode === 'coopEscape' && player.slot !== room.driverPilotSlot) return;
-        if (room.mode === 'onlinePursuit') {
-          const isDriver = player.role === 'driver';
-          if (!isDriver && player.role !== 'police' && player.role !== 'directorate') return;
-          const expectedWinner = status === 'victory'
-            ? (isDriver ? 'driver' : 'law')
-            : (isDriver ? 'law' : 'driver');
-          if (msg.winnerFaction !== expectedWinner) return;
-        }
+        // Online-pursuit results are emitted only by the server state machine.
+        // Client reports are ignored to prevent either faction self-awarding a win.
+        if (room.mode === 'onlinePursuit') return;
         if (room.mode === 'coopConvoy' && (player.role !== 'cargoLeader' || status === 'victory')) return;
 
         const winnerFaction =
@@ -1116,11 +1133,19 @@ async function startServer() {
               ? 'driver'
               : 'law';
         if (!validateOutcomeAuthority(player.role, status, winnerFaction)) return;
-        if (
-          room.mode === 'coopEscape' &&
-          status === 'victory' &&
-          (stageReached !== 'completed' || !room.getawayCar?.active)
-        ) return;
+        if (room.mode === 'coopEscape' && status === 'victory') {
+          if (stageReached !== 'completed' || !room.getawayCar?.active || room.sharedAircraft.airborne) return;
+          const checkpoint = room.selectedLandingSite === 'highland'
+            ? { x: -135, z: -16, radius: 10 }
+            : { x: 68, z: -15, radius: 10 };
+          if (!isWithinExitCheckpoint(room.getawayCar, checkpoint, 18)) return;
+          const activePlayers = room.players.filter((p) => p.connected);
+          const partnerReady = activePlayers.every((p) =>
+            p.inGetawayCar ||
+            Math.hypot(p.x - checkpoint.x, p.z - checkpoint.z) <= checkpoint.radius + 6
+          );
+          if (!partnerReady) return;
+        }
         const distanceM = boundedNumber(msg.distanceM, 0, 0, 1_000_000);
         const enemyHits = boundedInteger(msg.enemyHits, room.sharedAircraft.enemyAirHitCount, 0, 10_000);
         const landingSpeedKmh = msg.landingSpeedKmh !== undefined
