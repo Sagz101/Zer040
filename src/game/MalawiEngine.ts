@@ -13,6 +13,7 @@ import {
 } from './renderPipeline';
 import { VFXSystem } from './vfxSystem';
 import { advanceFixedSteps } from './fixedStepSimulation';
+import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
   AirfieldComplexAnimationHooks,
@@ -1338,6 +1339,7 @@ export class MalawiEngine {
   private lastAmbushTickOutput: AmbushTickOutput | null = null;
   private ambushCallRequested = false;
   private ambushPursuitSuppressSec = 0;
+  private readonly continuousSimulation = new SimulationSystemPipeline();
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
@@ -1349,6 +1351,7 @@ export class MalawiEngine {
     applySceneVisualQuality(this.scene, this.renderer, this.graphicsPreset);
     this.buildRainSystem();
     this.updateRainBudget();
+    this.registerContinuousSimulationSystems();
     this.applyAtmosphere();
     this.bindEvents();
     void this.initGlbUpgrades();
@@ -9300,6 +9303,14 @@ export class MalawiEngine {
     return sweepCircleStaticColliders(x0, z0, x1, z1, radius, this.staticColliders, elevation, 0.9, elevationEnd);
   }
 
+  private registerContinuousSimulationSystems(): void {
+    this.continuousSimulation.register({ id: 'traffic-and-pedestrians', update: (dt) => this.updateTrafficAndPeds(dt) });
+    this.continuousSimulation.register({ id: 'dynamic-weather', update: (dt) => this.updateDynamicWeather(dt) });
+    this.continuousSimulation.register({ id: 'rain', update: (dt) => this.updateRain(dt) });
+    this.continuousSimulation.register({ id: 'visual-effects', update: (dt) => this.vfx.update(dt) });
+    this.continuousSimulation.register({ id: 'partner-visuals', update: (dt) => this.updatePartnerVisuals(dt) });
+  }
+
   private stepSimulation(dt: number): void {
     this.prevPlayerX = this.playerX;
     this.prevPlayerY = this.playerY;
@@ -9381,11 +9392,7 @@ export class MalawiEngine {
     }
 
     this.updateTrafficLight(dt);
-    this.updateTrafficAndPeds(dt);
-    this.updateDynamicWeather(dt);
-    this.updateRain(dt);
-    this.vfx.update(dt);
-    this.updatePartnerVisuals(dt);
+    this.continuousSimulation.update(dt);
     if (this.playerZ < -260 && !this.aircraftGlbStreamed && this.glbBundle) {
       void this.ensureAircraftGlbs();
     }
