@@ -14,6 +14,7 @@ import {
 import { VFXSystem } from './vfxSystem';
 import { advanceFixedSteps } from './fixedStepSimulation';
 import { SimulationSystemPipeline } from './simulationSystemPipeline';
+import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
   AirfieldComplexAnimationHooks,
@@ -11022,16 +11023,19 @@ export class MalawiEngine {
       (ambushFx ? ambushFx.gripMult : 1.0);
 
     const wobbleScale = (this.assistSettings.steeringAssist ? 0.35 : 1.0) / mult.wobbleDampen;
-    const tyreFailureYaw =
-      !hoverRig && damageMods.tyreInstability > 0.08
-        ? Math.sin(this.elapsed * (13 + Math.abs(this.playerSpeed) * 0.42)) *
-          damageMods.tyreInstability *
-          Math.min(0.16, Math.abs(this.playerSpeed) * 0.0045) *
-          (this.assistSettings.steeringAssist ? 0.35 : 1)
-        : 0;
-    const wheelFailureYaw = !hoverRig ? wheelMods.steeringPull * speedFactor * (this.assistSettings.steeringAssist ? 0.4 : 1) : 0;
-    const wobbleYaw = (this.wobbleTimer > 0 ? Math.sin(this.elapsed * 26) * 0.42 * this.wobbleTimer * wobbleScale : 0) + tyreFailureYaw + wheelFailureYaw;
-    const damagePull = this.steeringDamaged ? this.steeringDamagePull * speedFactor * wobbleScale : 0;
+    const steeringEffects = computeVehicleSteeringEffects({
+      elapsed: this.elapsed,
+      speed: this.playerSpeed,
+      tyreInstability: hoverRig ? 0 : damageMods.tyreInstability,
+      steeringAssist: this.assistSettings.steeringAssist,
+      wheelSteeringPull: hoverRig ? 0 : wheelMods.steeringPull,
+      wobbleTimer: this.wobbleTimer,
+      wobbleScale,
+      steeringDamaged: this.steeringDamaged,
+      steeringDamagePull: this.steeringDamagePull,
+    });
+    const wobbleYaw = steeringEffects.wobbleYaw;
+    const damagePull = steeringEffects.damagePull;
     const ambushPull = ambushFx ? ambushFx.steeringPullRadPerSec * speedFactor : 0;
     const breezeCrosswindYaw =
       this.lastAppliedWeatherMods.activeEvent === 'lakeBreeze' && Math.abs(this.playerSpeed) > 19
