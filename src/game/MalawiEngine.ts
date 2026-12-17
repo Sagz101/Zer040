@@ -15,6 +15,7 @@ import { VFXSystem } from './vfxSystem';
 import { advanceFixedSteps } from './fixedStepSimulation';
 import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
+import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
   AirfieldComplexAnimationHooks,
@@ -10975,27 +10976,24 @@ export class MalawiEngine {
     const slope = (this.playerY - this.prevPlayerY) / Math.max(0.05, Math.abs(this.playerSpeed) * dt + 0.05);
     const gradeDrag = hoverRig ? 0 : isTruck ? Math.max(0, slope) * 14 : Math.max(0, slope) * 4;
 
-    if (braking) {
-      this.playerSpeed = THREE.MathUtils.damp(
-        this.playerSpeed,
-        0,
-        (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * (hoverRig ? 1 : wheelMods.brakingStability),
-        dt,
-      );
-      if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.2;
-    } else if (accelInput > 0) {
-      this.playerSpeed = Math.min(maxSpeed, this.playerSpeed + Math.max(1.5, accelRate - gradeDrag) * dt);
-      if (!hoverRig) rig.brakeLights.emissiveIntensity = 0.5;
-    } else if (accelInput < 0) {
-      if (this.playerSpeed > 1) {
-        this.playerSpeed = Math.max(0, this.playerSpeed - 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * wheelMods.brakingStability * dt);
-        if (!hoverRig) rig.brakeLights.emissiveIntensity = 2.0;
-      } else {
-        this.playerSpeed = Math.max(hoverRig ? -14 : -10, this.playerSpeed - 12 * dt);
-      }
-    } else {
-      this.playerSpeed = THREE.MathUtils.damp(this.playerSpeed, 0, 1.8, dt);
-      if (!hoverRig) rig.brakeLights.emissiveIntensity = 0.5;
+    const longitudinal = integrateVehicleLongitudinalSpeed({
+      speed: this.playerSpeed,
+      dt,
+      braking,
+      accelInput,
+      maxSpeed,
+      accelRate,
+      gradeDrag,
+      brakeRate: (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * (hoverRig ? 1 : wheelMods.brakingStability),
+      reverseLimit: hoverRig ? -14 : -10,
+      reverseAccel: 12,
+      engineBrakeRate: 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * wheelMods.brakingStability,
+      coastDamping: 1.8,
+    });
+    this.playerSpeed = longitudinal.speed;
+    if (!hoverRig) {
+      rig.brakeLights.emissiveIntensity =
+        longitudinal.mode === 'brake' ? 2.2 : longitudinal.mode === 'engine-brake' ? 2.0 : 0.5;
     }
 
     if (this.wobbleTimer > 0) this.wobbleTimer = Math.max(0, this.wobbleTimer - dt);
