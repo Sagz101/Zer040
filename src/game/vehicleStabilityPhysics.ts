@@ -78,6 +78,25 @@ export function stepVehicleStability(
     };
   }
 
+  if (state.rolloverPhase === 'on-side') {
+    state.rollAngleRad = Math.sign(state.rollAngleRad || 1) * 1.22;
+    state.rollRateRadPerSec = 0;
+    state.rolloverProgress = 1;
+    return {
+      rollAngleRad: state.rollAngleRad,
+      rollRateRadPerSec: 0,
+      lateralAccelerationMs2: 0,
+      loadTransferRatio: 0,
+      rolloverProgress: 1,
+      rolloverPhase: 'on-side',
+      wheelLift: true,
+      wheelLoads: emptyLoads,
+      steeringGripScale: 0,
+      tractionScale: 0,
+      canDrive: false,
+    };
+  }
+
   const speed = Math.abs(clamp(input.speedMs, -120, 120));
   const lateralAcceleration = clamp(input.speedMs * input.yawRateRadPerSec, -GRAVITY * grip, GRAVITY * grip);
   const halfTrack = input.isTruck ? 1.02 : 0.82;
@@ -117,12 +136,19 @@ export function stepVehicleStability(
   );
   const naturalFrequency = 8.2 - suspension * 1.1;
   const dampingRatio = 0.82 - suspension * 0.12;
-  const rollAcceleration = (targetRoll - state.rollAngleRad) * naturalFrequency * naturalFrequency -
-    2 * dampingRatio * naturalFrequency * state.rollRateRadPerSec;
-  state.rollRateRadPerSec = clamp(state.rollRateRadPerSec + rollAcceleration * dt, -5.5, 5.5);
-  state.rollAngleRad = clamp(state.rollAngleRad + state.rollRateRadPerSec * dt, -1.58, 1.58);
+  if (state.rolloverPhase === 'rolling') {
+    state.rollRateRadPerSec = clamp(
+      state.rollRateRadPerSec + Math.sign(loadTransferRatio || state.rollAngleRad || 1) * 3.4 * dt,
+      -5.5,
+      5.5,
+    );
+    state.rollAngleRad = clamp(state.rollAngleRad + state.rollRateRadPerSec * dt, -1.58, 1.58);
+  } else {
+    const rollAcceleration = (targetRoll - state.rollAngleRad) * naturalFrequency * naturalFrequency -
+      2 * dampingRatio * naturalFrequency * state.rollRateRadPerSec;
+    state.rollRateRadPerSec = clamp(state.rollRateRadPerSec + rollAcceleration * dt, -5.5, 5.5);
+    state.rollAngleRad = clamp(state.rollAngleRad + state.rollRateRadPerSec * dt, -1.58, 1.58);
 
-  if (state.rolloverPhase !== 'rolling' && state.rolloverPhase !== 'on-side') {
     if (Math.abs(loadTransferRatio) > 1.04 && speed > 5.5) {
       state.rolloverPhase = 'rolling';
       state.rollRateRadPerSec = Math.sign(loadTransferRatio) * Math.max(1.4, Math.abs(state.rollRateRadPerSec));
@@ -131,14 +157,10 @@ export function stepVehicleStability(
     }
   }
 
-  if (state.rolloverPhase === 'rolling') {
-    state.rollRateRadPerSec += Math.sign(loadTransferRatio || state.rollAngleRad || 1) * 3.4 * dt;
-    state.rollAngleRad = clamp(state.rollAngleRad + state.rollRateRadPerSec * dt, -1.58, 1.58);
-    if (Math.abs(state.rollAngleRad) >= 1.22) {
-      state.rolloverPhase = 'on-side';
-      state.rollAngleRad = Math.sign(state.rollAngleRad) * 1.22;
-      state.rollRateRadPerSec = 0;
-    }
+  if (state.rolloverPhase === 'rolling' && Math.abs(state.rollAngleRad) >= 1.22) {
+    state.rolloverPhase = 'on-side';
+    state.rollAngleRad = Math.sign(state.rollAngleRad) * 1.22;
+    state.rollRateRadPerSec = 0;
   }
 
   const physicalProgress = clamp((Math.abs(loadTransferRatio) - 0.72) / 0.55, 0, 1);
