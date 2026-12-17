@@ -11417,12 +11417,15 @@ export class MalawiEngine {
         nextSurface.elevation + 0.9,
       );
       if (resolved.hit) {
-        const impactSpeedKmh = Math.abs(this.playerSpeed) * 3.6;
-        const intoWall = -(fwdX * resolved.nx + fwdZ * resolved.nz);
         const normalImpactMs = computeNormalImpactSpeed(
           { x: vx, y: 0, z: vz },
           { x: resolved.nx, y: 0, z: resolved.nz },
         );
+        const impactSpeedKmh = normalImpactMs * 3.6;
+        const planarSpeed = Math.hypot(vx, vz);
+        const intoWall = planarSpeed > 1e-6
+          ? Math.max(0, -(vx * resolved.nx + vz * resolved.nz) / planarSpeed)
+          : 0;
         const wallImpact = this.crashDamage.applyPlayerVehicleImpact({
           impactSpeedMs: normalImpactMs,
           normal: { x: resolved.nx, y: 0, z: resolved.nz },
