@@ -11,7 +11,10 @@ export interface VehiclePlanarMotionInput {
 }
 
 export function computeVehiclePlanarMotion(input: VehiclePlanarMotionInput) {
-  const forwardX = -Math.sin(input.heading);
+  const rawForwardX = -Math.sin(input.heading);
+  // Canonicalise negative zero so deterministic checks and downstream state
+  // comparisons do not distinguish a stationary lateral component from zero.
+  const forwardX = Object.is(rawForwardX, -0) ? 0 : rawForwardX;
   const forwardZ = -Math.cos(input.heading);
   const velocityX = forwardX * input.speed;
   const velocityZ = forwardZ * input.speed;
