@@ -12,6 +12,7 @@ import {
   WebGpuTrialReport,
 } from './renderPipeline';
 import { VFXSystem } from './vfxSystem';
+import { advanceFixedSteps } from './fixedStepSimulation';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
   AirfieldComplexAnimationHooks,
@@ -9178,22 +9179,22 @@ export class MalawiEngine {
           this.slowMoTimer = Math.max(0, this.slowMoTimer - frameDt);
         }
         const dtScale = this.slowMoTimer > 0 ? GAME_CONFIG.feel.roadblockGapSlowMoTimeScale : 1;
-        this.physicsAccum = Math.min(this.physicsAccum + frameDt, FIXED_STEP * MAX_PHYSICS_STEPS);
-        let steps = 0;
-        while (this.physicsAccum >= FIXED_STEP && steps < MAX_PHYSICS_STEPS) {
-          this.elapsed += FIXED_STEP * dtScale;
-          this.stepSimulation(FIXED_STEP * dtScale);
-          this.physicsAccum -= FIXED_STEP;
-          steps++;
-          if (this.paused || this.hitstopTimer > 0) {
-            this.physicsAccum = 0;
-            break;
-          }
-        }
+        const fixedStepResult = advanceFixedSteps(
+          this.physicsAccum,
+          frameDt,
+          FIXED_STEP,
+          MAX_PHYSICS_STEPS,
+          (stepDt) => {
+            this.elapsed += stepDt * dtScale;
+            this.stepSimulation(stepDt * dtScale);
+            return this.paused || this.hitstopTimer > 0;
+          },
+        );
+        this.physicsAccum = fixedStepResult.accumulator;
         interpAlpha =
           this.paused || this.hitstopTimer > 0 || this.transitionKind !== 'none'
             ? 1
-            : Math.min(1, Math.max(0, this.physicsAccum / FIXED_STEP));
+            : fixedStepResult.interpolationAlpha;
         const pose = this.applyRenderInterpolation(interpAlpha);
         if (this.showcaseActive && this.showcasePreset !== 'free') {
           this.snapShowcaseCamera();
