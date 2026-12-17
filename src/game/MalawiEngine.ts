@@ -17,6 +17,7 @@ import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
 import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics';
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
+import { createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
 import { computeWallCollisionResponse } from './wallCollisionResponse';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
@@ -782,6 +783,7 @@ export class MalawiEngine {
   private playerHealth = 100;
   private vehicleDamage = createVehicleDamageState();
   private wheelIntegrity = createWheelIntegrityState();
+  private vehicleStability = createVehicleStabilityState();
   private crashDamage: CrashDamageCoordinator = new CrashDamageCoordinator();
   private applyingCrashDamageSync = false;
   private cargoIntegrity = 100;
@@ -5611,6 +5613,7 @@ export class MalawiEngine {
     this.vehicleMode = 'car';
     this.parkedCarX = cp.x;
     this.parkedCarZ = cp.z;
+    this.vehicleStability = createVehicleStabilityState();
     this.crashDamage.resetAll(this.playerY);
     this.crashDamage.syncExternalVehicleHealth(this.playerHealth);
     this.playerCar.root.scale.set(1, 1, 1);
@@ -7287,6 +7290,7 @@ export class MalawiEngine {
     this.playerHealth = 100;
     this.vehicleDamage = createVehicleDamageState();
     this.wheelIntegrity = createWheelIntegrityState();
+    this.vehicleStability = createVehicleStabilityState();
     this.crashDamage.resetAll(this.playerY);
     this.crashDamage.resetWorldEntities();
     this.playerCar.root.scale.set(1, 1, 1);
@@ -11328,7 +11332,27 @@ export class MalawiEngine {
 
     const airborneSteerScale = !hoverRig && this.crashDamage.vehicleFall.airborne ? 0.12 : 1.0;
     this.steerSmoothed = THREE.MathUtils.damp(this.steerSmoothed, steerInput, 10, dt);
-    this.playerHeading += (steerInput * steerRate * airborneSteerScale * speedFactor * dirSign + wobbleYaw + damagePull + ambushPull + breezeCrosswindYaw) * dt;
+    const requestedYawRate = steerInput * steerRate * airborneSteerScale * speedFactor * dirSign +
+      wobbleYaw + damagePull + ambushPull + breezeCrosswindYaw;
+    const stabilityResult = hoverRig ? null : stepVehicleStability(this.vehicleStability, {
+      dt,
+      speedMs: this.playerSpeed,
+      yawRateRadPerSec: requestedYawRate,
+      grip: surfaceGripMult * rainSlip,
+      suspensionHealthPct: this.vehicleDamage.suspension,
+      wheelIntegrity: this.wheelIntegrity,
+      airborne: this.crashDamage.vehicleFall.airborne,
+      isTruck,
+    });
+    this.playerHeading += requestedYawRate * (stabilityResult?.steeringGripScale ?? 1) * dt;
+    if (stabilityResult) {
+      const stabilitySpeedCap = maxSpeed * stabilityResult.tractionScale;
+      this.playerSpeed = Math.sign(this.playerSpeed) * Math.min(Math.abs(this.playerSpeed), stabilitySpeedCap);
+    }
+    if (stabilityResult && !stabilityResult.canDrive) {
+      this.playerSpeed = 0;
+      this.boosting = false;
+    }
 
     // Steering damage recovery: pass through any Garage or come to a clean stop in open space for 1.6s
     if (this.steeringDamaged) {
@@ -11498,7 +11522,7 @@ export class MalawiEngine {
       this.playerPitch = THREE.MathUtils.damp(this.playerPitch, targetSquatPitch, airborne ? 5 : 9, dt);
       this.playerRoll = THREE.MathUtils.damp(
         this.playerRoll,
-        airborne ? wobbleRoll : slopeRoll + steerInput * speedFactor * 0.11 + wobbleRoll,
+        airborne ? wobbleRoll : slopeRoll + (stabilityResult?.rollAngleRad ?? steerInput * speedFactor * 0.11) + wobbleRoll,
         10,
         dt,
       );
@@ -17059,6 +17083,10 @@ export class MalawiEngine {
     this.playerHealth = Math.min(100, this.playerHealth + amount);
     this.vehicleDamage = repairVehicleComponents(this.vehicleDamage, amount);
     this.wheelIntegrity = repairWheelIntegrity(this.wheelIntegrity, amount);
+    // A major workshop repair includes a safe jack-and-recover procedure for a rolled vehicle.
+    if (amount >= 50 && this.vehicleStability.rolloverPhase === 'on-side') {
+      this.vehicleStability = createVehicleStabilityState();
+    }
     this.crashDamage.playerVehicle.heal(amount);
     this.crashDamage.playerOccupant.heal(amount * 0.5);
   }
