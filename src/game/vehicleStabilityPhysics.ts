@@ -165,9 +165,16 @@ export function stepVehicleStability(
 
   const physicalProgress = clamp((Math.abs(loadTransferRatio) - 0.72) / 0.55, 0, 1);
   const angularProgress = clamp(Math.abs(state.rollAngleRad) / 1.22, 0, 1);
+  const weakestWheelHealth = Math.min(
+    pct(wheels.frontLeft),
+    pct(wheels.frontRight),
+    pct(wheels.rearLeft),
+    pct(wheels.rearRight),
+  );
+  const wheelDamageRisk = (1 - weakestWheelHealth) * 0.28;
   state.rolloverProgress = state.rolloverPhase === 'on-side'
     ? 1
-    : Math.max(physicalProgress, state.rolloverPhase === 'rolling' ? angularProgress : 0);
+    : Math.max(physicalProgress, wheelDamageRisk, state.rolloverPhase === 'rolling' ? angularProgress : 0);
 
   const steeringGripScale = state.rolloverPhase === 'on-side'
     ? 0
