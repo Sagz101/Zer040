@@ -10991,7 +10991,7 @@ export class MalawiEngine {
       coastDamping: 1.8,
     });
     this.playerSpeed = longitudinal.speed;
-    if (!hoverRig) {
+    if (!hoverRig && longitudinal.mode !== 'reverse') {
       rig.brakeLights.emissiveIntensity =
         longitudinal.mode === 'brake' ? 2.2 : longitudinal.mode === 'engine-brake' ? 2.0 : 0.5;
     }
