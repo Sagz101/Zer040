@@ -17,6 +17,7 @@ import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
 import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics';
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
+import { computeWallCollisionResponse } from './wallCollisionResponse';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
   AirfieldComplexAnimationHooks,
@@ -11389,13 +11390,14 @@ export class MalawiEngine {
           source: 'wall',
         });
 
-        if (intoWall > 0.6 && impactSpeedKmh > 14) {
+        const response = computeWallCollisionResponse({ impactSpeedKmh, intoWall });
+        if (response.kind === 'direct') {
           // Direct solid wall contact: cancel forward motion completely and block push-through
-          this.playerSpeed = 0;
+          this.playerSpeed = response.stopVehicle ? 0 : this.playerSpeed * response.speedMultiplier;
           this.boosting = false;
-          this.boostCooldownTimer = Math.max(this.boostCooldownTimer, 2.2);
-          this.shakeIntensity = Math.min(1.3, this.shakeIntensity + 0.42);
-          this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, impactSpeedKmh > 35 ? 10 : 5);
+          this.boostCooldownTimer = Math.max(this.boostCooldownTimer, response.boostCooldownSec);
+          this.shakeIntensity = Math.min(response.shakeCap, this.shakeIntensity + response.shakeIncrease);
+          this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, response.sparks);
           if (wallImpact.tier === 'moderate' || wallImpact.tier === 'severe' || wallImpact.tier === 'lethal') {
             this.breakCombo();
             soundEngine.playImpact('hard');
@@ -11405,10 +11407,10 @@ export class MalawiEngine {
           }
         } else {
           // Glancing scrape along wall: slow car, nudge slightly clear
-          this.playerSpeed *= 0.66;
-          this.shakeIntensity = Math.min(1.0, this.shakeIntensity + 0.16);
-          if (impactSpeedKmh > 32) {
-            this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.5, this.playerZ, 5);
+          this.playerSpeed *= response.speedMultiplier;
+          this.shakeIntensity = Math.min(response.shakeCap, this.shakeIntensity + response.shakeIncrease);
+          if (response.sparks > 0) {
+            this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.5, this.playerZ, response.sparks);
             soundEngine.playImpact('scrape');
           }
         }
