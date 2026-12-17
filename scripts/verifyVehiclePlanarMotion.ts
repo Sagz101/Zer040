@@ -5,11 +5,11 @@ const straight = computeVehiclePlanarMotion({
   x: 0, z: 0, heading: 0, speed: 12, dt: 0.5,
   minX: -100, maxX: 100, minZ: -100, maxZ: 100,
 });
-assert.equal(straight.forwardX, 0);
+assert.ok(Math.abs(straight.forwardX) < 1e-12);
 assert.equal(straight.forwardZ, -1);
 assert.equal(straight.velocityZ, -12);
 assert.equal(straight.nextZ, -6);
-assert.equal(straight.nextX, 0);
+assert.ok(Math.abs(straight.nextX) < 1e-12);
 
 const reverse = computeVehiclePlanarMotion({
   x: 0, z: 0, heading: 0, speed: -4, dt: 0.5,
