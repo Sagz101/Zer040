@@ -10559,6 +10559,8 @@ export class MalawiEngine {
           this.vehicleMode = 'car';
           this.currentCarDisabled = false;
           this.playerHealth = 100;
+          this.vehicleStability = createVehicleStabilityState();
+          this.playerLateralSpeed = 0;
           this.crashDamage.resetAll(groundHeightAt(targetSpare.def.x, targetSpare.def.z));
           this.playerCar.root.scale.set(1, 1, 1);
           this.steeringDamaged = false;
@@ -18767,6 +18769,7 @@ export class MalawiEngine {
     this.steeringDamagePull = 0;
     this.handlingStatus = 'none';
     const groundY = groundHeightAt(this.playerX, this.playerZ);
+    this.playerLateralSpeed = 0;
     this.crashDamage.resetAll(groundY);
     this.playerY = groundY;
     this.prevPlayerY = groundY;
