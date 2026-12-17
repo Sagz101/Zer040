@@ -16,6 +16,7 @@ import { advanceFixedSteps } from './fixedStepSimulation';
 import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
 import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics';
+import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
   AirfieldComplexAnimationHooks,
@@ -11348,12 +11349,18 @@ export class MalawiEngine {
       }
     }
 
-    const fwdX = -Math.sin(this.playerHeading);
-    const fwdZ = -Math.cos(this.playerHeading);
-    const vx = fwdX * this.playerSpeed;
-    const vz = fwdZ * this.playerSpeed;
-    const nextX = THREE.MathUtils.clamp(this.playerX + vx * dt, WORLD_BOUNDS.minX + 18, WORLD_BOUNDS.maxX - 18);
-    const nextZ = THREE.MathUtils.clamp(this.playerZ + vz * dt, WORLD_BOUNDS.minZ + 30, WORLD_BOUNDS.maxZ - 20);
+    const planarMotion = computeVehiclePlanarMotion({
+      x: this.playerX,
+      z: this.playerZ,
+      heading: this.playerHeading,
+      speed: this.playerSpeed,
+      dt,
+      minX: WORLD_BOUNDS.minX + 18,
+      maxX: WORLD_BOUNDS.maxX - 18,
+      minZ: WORLD_BOUNDS.minZ + 30,
+      maxZ: WORLD_BOUNDS.maxZ - 20,
+    });
+    const { forwardX: fwdX, forwardZ: fwdZ, velocityX: vx, velocityZ: vz, nextX, nextZ } = planarMotion;
 
     if (isInLakeMalawiWater(nextX, nextZ)) {
       this.playerSpeed = 0;
