@@ -11345,6 +11345,10 @@ export class MalawiEngine {
       isTruck,
     });
     this.playerHeading += requestedYawRate * (stabilityResult?.steeringGripScale ?? 1) * dt;
+    if (stabilityResult) {
+      const stabilitySpeedCap = maxSpeed * stabilityResult.tractionScale;
+      this.playerSpeed = Math.sign(this.playerSpeed) * Math.min(Math.abs(this.playerSpeed), stabilitySpeedCap);
+    }
     if (stabilityResult && !stabilityResult.canDrive) {
       this.playerSpeed = 0;
       this.boosting = false;
