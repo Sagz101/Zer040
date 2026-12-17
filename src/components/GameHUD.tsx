@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   AccessibilitySettings,
   AircraftKind,
   CoopHazardCallout,
   CoopRoomState,
+  HudElementLayout,
   InputSource,
   LandingSiteId,
   Language,
@@ -13,6 +14,7 @@ import {
 } from '../types/game';
 import { QUICK_CHAT_LABELS, TRANSLATIONS } from '../i18n/translations';
 import { AIRCRAFT_PROFILES, isAirVehicleMode, isFixedWingKind, isHelicopterKind } from '../game/flightPhysics';
+import { sanitizeHudLayout } from '../game/saveSystem';
 import { EscapeRouteOverlay } from './EscapeRouteOverlay';
 import { Minimap } from './Minimap';
 import {
@@ -1591,6 +1593,77 @@ export function GameHUD({
     );
   };
 
+  const hudLayout = sanitizeHudLayout(accessibility.hudLayout);
+  const speedCfg = hudLayout.speedometer;
+  const minimapCfg = hudLayout.minimap;
+  const pursuitCfg = hudLayout.pursuitBar;
+  const speedCustom =
+    speedCfg.position !== 'bottom-right' || speedCfg.scale !== 1 || speedCfg.offsetX !== 0 || speedCfg.offsetY !== 0;
+  const minimapCustom =
+    minimapCfg.position !== 'bottom-left' || minimapCfg.scale !== 1 || minimapCfg.offsetX !== 0 || minimapCfg.offsetY !== 0;
+  const pursuitMoved =
+    pursuitCfg.position !== 'top-center' || pursuitCfg.offsetX !== 0 || pursuitCfg.offsetY !== 0;
+  const pursuitCustom = pursuitMoved || pursuitCfg.scale !== 1;
+  const hudStyleVars = (cfg: HudElementLayout): CSSProperties =>
+    ({
+      '--hud-scale': String(cfg.scale),
+      '--hud-offset-x': `${cfg.offsetX}px`,
+      '--hud-offset-y': `${cfg.offsetY}px`,
+    }) as CSSProperties;
+
+  const renderPursuitStateBar = () => {
+    if (telemetry.playerRole !== 'driver') return null;
+    const pState =
+      telemetry.playerPursuitState ??
+      (telemetry.pursuitLevel > 0
+        ? 'hunted'
+        : telemetry.policeAwareness === 'searching'
+          ? 'lost'
+          : 'unseen');
+    if (
+      pState === 'unseen' &&
+      !telemetry.pursuitLevel &&
+      (!telemetry.policeAwareness || telemetry.policeAwareness === 'unaware') &&
+      (telemetry.evidenceOverallPct ?? 0) <= 5
+    ) {
+      return null;
+    }
+    const label =
+      pState === 'hunted'
+        ? t.pursuitStateHunted
+        : pState === 'lost'
+          ? t.pursuitStateLost
+          : t.pursuitStateUnseen;
+    const toneClass =
+      pState === 'hunted'
+        ? 'border-red-400/55 bg-[#2d0a0d]/80 text-red-200'
+        : pState === 'lost'
+          ? 'border-amber-400/55 bg-[#261a07]/80 text-amber-200'
+          : 'border-teal-400/45 bg-[#082220]/78 text-teal-200';
+    const lostSec =
+      typeof telemetry.lostCountdownSec === 'number' && telemetry.lostCountdownSec > 0
+        ? Math.ceil(telemetry.lostCountdownSec)
+        : null;
+    return (
+      <div
+        data-testid="pursuit-state-bar"
+        data-hud-anchor={pursuitCfg.position}
+        data-hud-customized={pursuitCustom ? 'true' : undefined}
+        style={hudStyleVars(pursuitCfg)}
+        className={`${
+          pursuitMoved ? 'z40-pursuit-bar-floating ' : 'z40-pursuit-bar-inline '
+        }flex items-center justify-center gap-1.5 rounded-lg border backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-display font-bold tracking-wider shadow ${toneClass}`}
+      >
+        <span>{label}</span>
+        {lostSec !== null && (
+          <span className="font-mono-tabular text-amber-100">
+            · {t.lostThemIn} {lostSec}s
+          </span>
+        )}
+      </div>
+    );
+  };
+
   // Bottom-Center Driving Speed / Gear / Boost Dial (one glance per decision, bold condensed numerals)
   const renderDrivingCenterDial = () => {
     if (!isGround) return null;
@@ -1617,6 +1690,9 @@ export function GameHUD({
       <div
         data-hud-element="speed-dial"
         data-testid="driving-speed-dial"
+        data-hud-anchor={speedCfg.position}
+        data-hud-customized={speedCustom ? 'true' : undefined}
+        style={hudStyleVars(speedCfg)}
         className="z40-driving-instrument flex items-center gap-2 rounded-xl border border-white/15 bg-[#0b1215]/92 px-2.5 py-1.5 shadow-2xl"
       >
         <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
@@ -1752,11 +1828,29 @@ export function GameHUD({
           <button type="button" className="z40-wheel-close" onClick={()=>setRadialOpen(false)} aria-label="Close radio wheel"><X/></button>
         </div>
       )}
+      {pursuitMoved && renderPursuitStateBar()}
+      {!minimalHud && mapExpanded && (
+        <div data-hud-element="expanded-map" className="z40-expanded-map pointer-events-auto">
+          <div className="z40-expanded-map-heading">
+            <div><span>LIVE NAVIGATION</span><strong>{zoneName}</strong></div>
+            <button type="button" onClick={() => setMapExpanded(false)} aria-label="Close navigation map">CLOSE MAP <X className="w-4 h-4" /></button>
+          </div>
+          <Minimap compact telemetry={telemetry} colorBlindMode={accessibility.colorBlindMode} onPingMap={telemetry.isCoopMode ? onPingMap : undefined} />
+          <p className="z40-expanded-map-note">Map centred on your position · North up · Road hierarchy and active route shown</p>
+        </div>
+      )}
       {/* TOP BAR (<= 15% vertical height, center runway & road completely clear) */}
       <div className="relative flex items-start justify-between gap-1.5 sm:gap-2">
         {/* UPPER-LEFT: Compact Minimap + Left-Edge Escape/Awareness Chips + Role Actions + Instruments + Co-op */}
         {!minimalHud ? (
-        <div data-hud-element="minimap" data-ui-dock="navigation" className="flex flex-col items-start gap-1 shrink-0 pointer-events-auto">
+        <div
+          data-hud-element="minimap"
+          data-ui-dock="navigation"
+          data-hud-anchor={minimapCfg.position}
+          data-hud-customized={minimapCustom ? 'true' : undefined}
+          style={hudStyleVars(minimapCfg)}
+          className="flex flex-col items-start gap-1 shrink-0 pointer-events-auto"
+        >
           <Minimap
             compact
             showTouchControls={showTouchControls}
@@ -1771,16 +1865,6 @@ export function GameHUD({
             <div className="z40-vital"><span>BOOST</span><div><i className="boost" style={{width:`${Math.max(0,Math.min(100,telemetry.boostCharge))}%`}} /></div></div>
             {telemetry.pursuitLevel > 0 && <div className="z40-wanted-mini" aria-label={`Wanted level ${telemetry.pursuitLevel}`}>{Array.from({length:Math.min(5,telemetry.pursuitLevel)},(_,i)=><span key={i}>★</span>)}</div>}
           </div>
-          {mapExpanded && (
-            <div data-hud-element="expanded-map" className="z40-expanded-map pointer-events-auto">
-              <div className="z40-expanded-map-heading">
-                <div><span>LIVE NAVIGATION</span><strong>{zoneName}</strong></div>
-                <button type="button" onClick={() => setMapExpanded(false)} aria-label="Close navigation map">CLOSE MAP <X className="w-4 h-4" /></button>
-              </div>
-              <Minimap compact telemetry={telemetry} colorBlindMode={accessibility.colorBlindMode} onPingMap={telemetry.isCoopMode ? onPingMap : undefined} />
-              <p className="z40-expanded-map-note">Map centred on your position · North up · Road hierarchy and active route shown</p>
-            </div>
-          )}
 
           {/* Compact Driver Escape Route tucked cleanly under Minimap (zero center viewport clutter) */}
           <EscapeRouteOverlay
@@ -2442,52 +2526,7 @@ export function GameHUD({
           )}
 
           {/* Slim Player-Facing Pursuit State Bar: UNSEEN | HUNTED | LOST ("Lost them in Ns") */}
-          {telemetry.playerRole === 'driver' && (() => {
-            const pState =
-              telemetry.playerPursuitState ??
-              (telemetry.pursuitLevel > 0
-                ? 'hunted'
-                : telemetry.policeAwareness === 'searching'
-                  ? 'lost'
-                  : 'unseen');
-            if (
-              pState === 'unseen' &&
-              !telemetry.pursuitLevel &&
-              (!telemetry.policeAwareness || telemetry.policeAwareness === 'unaware') &&
-              (telemetry.evidenceOverallPct ?? 0) <= 5
-            ) {
-              return null;
-            }
-            const label =
-              pState === 'hunted'
-                ? t.pursuitStateHunted
-                : pState === 'lost'
-                  ? t.pursuitStateLost
-                  : t.pursuitStateUnseen;
-            const toneClass =
-              pState === 'hunted'
-                ? 'border-red-400/55 bg-[#2d0a0d]/80 text-red-200'
-                : pState === 'lost'
-                  ? 'border-amber-400/55 bg-[#261a07]/80 text-amber-200'
-                  : 'border-teal-400/45 bg-[#082220]/78 text-teal-200';
-            const lostSec =
-              typeof telemetry.lostCountdownSec === 'number' && telemetry.lostCountdownSec > 0
-                ? Math.ceil(telemetry.lostCountdownSec)
-                : null;
-            return (
-              <div
-                data-testid="pursuit-state-bar"
-                className={`flex items-center justify-center gap-1.5 rounded-lg border backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-display font-bold tracking-wider shadow ${toneClass}`}
-              >
-                <span>{label}</span>
-                {lostSec !== null && (
-                  <span className="font-mono-tabular text-amber-100">
-                    · {t.lostThemIn} {lostSec}s
-                  </span>
-                )}
-              </div>
-            );
-          })()}
+          {!pursuitMoved && renderPursuitStateBar()}
 
           {/* Landing Site Selector: twin options ONLY until player confirms choice, then 1 active site */}
           {!minimalHud &&

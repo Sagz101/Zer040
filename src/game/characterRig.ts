@@ -997,6 +997,23 @@ export function swapSkinnedCharacterOutfit(
   charRig.root.userData.charBuildOpts = { ...updatedOpts };
 }
 
+export interface PoseCharacterExtras {
+  actualSpeedMs?: number;
+  nominalWalkSpeedMs?: number;
+  nominalRunSpeedMs?: number;
+  turnLeanRad?: number;
+  headLookPitch?: number;
+  animStyle?:
+    | 'normal'
+    | 'elderly'
+    | 'child'
+    | 'limp'
+    | 'checkPhone'
+    | 'filmPhone'
+    | 'crouchCover'
+    | 'carryHead';
+}
+
 export function posePlayerCharacter(
   rig: PlayerCharacterRig,
   pose: 'stand' | 'walk' | 'sit',
@@ -1006,17 +1023,41 @@ export function posePlayerCharacter(
   headLookYaw = 0,
   reactionKind: PedestrianReactionKind = 'none',
   dtOverride?: number,
+  extras?: PoseCharacterExtras,
 ): void {
+  const animStyle = extras?.animStyle ?? 'normal';
+  const actualSpeed = extras?.actualSpeedMs;
+  const speedRun = sprinting || (actualSpeed !== undefined && actualSpeed >= 2.45);
+  const speedWalk = actualSpeed !== undefined ? actualSpeed >= 0.14 : pose === 'walk';
+  const effectivePose: 'stand' | 'walk' | 'sit' =
+    pose === 'sit'
+      ? 'sit'
+      : pose === 'walk' && speedWalk
+        ? 'walk'
+        : pose === 'walk' && actualSpeed !== undefined
+          ? 'stand'
+          : pose;
+
   if (rig.shadowDisc) {
-    rig.shadowDisc.visible = pose !== 'sit';
+    rig.shadowDisc.visible = effectivePose !== 'sit' && animStyle !== 'crouchCover';
+  }
+
+  const phoneMesh = rig.root.userData.phoneMesh as THREE.Object3D | undefined;
+  if (phoneMesh) {
+    phoneMesh.visible = animStyle === 'checkPhone' || animStyle === 'filmPhone';
+  }
+  const basketMesh = rig.root.userData.basketMesh as THREE.Object3D | undefined;
+  if (basketMesh) {
+    basketMesh.visible =
+      Boolean(rig.root.userData.hasHeadBasket) && animStyle !== 'crouchCover';
   }
 
   const targetClip: CharacterClipName =
     rig.forcedClip ??
-    (pose === 'sit'
+    (effectivePose === 'sit'
       ? 'sit'
-      : pose === 'walk'
-        ? sprinting
+      : effectivePose === 'walk'
+        ? speedRun
           ? 'run'
           : 'walk'
         : reactionKind === 'startled'
@@ -1029,6 +1070,17 @@ export function posePlayerCharacter(
     nextAction.reset().play();
     prevAction.crossFadeTo(nextAction, 0.16, false);
     rig.activeClipName = targetClip;
+  }
+
+  // Lock walk/run clip playback rate to actual ground speed to eliminate foot-sliding.
+  const activeAction = rig.actions[rig.activeClipName];
+  if (effectivePose === 'walk' && actualSpeed !== undefined && !rig.forcedClip) {
+    const nominal = speedRun
+      ? extras?.nominalRunSpeedMs ?? 4.85
+      : extras?.nominalWalkSpeedMs ?? 1.35;
+    activeAction.timeScale = Math.max(0.32, Math.min(1.65, actualSpeed / Math.max(0.4, nominal)));
+  } else {
+    activeAction.timeScale = 1.0;
   }
 
   let dt = dtOverride;
@@ -1046,7 +1098,7 @@ export function posePlayerCharacter(
     return;
   }
 
-  if (pose === 'sit') {
+  if (effectivePose === 'sit') {
     rig.armLPivot.rotation.z = 0.16 + steerInput * 0.08;
     rig.armRPivot.rotation.z = -0.16 + steerInput * 0.08;
     rig.headGroup.rotation.y = steerInput * 0.24;
@@ -1054,18 +1106,92 @@ export function posePlayerCharacter(
   }
 
   const clampedHeadYaw = Math.max(-1.05, Math.min(1.05, headLookYaw));
+  const clampedHeadPitch = Math.max(-0.45, Math.min(0.45, extras?.headLookPitch ?? 0));
+  const turnLean = Math.max(-0.24, Math.min(0.24, extras?.turnLeanRad ?? 0));
 
-  if (pose === 'walk') {
-    if (reactionKind !== 'none' || Math.abs(clampedHeadYaw) > 0.01) {
+  if (Math.abs(turnLean) > 0.002) {
+    rig.spineBone.rotation.z += turnLean;
+  }
+
+  if (animStyle === 'elderly') {
+    rig.spineBone.rotation.x += 0.15;
+    rig.armLPivot.rotation.x *= 0.65;
+    rig.armRPivot.rotation.x *= 0.65;
+  } else if (animStyle === 'limp' && effectivePose === 'walk') {
+    const limpDip = Math.max(0, Math.sin(phase));
+    rig.hips.position.y -= limpDip * 0.055;
+    rig.spineBone.rotation.z += 0.09 + limpDip * 0.06;
+    rig.legRPivot.rotation.x *= 0.62;
+  } else if (animStyle === 'carryHead') {
+    rig.armRPivot.rotation.x = -2.25;
+    rig.armRPivot.rotation.z = -0.34;
+    rig.forearmRBone.rotation.x = -0.82;
+  } else if (animStyle === 'crouchCover') {
+    rig.hips.position.y = 0.56;
+    rig.legLPivot.rotation.x = -0.92;
+    rig.legRPivot.rotation.x = -0.92;
+    rig.calfLBone.rotation.x = 1.15;
+    rig.calfRBone.rotation.x = 1.15;
+    rig.spineBone.rotation.x = 0.42;
+    rig.armLPivot.rotation.x = -1.75;
+    rig.armRPivot.rotation.x = -1.75;
+    rig.forearmLBone.rotation.x = -1.15;
+    rig.forearmRBone.rotation.x = -1.15;
+    rig.headGroup.rotation.x = 0.34;
+    rig.headGroup.rotation.y = clampedHeadYaw * 0.5;
+    return;
+  }
+
+  if (effectivePose === 'walk') {
+    if (animStyle === 'checkPhone') {
+      rig.armRPivot.rotation.x = -0.78;
+      rig.armRPivot.rotation.z = -0.18;
+      rig.forearmRBone.rotation.x = -0.92;
+      rig.headGroup.rotation.x = 0.32;
+      rig.headGroup.rotation.y = clampedHeadYaw * 0.35;
+      return;
+    }
+    if (animStyle === 'filmPhone') {
+      rig.armRPivot.rotation.x = -1.42;
+      rig.armRPivot.rotation.z = -0.14;
+      rig.forearmRBone.rotation.x = -0.45;
       rig.headGroup.rotation.y = clampedHeadYaw;
-      rig.headGroup.rotation.x = reactionKind === 'startled' ? 0.06 : -0.04;
+      rig.headGroup.rotation.x = clampedHeadPitch;
+      return;
+    }
+    if (reactionKind !== 'none' || Math.abs(clampedHeadYaw) > 0.01 || Math.abs(clampedHeadPitch) > 0.01) {
+      rig.headGroup.rotation.y = clampedHeadYaw;
+      rig.headGroup.rotation.x =
+        Math.abs(clampedHeadPitch) > 0.01
+          ? clampedHeadPitch
+          : reactionKind === 'startled'
+            ? 0.06
+            : -0.04;
     } else {
       rig.headGroup.rotation.y = Math.sin(phase * 0.5) * 0.05;
     }
     return;
   }
 
-  // Stand reactions overlaid cleanly onto idle clip
+  // Stand states & reactions overlaid cleanly onto idle clip
+  if (animStyle === 'checkPhone') {
+    rig.armRPivot.rotation.x = -0.82;
+    rig.armRPivot.rotation.z = -0.22;
+    rig.forearmRBone.rotation.x = -0.98;
+    rig.headGroup.rotation.x = 0.38;
+    rig.headGroup.rotation.y = -0.06 + Math.sin(phase * 0.6) * 0.05;
+    return;
+  }
+  if (animStyle === 'filmPhone') {
+    rig.spineBone.rotation.y = clampedHeadYaw * 0.32;
+    rig.armRPivot.rotation.x = -1.48;
+    rig.armRPivot.rotation.z = -0.16;
+    rig.forearmRBone.rotation.x = -0.42;
+    rig.headGroup.rotation.y = clampedHeadYaw;
+    rig.headGroup.rotation.x = clampedHeadPitch - 0.06;
+    return;
+  }
+
   if (reactionKind === 'startled') {
     rig.spineBone.rotation.y = clampedHeadYaw * 0.36;
     rig.torso.rotation.x = -0.08;
@@ -1086,7 +1212,7 @@ export function posePlayerCharacter(
     rig.headGroup.rotation.x = -0.05;
     rig.headGroup.rotation.y = clampedHeadYaw;
   } else if (reactionKind === 'headTurn' || Math.abs(clampedHeadYaw) > 0.01) {
-    rig.headGroup.rotation.x = -0.04;
+    rig.headGroup.rotation.x = Math.abs(clampedHeadPitch) > 0.01 ? clampedHeadPitch : -0.04;
     rig.headGroup.rotation.y = clampedHeadYaw;
   } else {
     rig.headGroup.rotation.y = Math.sin(phase * 0.4) * 0.12;

@@ -685,7 +685,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
 .z40-wanted-mini { display:flex; gap:2px; color:var(--z40-gold); font-size:10px; text-shadow:0 0 8px rgba(245,181,27,.55); }
 .z40-wanted-stars { position:fixed; z-index:28; top:17px; right:82px; display:flex; gap:4px; padding:5px 9px; border-radius:4px; color:var(--z40-gold); background:rgba(5,8,12,.72); font-size:16px; text-shadow:0 0 12px rgba(245,181,27,.8); animation:z40-stat-fade 5s ease-out forwards; }
 @keyframes z40-stat-fade { 0%,65%{opacity:1} 100%{opacity:0;pointer-events:none} }
-.z40-driving-instrument { position:fixed !important; right:max(24px,env(safe-area-inset-right)); bottom:max(22px,env(safe-area-inset-bottom)); z-index:27; transform:scale(.94); transform-origin:bottom right; border:1px solid rgba(255,255,255,.18) !important; border-radius:6px !important; background:rgba(5,8,12,.84) !important; backdrop-filter:blur(12px); box-shadow:0 10px 34px rgba(0,0,0,.4) !important; }
+.z40-driving-instrument { position:fixed !important; right:max(24px,env(safe-area-inset-right)); bottom:max(22px,env(safe-area-inset-bottom)); z-index:27; --z40-speed-base-scale:.94; transform:translate(var(--hud-offset-x,0px),var(--hud-offset-y,0px)) scale(calc(var(--z40-speed-base-scale) * var(--hud-scale,1))); transform-origin:bottom right; border:1px solid rgba(255,255,255,.18) !important; border-radius:6px !important; background:rgba(5,8,12,.84) !important; backdrop-filter:blur(12px); box-shadow:0 10px 34px rgba(0,0,0,.4) !important; }
 .z40-mobile-device-dock { position:fixed; z-index:32; right:max(24px,env(safe-area-inset-right)); bottom:104px; display:flex; gap:8px; }
 .z40-device-button { display:flex; align-items:center; gap:7px; min-height:40px; padding:0 11px; border:1px solid rgba(255,255,255,.19); border-radius:5px; color:#eaf1f5; background:rgba(5,9,14,.82); box-shadow:0 5px 20px rgba(0,0,0,.3); backdrop-filter:blur(12px); font:800 8px var(--font-mono); letter-spacing:.12em; cursor:pointer; }
 .z40-device-button svg { width:15px; height:15px; color:var(--z40-gold); }
@@ -738,7 +738,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   [data-hud-element="objective-pursuit"] { top:58px; width:min(390px,calc(100vw - 24px)); }
   [data-ui-dock="navigation"] { left:10px; bottom:10px; width:160px; }
   [data-ui-dock="navigation"] [data-testid="tactical-map-panel"] canvas { width:100% !important; }
-  .z40-driving-instrument { right:10px; bottom:10px; transform:scale(.78); }
+  .z40-driving-instrument { right:10px; bottom:10px; --z40-speed-base-scale:.78; }
   .z40-mobile-device-dock { right:10px; bottom:82px; gap:5px; }
   .z40-device-button { min-height:36px; padding:0 8px; }
   .z40-wanted-stars { top:60px; right:12px; }
@@ -755,7 +755,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, select
   [data-ui-dock="navigation"] .z40-map-legend { font-size:6px; gap:3px 5px; }
   .z40-vitals-strip { gap:5px; padding:4px; }
   .z40-vital span { font-size:6px; }
-  .z40-driving-instrument { transform:scale(.66); }
+  .z40-driving-instrument { --z40-speed-base-scale:.66; }
   .z40-mobile-device-dock { bottom:72px; }
   .z40-device-button span { display:none; }
   .z40-device-button { width:38px; justify-content:center; padding:0; }
@@ -825,4 +825,128 @@ canvas {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Custom User HUD Layout (Speedometer, Minimap, Pursuit Bar) */
+[data-ui-screen="game-hud"] [data-hud-element="minimap"][data-ui-dock="navigation"] {
+  transform: translate(var(--hud-offset-x, 0px), var(--hud-offset-y, 0px)) scale(var(--hud-scale, 1));
+  transform-origin: bottom left;
+}
+[data-ui-screen="game-hud"] [data-hud-element="minimap"][data-ui-dock="navigation"][data-hud-anchor="top-left"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px)) !important;
+  left: max(18px, env(safe-area-inset-left)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform-origin: top left;
+}
+[data-ui-screen="game-hud"] [data-hud-element="minimap"][data-ui-dock="navigation"][data-hud-anchor="top-center"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px)) !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform-origin: top center;
+  transform: translate(calc(-50% + var(--hud-offset-x, 0px)), var(--hud-offset-y, 0px)) scale(var(--hud-scale, 1));
+}
+[data-ui-screen="game-hud"] [data-hud-element="minimap"][data-ui-dock="navigation"][data-hud-anchor="top-right"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px)) !important;
+  right: max(18px, env(safe-area-inset-right)) !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform-origin: top right;
+}
+[data-ui-screen="game-hud"] [data-hud-element="minimap"][data-ui-dock="navigation"][data-hud-anchor="bottom-center"] {
+  bottom: max(18px, env(safe-area-inset-bottom)) !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  transform-origin: bottom center;
+  transform: translate(calc(-50% + var(--hud-offset-x, 0px)), var(--hud-offset-y, 0px)) scale(var(--hud-scale, 1));
+}
+[data-ui-screen="game-hud"] [data-hud-element="minimap"][data-ui-dock="navigation"][data-hud-anchor="bottom-right"] {
+  bottom: max(18px, env(safe-area-inset-bottom)) !important;
+  right: max(18px, env(safe-area-inset-right)) !important;
+  left: auto !important;
+  top: auto !important;
+  transform-origin: bottom right;
+}
+
+[data-ui-screen="game-hud"] .z40-driving-instrument[data-hud-anchor="top-left"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px)) !important;
+  left: max(18px, env(safe-area-inset-left)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform-origin: top left;
+}
+[data-ui-screen="game-hud"] .z40-driving-instrument[data-hud-anchor="top-center"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px)) !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform-origin: top center;
+  transform: translate(calc(-50% + var(--hud-offset-x, 0px)), var(--hud-offset-y, 0px)) scale(calc(var(--z40-speed-base-scale, 0.94) * var(--hud-scale, 1)));
+}
+[data-ui-screen="game-hud"] .z40-driving-instrument[data-hud-anchor="top-right"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px)) !important;
+  right: max(18px, env(safe-area-inset-right)) !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform-origin: top right;
+}
+[data-ui-screen="game-hud"] .z40-driving-instrument[data-hud-anchor="bottom-left"] {
+  bottom: max(22px, env(safe-area-inset-bottom)) !important;
+  left: max(18px, env(safe-area-inset-left)) !important;
+  right: auto !important;
+  top: auto !important;
+  transform-origin: bottom left;
+}
+[data-ui-screen="game-hud"] .z40-driving-instrument[data-hud-anchor="bottom-center"] {
+  bottom: max(22px, env(safe-area-inset-bottom)) !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  transform-origin: bottom center;
+  transform: translate(calc(-50% + var(--hud-offset-x, 0px)), var(--hud-offset-y, 0px)) scale(calc(var(--z40-speed-base-scale, 0.94) * var(--hud-scale, 1)));
+}
+
+[data-ui-screen="game-hud"] .z40-pursuit-bar-inline {
+  transform: scale(var(--hud-scale, 1));
+  transform-origin: top center;
+}
+[data-ui-screen="game-hud"] .z40-pursuit-bar-floating {
+  position: fixed;
+  z-index: 27;
+  pointer-events: none;
+  transform: translate(var(--hud-offset-x, 0px), var(--hud-offset-y, 0px)) scale(var(--hud-scale, 1));
+}
+[data-ui-screen="game-hud"] .z40-pursuit-bar-floating[data-hud-anchor="top-left"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px));
+  left: max(18px, env(safe-area-inset-left));
+  transform-origin: top left;
+}
+[data-ui-screen="game-hud"] .z40-pursuit-bar-floating[data-hud-anchor="top-center"] {
+  top: max(92px, calc(env(safe-area-inset-top) + 84px));
+  left: 50%;
+  transform-origin: top center;
+  transform: translate(calc(-50% + var(--hud-offset-x, 0px)), var(--hud-offset-y, 0px)) scale(var(--hud-scale, 1));
+}
+[data-ui-screen="game-hud"] .z40-pursuit-bar-floating[data-hud-anchor="top-right"] {
+  top: max(68px, calc(env(safe-area-inset-top) + 60px));
+  right: max(18px, env(safe-area-inset-right));
+  transform-origin: top right;
+}
+[data-ui-screen="game-hud"] .z40-pursuit-bar-floating[data-hud-anchor="bottom-left"] {
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: max(18px, env(safe-area-inset-left));
+  transform-origin: bottom left;
+}
+[data-ui-screen="game-hud"] .z40-pursuit-bar-floating[data-hud-anchor="bottom-center"] {
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform-origin: bottom center;
+  transform: translate(calc(-50% + var(--hud-offset-x, 0px)), var(--hud-offset-y, 0px)) scale(var(--hud-scale, 1));
+}
+[data-ui-screen="game-hud"] .z40-pursuit-bar-floating[data-hud-anchor="bottom-right"] {
+  bottom: max(22px, env(safe-area-inset-bottom));
+  right: max(18px, env(safe-area-inset-right));
+  transform-origin: bottom right;
 }

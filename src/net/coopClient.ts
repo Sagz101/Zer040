@@ -321,6 +321,26 @@ export class CoopClient {
     });
   }
 
+  public sendWorldEvent(
+    kind: 'siren' | 'gunfire' | 'explosion' | 'crash' | 'pedestrianHit',
+    x: number,
+    z: number,
+    radius: number,
+    intensity: number,
+  ): void {
+    if (!this.currentRoomCode || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.send({
+      type: 'worldEvent',
+      code: this.currentRoomCode,
+      playerId: this.playerId,
+      kind,
+      x,
+      z,
+      radius,
+      intensity,
+    });
+  }
+
   public reportOutcome(payload: {
     status: 'victory' | 'failed';
     winnerFaction?: 'driver' | 'law';

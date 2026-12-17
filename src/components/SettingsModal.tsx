@@ -6,12 +6,16 @@ import {
   ColorBlindMode,
   GamepadBindings,
   GraphicsPreset,
+  HudAnchorPosition,
+  HudElementId,
+  HudElementLayout,
   KeyBindings,
   Language,
   RadioTrackId,
   TargetFps,
 } from '../types/game';
 import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
+import { createDefaultHudLayout, DEFAULT_HUD_LAYOUT, sanitizeHudLayout } from '../game/saveSystem';
 import { TRANSLATIONS } from '../i18n/translations';
 import {
   MalawiRadioZoneId,
@@ -21,11 +25,14 @@ import {
 import type { GovernorSnapshot, RenderResolutionSpec } from '../game/renderPipeline';
 import type { CrashTelemetrySummary } from '../game/damage/crashDamageCoordinator';
 import {
+  Compass,
   Cpu,
   Disc,
   Eye,
   Gamepad2,
+  Gauge,
   Globe,
+  LayoutGrid,
   MapPin,
   Radio,
   RotateCcw,
@@ -125,6 +132,37 @@ const GAMEPAD_LABELS: Record<number, string> = {
 
 const GAMEPAD_CYCLE = [0, 1, 2, 3, 4, 5, 9];
 
+const HUD_ELEMENTS: Array<{ id: HudElementId; labelEn: string; labelNy: string; previewTag: string }> = [
+  { id: 'speedometer', labelEn: 'Speedometer', labelNy: 'Spidomita', previewTag: '88 KM/H' },
+  { id: 'minimap', labelEn: 'Minimap', labelNy: 'Mapu Aang’ono', previewTag: 'MAP' },
+  { id: 'pursuitBar', labelEn: 'Pursuit Bar', labelNy: 'Mzere wa Apolisi', previewTag: 'HUNTED' },
+];
+
+const HUD_ANCHORS: Array<{ id: HudAnchorPosition; labelEn: string; labelNy: string }> = [
+  { id: 'top-left', labelEn: 'Top Left', labelNy: 'Pamwamba Kumanzere' },
+  { id: 'top-center', labelEn: 'Top Center', labelNy: 'Pamwamba Pakati' },
+  { id: 'top-right', labelEn: 'Top Right', labelNy: 'Pamwamba Kumanja' },
+  { id: 'bottom-left', labelEn: 'Bottom Left', labelNy: 'Pansi Kumanzere' },
+  { id: 'bottom-center', labelEn: 'Bottom Center', labelNy: 'Pansi Pakati' },
+  { id: 'bottom-right', labelEn: 'Bottom Right', labelNy: 'Pansi Kumanja' },
+];
+
+function getAnchorPreviewCoords(pos: HudAnchorPosition): {
+  top?: string;
+  bottom?: string;
+  left?: string;
+  right?: string;
+  tx: string;
+} {
+  const isTop = pos.startsWith('top');
+  const isLeft = pos.endsWith('left');
+  const isRight = pos.endsWith('right');
+  return {
+    ...(isTop ? { top: '24%' } : { bottom: '10%' }),
+    ...(isLeft ? { left: '5%', tx: '0%' } : isRight ? { right: '5%', tx: '0%' } : { left: '50%', tx: '-50%' }),
+  };
+}
+
 export function SettingsModal({
   language,
   muted,
@@ -182,7 +220,22 @@ export function SettingsModal({
   const activeTab: SettingsTab = !showDeveloperTab && tab === 'developer' ? 'general' : tab;
   const [confirmReset, setConfirmReset] = useState(false);
   const [capturingKey, setCapturingKey] = useState<keyof KeyBindings | null>(null);
+  const [selectedHudElement, setSelectedHudElement] = useState<HudElementId>('speedometer');
   const dynamicZoneTrack = resolveDynamicRadioTrack(currentZoneId);
+  const hudLayout = sanitizeHudLayout(accessibility.hudLayout);
+
+  const updateHudElement = (id: HudElementId, patch: Partial<HudElementLayout>) => {
+    onChangeAccessibility({
+      ...accessibility,
+      hudLayout: {
+        ...hudLayout,
+        [id]: {
+          ...hudLayout[id],
+          ...patch,
+        },
+      },
+    });
+  };
 
   const keyBindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS, ...(accessibility.keyBindings || {}) };
   const gamepadBindings: GamepadBindings = {
@@ -699,6 +752,266 @@ export function SettingsModal({
                     {!accessibility.hintsDisabled ? 'ON' : 'OFF'}
                   </button>
                 </div>
+              </div>
+
+              {/* HUD Element Layout (Reposition & Resize Speedometer, Minimap, Pursuit Bar) */}
+              <div
+                data-testid="hud-layout-settings"
+                className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 font-display font-bold text-amber-300">
+                      <LayoutGrid className="w-4 h-4 shrink-0" />
+                      <span>{t.hudLayoutTitle}</span>
+                    </div>
+                    <p className="text-[11px] text-stone-400 mt-0.5">{t.hudLayoutDesc}</p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="hud-reset-all-btn"
+                    onClick={() =>
+                      onChangeAccessibility({
+                        ...accessibility,
+                        hudLayout: createDefaultHudLayout(),
+                      })
+                    }
+                    className="rounded-lg border border-white/15 bg-[#162229] hover:bg-[#1f3039] px-3 min-h-[44px] font-semibold text-stone-200 cursor-pointer shrink-0 flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{t.hudResetAllBtn}</span>
+                  </button>
+                </div>
+
+                {/* Live Mini Viewport Preview */}
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold text-stone-400">{t.hudPreviewLabel}</div>
+                  <div
+                    data-testid="hud-layout-preview"
+                    className="relative h-36 sm:h-40 w-full overflow-hidden rounded-lg border border-white/15 bg-gradient-to-b from-[#0f222e] via-[#091319] to-[#11191d]"
+                  >
+                    {/* Subtle status bar guide at top center */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-2 left-1/2 -translate-x-1/2 w-[54%] h-4 rounded border border-white/10 bg-[#060b0f]/75 flex items-center justify-center text-[8px] font-mono-tabular text-stone-400"
+                    >
+                      STATUS BAR
+                    </div>
+                    {/* Subtle horizon / road visual */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/45 to-transparent pointer-events-none"
+                    />
+                    {HUD_ELEMENTS.map((el) => {
+                      const cfg = hudLayout[el.id];
+                      const coords = getAnchorPreviewCoords(cfg.position);
+                      const active = selectedHudElement === el.id;
+                      const previewOffsetX = Math.round(cfg.offsetX * 0.14);
+                      const previewOffsetY = Math.round(cfg.offsetY * 0.12);
+                      const previewScale = Math.max(0.7, Math.min(1.3, cfg.scale * 0.92));
+                      return (
+                        <button
+                          key={el.id}
+                          type="button"
+                          onClick={() => setSelectedHudElement(el.id)}
+                          style={{
+                            top: coords.top,
+                            bottom: coords.bottom,
+                            left: coords.left,
+                            right: coords.right,
+                            transform: `translate(calc(${coords.tx} + ${previewOffsetX}px), ${previewOffsetY}px) scale(${previewScale})`,
+                            transformOrigin: cfg.position.replace('-', ' '),
+                          }}
+                          className={`absolute rounded border px-2 py-1 text-[9px] font-mono-tabular font-bold transition-colors cursor-pointer ${
+                            active
+                              ? 'z-20 border-amber-400 bg-amber-500/25 text-amber-100 shadow-md'
+                              : 'z-10 border-white/20 bg-[#0a1318]/88 text-stone-300 hover:border-white/40'
+                          }`}
+                        >
+                          {el.previewTag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Element Selector */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  {HUD_ELEMENTS.map((el) => {
+                    const cfg = hudLayout[el.id];
+                    const active = selectedHudElement === el.id;
+                    const anchorInfo = HUD_ANCHORS.find((a) => a.id === cfg.position);
+                    const anchorText = language === 'en' ? anchorInfo?.labelEn : anchorInfo?.labelNy;
+                    return (
+                      <button
+                        key={el.id}
+                        type="button"
+                        data-testid={`hud-element-tab-${el.id}`}
+                        onClick={() => setSelectedHudElement(el.id)}
+                        className={`flex flex-col items-start justify-center rounded-lg border px-3 py-2 min-h-[48px] text-left cursor-pointer ${
+                          active
+                            ? 'border-amber-400 bg-amber-500/18 text-amber-100'
+                            : 'border-white/10 bg-[#121b21] text-stone-300 hover:border-white/25'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 font-semibold text-xs">
+                          {el.id === 'speedometer' ? (
+                            <Gauge className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                          ) : el.id === 'minimap' ? (
+                            <Compass className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                          ) : (
+                            <ShieldAlert className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                          )}
+                          <span>{language === 'en' ? el.labelEn : el.labelNy}</span>
+                        </span>
+                        <span className="text-[10px] font-mono-tabular text-stone-400 mt-0.5">
+                          {anchorText} · {Math.round(cfg.scale * 100)}%
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Active Element Editor */}
+                {(() => {
+                  const activeDef = HUD_ELEMENTS.find((e) => e.id === selectedHudElement)!;
+                  const activeCfg = hudLayout[selectedHudElement];
+                  const defCfg = DEFAULT_HUD_LAYOUT[selectedHudElement];
+                  const isModified =
+                    activeCfg.position !== defCfg.position ||
+                    activeCfg.scale !== defCfg.scale ||
+                    activeCfg.offsetX !== defCfg.offsetX ||
+                    activeCfg.offsetY !== defCfg.offsetY;
+
+                  return (
+                    <div className="space-y-3 pt-2 border-t border-white/10">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-stone-100">
+                          {language === 'en' ? activeDef.labelEn : activeDef.labelNy}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="hud-reset-element-btn"
+                          disabled={!isModified}
+                          onClick={() => updateHudElement(selectedHudElement, { ...defCfg })}
+                          className={`rounded-lg border px-3 min-h-[44px] text-xs font-semibold cursor-pointer ${
+                            isModified
+                              ? 'border-white/15 bg-[#162229] hover:bg-[#1f3039] text-stone-200'
+                              : 'border-white/5 bg-[#11191e] text-stone-500 cursor-default'
+                          }`}
+                        >
+                          {t.hudResetOneBtn}
+                        </button>
+                      </div>
+
+                      {/* 6-Zone Anchor Position */}
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-semibold text-stone-300">{t.hudPositionLabel}</div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {HUD_ANCHORS.map((anchor) => {
+                            const selected = activeCfg.position === anchor.id;
+                            return (
+                              <button
+                                key={anchor.id}
+                                type="button"
+                                data-testid={`hud-anchor-${anchor.id}`}
+                                onClick={() =>
+                                  updateHudElement(selectedHudElement, {
+                                    position: anchor.id,
+                                    offsetX: 0,
+                                    offsetY: 0,
+                                  })
+                                }
+                                className={`rounded-lg border px-2 min-h-[44px] text-[11px] font-semibold cursor-pointer ${
+                                  selected
+                                    ? 'border-sky-400 bg-sky-500 text-[#071117]'
+                                    : 'border-white/10 bg-[#162229] text-stone-300 hover:border-white/25'
+                                }`}
+                              >
+                                {language === 'en' ? anchor.labelEn : anchor.labelNy}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Scale Slider */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-stone-200">{t.hudSizeLabel}</span>
+                          <span className="font-mono-tabular font-bold text-amber-300">
+                            {Math.round(activeCfg.scale * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          data-testid="hud-scale-slider"
+                          aria-label={`${activeDef.labelEn} ${t.hudSizeLabel}`}
+                          min={70}
+                          max={140}
+                          step={5}
+                          value={Math.round(activeCfg.scale * 100)}
+                          onChange={(e) =>
+                            updateHudElement(selectedHudElement, {
+                              scale: Number(e.target.value) / 100,
+                            })
+                          }
+                          className="w-full h-8 accent-amber-400 cursor-pointer"
+                        />
+                      </div>
+
+                      {/* Fine Offset X / Y Sliders */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-stone-300">{t.hudOffsetXLabel}</span>
+                            <span className="font-mono-tabular font-bold text-teal-300">
+                              {activeCfg.offsetX > 0 ? `+${activeCfg.offsetX}` : activeCfg.offsetX}px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            data-testid="hud-offset-x-slider"
+                            aria-label={`${activeDef.labelEn} ${t.hudOffsetXLabel}`}
+                            min={-160}
+                            max={160}
+                            step={10}
+                            value={activeCfg.offsetX}
+                            onChange={(e) =>
+                              updateHudElement(selectedHudElement, {
+                                offsetX: Number(e.target.value),
+                              })
+                            }
+                            className="w-full h-8 accent-teal-400 cursor-pointer"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-stone-300">{t.hudOffsetYLabel}</span>
+                            <span className="font-mono-tabular font-bold text-teal-300">
+                              {activeCfg.offsetY > 0 ? `+${activeCfg.offsetY}` : activeCfg.offsetY}px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            data-testid="hud-offset-y-slider"
+                            aria-label={`${activeDef.labelEn} ${t.hudOffsetYLabel}`}
+                            min={-160}
+                            max={160}
+                            step={10}
+                            value={activeCfg.offsetY}
+                            onChange={(e) =>
+                              updateHudElement(selectedHudElement, {
+                                offsetY: Number(e.target.value),
+                              })
+                            }
+                            className="w-full h-8 accent-teal-400 cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Accessibility Toggles */}

@@ -23,6 +23,33 @@ import {
 } from './worldData';
 import type { GraphicsPreset, TimeOfDay } from '../types/game';
 import type { PedestrianReactionKind } from './models';
+import {
+  PEDESTRIAN_CONFIG,
+  resolveDailyPeriodFromHour,
+  type PedestrianAnimStyle,
+  type PedestrianChaosEvent,
+  type PedestrianDailyState,
+  type PedestrianDestinationTag,
+  type PedestrianGaitArchetype,
+  type PedestrianPersonality,
+  type PedestrianRoleKind,
+} from './pedestrianConfig';
+import {
+  computePedestrianRvoVelocity,
+  evaluateCrossingVehicleSafety,
+  findNearestNavNode,
+  findPedestrianNavPath,
+  resolvePedestrianStaticCollisions,
+  type PedestrianNavGraph,
+  type RvoNeighborProbe,
+} from './pedestrianNavGraph';
+import { DamageableEntity } from './damage/damageable';
+import {
+  createRagdollState,
+  launchRagdollFromImpact,
+  stepRagdollPhysics,
+  type RagdollActorState,
+} from './damage/ragdollController';
 
 export type BusinessZoneKind =
   | 'marketPromenade'
@@ -90,12 +117,32 @@ export interface BusinessPedestrianAgent {
   zoneIndex: number;
   pattern: PedestrianPattern;
   actionState: PedestrianActionState;
+  dailyState: PedestrianDailyState;
   x: number;
   z: number;
+  vx: number;
+  vz: number;
+  currentSpeed: number;
+  targetSpeed: number;
   heading: number;
+  turnLean: number;
   waypointIndex: number;
   travelDir: 1 | -1;
   walkSpeed: number;
+  jogSpeed: number;
+  runSpeed: number;
+  gaitArchetype: PedestrianGaitArchetype;
+  animStyle: PedestrianAnimStyle;
+  statureScale: number;
+  roleKind: PedestrianRoleKind;
+  hasHeadBasket: boolean;
+  destinationTag: PedestrianDestinationTag;
+  destinationLabel: string;
+  personality: PedestrianPersonality;
+  fear: number;
+  groupId: number;
+  leaderAgentId: number;
+  chatPartnerId: number;
   stateTimer: number;
   stepAsideTimer: number;
   stridePhase: number;
@@ -108,6 +155,7 @@ export interface BusinessPedestrianAgent {
   nearMissTriggered: boolean;
   reactionKind: PedestrianReactionKind;
   headLookYaw: number;
+  headLookPitch: number;
   reactionTimer: number;
   reactionCooldown: number;
   rngState: number;
@@ -117,6 +165,22 @@ export interface BusinessPedestrianAgent {
   /** Once the kerb is left, finish the crossing even if the signal changes. */
   transferCrossingStarted: boolean;
   journeyDestinationZoneIndex: number;
+  navPath: number[];
+  navPathCursor: number;
+  navGoalNodeId: number;
+  kerbLookTimer: number;
+  kerbLookPhase: number;
+  stuckTimer: number;
+  lastProgressX: number;
+  lastProgressZ: number;
+  rerouteCount: number;
+  damageable: DamageableEntity;
+  ragdoll: RagdollActorState;
+  injuryLimpTimer: number;
+  ragdollRecoverTimer: number;
+  lastChaosId: string;
+  chaosTargetX: number;
+  chaosTargetZ: number;
 }
 
 export interface NearbyVehicleProbe {
@@ -140,6 +204,14 @@ export interface PedestrianStepContext {
   sirenOrBoostActive?: boolean;
   /** Immutable per-frame signal snapshot; crossings enter only on red. */
   crossingSignals?: Readonly<Record<string, 'green' | 'amber' | 'red'>>;
+  staticColliders?: ReadonlyArray<StaticCollider>;
+  navGraph?: PedestrianNavGraph;
+  clockHour?: number;
+  chaosEvents?: ReadonlyArray<PedestrianChaosEvent>;
+  elapsedSec?: number;
+  anchorPoints?: ReadonlyArray<{ x: number; z: number }>;
+  frameIndex?: number;
+  enableStaggeredLod?: boolean;
 }
 
 export interface BusinessPedestrianStats {
@@ -1122,9 +1194,31 @@ export function computeBusinessPedestrianBudget(
   timeOfDay: TimeOfDay,
   poolSize: number,
 ): number {
-  const base = graphicsPreset === 'low' ? 18 : graphicsPreset === 'medium' ? 30 : 44;
-  const timeScale = timeOfDay === 'night' ? 0.65 : timeOfDay === 'dawn' ? 0.9 : 1.0;
+  const base = PEDESTRIAN_CONFIG.performance.maxActiveByPreset[graphicsPreset] ?? 30;
+  const timeScale = timeOfDay === 'night' ? 0.65 : timeOfDay === 'dawn' ? 0.92 : 1.0;
   return Math.min(poolSize, Math.max(4, Math.round(base * timeScale)));
+}
+
+function pickGaitArchetype(idx: number): PedestrianGaitArchetype {
+  const mod = idx % 10;
+  if (mod === 3 || mod === 8) return 'hurried';
+  if (mod === 5) return 'elderly';
+  if (mod === 9) return 'child';
+  return 'relaxed';
+}
+
+function pickRoleKind(idx: number): PedestrianRoleKind {
+  const roles: PedestrianRoleKind[] = [
+    'commuter',
+    'shopper',
+    'carrier',
+    'worker',
+    'commuter',
+    'vendor',
+    'shopper',
+    'student',
+  ];
+  return roles[idx % roles.length];
 }
 
 export function createBusinessPedestrianPool(
@@ -1132,7 +1226,33 @@ export function createBusinessPedestrianPool(
   seed = 2063,
 ): BusinessPedestrianAgent[] {
   const pool: BusinessPedestrianAgent[] = [];
+  const pMin = PEDESTRIAN_CONFIG.personality.patienceRange[0];
+  const pSpan = PEDESTRIAN_CONFIG.personality.patienceRange[1] - pMin;
+  const cMin = PEDESTRIAN_CONFIG.personality.cautionRange[0];
+  const cSpan = PEDESTRIAN_CONFIG.personality.cautionRange[1] - cMin;
+  const cuMin = PEDESTRIAN_CONFIG.personality.curiosityRange[0];
+  const cuSpan = PEDESTRIAN_CONFIG.personality.curiosityRange[1] - cuMin;
+
   for (let i = 0; i < poolSize; i++) {
+    let rngState = (seed + i * 7919) >>> 0 || 1;
+    const draw = () => {
+      rngState = (1664525 * rngState + 1013904223) >>> 0;
+      return rngState / 0xffffffff;
+    };
+    const gaitArchetype = pickGaitArchetype(i);
+    const gaitProfile = PEDESTRIAN_CONFIG.gaitArchetypes[gaitArchetype];
+    const roleKind = gaitArchetype === 'child' ? 'student' : pickRoleKind(i);
+    const baseWalk =
+      PEDESTRIAN_CONFIG.speeds.walkMinMs +
+      draw() * (PEDESTRIAN_CONFIG.speeds.walkMaxMs - PEDESTRIAN_CONFIG.speeds.walkMinMs);
+    const baseJog =
+      PEDESTRIAN_CONFIG.speeds.jogMinMs +
+      draw() * (PEDESTRIAN_CONFIG.speeds.jogMaxMs - PEDESTRIAN_CONFIG.speeds.jogMinMs);
+    const baseRun =
+      PEDESTRIAN_CONFIG.speeds.runMinMs +
+      draw() * (PEDESTRIAN_CONFIG.speeds.runMaxMs - PEDESTRIAN_CONFIG.speeds.runMinMs);
+    const hasHeadBasket = roleKind === 'carrier' && gaitArchetype !== 'child';
+
     pool.push({
       id: i,
       active: false,
@@ -1140,12 +1260,42 @@ export function createBusinessPedestrianPool(
       zoneIndex: -1,
       pattern: 'sidewalkStroll',
       actionState: 'walking',
+      dailyState: 'walking',
       x: 0,
       z: 0,
+      vx: 0,
+      vz: 0,
+      currentSpeed: 0,
+      targetSpeed: 0,
       heading: 0,
+      turnLean: 0,
       waypointIndex: 0,
       travelDir: i % 2 === 0 ? 1 : -1,
-      walkSpeed: 1.32,
+      walkSpeed: baseWalk * gaitProfile.speedScale,
+      jogSpeed: baseJog * gaitProfile.speedScale,
+      runSpeed: baseRun * gaitProfile.maxSpeedMultiplier,
+      gaitArchetype,
+      animStyle: hasHeadBasket
+        ? 'carryHead'
+        : gaitArchetype === 'elderly'
+          ? 'elderly'
+          : gaitArchetype === 'child'
+            ? 'child'
+            : 'normal',
+      statureScale: gaitProfile.stature,
+      roleKind,
+      hasHeadBasket,
+      destinationTag: 'market',
+      destinationLabel: '',
+      personality: {
+        patience: pMin + draw() * pSpan,
+        caution: cMin + draw() * cSpan,
+        curiosity: cuMin + draw() * cuSpan,
+      },
+      fear: 0,
+      groupId: i % 6 === 0 && i + 1 < poolSize ? Math.floor(i / 6) + 1 : i > 0 && (i - 1) % 6 === 0 ? Math.floor((i - 1) / 6) + 1 : 0,
+      leaderAgentId: i > 0 && (i - 1) % 6 === 0 ? i - 1 : -1,
+      chatPartnerId: -1,
       stateTimer: 0,
       stepAsideTimer: 0,
       stridePhase: i * 1.17,
@@ -1158,14 +1308,31 @@ export function createBusinessPedestrianPool(
       nearMissTriggered: false,
       reactionKind: 'none',
       headLookYaw: 0,
+      headLookPitch: 0,
       reactionTimer: 0,
       reactionCooldown: 0,
-      rngState: (seed + i * 7919) >>> 0 || 1,
+      rngState,
       transferZoneIndex: -1,
       transferWaypointIndex: -1,
       transferJunctionId: '',
       transferCrossingStarted: false,
       journeyDestinationZoneIndex: -1,
+      navPath: [],
+      navPathCursor: 0,
+      navGoalNodeId: -1,
+      kerbLookTimer: 0,
+      kerbLookPhase: 0,
+      stuckTimer: 0,
+      lastProgressX: 0,
+      lastProgressZ: 0,
+      rerouteCount: 0,
+      damageable: new DamageableEntity(`biz_ped_${i}`, 'person'),
+      ragdoll: createRagdollState(),
+      injuryLimpTimer: 0,
+      ragdollRecoverTimer: 0,
+      lastChaosId: '',
+      chaosTargetX: 0,
+      chaosTargetZ: 0,
     });
   }
   return pool;
@@ -1175,6 +1342,7 @@ export function createBusinessPedestrianPool(
 const _zoneScores: number[] = [];
 const _zoneActiveCounts: number[] = [];
 const _rankedZoneIndices: number[] = [];
+const _rvoNeighborsScratch: RvoNeighborProbe[] = [];
 
 function assignAgentToZone(
   agent: BusinessPedestrianAgent,
@@ -1183,21 +1351,30 @@ function assignAgentToZone(
   patternRoll: number,
   waypointRoll: number,
   speedRoll: number,
-  minDistFromPlayer: number,
-  playerX: number,
-  playerZ: number,
+  minDistFromAnchor: number,
+  anchorPoints: ReadonlyArray<{ x: number; z: number }>,
 ): boolean {
   const wpCount = zone.waypoints.length;
   if (wpCount === 0) return false;
 
-  // Choose a starting waypoint respecting minDistFromPlayer when spawning mid-run
+  const isFarEnoughFromAll = (px: number, pz: number): boolean => {
+    if (minDistFromAnchor <= 0) return true;
+    for (let a = 0; a < anchorPoints.length; a++) {
+      if (Math.hypot(px - anchorPoints[a].x, pz - anchorPoints[a].z) < minDistFromAnchor) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Choose a starting waypoint respecting minDistFromAnchor when spawning mid-run
   let chosenWpIdx = Math.floor(waypointRoll * wpCount) % wpCount;
-  if (minDistFromPlayer > 0) {
+  if (minDistFromAnchor > 0) {
     let foundSafe = false;
     for (let attempt = 0; attempt < wpCount; attempt++) {
       const idx = (chosenWpIdx + attempt) % wpCount;
       const wp = zone.waypoints[idx];
-      if (Math.hypot(wp.x - playerX, wp.z - playerZ) >= minDistFromPlayer) {
+      if (isFarEnoughFromAll(wp.x, wp.z)) {
         chosenWpIdx = idx;
         foundSafe = true;
         break;
@@ -1219,50 +1396,89 @@ function assignAgentToZone(
     }
   }
 
+  const gaitProfile = PEDESTRIAN_CONFIG.gaitArchetypes[agent.gaitArchetype];
+  const baseWalk =
+    PEDESTRIAN_CONFIG.speeds.walkMinMs +
+    speedRoll * (PEDESTRIAN_CONFIG.speeds.walkMaxMs - PEDESTRIAN_CONFIG.speeds.walkMinMs);
+
   agent.active = true;
   agent.transferZoneIndex = -1;
   agent.transferWaypointIndex = -1;
   agent.transferJunctionId = '';
   agent.transferCrossingStarted = false;
   agent.journeyDestinationZoneIndex = -1;
+  agent.navPath.length = 0;
+  agent.navPathCursor = 0;
+  agent.navGoalNodeId = -1;
+  agent.kerbLookTimer = 0;
+  agent.stuckTimer = 0;
+  agent.rerouteCount = 0;
+  agent.fear = 0;
+  agent.chatPartnerId = -1;
+  agent.injuryLimpTimer = 0;
+  agent.ragdollRecoverTimer = 0;
+  agent.ragdoll.active = false;
+  agent.damageable.reset();
+  agent.animStyle = agent.hasHeadBasket
+    ? 'carryHead'
+    : agent.gaitArchetype === 'elderly'
+      ? 'elderly'
+      : agent.gaitArchetype === 'child'
+        ? 'child'
+        : 'normal';
+
   agent.zoneId = zone.id;
   agent.zoneIndex = zoneIdx;
   agent.pattern = pattern;
   agent.travelDir = (chosenWpIdx === wpCount - 1 && !zone.loop) ? -1 : chosenWpIdx === 0 ? 1 : (agent.id % 2 === 0 ? 1 : -1);
   agent.waypointIndex = (chosenWpIdx + agent.travelDir + wpCount) % wpCount;
-  agent.walkSpeed = pattern === 'plazaMingle' ? 1.0 + speedRoll * 0.28 : 1.18 + speedRoll * 0.46;
+  agent.walkSpeed = (pattern === 'plazaMingle' ? baseWalk * 0.9 : baseWalk) * gaitProfile.speedScale;
   agent.stepAsideTimer = 0;
   agent.nearMissTriggered = false;
   agent.reactionKind = 'none';
   agent.headLookYaw = 0;
+  agent.headLookPitch = 0;
+  agent.turnLean = 0;
   agent.reactionTimer = 0;
   agent.reactionCooldown = 0;
   agent.lateralOffset = ((agent.id % 3) - 1) * 0.42;
   agent.x = startWp.x + zone.safeNormalX * agent.lateralOffset;
   agent.z = startWp.z + zone.safeNormalZ * agent.lateralOffset;
+  agent.vx = 0;
+  agent.vz = 0;
+  agent.currentSpeed = 0;
+  agent.targetSpeed = 0;
+  agent.lastProgressX = agent.x;
+  agent.lastProgressZ = agent.z;
 
-  // Deterministic initial browse vs walking mix so plazas immediately look lived-in
+  // Deterministic initial browse/chat/phone vs walking mix so plazas immediately look lived-in
   if (hasStops && (pattern === 'windowBrowse' || pattern === 'plazaMingle') && patternRoll < 0.34) {
     const stopIdx = agent.id % zone.browseStops.length;
     const stop = zone.browseStops[stopIdx];
-    if (Math.hypot(stop.x - playerX, stop.z - playerZ) >= minDistFromPlayer) {
+    if (isFarEnoughFromAll(stop.x, stop.z)) {
       agent.x = stop.x;
       agent.z = stop.z;
+      agent.lastProgressX = stop.x;
+      agent.lastProgressZ = stop.z;
       agent.actionState = 'browsing';
+      agent.dailyState = agent.roleKind === 'vendor' ? 'working' : 'shopping';
       agent.stateTimer = 1.6 + speedRoll * 3.0;
       agent.targetBrowseIndex = stopIdx;
       agent.browseStopX = stop.x;
       agent.browseStopZ = stop.z;
       agent.browseHeading = stop.faceHeading;
       agent.heading = stop.faceHeading;
+      agent.destinationLabel = stop.label;
       agent.isMoving = false;
       return true;
     }
   }
 
   agent.actionState = 'walking';
+  agent.dailyState = 'walking';
   agent.stateTimer = 0;
   agent.targetBrowseIndex = -1;
+  agent.destinationLabel = zone.id;
   const nextWp = zone.waypoints[agent.waypointIndex];
   agent.heading = headingLookingAt(agent.x, agent.z, nextWp.x, nextWp.z);
   agent.isMoving = true;
@@ -1271,7 +1487,7 @@ function assignAgentToZone(
 
 /**
  * Dynamically spawns, distributes, and recycles pedestrians across business sidewalk zones
- * near (playerX, playerZ) without popping in front of the player.
+ * near (playerX, playerZ) or all connected room anchor points without popping in front of players.
  */
 export function rebalanceBusinessPedestrians(
   pool: BusinessPedestrianAgent[],
@@ -1282,8 +1498,12 @@ export function rebalanceBusinessPedestrians(
   timeOfDay: TimeOfDay,
   instant: boolean,
   rng: () => number = createSeededRng(2063),
+  anchorPoints?: ReadonlyArray<{ x: number; z: number }>,
 ): number {
   if (zones.length === 0 || pool.length === 0) return 0;
+
+  const anchors: ReadonlyArray<{ x: number; z: number }> =
+    anchorPoints && anchorPoints.length > 0 ? anchorPoints : [{ x: playerX, z: playerZ }];
 
   const targetActive = computeBusinessPedestrianBudget(graphicsPreset, timeOfDay, pool.length);
   const activeRadiusSq = 225 * 225;
@@ -1295,19 +1515,21 @@ export function rebalanceBusinessPedestrians(
 
   for (let zi = 0; zi < zones.length; zi++) {
     const z = zones[zi];
-    const dx = z.centerX - playerX;
-    const dz = z.centerZ - playerZ;
-    const distSq = dx * dx + dz * dz;
+    let minDistSq = Infinity;
+    for (let a = 0; a < anchors.length; a++) {
+      const dx = z.centerX - anchors[a].x;
+      const dz = z.centerZ - anchors[a].z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minDistSq) minDistSq = dSq;
+    }
     _zoneActiveCounts[zi] = 0;
-    // Prioritize nearby business zones within active streaming radius
-    const inRangeBoost = distSq <= activeRadiusSq ? 1.0 : 0.04;
-    _zoneScores[zi] = (z.densityWeight * inRangeBoost) / (1 + distSq / (90 * 90));
-    if (distSq <= activeRadiusSq) {
+    const inRangeBoost = minDistSq <= activeRadiusSq ? 1.0 : 0.04;
+    _zoneScores[zi] = (z.densityWeight * inRangeBoost) / (1 + minDistSq / (90 * 90));
+    if (minDistSq <= activeRadiusSq) {
       _rankedZoneIndices.push(zi);
     }
   }
 
-  // Fallback to closest zones if player is in rural hills/airfield away from any shopfront
   if (_rankedZoneIndices.length === 0) {
     let bestIdx = 0;
     let bestScore = -1;
@@ -1320,7 +1542,6 @@ export function rebalanceBusinessPedestrians(
     _rankedZoneIndices.push(bestIdx);
   }
 
-  // Insertion sort on small ranked list (<= 40 elements, zero allocations)
   for (let i = 1; i < _rankedZoneIndices.length; i++) {
     const key = _rankedZoneIndices[i];
     const keyScore = _zoneScores[key];
@@ -1340,9 +1561,12 @@ export function rebalanceBusinessPedestrians(
         ag.isMoving = false;
         continue;
       }
-      // Round-robin weighted across top nearby business zones
-      const pickSlot = i % Math.min(_rankedZoneIndices.length, 10);
-      const zi = _rankedZoneIndices[pickSlot];
+      // Keep child/friend follower on the same initial zone as its leader when paired
+      const pickSlot =
+        ag.leaderAgentId >= 0 && pool[ag.leaderAgentId]?.active
+          ? Math.max(0, _rankedZoneIndices.indexOf(pool[ag.leaderAgentId].zoneIndex))
+          : i % Math.min(_rankedZoneIndices.length, 10);
+      const zi = _rankedZoneIndices[pickSlot] ?? _rankedZoneIndices[0];
       assignAgentToZone(
         ag,
         zones[zi],
@@ -1351,23 +1575,25 @@ export function rebalanceBusinessPedestrians(
         rng(),
         rng(),
         0,
-        playerX,
-        playerZ,
+        anchors,
       );
       _zoneActiveCounts[zi]++;
     }
     return targetActive;
   }
 
-  // Incremental live rebalance: recycle out-of-range agents first, keep local walkers seamless
   let activeCount = 0;
   for (let i = 0; i < pool.length; i++) {
     const ag = pool[i];
     if (!ag.active) continue;
-    const dx = ag.x - playerX;
-    const dz = ag.z - playerZ;
-    const dSq = dx * dx + dz * dz;
-    if (dSq > despawnRadiusSq || activeCount >= targetActive) {
+    let minDSq = Infinity;
+    for (let a = 0; a < anchors.length; a++) {
+      const dx = ag.x - anchors[a].x;
+      const dz = ag.z - anchors[a].z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minDSq) minDSq = dSq;
+    }
+    if ((minDSq > despawnRadiusSq && ag.dailyState !== 'ragdoll') || activeCount >= targetActive) {
       ag.active = false;
       ag.isMoving = false;
       continue;
@@ -1378,13 +1604,11 @@ export function rebalanceBusinessPedestrians(
     }
   }
 
-  // Spawn inactive slots onto least-populated nearby business zones safely away from player
   const candidateCap = Math.min(_rankedZoneIndices.length, 12);
   for (let i = 0; i < pool.length && activeCount < targetActive; i++) {
     const ag = pool[i];
     if (ag.active) continue;
 
-    // Pick zone among nearby candidates with highest (score / (1 + activeCount))
     let bestZi = _rankedZoneIndices[0];
     let bestPriority = -1;
     for (let r = 0; r < candidateCap; r++) {
@@ -1404,15 +1628,13 @@ export function rebalanceBusinessPedestrians(
       rng(),
       rng(),
       26,
-      playerX,
-      playerZ,
+      anchors,
     );
     if (!spawned) {
-      // Try second-best zone if all waypoints of bestZi were < 26m from player
       for (let r = 0; r < candidateCap; r++) {
         const zi = _rankedZoneIndices[r];
         if (zi === bestZi) continue;
-        if (assignAgentToZone(ag, zones[zi], zi, rng(), rng(), rng(), 26, playerX, playerZ)) {
+        if (assignAgentToZone(ag, zones[zi], zi, rng(), rng(), rng(), 26, anchors)) {
           _zoneActiveCounts[zi]++;
           activeCount++;
           break;
@@ -1428,8 +1650,204 @@ export function rebalanceBusinessPedestrians(
 }
 
 /**
- * Steps sidewalk strolling, storefront window-browsing, plaza mingling,
- * gentle pedestrian-to-pedestrian separation, and vehicle-approach evasion with zero allocations.
+ * Applies a unified vehicle impact onto a pooled business pedestrian:
+ * feeds CrashDamageCoordinator's DamageableEntity formula, launches 3D ragdoll if severe,
+ * or transitions into an injured limp / startled yield without instant position teleportation.
+ */
+export function triggerBusinessPedestrianImpact(
+  ag: BusinessPedestrianAgent,
+  impactSpeedMs: number,
+  awayX: number,
+  awayZ: number,
+): { knockedDown: boolean; damageDealt: number; lethal: boolean } {
+  const safeLen = Math.hypot(awayX, awayZ) || 1;
+  const nx = awayX / safeLen;
+  const nz = awayZ / safeLen;
+  const res = ag.damageable.takeImpact({
+    impactSpeedMs,
+    normal: { x: nx, y: 0, z: nz },
+    point: { x: ag.x, y: groundHeightAt(ag.x, ag.z), z: ag.z },
+    source: 'vehicleCollision',
+  });
+
+  ag.fear = 1.0;
+  ag.reactionKind = 'startled';
+  ag.reactionTimer = 2.0;
+  ag.reactionCooldown = 5.0;
+  ag.stepAsideTimer = 4.5;
+
+  const hpRatio = ag.damageable.health / Math.max(1, ag.damageable.maxHealth);
+  if (impactSpeedMs >= 4.2 || res.appliedDamage >= 18 || ag.damageable.isDestroyed) {
+    const launchSpeed = Math.min(18, Math.max(3.5, impactSpeedMs * 0.68));
+    launchRagdollFromImpact(
+      ag.ragdoll,
+      ag.x,
+      groundHeightAt(ag.x, ag.z),
+      ag.z,
+      Math.atan2(-nx, -nz),
+      nx * launchSpeed,
+      Math.min(6.5, 1.8 + impactSpeedMs * 0.25),
+      nz * launchSpeed,
+      0,
+    );
+    const pedUpVy = Math.min(7.5, 2.0 + impactSpeedMs * 0.28);
+    ag.ragdoll.vy = Math.min(ag.ragdoll.vy, pedUpVy);
+    ag.ragdoll.fallState.vy = ag.ragdoll.vy;
+    ag.dailyState = 'ragdoll';
+    ag.actionState = 'reacting';
+    ag.ragdollRecoverTimer = 0;
+    ag.vx = 0;
+    ag.vz = 0;
+    ag.currentSpeed = 0;
+    ag.isMoving = false;
+    return { knockedDown: true, damageDealt: res.appliedDamage, lethal: ag.damageable.isDestroyed };
+  }
+
+  if (hpRatio <= PEDESTRIAN_CONFIG.damage.limpHealthRatio) {
+    ag.dailyState = 'limping';
+    ag.injuryLimpTimer = PEDESTRIAN_CONFIG.damage.limpDurationSec;
+    ag.animStyle = 'limp';
+  } else {
+    ag.dailyState = 'fleeing';
+  }
+  ag.vx = nx * ag.runSpeed;
+  ag.vz = nz * ag.runSpeed;
+  return { knockedDown: false, damageDealt: res.appliedDamage, lethal: false };
+}
+
+function advanceVelocityAndPose(
+  ag: BusinessPedestrianAgent,
+  desiredVx: number,
+  desiredVz: number,
+  dt: number,
+  emergency: boolean,
+  staticColliders: ReadonlyArray<StaticCollider>,
+  desiredHeadingOverride?: number,
+): void {
+  const desiredSpeed = Math.hypot(desiredVx, desiredVz);
+  const accel = emergency
+    ? PEDESTRIAN_CONFIG.locomotion.emergencyDecelMs2
+    : desiredSpeed >= ag.currentSpeed
+      ? PEDESTRIAN_CONFIG.locomotion.accelRateMs2
+      : PEDESTRIAN_CONFIG.locomotion.decelRateMs2;
+
+  const dvx = desiredVx - ag.vx;
+  const dvz = desiredVz - ag.vz;
+  const dvMag = Math.hypot(dvx, dvz);
+  const maxStepV = accel * dt;
+  if (dvMag <= maxStepV) {
+    ag.vx = desiredVx;
+    ag.vz = desiredVz;
+  } else if (dvMag > 1e-5) {
+    ag.vx += (dvx / dvMag) * maxStepV;
+    ag.vz += (dvz / dvMag) * maxStepV;
+  }
+
+  ag.currentSpeed = Math.hypot(ag.vx, ag.vz);
+  ag.targetSpeed = desiredSpeed;
+
+  const nextX = ag.x + ag.vx * dt;
+  const nextZ = ag.z + ag.vz * dt;
+  if (staticColliders.length > 0) {
+    const resolved = resolvePedestrianStaticCollisions(
+      nextX,
+      nextZ,
+      staticColliders,
+      PEDESTRIAN_CONFIG.navigation.personalRadiusM,
+    );
+    ag.x = resolved.x;
+    ag.z = resolved.z;
+    if (resolved.collided) {
+      ag.vx *= 0.55;
+      ag.vz *= 0.55;
+      ag.currentSpeed = Math.hypot(ag.vx, ag.vz);
+    }
+  } else {
+    ag.x = nextX;
+    ag.z = nextZ;
+  }
+
+  // Smooth limited angular turn rate & slight turn lean (never snap instantly!)
+  const moving = ag.currentSpeed > 0.14;
+  ag.isMoving = moving;
+  let targetHeading = ag.heading;
+  if (moving) {
+    targetHeading = Math.atan2(-ag.vx, -ag.vz);
+    ag.stridePhase += ag.currentSpeed * dt * 2.35;
+  } else if (desiredHeadingOverride !== undefined) {
+    targetHeading = desiredHeadingOverride;
+  }
+
+  const angleDiff = shortestAngleDelta(targetHeading, ag.heading);
+  const maxTurn = PEDESTRIAN_CONFIG.locomotion.maxTurnRateRadSec * dt;
+  const appliedTurn = Math.max(-maxTurn, Math.min(maxTurn, angleDiff));
+  ag.heading += appliedTurn;
+
+  const targetLean = moving
+    ? Math.max(
+        -PEDESTRIAN_CONFIG.locomotion.maxTurnLeanRad,
+        Math.min(PEDESTRIAN_CONFIG.locomotion.maxTurnLeanRad, (appliedTurn / Math.max(0.004, dt)) * PEDESTRIAN_CONFIG.locomotion.turnLeanGain * 0.25),
+      )
+    : 0;
+  ag.turnLean += (targetLean - ag.turnLean) * Math.min(1, dt * 8.0);
+}
+
+function chooseTripGoalNode(
+  ag: BusinessPedestrianAgent,
+  graph: PedestrianNavGraph,
+  clockHour: number,
+  startNodeId: number,
+): number {
+  const period = resolveDailyPeriodFromHour(clockHour);
+  const profile = PEDESTRIAN_CONFIG.dailyLife.timePeriodProfiles[period];
+  const roll = nextAgentRand(ag);
+  const startComp = graph.componentIds?.[startNodeId] ?? 0;
+
+  let desiredTag: PedestrianDestinationTag = 'market';
+  if (ag.roleKind === 'commuter' || ag.roleKind === 'student') {
+    if (roll < profile.commuteWeight) desiredTag = nextAgentRand(ag) < 0.5 ? 'shuttleStop' : 'workplace';
+    else if (roll < profile.commuteWeight + profile.marketWeight) desiredTag = 'shop';
+    else if (roll < profile.commuteWeight + profile.marketWeight + profile.leisureWeight) desiredTag = 'bench';
+    else desiredTag = 'home';
+  } else if (ag.roleKind === 'shopper' || ag.roleKind === 'carrier') {
+    if (roll < profile.marketWeight + 0.25) desiredTag = nextAgentRand(ag) < 0.65 ? 'market' : 'shop';
+    else if (roll < 0.82) desiredTag = 'shuttleStop';
+    else desiredTag = 'bench';
+  } else if (ag.roleKind === 'vendor') {
+    desiredTag = roll < 0.72 ? 'market' : 'bench';
+  } else {
+    desiredTag = roll < profile.commuteWeight ? 'workplace' : roll < 0.72 ? 'shop' : 'home';
+  }
+
+  const bucket = graph.tagBuckets[desiredTag];
+  if (bucket && bucket.length > 0) {
+    const startIdx = Math.floor(nextAgentRand(ag) * bucket.length);
+    for (let k = 0; k < bucket.length; k++) {
+      const candidateId = bucket[(startIdx + k) % bucket.length];
+      if ((graph.componentIds?.[candidateId] ?? 0) !== startComp) continue;
+      const n = graph.nodes[candidateId];
+      const d = Math.hypot(n.x - ag.x, n.z - ag.z);
+      if (d >= 16 && d <= 260) return candidateId;
+    }
+  }
+  if (graph.nodes.length > 0) {
+    const startIdx = Math.floor(nextAgentRand(ag) * graph.nodes.length);
+    for (let k = 0; k < graph.nodes.length; k++) {
+      const cid = (startIdx + k) % graph.nodes.length;
+      if (cid === startNodeId) continue;
+      if ((graph.componentIds?.[cid] ?? 0) === startComp) {
+        const n = graph.nodes[cid];
+        const d = Math.hypot(n.x - ag.x, n.z - ag.z);
+        if (d >= 12) return cid;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Steps sidewalk strolling, A* navgraph trips, 2D RVO avoidance, daily life states,
+ * vehicle/chaos reactions, and ragdoll recovery with deterministic PRNG and zero per-frame allocations.
  */
 export function stepBusinessPedestrians(
   pool: BusinessPedestrianAgent[],
@@ -1439,8 +1857,11 @@ export function stepBusinessPedestrians(
   const dt = Math.min(0.05, Math.max(0.001, ctx.dt));
   const vehicles = ctx.nearbyVehicles;
   const vehicleCount = vehicles ? vehicles.length : 0;
+  const staticColliders = ctx.staticColliders ?? [];
+  const navGraph = ctx.navGraph;
+  const clockHour = ctx.clockHour ?? 12.5;
+  const chaosEvents = ctx.chaosEvents;
 
-  // Locate player OBB probe once per tick (if provided) so we get accurate heading with zero allocations
   let playerProbeHeading = ctx.playerHeading;
   if (playerProbeHeading === undefined && vehicles) {
     for (let v = 0; v < vehicleCount; v++) {
@@ -1449,6 +1870,28 @@ export function stepBusinessPedestrians(
         break;
       }
     }
+  }
+  const playerVx = ctx.playerInVehicle && playerProbeHeading !== undefined
+    ? -Math.sin(playerProbeHeading) * ctx.playerSpeed
+    : 0;
+  const playerVz = ctx.playerInVehicle && playerProbeHeading !== undefined
+    ? -Math.cos(playerProbeHeading) * ctx.playerSpeed
+    : 0;
+  const playerVehicleProbe = ctx.playerInVehicle
+    ? { x: ctx.playerX, z: ctx.playerZ, vx: playerVx, vz: playerVz, radius: 1.55 }
+    : null;
+
+  // Snapshot active neighbors once per tick into pre-allocated scratch array for RVO
+  _rvoNeighborsScratch.length = pool.length;
+  for (let i = 0; i < pool.length; i++) {
+    const p = pool[i];
+    _rvoNeighborsScratch[i] = {
+      x: p.x,
+      z: p.z,
+      vx: p.active ? p.vx : 0,
+      vz: p.active ? p.vz : 0,
+      radius: p.active ? PEDESTRIAN_CONFIG.navigation.personalRadiusM : 0,
+    };
   }
 
   for (let i = 0; i < pool.length; i++) {
@@ -1462,8 +1905,117 @@ export function stepBusinessPedestrians(
     }
 
     ag.reactionCooldown = Math.max(0, ag.reactionCooldown - dt);
+    ag.fear = Math.max(0, ag.fear - PEDESTRIAN_CONFIG.reactions.fearDecayPerSec * dt);
+    if (ag.injuryLimpTimer > 0) {
+      ag.injuryLimpTimer = Math.max(0, ag.injuryLimpTimer - dt);
+      if (ag.injuryLimpTimer <= 0 && ag.dailyState === 'limping') {
+        ag.dailyState = 'walking';
+        ag.animStyle = ag.hasHeadBasket
+          ? 'carryHead'
+          : ag.gaitArchetype === 'elderly'
+            ? 'elderly'
+            : ag.gaitArchetype === 'child'
+              ? 'child'
+              : 'normal';
+      }
+    }
 
-    // 1. Scan player & nearby traffic/law vehicles for closest relevant vehicle
+    // 0. Active ragdoll physics & settle -> injured / limp recovery
+    if (ag.dailyState === 'ragdoll' && ag.ragdoll.active) {
+      const res = stepRagdollPhysics(ag.ragdoll, ag.damageable, dt, (rx, rz) => groundHeightAt(rx, rz));
+      ag.x = ag.ragdoll.x;
+      ag.z = ag.ragdoll.z;
+      ag.isMoving = false;
+      if (res.settled || res.hitKillZone) {
+        ag.ragdollRecoverTimer += dt;
+        const hpRatio = ag.damageable.health / Math.max(1, ag.damageable.maxHealth);
+        if (ag.ragdollRecoverTimer >= PEDESTRIAN_CONFIG.damage.ragdollRecoverWaitSec) {
+          if (hpRatio <= PEDESTRIAN_CONFIG.damage.downedHealthRatio || ag.damageable.isDestroyed) {
+            ag.dailyState = 'injured';
+            ag.actionState = 'reacting';
+            ag.ragdoll.active = true;
+          } else {
+            ag.ragdoll.active = false;
+            ag.dailyState = 'limping';
+            ag.actionState = 'walking';
+            ag.injuryLimpTimer = PEDESTRIAN_CONFIG.damage.limpDurationSec;
+            ag.animStyle = 'limp';
+          }
+        }
+      }
+      continue;
+    }
+
+    if (ag.dailyState === 'injured') {
+      ag.isMoving = false;
+      ag.vx = 0;
+      ag.vz = 0;
+      ag.currentSpeed = 0;
+      continue;
+    }
+
+    // Optional distance-based staggered LOD cadence when frameIndex is supplied
+    if (ctx.enableStaggeredLod && ctx.frameIndex !== undefined) {
+      let minAnchorDist = Math.hypot(ag.x - ctx.playerX, ag.z - ctx.playerZ);
+      if (ctx.anchorPoints && ctx.anchorPoints.length > 0) {
+        minAnchorDist = Infinity;
+        for (let a = 0; a < ctx.anchorPoints.length; a++) {
+          const d = Math.hypot(ag.x - ctx.anchorPoints[a].x, ag.z - ctx.anchorPoints[a].z);
+          if (d < minAnchorDist) minAnchorDist = d;
+        }
+      }
+      if (minAnchorDist > PEDESTRIAN_CONFIG.performance.lodMidDistM && (ctx.frameIndex + ag.id) % PEDESTRIAN_CONFIG.performance.farUpdateDivider !== 0) {
+        ag.x += ag.vx * dt;
+        ag.z += ag.vz * dt;
+        if (ag.currentSpeed > 0.14) ag.stridePhase += ag.currentSpeed * dt * 2.35;
+        continue;
+      }
+    }
+
+    // 1. Evaluate active chaos events (gunfire, explosions, sirens, crashes, ped hits)
+    if (chaosEvents && chaosEvents.length > 0) {
+      for (let cIdx = 0; cIdx < chaosEvents.length; cIdx++) {
+        const ev = chaosEvents[cIdx];
+        const cdx = ag.x - ev.x;
+        const cdz = ag.z - ev.z;
+        const cDist = Math.hypot(cdx, cdz);
+        if (cDist > ev.radius) continue;
+        const prox = 1 - cDist / Math.max(1, ev.radius);
+        const fearSpike = ev.intensity * prox * (0.55 + ag.personality.caution * 0.65);
+        if (ev.id !== ag.lastChaosId || fearSpike > ag.fear) {
+          ag.lastChaosId = ev.id;
+          ag.fear = Math.min(1, Math.max(ag.fear, fearSpike));
+          ag.chaosTargetX = ev.x;
+          ag.chaosTargetZ = ev.z;
+          if ((ev.kind === 'gunfire' || ev.kind === 'explosion') && ag.fear >= PEDESTRIAN_CONFIG.reactions.coverFearThreshold && staticColliders.length > 0) {
+            ag.dailyState = 'takingCover';
+            ag.actionState = 'reacting';
+            ag.stateTimer = 3.2 + ag.personality.caution * 2.5;
+            ag.reactionKind = 'startled';
+            ag.animStyle = 'crouchCover';
+          } else if (ag.fear >= PEDESTRIAN_CONFIG.reactions.fleeFearThreshold) {
+            ag.dailyState = 'fleeing';
+            ag.actionState = 'steppingAside';
+            ag.stepAsideTimer = Math.max(ag.stepAsideTimer, 3.2 + ag.personality.caution * 2.2);
+            ag.reactionKind = 'startled';
+            ag.reactionTimer = 1.2;
+          } else if (
+            (ev.kind === 'crash' || ev.kind === 'siren' || ev.kind === 'pedestrianHit') &&
+            ag.personality.curiosity >= PEDESTRIAN_CONFIG.reactions.recordCuriosityThreshold &&
+            cDist > 7 &&
+            cDist < 32
+          ) {
+            ag.dailyState = 'recording';
+            ag.actionState = 'reacting';
+            ag.reactionKind = 'pauseWatch';
+            ag.reactionTimer = 3.2;
+            ag.animStyle = 'filmPhone';
+          }
+        }
+      }
+    }
+
+    // 2. Scan player & nearby vehicles for focus gaze, approaching danger & near-miss
     let hasFocusVehicle = false;
     let focusX = 0;
     let focusZ = 0;
@@ -1480,7 +2032,9 @@ export function stepBusinessPedestrians(
       const dist = Math.hypot(dx, dz);
       const absSpeed = Math.abs(ctx.playerSpeed);
       const isSiren = Boolean(ctx.sirenOrBoostActive);
-      const senseRadius = isSiren ? 18.5 : 14.5;
+      const senseRadius = isSiren
+        ? PEDESTRIAN_CONFIG.reactions.sirenDetectRadiusM
+        : PEDESTRIAN_CONFIG.reactions.vehicleDetectRadiusM;
       if (dist <= senseRadius) {
         let approaching = absSpeed > 1.5;
         if (playerProbeHeading !== undefined && dist > 0.01) {
@@ -1512,7 +2066,9 @@ export function stepBusinessPedestrians(
         const isSiren =
           (veh.kind === 'police' || veh.kind === 'directorate') &&
           Boolean(ctx.sirenOrBoostActive);
-        const senseRadius = isSiren ? 18.5 : 14.5;
+        const senseRadius = isSiren
+          ? PEDESTRIAN_CONFIG.reactions.sirenDetectRadiusM
+          : PEDESTRIAN_CONFIG.reactions.vehicleDetectRadiusM;
         if (distSq > senseRadius * senseRadius) continue;
 
         const dist = Math.sqrt(distSq);
@@ -1541,22 +2097,32 @@ export function stepBusinessPedestrians(
       }
     }
 
-    // 1b. Evaluate evasion & multi-tier pedestrian reactions (startled, yieldSidewalk, pauseWatch, headTurn)
-    const playerDist = ctx.playerInVehicle
-      ? Math.hypot(ctx.playerX - ag.x, ctx.playerZ - ag.z)
-      : Infinity;
-    const playerSpeedAbs = Math.abs(ctx.playerSpeed);
+    // Player on-foot proximity glance & polite sidewalk step-aside
+    const playerDist = Math.hypot(ctx.playerX - ag.x, ctx.playerZ - ag.z);
+    if (!ctx.playerInVehicle && playerDist < PEDESTRIAN_CONFIG.reactions.playerProximityGlanceM) {
+      hasFocusVehicle = true;
+      focusX = ctx.playerX;
+      focusZ = ctx.playerZ;
+      focusDist = playerDist;
+      focusAbsSpeed = Math.abs(ctx.playerSpeed);
+      focusApproaching = focusAbsSpeed > 0.5;
+      focusIsPlayer = true;
+    }
 
+    const playerSpeedAbs = Math.abs(ctx.playerSpeed);
     if (ctx.canTriggerNearMiss && ctx.playerInVehicle && ag.stepAsideTimer <= 0) {
       if (playerDist < 1.85) {
         ag.stepAsideTimer = 4.2;
         ag.actionState = 'steppingAside';
+        ag.dailyState = 'fleeing';
         ag.reactionKind = 'startled';
         ag.reactionTimer = 1.6;
         ag.reactionCooldown = 4.8;
-        ag.x += zone.safeNormalX * 2.2;
-        ag.z += zone.safeNormalZ * 2.2;
+        ag.fear = Math.max(ag.fear, 0.78);
         ag.nearMissTriggered = true;
+        // Propel cleanly aside instead of warping x/z instantaneously
+        ag.vx = zone.safeNormalX * ag.runSpeed;
+        ag.vz = zone.safeNormalZ * ag.runSpeed;
       } else if (playerDist < 9.2 && playerSpeedAbs > 3.5) {
         ag.stepAsideTimer = 2.1;
         ag.actionState = 'steppingAside';
@@ -1567,11 +2133,11 @@ export function stepBusinessPedestrians(
       hasFocusVehicle &&
       !focusIsPlayer &&
       ag.stepAsideTimer <= 0 &&
-      focusDist < 5.2 &&
+      focusDist < 5.5 &&
       focusAbsSpeed > 3.5 &&
       focusApproaching
     ) {
-      ag.stepAsideTimer = 1.8;
+      ag.stepAsideTimer = 1.85;
       ag.actionState = 'steppingAside';
       ag.reactionKind = 'yieldSidewalk';
       ag.reactionCooldown = 4.2;
@@ -1584,7 +2150,7 @@ export function stepBusinessPedestrians(
       ag.reactionCooldown <= 0
     ) {
       const shouldPauseWatch =
-        (focusSiren && focusDist < 16.0 && (focusApproaching || focusDist < 9.5)) ||
+        (focusSiren && focusDist < 17.0 && (focusApproaching || focusDist < 10.0)) ||
         (focusAbsSpeed > 5.0 && focusDist < 12.2 && focusApproaching) ||
         (focusIsPlayer && focusDist < 7.2 && focusAbsSpeed <= 5.0);
       if (shouldPauseWatch) {
@@ -1592,28 +2158,66 @@ export function stepBusinessPedestrians(
         ag.reactionKind = 'pauseWatch';
         ag.reactionTimer = focusSiren ? 2.1 : 1.45;
         ag.reactionCooldown = 4.6;
-        ag.isMoving = false;
+        if (focusSiren && ag.personality.curiosity > 0.65 && ag.fear < 0.45) {
+          ag.dailyState = 'recording';
+          ag.animStyle = 'filmPhone';
+          ag.chaosTargetX = focusX;
+          ag.chaosTargetZ = focusZ;
+        }
       }
     }
 
-    // Smoothly track gaze (headLookYaw) toward focus vehicle or damp cleanly back to forward
-    if (hasFocusVehicle) {
+    // Track gaze smoothly toward focus POI / vehicle or forward
+    if (ag.dailyState === 'recording') {
+      const lookHeading = headingLookingAt(ag.x, ag.z, ag.chaosTargetX, ag.chaosTargetZ);
+      const rawDelta = shortestAngleDelta(lookHeading, ag.heading);
+      ag.headLookYaw += (Math.max(-1.05, Math.min(1.05, rawDelta)) - ag.headLookYaw) * Math.min(1, dt * 8.5);
+      ag.headLookPitch += (-0.08 - ag.headLookPitch) * Math.min(1, dt * 6);
+    } else if (hasFocusVehicle) {
       const lookHeading = headingLookingAt(ag.x, ag.z, focusX, focusZ);
       const rawDelta = shortestAngleDelta(lookHeading, ag.heading);
       const targetYaw = Math.max(-1.05, Math.min(1.05, rawDelta));
       ag.headLookYaw += (targetYaw - ag.headLookYaw) * Math.min(1, dt * 8.5);
+      ag.headLookPitch += (-0.04 - ag.headLookPitch) * Math.min(1, dt * 6);
       if (ag.stepAsideTimer <= 0 && ag.actionState !== 'reacting') {
         ag.reactionKind = 'headTurn';
       }
+    } else if (ag.kerbLookTimer > 0) {
+      ag.kerbLookPhase += dt * 4.8;
+      const scanYaw = Math.sin(ag.kerbLookPhase) * 0.78;
+      ag.headLookYaw += (scanYaw - ag.headLookYaw) * Math.min(1, dt * 9.0);
     } else {
       ag.headLookYaw += (0 - ag.headLookYaw) * Math.min(1, dt * 6.0);
+      ag.headLookPitch += (0 - ag.headLookPitch) * Math.min(1, dt * 6.0);
       if (Math.abs(ag.headLookYaw) < 0.015) ag.headLookYaw = 0;
       if (ag.stepAsideTimer <= 0 && ag.actionState !== 'reacting') {
         ag.reactionKind = 'none';
       }
     }
 
-    if (ag.stepAsideTimer > 0) {
+    // 3. Chaos Taking Cover
+    if (ag.dailyState === 'takingCover') {
+      ag.stateTimer -= dt;
+      ag.animStyle = 'crouchCover';
+      advanceVelocityAndPose(
+        ag,
+        0,
+        0,
+        dt,
+        true,
+        staticColliders,
+        headingLookingAt(ag.x, ag.z, ag.chaosTargetX, ag.chaosTargetZ),
+      );
+      if (ag.stateTimer <= 0 && ag.fear < 0.4) {
+        ag.dailyState = 'walking';
+        ag.actionState = 'walking';
+        ag.animStyle = ag.hasHeadBasket ? 'carryHead' : ag.gaitArchetype === 'elderly' ? 'elderly' : ag.gaitArchetype === 'child' ? 'child' : 'normal';
+      }
+      continue;
+    }
+
+    // 4. Fleeing / Stepping Aside cleanly with acceleration + collision safety
+    if (ag.stepAsideTimer > 0 || ag.dailyState === 'fleeing') {
       ag.stepAsideTimer = Math.max(0, ag.stepAsideTimer - dt);
       if (ag.reactionTimer > 0) {
         ag.reactionTimer = Math.max(0, ag.reactionTimer - dt);
@@ -1622,61 +2226,106 @@ export function stepBusinessPedestrians(
         }
       }
       const baseWp = zone.waypoints[Math.max(0, Math.min(zone.waypoints.length - 1, ag.waypointIndex))];
-      const safeX = baseWp.x + zone.safeNormalX * 2.1;
-      const safeZ = baseWp.z + zone.safeNormalZ * 2.1;
-      const toSafeX = safeX - ag.x;
-      const toSafeZ = safeZ - ag.z;
+      let evadeTargetX = baseWp.x + zone.safeNormalX * 2.15;
+      let evadeTargetZ = baseWp.z + zone.safeNormalZ * 2.15;
+      if (ag.dailyState === 'fleeing' && ag.fear >= PEDESTRIAN_CONFIG.reactions.fleeFearThreshold) {
+        const ax = ag.x - (hasFocusVehicle ? focusX : ag.chaosTargetX);
+        const az = ag.z - (hasFocusVehicle ? focusZ : ag.chaosTargetZ);
+        const aLen = Math.hypot(ax, az) || 1;
+        evadeTargetX = ag.x + (ax / aLen) * 8.0 + zone.safeNormalX * 2.5;
+        evadeTargetZ = ag.z + (az / aLen) * 8.0 + zone.safeNormalZ * 2.5;
+      }
+      const toSafeX = evadeTargetX - ag.x;
+      const toSafeZ = evadeTargetZ - ag.z;
       const safeDist = Math.hypot(toSafeX, toSafeZ);
-      if (safeDist > 0.25) {
-        const step = Math.min(safeDist, 2.9 * dt);
-        ag.x += (toSafeX / safeDist) * step;
-        ag.z += (toSafeZ / safeDist) * step;
-        ag.isMoving = true;
-        ag.stridePhase += dt * 7.2;
-        const evadeHeading = headingLookingAt(ag.x, ag.z, safeX, safeZ);
-        ag.heading += shortestAngleDelta(evadeHeading, ag.heading) * Math.min(1, dt * 10);
+      const evadeSpeed = ag.fear >= PEDESTRIAN_CONFIG.reactions.fleeFearThreshold ? ag.runSpeed : ag.jogSpeed;
+
+      if (safeDist > 0.35) {
+        const prefVx = (toSafeX / safeDist) * evadeSpeed;
+        const prefVz = (toSafeZ / safeDist) * evadeSpeed;
+        const steered = staticColliders.length > 0 || vehicleCount > 0 || ctx.playerInVehicle
+          ? computePedestrianRvoVelocity({
+              x: ag.x,
+              z: ag.z,
+              vx: ag.vx,
+              vz: ag.vz,
+              prefVx,
+              prefVz,
+              maxSpeed: ag.runSpeed,
+              personalRadius: PEDESTRIAN_CONFIG.navigation.personalRadiusM,
+              allowCarriageway: ag.transferCrossingStarted,
+              allowMarketPavement: zone.allowMarketPavement,
+              safeNormalX: zone.safeNormalX,
+              safeNormalZ: zone.safeNormalZ,
+              neighbors: _rvoNeighborsScratch,
+              selfIndex: i,
+              vehicles,
+              playerVehicle: playerVehicleProbe,
+              staticColliders,
+            })
+          : { vx: prefVx, vz: prefVz, hazardStop: false };
+        advanceVelocityAndPose(ag, steered.vx, steered.vz, dt, true, staticColliders);
       } else {
-        ag.isMoving = false;
-        ag.stridePhase += dt * 1.6;
         const watchX = hasFocusVehicle ? focusX : ctx.playerX;
         const watchZ = hasFocusVehicle ? focusZ : ctx.playerZ;
-        const lookRoadHeading = headingLookingAt(ag.x, ag.z, watchX, watchZ);
-        ag.heading += shortestAngleDelta(lookRoadHeading, ag.heading) * Math.min(1, dt * 6);
+        advanceVelocityAndPose(
+          ag,
+          0,
+          0,
+          dt,
+          true,
+          staticColliders,
+          headingLookingAt(ag.x, ag.z, watchX, watchZ),
+        );
       }
-      if (ag.stepAsideTimer <= 0) {
+      if (ag.stepAsideTimer <= 0 && ag.fear < 0.35) {
         ag.actionState = 'walking';
+        ag.dailyState = ag.injuryLimpTimer > 0 ? 'limping' : 'walking';
         ag.reactionKind = hasFocusVehicle ? 'headTurn' : 'none';
       }
       continue;
     }
 
-    // 2. State machine: reacting (pauseWatch) -> browsing shop/stall -> waiting -> walking next segment
+    // 5. Reacting / Recording / Watching
     if (ag.actionState === 'reacting') {
       ag.reactionTimer -= dt;
-      ag.isMoving = false;
-      ag.stridePhase += dt * 1.45;
-      if (hasFocusVehicle) {
-        const lookRoadHeading = headingLookingAt(ag.x, ag.z, focusX, focusZ);
-        ag.heading += shortestAngleDelta(lookRoadHeading, ag.heading) * Math.min(1, dt * 2.6);
-      }
+      const watchX = ag.dailyState === 'recording' ? ag.chaosTargetX : hasFocusVehicle ? focusX : ag.x;
+      const watchZ = ag.dailyState === 'recording' ? ag.chaosTargetZ : hasFocusVehicle ? focusZ : ag.z;
+      advanceVelocityAndPose(
+        ag,
+        0,
+        0,
+        dt,
+        false,
+        staticColliders,
+        headingLookingAt(ag.x, ag.z, watchX, watchZ),
+      );
       if (ag.reactionTimer <= 0) {
         ag.reactionTimer = 0;
         ag.actionState = 'walking';
+        ag.dailyState = ag.injuryLimpTimer > 0 ? 'limping' : 'walking';
+        ag.animStyle = ag.hasHeadBasket ? 'carryHead' : ag.gaitArchetype === 'elderly' ? 'elderly' : ag.gaitArchetype === 'child' ? 'child' : 'normal';
         ag.reactionKind = hasFocusVehicle ? 'headTurn' : 'none';
       }
       continue;
     }
 
+    // 6. Daily-life stationary states: browsing/shopping/working, checkingPhone, chatting, sitting
     if (ag.actionState === 'browsing') {
       ag.stateTimer -= dt;
-      ag.isMoving = false;
-      ag.stridePhase += dt * 1.5;
-      ag.heading += shortestAngleDelta(ag.browseHeading, ag.heading) * Math.min(1, dt * 5.5);
+      let faceHeading = ag.browseHeading;
+      if (ag.dailyState === 'chatting' && ag.chatPartnerId >= 0 && pool[ag.chatPartnerId]?.active) {
+        const partner = pool[ag.chatPartnerId];
+        faceHeading = headingLookingAt(ag.x, ag.z, partner.x, partner.z);
+      }
+      advanceVelocityAndPose(ag, 0, 0, dt, false, staticColliders, faceHeading);
 
       if (ag.stateTimer <= 0) {
         ag.actionState = 'walking';
+        ag.dailyState = ag.injuryLimpTimer > 0 ? 'limping' : 'walking';
+        ag.chatPartnerId = -1;
+        ag.animStyle = ag.hasHeadBasket ? 'carryHead' : ag.gaitArchetype === 'elderly' ? 'elderly' : ag.gaitArchetype === 'child' ? 'child' : 'normal';
         ag.targetBrowseIndex = -1;
-        // Advance toward next waypoint along business strip
         const wpCount = zone.waypoints.length;
         if (zone.loop) {
           ag.waypointIndex = (ag.waypointIndex + ag.travelDir + wpCount) % wpCount;
@@ -1694,33 +2343,68 @@ export function stepBusinessPedestrians(
 
     if (ag.actionState === 'waiting') {
       ag.stateTimer -= dt;
-      ag.isMoving = false;
-      ag.stridePhase += dt * 1.4;
+      advanceVelocityAndPose(ag, 0, 0, dt, false, staticColliders);
       if (ag.stateTimer <= 0) {
         ag.actionState = 'walking';
+        ag.dailyState = ag.injuryLimpTimer > 0 ? 'limping' : 'walking';
+        ag.animStyle = ag.hasHeadBasket ? 'carryHead' : ag.gaitArchetype === 'elderly' ? 'elderly' : ag.gaitArchetype === 'child' ? 'child' : 'normal';
       }
       continue;
     }
 
-    // 3. Follow a validated pedestrian connector between adjacent sidewalk strips.
+    // 7. Follow a validated pedestrian connector or A* navgraph edge (with kerb look-both-ways!)
     if (ag.transferZoneIndex >= 0 && ag.transferZoneIndex < zones.length) {
-      if (ag.transferJunctionId && shouldPedestrianWaitAtCrossing(
-        ctx.crossingSignals?.[ag.transferJunctionId],
-        ag.transferCrossingStarted,
-      )) {
-        // Wait at the kerb. Once crossing begins, clear the carriageway even if
-        // the signal changes phase; stopping mid-road would create a collision hazard.
-        ag.isMoving = false;
-        ag.stridePhase += dt * 1.25;
-        continue;
-      }
-      if (ag.transferJunctionId) ag.transferCrossingStarted = true;
       const destinationZone = zones[ag.transferZoneIndex];
       const destination = destinationZone.waypoints[ag.transferWaypointIndex];
+      if (ag.transferJunctionId) {
+        const signalWait = shouldPedestrianWaitAtCrossing(
+          ctx.crossingSignals?.[ag.transferJunctionId],
+          ag.transferCrossingStarted,
+        );
+        const vehicleCheck = !ag.transferCrossingStarted
+          ? evaluateCrossingVehicleSafety(
+              ag.x,
+              ag.z,
+              destination.x,
+              destination.z,
+              vehicles,
+              ctx.playerInVehicle && playerProbeHeading !== undefined
+                ? { x: ctx.playerX, z: ctx.playerZ, speed: ctx.playerSpeed, heading: playerProbeHeading, active: true }
+                : undefined,
+            )
+          : { safeToCross: true, minTtcSec: Infinity, nearestVehicleX: 0, nearestVehicleZ: 0, hasThreat: false };
+
+        if (!ag.transferCrossingStarted && ag.kerbLookTimer <= 0) {
+          ag.kerbLookTimer =
+            PEDESTRIAN_CONFIG.navigation.kerbLookPauseMinSec +
+            ag.personality.caution * (PEDESTRIAN_CONFIG.navigation.kerbLookPauseMaxSec - PEDESTRIAN_CONFIG.navigation.kerbLookPauseMinSec);
+          ag.kerbLookPhase = 0;
+        }
+
+        if (signalWait || ag.kerbLookTimer > 0 || !vehicleCheck.safeToCross) {
+          if (!signalWait && ag.kerbLookTimer > 0) {
+            ag.kerbLookTimer = Math.max(0, ag.kerbLookTimer - dt);
+          }
+          advanceVelocityAndPose(
+            ag,
+            0,
+            0,
+            dt,
+            !vehicleCheck.safeToCross,
+            staticColliders,
+            headingLookingAt(ag.x, ag.z, destination.x, destination.z),
+          );
+          ag.dailyState = 'waiting';
+          continue;
+        }
+        ag.transferCrossingStarted = true;
+        ag.dailyState = 'walking';
+      }
+
       const dx = destination.x - ag.x;
       const dz = destination.z - ag.z;
       const distance = Math.hypot(dx, dz);
-      if (distance <= 0.38) {
+      if (distance <= 0.42) {
         ag.x = destination.x;
         ag.z = destination.z;
         ag.zoneIndex = ag.transferZoneIndex;
@@ -1735,146 +2419,344 @@ export function stepBusinessPedestrians(
         ag.waypointIndex = destinationZone.loop
           ? (nextIndex + destinationZone.waypoints.length) % destinationZone.waypoints.length
           : Math.max(0, Math.min(destinationZone.waypoints.length - 1, nextIndex));
-        ag.heading = headingLookingAt(ag.x, ag.z, destinationZone.waypoints[ag.waypointIndex].x, destinationZone.waypoints[ag.waypointIndex].z);
-        ag.isMoving = false;
+        advanceVelocityAndPose(
+          ag,
+          0,
+          0,
+          dt,
+          false,
+          staticColliders,
+          headingLookingAt(ag.x, ag.z, destinationZone.waypoints[ag.waypointIndex].x, destinationZone.waypoints[ag.waypointIndex].z),
+        );
       } else {
-        const step = Math.min(distance, ag.walkSpeed * dt);
-        ag.x += (dx / distance) * step;
-        ag.z += (dz / distance) * step;
-        ag.heading += shortestAngleDelta(headingLookingAt(ag.x, ag.z, destination.x, destination.z), ag.heading) * Math.min(1, dt * 8.5);
-        ag.isMoving = true;
-        ag.stridePhase += dt * (ag.walkSpeed * 3.15);
+        const crossSpeed = ag.transferJunctionId ? ag.walkSpeed * 1.15 : ag.walkSpeed;
+        const prefVx = (dx / distance) * crossSpeed;
+        const prefVz = (dz / distance) * crossSpeed;
+        const steered = computePedestrianRvoVelocity({
+          x: ag.x,
+          z: ag.z,
+          vx: ag.vx,
+          vz: ag.vz,
+          prefVx,
+          prefVz,
+          maxSpeed: crossSpeed * 1.25,
+          personalRadius: PEDESTRIAN_CONFIG.navigation.personalRadiusM,
+          allowCarriageway: Boolean(ag.transferJunctionId && ag.transferCrossingStarted),
+          allowMarketPavement: destinationZone.allowMarketPavement || zone.allowMarketPavement,
+          safeNormalX: zone.safeNormalX,
+          safeNormalZ: zone.safeNormalZ,
+          neighbors: _rvoNeighborsScratch,
+          selfIndex: i,
+          vehicles,
+          playerVehicle: playerVehicleProbe,
+          staticColliders,
+        });
+        advanceVelocityAndPose(ag, steered.vx, steered.vz, dt, steered.hazardStop, staticColliders);
       }
       continue;
     }
 
-    // 4. Walking toward active waypoint or browse target
-    const targetWp = zone.waypoints[ag.waypointIndex];
+    // 8. Group leader following (families / friend pairs walking together)
+    let goalX = 0;
+    let goalZ = 0;
+    let goalSpeed = ag.dailyState === 'limping'
+      ? ag.walkSpeed * PEDESTRIAN_CONFIG.speeds.limpFactor
+      : ag.gaitArchetype === 'hurried'
+        ? Math.min(ag.jogSpeed * 0.72, ag.walkSpeed * 1.25)
+        : ag.walkSpeed;
+    let followingLeader = false;
+    let usingNavPath = false;
+
+    if (
+      ag.leaderAgentId >= 0 &&
+      pool[ag.leaderAgentId]?.active &&
+      pool[ag.leaderAgentId].dailyState !== 'ragdoll' &&
+      pool[ag.leaderAgentId].dailyState !== 'injured'
+    ) {
+      const leader = pool[ag.leaderAgentId];
+      const dLead = Math.hypot(leader.x - ag.x, leader.z - ag.z);
+      if (dLead < 18 && dLead > PEDESTRIAN_CONFIG.dailyLife.groupFollowDistM) {
+        followingLeader = true;
+        // Walk slightly beside leader along safeNormal when close, or follow trail
+        const sideShift = PEDESTRIAN_CONFIG.dailyLife.groupFollowDistM * 0.75;
+        goalX = leader.x + zone.safeNormalX * sideShift;
+        goalZ = leader.z + zone.safeNormalZ * sideShift;
+        goalSpeed = dLead > 3.2 ? ag.jogSpeed : Math.max(ag.walkSpeed, leader.currentSpeed);
+      } else if (dLead <= PEDESTRIAN_CONFIG.dailyLife.groupFollowDistM && !leader.isMoving) {
+        advanceVelocityAndPose(ag, 0, 0, dt, false, staticColliders, leader.heading);
+        continue;
+      }
+    }
+
+    // 9. Connected NavGraph A* Trip Mode (when ctx.navGraph is active & agent isn't mid-browse)
     const hasActiveBrowse = ag.targetBrowseIndex >= 0;
-    const goalX = hasActiveBrowse
-      ? ag.browseStopX
-      : targetWp.x + zone.safeNormalX * ag.lateralOffset;
-    const goalZ = hasActiveBrowse
-      ? ag.browseStopZ
-      : targetWp.z + zone.safeNormalZ * ag.lateralOffset;
-
-    let moveX = goalX - ag.x;
-    let moveZ = goalZ - ag.z;
-    const distToGoal = Math.hypot(moveX, moveZ);
-
-    if (distToGoal <= 0.28) {
-      if (hasActiveBrowse) {
-        ag.actionState = 'browsing';
-        ag.stateTimer = ag.pattern === 'plazaMingle'
-          ? 2.8 + nextAgentRand(ag) * 3.4
-          : 2.2 + nextAgentRand(ag) * 2.8;
-        ag.isMoving = false;
-        continue;
-      }
-
-      // Check whether to walk over to a nearby shop/vendor browse stop
-      if (zone.browseStops.length > 0 && (ag.pattern === 'windowBrowse' || ag.pattern === 'plazaMingle')) {
-        const browseChance = ag.pattern === 'windowBrowse' ? 0.52 : 0.65;
-        if (nextAgentRand(ag) < browseChance) {
-          // Pick closest or next browse stop near this waypoint
-          let bestStopIdx = Math.floor(nextAgentRand(ag) * zone.browseStops.length);
-          let bestDist = Infinity;
-          for (let sIdx = 0; sIdx < zone.browseStops.length; sIdx++) {
-            const st = zone.browseStops[sIdx];
-            const d = Math.hypot(st.x - ag.x, st.z - ag.z);
-            if (d > 1.2 && d < bestDist) {
-              bestDist = d;
-              bestStopIdx = sIdx;
-            }
+    if (!followingLeader && !hasActiveBrowse && navGraph && navGraph.nodes.length > 0) {
+      if (ag.navPath.length === 0 || ag.navPathCursor >= ag.navPath.length) {
+        const startNode = findNearestNavNode(navGraph, ag.x, ag.z, 36);
+        if (startNode >= 0) {
+          const goalNode = chooseTripGoalNode(ag, navGraph, clockHour, startNode);
+          if (goalNode >= 0 && findPedestrianNavPath(navGraph, startNode, goalNode, ag.navPath)) {
+            ag.navGoalNodeId = goalNode;
+            ag.navPathCursor = ag.navPath.length > 1 ? 1 : 0;
+            const gNode = navGraph.nodes[goalNode];
+            ag.destinationTag = gNode.tag;
+            ag.destinationLabel = `${gNode.tag}:${gNode.districtId}`;
           }
-          const chosen = zone.browseStops[bestStopIdx];
-          ag.targetBrowseIndex = bestStopIdx;
-          ag.browseStopX = chosen.x;
-          ag.browseStopZ = chosen.z;
-          ag.browseHeading = chosen.faceHeading;
-          continue;
         }
       }
+      if (ag.navPath.length > 0 && ag.navPathCursor < ag.navPath.length) {
+        const targetNode = navGraph.nodes[ag.navPath[ag.navPathCursor]];
+        if (targetNode) {
+          usingNavPath = true;
+          const prevNode = ag.navPathCursor > 0 ? navGraph.nodes[ag.navPath[ag.navPathCursor - 1]] : null;
+          const activeEdge = prevNode?.edges.find((e) => e.to === targetNode.id);
 
-      // At a validated strip endpoint, some walkers continue onto a connected sidewalk.
-      if (ag.journeyDestinationZoneIndex === ag.zoneIndex) ag.journeyDestinationZoneIndex = -1;
-      const journey = choosePedestrianJourneyConnection(
-        zone,
-        zones,
-        ag.waypointIndex,
-        ag.pattern,
-        ag.journeyDestinationZoneIndex,
-        nextAgentRand(ag),
-      );
-      const connector = journey?.connection
-        ?? choosePedestrianDestinationConnection(zone, zones, ag.waypointIndex, ag.pattern, nextAgentRand(ag));
-      if (connector) {
-        ag.journeyDestinationZoneIndex = journey?.destinationZoneIndex ?? connector.toZoneIndex;
-        ag.transferZoneIndex = connector.toZoneIndex;
-        ag.transferWaypointIndex = connector.toWaypointIndex;
-        ag.transferJunctionId = connector.crossingJunctionId ?? '';
-        ag.transferCrossingStarted = false;
-        ag.actionState = 'walking';
-        ag.isMoving = false;
+          // Respect signal & look-both-ways on A* crosswalk edges!
+          if (activeEdge?.crossingJunctionId) {
+            const sigWait = shouldPedestrianWaitAtCrossing(
+              ctx.crossingSignals?.[activeEdge.crossingJunctionId],
+              ag.transferCrossingStarted,
+            );
+            const vehCheck = !ag.transferCrossingStarted
+              ? evaluateCrossingVehicleSafety(
+                  ag.x,
+                  ag.z,
+                  targetNode.x,
+                  targetNode.z,
+                  vehicles,
+                  ctx.playerInVehicle && playerProbeHeading !== undefined
+                    ? { x: ctx.playerX, z: ctx.playerZ, speed: ctx.playerSpeed, heading: playerProbeHeading, active: true }
+                    : undefined,
+                )
+              : { safeToCross: true, minTtcSec: Infinity, nearestVehicleX: 0, nearestVehicleZ: 0, hasThreat: false };
+
+            if (!ag.transferCrossingStarted && ag.kerbLookTimer <= 0) {
+              ag.kerbLookTimer =
+                PEDESTRIAN_CONFIG.navigation.kerbLookPauseMinSec +
+                ag.personality.caution * (PEDESTRIAN_CONFIG.navigation.kerbLookPauseMaxSec - PEDESTRIAN_CONFIG.navigation.kerbLookPauseMinSec);
+              ag.kerbLookPhase = 0;
+            }
+            if (sigWait || ag.kerbLookTimer > 0 || !vehCheck.safeToCross) {
+              if (!sigWait && ag.kerbLookTimer > 0) ag.kerbLookTimer = Math.max(0, ag.kerbLookTimer - dt);
+              advanceVelocityAndPose(
+                ag,
+                0,
+                0,
+                dt,
+                !vehCheck.safeToCross,
+                staticColliders,
+                headingLookingAt(ag.x, ag.z, targetNode.x, targetNode.z),
+              );
+              ag.dailyState = 'waiting';
+              continue;
+            }
+            ag.transferCrossingStarted = true;
+          }
+
+          goalX = targetNode.x + (targetNode.browseStopIndex >= 0 || targetNode.isBench ? 0 : targetNode.safeNormalX * ag.lateralOffset);
+          goalZ = targetNode.z + (targetNode.browseStopIndex >= 0 || targetNode.isBench ? 0 : targetNode.safeNormalZ * ag.lateralOffset);
+          if (Math.hypot(goalX - ag.x, goalZ - ag.z) <= 0.45) {
+            ag.transferCrossingStarted = false;
+            ag.navPathCursor++;
+            if (ag.navPathCursor >= ag.navPath.length) {
+              // Arrived at trip destination! Sit on bench, check phone, chat with neighbor, or shop/work
+              ag.navPath.length = 0;
+              ag.navPathCursor = 0;
+              if (targetNode.isBench) {
+                ag.actionState = 'browsing';
+                ag.dailyState = 'sitting';
+                ag.browseHeading = targetNode.faceHeading;
+                ag.stateTimer = PEDESTRIAN_CONFIG.dailyLife.benchSitDurationMinSec + nextAgentRand(ag) * (PEDESTRIAN_CONFIG.dailyLife.benchSitDurationMaxSec - PEDESTRIAN_CONFIG.dailyLife.benchSitDurationMinSec);
+                continue;
+              }
+              const idleRoll = nextAgentRand(ag);
+              // Check for nearby standing neighbor to chat with!
+              let nearbyChatIdx = -1;
+              for (let j = 0; j < pool.length; j++) {
+                if (j === i || !pool[j].active) continue;
+                const other = pool[j];
+                if (Math.hypot(other.x - ag.x, other.z - ag.z) < PEDESTRIAN_CONFIG.dailyLife.chatPairRadiusM && !other.isMoving && other.dailyState !== 'ragdoll') {
+                  nearbyChatIdx = j;
+                  break;
+                }
+              }
+              if (nearbyChatIdx >= 0 && idleRoll < 0.35) {
+                ag.actionState = 'browsing';
+                ag.dailyState = 'chatting';
+                ag.chatPartnerId = nearbyChatIdx;
+                ag.stateTimer = PEDESTRIAN_CONFIG.dailyLife.chatDurationMinSec + nextAgentRand(ag) * 2.8;
+                continue;
+              }
+              if (!ag.hasHeadBasket && idleRoll < 0.25) {
+                ag.actionState = 'browsing';
+                ag.dailyState = 'checkingPhone';
+                ag.animStyle = 'checkPhone';
+                ag.browseHeading = ag.heading;
+                ag.stateTimer = PEDESTRIAN_CONFIG.dailyLife.phoneCheckDurationMinSec + nextAgentRand(ag) * 2.0;
+                continue;
+              }
+              ag.actionState = 'browsing';
+              ag.dailyState = targetNode.tag === 'shuttleStop' ? 'waiting' : targetNode.tag === 'workplace' ? 'working' : 'shopping';
+              ag.browseHeading = targetNode.faceHeading || ag.heading;
+              ag.stateTimer = PEDESTRIAN_CONFIG.dailyLife.browseDurationMinSec + nextAgentRand(ag) * 2.5;
+              continue;
+            }
+            continue;
+          }
+        }
+      }
+    }
+
+    // 10. Waypoint & Zone Strip Walking (both legacy fallback and local strip mode)
+    if (!followingLeader && !usingNavPath) {
+      const targetWp = zone.waypoints[ag.waypointIndex];
+      goalX = hasActiveBrowse
+        ? ag.browseStopX
+        : targetWp.x + zone.safeNormalX * ag.lateralOffset;
+      goalZ = hasActiveBrowse
+        ? ag.browseStopZ
+        : targetWp.z + zone.safeNormalZ * ag.lateralOffset;
+
+      const distToGoal = Math.hypot(goalX - ag.x, goalZ - ag.z);
+      if (distToGoal <= 0.32) {
+        if (hasActiveBrowse) {
+          ag.actionState = 'browsing';
+          const roll = nextAgentRand(ag);
+          if (!ag.hasHeadBasket && roll < 0.22) {
+            ag.dailyState = 'checkingPhone';
+            ag.animStyle = 'checkPhone';
+          } else {
+            ag.dailyState = ag.roleKind === 'vendor' ? 'working' : 'shopping';
+          }
+          ag.stateTimer = ag.pattern === 'plazaMingle'
+            ? 2.8 + nextAgentRand(ag) * 3.4
+            : 2.2 + nextAgentRand(ag) * 2.8;
+          advanceVelocityAndPose(ag, 0, 0, dt, false, staticColliders, ag.browseHeading);
+          continue;
+        }
+
+        if (zone.browseStops.length > 0 && (ag.pattern === 'windowBrowse' || ag.pattern === 'plazaMingle')) {
+          const browseChance = ag.pattern === 'windowBrowse' ? 0.52 : 0.65;
+          if (nextAgentRand(ag) < browseChance) {
+            let bestStopIdx = Math.floor(nextAgentRand(ag) * zone.browseStops.length);
+            let bestDist = Infinity;
+            for (let sIdx = 0; sIdx < zone.browseStops.length; sIdx++) {
+              const st = zone.browseStops[sIdx];
+              const d = Math.hypot(st.x - ag.x, st.z - ag.z);
+              if (d > 1.2 && d < bestDist) {
+                bestDist = d;
+                bestStopIdx = sIdx;
+              }
+            }
+            const chosen = zone.browseStops[bestStopIdx];
+            ag.targetBrowseIndex = bestStopIdx;
+            ag.browseStopX = chosen.x;
+            ag.browseStopZ = chosen.z;
+            ag.browseHeading = chosen.faceHeading;
+            continue;
+          }
+        }
+
+        if (ag.journeyDestinationZoneIndex === ag.zoneIndex) ag.journeyDestinationZoneIndex = -1;
+        const journey = choosePedestrianJourneyConnection(
+          zone,
+          zones,
+          ag.waypointIndex,
+          ag.pattern,
+          ag.journeyDestinationZoneIndex,
+          nextAgentRand(ag),
+        );
+        const connector = journey?.connection
+          ?? choosePedestrianDestinationConnection(zone, zones, ag.waypointIndex, ag.pattern, nextAgentRand(ag));
+        if (connector) {
+          ag.journeyDestinationZoneIndex = journey?.destinationZoneIndex ?? connector.toZoneIndex;
+          ag.transferZoneIndex = connector.toZoneIndex;
+          ag.transferWaypointIndex = connector.toWaypointIndex;
+          ag.transferJunctionId = connector.crossingJunctionId ?? '';
+          ag.transferCrossingStarted = false;
+          ag.actionState = 'walking';
+          ag.dailyState = 'walking';
+          advanceVelocityAndPose(ag, 0, 0, dt, false, staticColliders);
+          continue;
+        }
+
+        const wpCount = zone.waypoints.length;
+        if (zone.loop) {
+          ag.waypointIndex = (ag.waypointIndex + ag.travelDir + wpCount) % wpCount;
+        } else {
+          const nextIdx = ag.waypointIndex + ag.travelDir;
+          if (nextIdx >= wpCount || nextIdx < 0) {
+            ag.travelDir = (ag.travelDir === 1 ? -1 : 1) as 1 | -1;
+            ag.waypointIndex = Math.max(0, Math.min(wpCount - 1, ag.waypointIndex + ag.travelDir));
+            ag.actionState = 'waiting';
+            ag.dailyState = !ag.hasHeadBasket && nextAgentRand(ag) < 0.35 ? 'checkingPhone' : 'waiting';
+            if (ag.dailyState === 'checkingPhone') ag.animStyle = 'checkPhone';
+            ag.stateTimer = 0.55 + nextAgentRand(ag) * 0.95;
+            advanceVelocityAndPose(ag, 0, 0, dt, false, staticColliders);
+            continue;
+          }
+          ag.waypointIndex = nextIdx;
+        }
         continue;
       }
-
-      // Advance to next waypoint along sidewalk (pause briefly at endpoints)
-      const wpCount = zone.waypoints.length;
-      if (zone.loop) {
-        ag.waypointIndex = (ag.waypointIndex + ag.travelDir + wpCount) % wpCount;
-      } else {
-        const nextIdx = ag.waypointIndex + ag.travelDir;
-        if (nextIdx >= wpCount || nextIdx < 0) {
-          ag.travelDir = (ag.travelDir === 1 ? -1 : 1) as 1 | -1;
-          ag.waypointIndex = Math.max(0, Math.min(wpCount - 1, ag.waypointIndex + ag.travelDir));
-          // Natural pause at the end of a block before turning back
-          ag.actionState = 'waiting';
-          ag.stateTimer = 0.55 + nextAgentRand(ag) * 0.95;
-          ag.isMoving = false;
-          continue;
-        }
-        ag.waypointIndex = nextIdx;
-      }
-      continue;
     }
 
-    // Gentle local separation from other active pedestrians on the same sidewalk
-    let sepX = 0;
-    let sepZ = 0;
-    for (let j = 0; j < pool.length; j++) {
-      if (j === i) continue;
-      const other = pool[j];
-      if (!other.active) continue;
-      const odx = ag.x - other.x;
-      const odz = ag.z - other.z;
-      const oDistSq = odx * odx + odz * odz;
-      if (oDistSq > 1e-4 && oDistSq < 1.6 * 1.6) {
-        const oDist = Math.sqrt(oDistSq);
-        const push = (1.6 - oDist) * 0.65;
-        sepX += (odx / oDist) * push;
-        sepZ += (odz / oDist) * push;
+    // 11. Compute Desired Velocity + 2D RVO Local Avoidance (cars, pedestrians, colliders, tarmac)
+    const moveX = goalX - ag.x;
+    const moveZ = goalZ - ag.z;
+    const distToGoal = Math.hypot(moveX, moveZ) || 1;
+    const prefVx = (moveX / distToGoal) * goalSpeed;
+    const prefVz = (moveZ / distToGoal) * goalSpeed;
+
+    const steered = computePedestrianRvoVelocity({
+      x: ag.x,
+      z: ag.z,
+      vx: ag.vx,
+      vz: ag.vz,
+      prefVx,
+      prefVz,
+      maxSpeed: goalSpeed * 1.15,
+      personalRadius: PEDESTRIAN_CONFIG.navigation.personalRadiusM,
+      allowCarriageway: ag.transferCrossingStarted,
+      allowMarketPavement: zone.allowMarketPavement,
+      safeNormalX: zone.safeNormalX,
+      safeNormalZ: zone.safeNormalZ,
+      neighbors: _rvoNeighborsScratch,
+      selfIndex: i,
+      vehicles,
+      playerVehicle: playerVehicleProbe,
+      staticColliders,
+    });
+
+    advanceVelocityAndPose(ag, steered.vx, steered.vz, dt, steered.hazardStop, staticColliders);
+
+    // 12. Stuck detector: if intending to walk but blocked > stuckTimeoutSec, reroute or reverse
+    if (ag.currentSpeed < PEDESTRIAN_CONFIG.navigation.stuckSpeedThresholdMs && !steered.hazardStop) {
+      ag.stuckTimer += dt;
+      if (ag.stuckTimer >= PEDESTRIAN_CONFIG.navigation.stuckTimeoutSec) {
+        ag.stuckTimer = 0;
+        ag.rerouteCount++;
+        ag.navPath.length = 0;
+        ag.navPathCursor = 0;
+        ag.targetBrowseIndex = -1;
+        ag.travelDir = (ag.travelDir === 1 ? -1 : 1) as 1 | -1;
+        const wpCount = zone.waypoints.length;
+        ag.waypointIndex = Math.max(0, Math.min(wpCount - 1, ag.waypointIndex + ag.travelDir));
+        ag.vx = zone.safeNormalX * 0.45;
+        ag.vz = zone.safeNormalZ * 0.45;
+      }
+    } else {
+      const progressed = Math.hypot(ag.x - ag.lastProgressX, ag.z - ag.lastProgressZ);
+      if (progressed > 0.35) {
+        ag.stuckTimer = 0;
+        ag.lastProgressX = ag.x;
+        ag.lastProgressZ = ag.z;
       }
     }
-
-    const dirX = moveX / distToGoal;
-    const dirZ = moveZ / distToGoal;
-    // Project separation mostly along sidewalk normal so walkers don't drift into tarmac
-    const normalDot = sepX * zone.safeNormalX + sepZ * zone.safeNormalZ;
-    const stepLen = Math.min(distToGoal, ag.walkSpeed * dt);
-    const vx = dirX * ag.walkSpeed + zone.safeNormalX * normalDot * 0.55;
-    const vz = dirZ * ag.walkSpeed + zone.safeNormalZ * normalDot * 0.55;
-    const vMag = Math.hypot(vx, vz) || 1;
-
-    ag.x += (vx / vMag) * stepLen;
-    ag.z += (vz / vMag) * stepLen;
-    ag.isMoving = true;
-    ag.stridePhase += dt * (ag.walkSpeed * 3.15);
-
-    const desiredHeading = Math.atan2(-(vx / vMag), -(vz / vMag));
-    ag.heading += shortestAngleDelta(desiredHeading, ag.heading) * Math.min(1, dt * 8.5);
   }
 }
+
+/* legacy step body replaced above */
 
 export function getBusinessPedestrianStats(
   pool: ReadonlyArray<BusinessPedestrianAgent>,

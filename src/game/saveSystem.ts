@@ -7,6 +7,9 @@ import {
   DailyChallengeRecord,
   GarageUpgradesState,
   GhostSample,
+  HudAnchorPosition,
+  HudElementId,
+  HudLayoutPreferences,
   LevelMedalRecord,
   LifetimeStats,
   MidRunCheckpoint,
@@ -261,6 +264,47 @@ export const DEFAULT_ASSISTS: AssistSettings = {
   reducedMotion: false,
 };
 
+export const VALID_HUD_ANCHORS: readonly HudAnchorPosition[] = [
+  'top-left',
+  'top-center',
+  'top-right',
+  'bottom-left',
+  'bottom-center',
+  'bottom-right',
+];
+
+export const DEFAULT_HUD_LAYOUT: HudLayoutPreferences = {
+  speedometer: { position: 'bottom-right', scale: 1, offsetX: 0, offsetY: 0 },
+  minimap: { position: 'bottom-left', scale: 1, offsetX: 0, offsetY: 0 },
+  pursuitBar: { position: 'top-center', scale: 1, offsetX: 0, offsetY: 0 },
+};
+
+export function createDefaultHudLayout(): HudLayoutPreferences {
+  return {
+    speedometer: { ...DEFAULT_HUD_LAYOUT.speedometer },
+    minimap: { ...DEFAULT_HUD_LAYOUT.minimap },
+    pursuitBar: { ...DEFAULT_HUD_LAYOUT.pursuitBar },
+  };
+}
+
+export function sanitizeHudLayout(raw: unknown): HudLayoutPreferences {
+  const src = recordOf(raw);
+  const out = createDefaultHudLayout();
+  for (const id of ['speedometer', 'minimap', 'pursuitBar'] as HudElementId[]) {
+    const def = DEFAULT_HUD_LAYOUT[id];
+    const item = recordOf(src[id]);
+    const rawPos = String(item.position ?? def.position) as HudAnchorPosition;
+    const position = VALID_HUD_ANCHORS.includes(rawPos) ? rawPos : def.position;
+    out[id] = {
+      position,
+      scale: Number(finiteRange(item.scale, def.scale, 0.7, 1.4).toFixed(2)),
+      offsetX: finiteWhole(item.offsetX, def.offsetX, -160, 160),
+      offsetY: finiteWhole(item.offsetY, def.offsetY, -160, 160),
+    };
+  }
+  return out;
+}
+
 export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
   colorBlindMode: 'off',
   controlScale: 1,
@@ -275,6 +319,7 @@ export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
   muteSafeCues: true,
   analogDrivingSteer: false,
   showFlightInstruments: false,
+  hudLayout: createDefaultHudLayout(),
   keyBindings: { ...DEFAULT_KEY_BINDINGS },
   gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
 };
@@ -325,7 +370,12 @@ export function createDefaultSaveV2(): Zero40SaveV2 {
     version: SAVE_VERSION,
     progress: { ...DEFAULT_PROGRESS, completedRuns: { ...DEFAULT_PROGRESS.completedRuns }, completedLevels: { ...DEFAULT_PROGRESS.completedLevels! } },
     assists: { ...DEFAULT_ASSISTS },
-    accessibility: { ...DEFAULT_ACCESSIBILITY },
+    accessibility: {
+      ...DEFAULT_ACCESSIBILITY,
+      hudLayout: createDefaultHudLayout(),
+      keyBindings: { ...DEFAULT_KEY_BINDINGS },
+      gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
+    },
     upgrades: { ...DEFAULT_UPGRADES },
     cosmetics: {
       ...DEFAULT_COSMETICS,
@@ -552,6 +602,7 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
       controlScale: finiteRange(recordOf(input.accessibility).controlScale, 1, 0.5, 2),
       controlOpacity: finiteRange(recordOf(input.accessibility).controlOpacity, 0.9, 0.1, 1),
       shakeScale: finiteRange(recordOf(input.accessibility).shakeScale, 1, 0, 2),
+      hudLayout: sanitizeHudLayout(recordOf(input.accessibility).hudLayout),
       keyBindings: { ...DEFAULT_KEY_BINDINGS, ...recordOf(recordOf(input.accessibility).keyBindings) },
       gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS, ...recordOf(recordOf(input.accessibility).gamepadBindings) },
     },
@@ -635,6 +686,7 @@ export function migrateRawSave(
         accessibility: {
           ...base.accessibility,
           ...(parsed.accessibility || {}),
+          hudLayout: sanitizeHudLayout(parsed.accessibility?.hudLayout),
           keyBindings: { ...DEFAULT_KEY_BINDINGS, ...(parsed.accessibility?.keyBindings || {}) },
           gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS, ...(parsed.accessibility?.gamepadBindings || {}) },
         },

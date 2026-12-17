@@ -979,6 +979,15 @@ export default function App() {
       onCoopOutcomeReport: (payload) => {
         coopClientRef.current?.reportOutcome(payload);
       },
+      onCoopWorldEvent: (payload) => {
+        coopClientRef.current?.sendWorldEvent(
+          payload.kind,
+          payload.x,
+          payload.z,
+          payload.radius,
+          payload.intensity,
+        );
+      },
       onContextLostChange: (lost) => {
         setWebglContextLost(lost);
       },

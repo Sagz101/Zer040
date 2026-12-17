@@ -46,6 +46,25 @@ export interface GamepadBindings {
   pullOverButton: number;
 }
 
+export type HudElementId = 'speedometer' | 'minimap' | 'pursuitBar';
+
+export type HudAnchorPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right';
+
+export interface HudElementLayout {
+  position: HudAnchorPosition;
+  scale: number; // 0.7 to 1.4
+  offsetX: number; // -160 to 160 px
+  offsetY: number; // -160 to 160 px
+}
+
+export type HudLayoutPreferences = Record<HudElementId, HudElementLayout>;
+
 export interface AccessibilitySettings {
   colorBlindMode: ColorBlindMode;
   controlScale: number; // 0.8 to 1.35
@@ -60,6 +79,7 @@ export interface AccessibilitySettings {
   muteSafeCues: boolean;
   analogDrivingSteer?: boolean;
   showFlightInstruments?: boolean;
+  hudLayout?: HudLayoutPreferences;
   keyBindings?: Partial<KeyBindings>;
   gamepadBindings?: Partial<GamepadBindings>;
 }
@@ -1197,12 +1217,24 @@ export interface PublicRoomSummary {
   updatedAt: number;
 }
 
+export interface CoopWorldChaosEvent {
+  id: string;
+  kind: 'siren' | 'gunfire' | 'explosion' | 'crash' | 'pedestrianHit';
+  x: number;
+  z: number;
+  radius: number;
+  intensity: number;
+  createdAt: number;
+}
+
 export interface CoopRoomState {
   code: string;
   mode: 'coopEscape' | 'coopConvoy' | 'onlinePursuit';
   phase: 'lobby' | 'playing' | 'ended';
   isPublic?: boolean;
   runId: string;
+  worldSeed?: number;
+  simStartEpochMs?: number;
   rolesLocked: boolean;
   wantedPlate: string;
   driverPilotSlot: 1 | 2 | 3;
@@ -1247,6 +1279,7 @@ export interface CoopRoomState {
   };
   pings: MapPing[];
   chat: QuickChatEvent[];
+  worldEvents?: CoopWorldChaosEvent[];
   lastHazardCallout: CoopHazardCallout | null;
   outcome: CoopRoomOutcome | null;
   updatedAt: number;

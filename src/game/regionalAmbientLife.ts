@@ -252,18 +252,26 @@ export function findRegionalAmbientRoute(spec: RegionalSettlementSpec): Regional
 }
 
 function attachAmbientMotion(
-  mesh: THREE.Mesh,
+  _mesh: THREE.Mesh,
   actor: RuralAmbientActorState,
   actors: RuralAmbientActorState[],
   place: (result: RuralAmbientActorStep) => void,
   parent: THREE.Group,
 ): void {
-  const clock = new THREE.Clock();
-  mesh.onBeforeRender = () => {
+  const updaters = (parent.userData.ruralAmbientUpdaters ??= []) as Array<(dt: number) => void>;
+  updaters.push((dt: number) => {
     const threats = (parent.userData.ruralVehicleThreats ?? []) as RuralVehicleThreat[];
-    const result = stepRuralAmbientActor(actor, clock.getDelta(), actors, threats);
+    const result = stepRuralAmbientActor(actor, dt, actors, threats);
     place(result);
-  };
+  });
+}
+
+export function stepRegionalAmbientGroup(parent: THREE.Group, dt: number): void {
+  const updaters = parent.userData.ruralAmbientUpdaters as Array<(dt: number) => void> | undefined;
+  if (!updaters) return;
+  for (let i = 0; i < updaters.length; i++) {
+    updaters[i](dt);
+  }
 }
 
 

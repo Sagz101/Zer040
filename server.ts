@@ -12,6 +12,7 @@ import type {
   CoopRole,
   CoopRoomOutcome,
   CoopRoomState,
+  CoopWorldChaosEvent,
   DirectorateFleetId,
   EscapeStage,
   GameOverReason,
@@ -158,6 +159,9 @@ function makeDefaultPlayer(
 
 function resetRunEntities(room: InternalRoom): void {
   room.runId = crypto.randomUUID();
+  room.worldSeed = crypto.randomInt(1, 2_147_483_647);
+  room.simStartEpochMs = Date.now();
+  room.worldEvents = [];
   room.outcome = null;
   room.pings = [];
   room.chat = [];
@@ -275,6 +279,8 @@ function serializeRoom(room: InternalRoom): CoopRoomState {
     phase: room.phase,
     isPublic: Boolean(room.isPublic),
     runId: room.runId,
+    worldSeed: room.worldSeed,
+    simStartEpochMs: room.simStartEpochMs,
     rolesLocked: room.rolesLocked,
     wantedPlate: room.wantedPlate,
     driverPilotSlot: room.driverPilotSlot,
@@ -288,6 +294,7 @@ function serializeRoom(room: InternalRoom): CoopRoomState {
     getawayCar: room.getawayCar,
     pings: room.pings.filter((pg) => now - pg.createdAt < 20_000),
     chat: room.chat.slice(-14),
+    worldEvents: (room.worldEvents || []).filter((ev) => now - ev.createdAt < 12_000).slice(-12),
     lastHazardCallout:
       room.lastHazardCallout && now - room.lastHazardCallout.createdAt < 6500
         ? room.lastHazardCallout
@@ -505,6 +512,8 @@ async function startServer() {
           phase: 'lobby',
           isPublic,
           runId: crypto.randomUUID(),
+          worldSeed: crypto.randomInt(1, 2_147_483_647),
+          simStartEpochMs: Date.now(),
           rolesLocked: false,
           wantedPlate: 'LL 402 MW',
           driverPilotSlot: 1,
@@ -548,6 +557,7 @@ async function startServer() {
           },
           pings: [],
           chat: [],
+          worldEvents: [],
           lastHazardCallout: null,
           outcome: null,
           updatedAt: Date.now(),
@@ -1093,6 +1103,29 @@ async function startServer() {
           kind,
           createdAt: Date.now(),
         };
+        broadcastRoom(room, 'roomState');
+        return;
+      }
+
+      if (type === 'worldEvent') {
+        if (room.phase !== 'playing') return;
+        const validEventKinds: CoopWorldChaosEvent['kind'][] = [
+          'siren', 'gunfire', 'explosion', 'crash', 'pedestrianHit',
+        ];
+        if (!validEventKinds.includes(msg.kind as CoopWorldChaosEvent['kind'])) return;
+        const now = Date.now();
+        const kind = msg.kind as CoopWorldChaosEvent['kind'];
+        const list = (room.worldEvents || []).filter((ev) => now - ev.createdAt < 12_000);
+        list.push({
+          id: `${now}-${crypto.randomBytes(3).toString('hex')}`,
+          kind,
+          x: boundedNumber(msg.x, 0, -2500, 2500),
+          z: boundedNumber(msg.z, 0, -2500, 2500),
+          radius: boundedNumber(msg.radius, 24, 5, 80),
+          intensity: boundedNumber(msg.intensity, 0.75, 0, 1),
+          createdAt: now,
+        });
+        room.worldEvents = list.slice(-12);
         broadcastRoom(room, 'roomState');
         return;
       }

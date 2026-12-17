@@ -16,7 +16,7 @@ import { EscapeRouteOverlay } from '../src/components/EscapeRouteOverlay';
 import { PhotoModeBar } from '../src/components/PhotoModeBar';
 import { BeforeAfterBar } from '../src/components/BeforeAfterBar';
 import { TRANSLATIONS } from '../src/i18n/translations';
-import { DEFAULT_ACCESSIBILITY, createDefaultSaveV2 } from '../src/game/saveSystem';
+import { DEFAULT_ACCESSIBILITY, createDefaultSaveV2, sanitizeHudLayout } from '../src/game/saveSystem';
 import type { CoopRoomState, TelemetrySnapshot } from '../src/types/game';
 
 function makeTelemetry(overrides: Partial<TelemetrySnapshot> = {}): TelemetrySnapshot {
@@ -1681,5 +1681,92 @@ for (const hiddenItem of [
 const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
 assert(appSrc.includes("e.code === 'KeyH'") && appSrc.includes('setMinimalHud'), 'App.tsx missing KeyH cinematic HUD shortcut');
 console.log('[OK] Cinematic Pursuit View (Key H / minimalHud) verified');
+
+// 19. Per-element HUD Layout Customization (Speedometer, Minimap, Pursuit Bar)
+for (const hudCtrl of [
+  'data-testid="hud-layout-settings"',
+  'data-testid="hud-layout-preview"',
+  'data-testid="hud-element-tab-speedometer"',
+  'data-testid="hud-element-tab-minimap"',
+  'data-testid="hud-element-tab-pursuitBar"',
+  'data-testid="hud-scale-slider"',
+  'data-testid="hud-offset-x-slider"',
+  'data-testid="hud-offset-y-slider"',
+  'data-testid="hud-reset-all-btn"',
+  'Speedometer',
+  'Minimap',
+  'Pursuit Bar',
+]) {
+  assert(settingsControlsHtml.includes(hudCtrl), `SettingsModal missing HUD layout control "${hudCtrl}"`);
+}
+
+const customHudLayout = sanitizeHudLayout({
+  speedometer: { position: 'top-left', scale: 1.3, offsetX: 25, offsetY: -10 },
+  minimap: { position: 'top-right', scale: 0.75, offsetX: -15, offsetY: 20 },
+  pursuitBar: { position: 'bottom-center', scale: 1.25, offsetX: 0, offsetY: -30 },
+});
+assert.equal(customHudLayout.speedometer.position, 'top-left');
+assert.equal(customHudLayout.speedometer.scale, 1.3);
+assert.equal(customHudLayout.minimap.position, 'top-right');
+assert.equal(customHudLayout.pursuitBar.position, 'bottom-center');
+
+const clampedHudLayout = sanitizeHudLayout({
+  speedometer: { position: 'invalid-zone', scale: 9, offsetX: 999, offsetY: -999 },
+});
+assert.equal(clampedHudLayout.speedometer.position, 'bottom-right');
+assert.equal(clampedHudLayout.speedometer.scale, 1.4);
+assert.equal(clampedHudLayout.speedometer.offsetX, 160);
+assert.equal(clampedHudLayout.speedometer.offsetY, -160);
+
+const customHudHtml = renderToStaticMarkup(
+  React.createElement(GameHUD, {
+    telemetry: makeTelemetry({
+      vehicleMode: 'car',
+      speedKmh: 94,
+      pursuitLevel: 2,
+      playerPursuitState: 'hunted',
+      policeAwareness: 'alerted',
+    }),
+    radio: null,
+    language: 'en',
+    coopRoom: null,
+    showTouchControls: false,
+    inputSource: 'keyboard',
+    accessibility: { ...DEFAULT_ACCESSIBILITY, hudLayout: customHudLayout },
+    onPullOver: noop,
+    onPolicePullOver: noop,
+    onConfirmPlate: noop,
+    onDismissPlate: noop,
+    onHandoffPing: noop,
+    onPause: noop,
+    onExitEnter: noop,
+    onInteract: noop,
+    onToggleFlightAssist: noop,
+    onToggleYawAssist: noop,
+    onToggleHoverAssist: noop,
+    onStartEngine: noop,
+    onShutDownEngine: noop,
+    onSelectLandingSite: noop,
+    onGoAround: noop,
+    onFlightThrottle: noop,
+    onFlightCollective: noop,
+    onAdjustTrim: noop,
+    onTogglePumaCargo: noop,
+    onClaimPilotSeat: noop,
+    onSendQuickChat: noop,
+    onSendHazardCallout: noop,
+    onPingMap: noop,
+    onPingRingRoute: noop,
+    onActivateRocket: noop,
+    onTouchJoystick: noop,
+    onVirtualControl: noop,
+  }),
+);
+assert(customHudHtml.includes('data-testid="driving-speed-dial" data-hud-anchor="top-left"'), 'Speedometer custom anchor missing');
+assert(customHudHtml.includes('data-hud-element="minimap" data-ui-dock="navigation" data-hud-anchor="top-right"'), 'Minimap custom anchor missing');
+assert(customHudHtml.includes('data-testid="pursuit-state-bar" data-hud-anchor="bottom-center"'), 'Pursuit bar custom anchor missing');
+assert(customHudHtml.includes('z40-pursuit-bar-floating'), 'Moved pursuit bar must render with floating viewport class');
+assert(customHudHtml.includes('--hud-scale:1.3') && customHudHtml.includes('--hud-scale:0.75') && customHudHtml.includes('--hud-scale:1.25'), 'Custom HUD scale CSS vars missing');
+console.log('[OK] Custom HUD layout settings, sanitization, and anchor/scale rendering verified');
 
 console.log('ALL UI REDESIGN ASSERTIONS PASSED.');

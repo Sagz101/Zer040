@@ -95,6 +95,7 @@ import {
   WeatherMode,
 } from '../types/game';
 import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS, GAME_CONFIG } from './gameConfig';
+import { createDefaultHudLayout } from './saveSystem';
 import { AMBUSH_CONFIG } from './ambush/ambushConfig';
 import { AmbushSystem, type AmbushTickOutput } from './ambush/ambushSystem';
 import { clampAmbushTopSpeedMs } from './ambush/vehicleDamageModel';
@@ -145,7 +146,7 @@ import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from 
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
 import { sweptRuralActorHit, type RuralAmbientActorState } from './regionalPedestrianLife';
-import { addRegionalAmbientLife, findRegionalAmbientRoute } from './regionalAmbientLife';
+import { addRegionalAmbientLife, findRegionalAmbientRoute, stepRegionalAmbientGroup } from './regionalAmbientLife';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 import { createRoadCrossing, shouldDispatchWitnessReport, stepRoadCrossing, stepWitnessSearchTimer, sweptRoadCrossingHit, type RoadCrossingState } from './roadsideCrossings';
 import {
@@ -155,8 +156,19 @@ import {
   createBusinessPedestrianPool,
   rebalanceBusinessPedestrians,
   stepBusinessPedestrians,
+  triggerBusinessPedestrianImpact,
 } from './businessPedestrians';
 import { buildSignalisedCrosswalkSpawns, stepSignalisedCrossing } from './pedestrianCrossing';
+import {
+  PEDESTRIAN_CONFIG,
+  type PedestrianChaosEvent,
+  type PedestrianChaosKind,
+} from './pedestrianConfig';
+import {
+  buildPedestrianNavGraph,
+  evaluateCrossingVehicleSafety,
+  type PedestrianNavGraph,
+} from './pedestrianNavGraph';
 import {
   computeWrappedCorridorZ,
   getPlayerCarCollisionSpec,
@@ -457,6 +469,13 @@ export interface EngineCallbacks {
   onTogglePause?: () => void;
   onGamepadRoleAction?: (action: 'policePullOver' | 'directorateHandoff', pos?: { x: number; z: number }) => void;
   onAmbushPersist?: (state: PersistedAmbushSaveState) => void;
+  onCoopWorldEvent?: (payload: {
+    kind: PedestrianChaosKind;
+    x: number;
+    z: number;
+    radius: number;
+    intensity: number;
+  }) => void;
 }
 
 interface TrafficActor {
@@ -1026,11 +1045,24 @@ export class MalawiEngine {
   private trafficRebalanceTimer = 0;
   private pedestrians: PedestrianActor[] = [];
   private businessSidewalkZones: BusinessSidewalkZone[] = [];
+  private businessNavGraph: PedestrianNavGraph | null = null;
   private businessPedPool: BusinessPedestrianAgent[] = [];
   private businessPedRebalanceTimer = 0;
   private lastPedRebalanceX = Number.NaN;
   private lastPedRebalanceZ = Number.NaN;
   private businessPedRng: () => number = createSeededRng(2063);
+  private activeChaosEvents: PedestrianChaosEvent[] = [];
+  private seenCoopChaosIds = new Set<string>();
+  private lastCoopWorldSeed = 0;
+  private pedFrameCounter = 0;
+  private lastPedSirenBroadcastSec = -10;
+  private lastPedCrashBroadcastSec = -10;
+  private pedDebugOverlayEnabled = false;
+  private pedDebugGroup: THREE.Group | null = null;
+  private pedDebugLinesGeo: THREE.BufferGeometry | null = null;
+  private pedDebugLines: THREE.LineSegments | null = null;
+  private pedDebugPoolRings: THREE.Mesh[] = [];
+  private pedDebugBannerEl: HTMLDivElement | null = null;
 
   private roadblockGroup!: THREE.Group;
   private roadblockActive = false;
@@ -1204,6 +1236,7 @@ export class MalawiEngine {
     subtitlesEnabled: true,
     reducedShake: false,
     muteSafeCues: true,
+    hudLayout: createDefaultHudLayout(),
     keyBindings: { ...DEFAULT_KEY_BINDINGS },
     gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
   };
@@ -3418,6 +3451,11 @@ export class MalawiEngine {
       this.staticColliders,
       this.cityWorld?.procBuildings ?? [],
     );
+    this.businessNavGraph = buildPedestrianNavGraph(
+      this.businessSidewalkZones,
+      this.staticColliders,
+      this.cityWorld?.procBuildings ?? [],
+    );
     this.businessPedPool = createBusinessPedestrianPool(44, 2063);
     this.businessPedPool.forEach((ag, idx) => {
       const mesh = createPedestrian(pedColors[(idx + crosswalkPositions.length) % pedColors.length], idx + crosswalkPositions.length);
@@ -3841,6 +3879,9 @@ export class MalawiEngine {
             : CRASH_DAMAGE_CONFIG.debug.dropTestHeightM,
         );
       }
+    }
+    if (!e.repeat && e.code === PEDESTRIAN_CONFIG.debug.toggleKey) {
+      this.togglePedestrianDebugOverlay();
     }
     soundEngine.unlock();
   };
@@ -4732,21 +4773,230 @@ export class MalawiEngine {
       ped.reactionKind = ag.reactionKind;
       ped.mesh.visible = ag.active;
       if (ag.active) {
-        ped.mesh.position.set(ag.x, this.marketPavementFloorY(ag.x, ag.z), ag.z);
-        ped.mesh.rotation.y = ag.heading;
+        const baseStature = (ped.mesh.userData.baseStature as number) || 1;
+        ped.mesh.scale.setScalar(ag.statureScale * baseStature);
+        ped.mesh.userData.hasHeadBasket = ag.hasHeadBasket;
         const pedRig = ped.mesh.userData.charRig as PlayerCharacterRig | undefined;
-        if (pedRig) {
-          posePlayerCharacter(
-            pedRig,
-            ag.isMoving ? 'walk' : 'stand',
-            ag.stridePhase,
-            0,
-            false,
-            ag.headLookYaw,
-            ag.reactionKind,
+        if (ag.dailyState === 'ragdoll' || ag.dailyState === 'injured') {
+          ped.mesh.position.set(ag.ragdoll.x, ag.ragdoll.y, ag.ragdoll.z);
+          ped.mesh.rotation.y = ag.ragdoll.yaw;
+          if (pedRig) poseRagdollCharacterRig(pedRig, ag.ragdoll, this.elapsed);
+        } else {
+          ped.mesh.position.set(ag.x, this.marketPavementFloorY(ag.x, ag.z), ag.z);
+          ped.mesh.rotation.y = ag.heading;
+          if (pedRig) {
+            const poseName =
+              ag.dailyState === 'sitting'
+                ? 'sit'
+                : ag.isMoving
+                  ? 'walk'
+                  : 'stand';
+            posePlayerCharacter(
+              pedRig,
+              poseName,
+              ag.stridePhase,
+              0,
+              ag.currentSpeed >= 2.45,
+              ag.headLookYaw,
+              ag.reactionKind,
+              0.016,
+              {
+                actualSpeedMs: ag.currentSpeed,
+                turnLeanRad: ag.turnLean,
+                headLookPitch: ag.headLookPitch,
+                animStyle: ag.animStyle,
+              },
+            );
+          }
+        }
+      }
+    }
+  }
+
+  private getCoopSyncAnchorPoints(): Array<{ x: number; z: number }> | undefined {
+    if (!this.coopModeKind) return undefined;
+    const entries: Array<{ slot: number; x: number; z: number }> = [
+      { slot: this.coopSlot ?? 1, x: this.playerX, z: this.playerZ },
+    ];
+    for (const rp of this.onlineRemotePlayers) {
+      if (!rp.connected) continue;
+      entries.push({ slot: rp.slot, x: rp.x, z: rp.z });
+    }
+    entries.sort((a, b) => a.slot - b.slot);
+    return entries.map((e) => ({ x: e.x, z: e.z }));
+  }
+
+  private pushPedestrianChaosEvent(
+    kind: PedestrianChaosKind,
+    x: number,
+    z: number,
+    radius = 28,
+    intensity = 0.85,
+    broadcastToCoop = true,
+  ): void {
+    const nowSec = this.elapsed;
+    this.activeChaosEvents = this.activeChaosEvents.filter((ev) => nowSec - ev.createdAtSec < 8.0);
+    const id = `${kind}-${Math.round(nowSec * 10)}-${Math.round(x)}-${Math.round(z)}`;
+    if (!this.activeChaosEvents.some((ev) => ev.id === id)) {
+      this.activeChaosEvents.push({
+        id,
+        kind,
+        x,
+        z,
+        radius,
+        intensity: THREE.MathUtils.clamp(intensity, 0, 1),
+        createdAtSec: nowSec,
+      });
+      if (this.activeChaosEvents.length > 16) this.activeChaosEvents.shift();
+    }
+    if (broadcastToCoop && this.coopModeKind && this.callbacks.onCoopWorldEvent) {
+      this.callbacks.onCoopWorldEvent({ kind, x, z, radius, intensity });
+    }
+  }
+
+  private togglePedestrianDebugOverlay(): void {
+    this.pedDebugOverlayEnabled = !this.pedDebugOverlayEnabled;
+    if (!this.pedDebugOverlayEnabled) {
+      if (this.pedDebugGroup) this.pedDebugGroup.visible = false;
+      if (this.pedDebugBannerEl) {
+        this.pedDebugBannerEl.remove();
+        this.pedDebugBannerEl = null;
+      }
+      return;
+    }
+    if (!this.pedDebugGroup) {
+      this.pedDebugGroup = new THREE.Group();
+      const maxVerts = 512;
+      const linePositions = new Float32Array(maxVerts * 3);
+      const lineColors = new Float32Array(maxVerts * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(lineColors, 3));
+      geo.setDrawRange(0, 0);
+      const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9 });
+      this.pedDebugLinesGeo = geo;
+      this.pedDebugLines = new THREE.LineSegments(geo, mat);
+      this.pedDebugLines.frustumCulled = false;
+      this.pedDebugGroup.add(this.pedDebugLines);
+
+      const ringGeo = new THREE.RingGeometry(
+        PEDESTRIAN_CONFIG.navigation.personalRadiusM * 0.85,
+        PEDESTRIAN_CONFIG.navigation.personalRadiusM * 1.15,
+        16,
+      );
+      ringGeo.rotateX(-Math.PI / 2);
+      for (let i = 0; i < this.businessPedPool.length; i++) {
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.78,
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.userData.sharedGeo = i > 0;
+        ring.visible = false;
+        this.pedDebugGroup.add(ring);
+        this.pedDebugPoolRings.push(ring);
+      }
+      this.scene.add(this.pedDebugGroup);
+    }
+    this.pedDebugGroup.visible = true;
+    this.updatePedestrianDebugOverlay();
+  }
+
+  private updatePedestrianDebugOverlay(): void {
+    if (!this.pedDebugOverlayEnabled || !this.pedDebugGroup || !this.pedDebugLinesGeo) return;
+    this.pedDebugGroup.visible = true;
+    const posAttr = this.pedDebugLinesGeo.getAttribute('position') as THREE.BufferAttribute;
+    const colAttr = this.pedDebugLinesGeo.getAttribute('color') as THREE.BufferAttribute;
+    let vertIdx = 0;
+    const maxVerts = posAttr.count;
+    let activeCount = 0;
+    let walkingCount = 0;
+    let fleeingCount = 0;
+    let chattingCount = 0;
+    let ragdollCount = 0;
+
+    for (let i = 0; i < this.businessPedPool.length; i++) {
+      const ag = this.businessPedPool[i];
+      const ring = this.pedDebugPoolRings[i];
+      if (!ag.active) {
+        if (ring) ring.visible = false;
+        continue;
+      }
+      activeCount++;
+      if (ag.dailyState === 'walking' || ag.dailyState === 'limping') walkingCount++;
+      else if (ag.dailyState === 'fleeing' || ag.dailyState === 'takingCover') fleeingCount++;
+      else if (ag.dailyState === 'chatting' || ag.dailyState === 'sitting' || ag.dailyState === 'checkingPhone') chattingCount++;
+      else if (ag.dailyState === 'ragdoll' || ag.dailyState === 'injured') ragdollCount++;
+
+      const dist = Math.hypot(ag.x - this.playerX, ag.z - this.playerZ);
+      const showDetail = dist < 110;
+      if (ring) {
+        ring.visible = showDetail;
+        if (showDetail) {
+          const y = this.marketPavementFloorY(ag.x, ag.z) + 0.08;
+          ring.position.set(ag.x, y, ag.z);
+          const rMat = ring.material as THREE.MeshBasicMaterial;
+          rMat.color.setHex(
+            ag.dailyState === 'ragdoll' || ag.dailyState === 'injured'
+              ? 0xef4444
+              : ag.dailyState === 'fleeing' || ag.dailyState === 'takingCover'
+                ? 0xf97316
+                : ag.dailyState === 'recording'
+                  ? 0xa855f7
+                  : ag.dailyState === 'chatting' || ag.dailyState === 'sitting' || ag.dailyState === 'checkingPhone'
+                    ? 0x22c55e
+                    : 0x38bdf8,
           );
         }
       }
+
+      if (showDetail && this.businessNavGraph && ag.navPath.length > 0 && ag.navPathCursor < ag.navPath.length) {
+        let px = ag.x;
+        let pz = ag.z;
+        for (let c = ag.navPathCursor; c < ag.navPath.length && vertIdx + 2 <= maxVerts; c++) {
+          const node = this.businessNavGraph.nodes[ag.navPath[c]];
+          if (!node) break;
+          const y0 = this.marketPavementFloorY(px, pz) + 0.16;
+          const y1 = this.marketPavementFloorY(node.x, node.z) + 0.16;
+          posAttr.setXYZ(vertIdx, px, y0, pz);
+          colAttr.setXYZ(vertIdx, 0.22, 0.84, 0.98);
+          vertIdx++;
+          posAttr.setXYZ(vertIdx, node.x, y1, node.z);
+          colAttr.setXYZ(vertIdx, 0.16, 0.94, 0.56);
+          vertIdx++;
+          px = node.x;
+          pz = node.z;
+        }
+      }
+    }
+
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+    this.pedDebugLinesGeo.setDrawRange(0, vertIdx);
+
+    if (!this.pedDebugBannerEl && this.container) {
+      const el = document.createElement('div');
+      el.style.position = 'absolute';
+      el.style.top = '12px';
+      el.style.right = '12px';
+      el.style.padding = '8px 12px';
+      el.style.background = 'rgba(15, 23, 42, 0.85)';
+      el.style.color = '#e2e8f0';
+      el.style.fontFamily = 'ui-monospace, monospace';
+      el.style.fontSize = '11px';
+      el.style.lineHeight = '1.45';
+      el.style.borderRadius = '6px';
+      el.style.border = '1px solid rgba(56, 189, 248, 0.45)';
+      el.style.pointerEvents = 'none';
+      el.style.zIndex = '60';
+      this.container.appendChild(el);
+      this.pedDebugBannerEl = el;
+    }
+    if (this.pedDebugBannerEl) {
+      this.pedDebugBannerEl.textContent =
+        `[F8] PED AI DEBUG | active:${activeCount} walk:${walkingCount} life:${chattingCount} flee:${fleeingCount} rag:${ragdollCount} | nodes:${this.businessNavGraph?.nodes.length ?? 0}`;
     }
   }
 
@@ -4764,6 +5014,7 @@ export class MalawiEngine {
       this.timeOfDay,
       instant,
       this.businessPedRng,
+      this.getCoopSyncAnchorPoints(),
     );
     this.syncBusinessPedestrianMeshes();
   }
@@ -6331,6 +6582,11 @@ export class MalawiEngine {
       }
     }
     this.startGame(room.mode, cash, true, airEscapeCount, role, fleetId);
+    this.lastCoopWorldSeed = room.worldSeed || 2063;
+    this.businessPedRng = createSeededRng(this.lastCoopWorldSeed);
+    this.seenCoopChaosIds.clear();
+    this.activeChaosEvents = [];
+    this.rebalanceBusinessPedestrians(true);
     this.applyCoopRoomState(room, mySlot);
   }
 
@@ -6339,6 +6595,23 @@ export class MalawiEngine {
     this.coopSlot = mySlot;
     this.coopDriverPilotSlot = room.driverPilotSlot;
     this.coopSoloAssist = room.soloAssistActive;
+
+    if (room.worldSeed && room.worldSeed !== this.lastCoopWorldSeed) {
+      this.lastCoopWorldSeed = room.worldSeed;
+      this.businessPedRng = createSeededRng(room.worldSeed);
+      this.seenCoopChaosIds.clear();
+      this.rebalanceBusinessPedestrians(true);
+    }
+
+    if (room.worldEvents && room.worldEvents.length > 0) {
+      for (let i = 0; i < room.worldEvents.length; i++) {
+        const ev = room.worldEvents[i];
+        if (!this.seenCoopChaosIds.has(ev.id)) {
+          this.seenCoopChaosIds.add(ev.id);
+          this.pushPedestrianChaosEvent(ev.kind, ev.x, ev.z, ev.radius, ev.intensity, false);
+        }
+      }
+    }
 
     const myVisibilityFilter =
       room.mode === 'onlinePursuit' ? (this.playerRole === 'driver' ? 'driver' : 'law') : 'all';
@@ -7591,6 +7864,10 @@ export class MalawiEngine {
       t.laneSlot = (idx % 2) as 0 | 1;
     });
     this.businessPedRng = createSeededRng(2063 + this.careerLevel * 97);
+    this.activeChaosEvents = [];
+    this.seenCoopChaosIds.clear();
+    this.lastPedSirenBroadcastSec = -10;
+    this.lastPedCrashBroadcastSec = -10;
     for (const ped of this.pedestrians) {
       ped.stepAsideTimer = 0;
       if (ped.crosswalk) {
@@ -10649,6 +10926,10 @@ export class MalawiEngine {
 
     if (this.crashDamage.explosionBurstRemainingSec > 0 && Math.random() < 0.85) {
       this.vfx.emitFireFlame(this.parkedCarX, this.parkedCarY + 0.65, this.parkedCarZ);
+      if (this.elapsed - this.lastPedCrashBroadcastSec > 2.5) {
+        this.lastPedCrashBroadcastSec = this.elapsed;
+        this.pushPedestrianChaosEvent('explosion', this.parkedCarX, this.parkedCarZ, 48, 1.0);
+      }
     }
 
     // Ejected occupant ragdoll physics (on lethal / destroyed non-killZone crash)
@@ -11706,7 +11987,7 @@ export class MalawiEngine {
     this.unexpectedCrossingTimer = Math.max(0, this.unexpectedCrossingTimer - dt);
     if (this.unexpectedCrossingTimer <= 0) {
       this.tryStartUnexpectedRoadCrossing();
-      this.unexpectedCrossingTimer = 19 + Math.random() * 24;
+      this.unexpectedCrossingTimer = 19 + this.businessPedRng() * 24;
     }
 
     for (const o of this.roadObstacles) {
@@ -12985,7 +13266,7 @@ export class MalawiEngine {
       Math.hypot(settlement.x - centerX, settlement.z - centerZ) < 165,
     );
     const kind: 'person' | 'livestock' =
-      (settlementNearby && Math.random() < 0.58) || Math.random() < 0.22 ? 'livestock' : 'person';
+      (settlementNearby && this.businessPedRng() < 0.58) || this.businessPedRng() < 0.22 ? 'livestock' : 'person';
     const actor = this.unexpectedCrossingActors.find((candidate) =>
       candidate.def.kind === (kind === 'person' ? 'marketCrowd' : 'livestock') &&
       !candidate.crossingState?.active && candidate.cooldown <= 0,
@@ -12999,8 +13280,8 @@ export class MalawiEngine {
       normalZ,
       roadWidth,
       kind,
-      Math.random() < 0.5 ? -1 : 1,
-      kind === 'person' ? 6.5 + Math.random() * 2.0 : 6.0 + Math.random() * 2.5,
+      this.businessPedRng() < 0.5 ? -1 : 1,
+      kind === 'person' ? 6.5 + this.businessPedRng() * 2.0 : 6.0 + this.businessPedRng() * 2.5,
     );
     actor.x = actor.crossingState.x;
     actor.z = actor.crossingState.z;
@@ -15223,6 +15504,9 @@ export class MalawiEngine {
       group.userData.ruralVehicleThreats = ruralVehicleThreats.filter((vehicle) =>
         Math.hypot(vehicle.x - cx, vehicle.z - cz) < 58,
       );
+      if (Math.hypot(cx - this.playerX, cz - this.playerZ) < 320) {
+        stepRegionalAmbientGroup(group, dt);
+      }
     }
     this.trafficNetworkLoadTimer -= dt;
     if (this.trafficNetworkLoadTimer <= 0) {
@@ -16328,6 +16612,14 @@ export class MalawiEngine {
       !this.rocketActive &&
       (this.vehicleMode === 'car' || this.vehicleMode === 'truck');
 
+    const sirenOrBoostActive = this.boosting || this.pursuitLevel > 0 || this.plateAlertActive;
+    if ((this.pursuitLevel > 0 || this.plateAlertActive) && this.elapsed - this.lastPedSirenBroadcastSec > 2.2) {
+      this.lastPedSirenBroadcastSec = this.elapsed;
+      this.pushPedestrianChaosEvent('siren', this.playerX, this.playerZ, 36, 0.65);
+    }
+    this.activeChaosEvents = this.activeChaosEvents.filter((ev) => this.elapsed - ev.createdAtSec < 8.0);
+
+    const frameIdx = this.pedFrameCounter++;
     stepBusinessPedestrians(this.businessPedPool, this.businessSidewalkZones, {
       dt,
       playerX: this.playerX,
@@ -16337,81 +16629,139 @@ export class MalawiEngine {
       canTriggerNearMiss: canTriggerPedNearMiss,
       playerHeading: this.playerHeading,
       nearbyVehicles: this.solidObbScratch,
-      sirenOrBoostActive: this.boosting || this.pursuitLevel > 0 || this.plateAlertActive,
+      sirenOrBoostActive,
       crossingSignals: Object.fromEntries(CITY_SIGNAL_JUNCTIONS.map((junction) => [
         junction.id,
         this.cityTrafficControl.getSignalAspect(junction.id, 'eastWest', this.cityTrafficControl.getCoordinatedSignalOffset(junction.id)),
       ])) as Record<string, 'green' | 'amber' | 'red'>,
+      staticColliders: this.staticColliders,
+      navGraph: this.businessNavGraph ?? undefined,
+      clockHour: this.trafficDensityManager.getClockHour(),
+      chaosEvents: this.activeChaosEvents,
+      elapsedSec: this.elapsed,
+      anchorPoints: this.getCoopSyncAnchorPoints(),
+      frameIndex: frameIdx,
+      enableStaggeredLod: true,
     });
 
-    const sirenOrBoostActive = this.boosting || this.pursuitLevel > 0 || this.plateAlertActive;
+    const camForward = new THREE.Vector3();
+    this.camera.getWorldDirection(camForward);
+    const camFwdX = camForward.x;
+    const camFwdZ = camForward.z;
+    const camFwdLen = Math.hypot(camFwdX, camFwdZ) || 1;
+    const normCamX = camFwdX / camFwdLen;
+    const normCamZ = camFwdZ / camFwdLen;
     const playerInGroundVehicle = this.vehicleMode === 'car' || this.vehicleMode === 'truck';
+    const playerVehicleProbe = playerInGroundVehicle
+      ? { x: this.playerX, z: this.playerZ, speed: this.playerSpeed, heading: this.playerHeading, active: true }
+      : undefined;
 
     for (const p of this.pedestrians) {
       if (!p.crosswalk && p.poolIndex !== undefined) {
         const ag = this.businessPedPool[p.poolIndex];
         p.active = Boolean(ag && ag.active);
-        p.mesh.visible = p.active;
-        if (!ag || !ag.active) continue;
+        if (!ag || !ag.active) {
+          p.mesh.visible = false;
+          continue;
+        }
 
         p.x = ag.x;
         p.z = ag.z;
         p.stepAsideTimer = ag.stepAsideTimer;
         p.headLookYaw = ag.headLookYaw;
         p.reactionKind = ag.reactionKind;
-        p.mesh.position.set(ag.x, this.marketPavementFloorY(ag.x, ag.z), ag.z);
-        p.mesh.rotation.y = ag.heading;
-        const pedRig = p.mesh.userData.charRig as PlayerCharacterRig | undefined;
-        if (pedRig) {
-          posePlayerCharacter(
-            pedRig,
-            ag.isMoving ? 'walk' : 'stand',
-            ag.stridePhase,
-            0,
-            false,
-            ag.headLookYaw,
-            ag.reactionKind,
-          );
+
+        const dxCam = ag.x - this.camera.position.x;
+        const dzCam = ag.z - this.camera.position.z;
+        const camDist = Math.hypot(ag.x - this.playerX, ag.z - this.playerZ);
+        const camDistLen = Math.hypot(dxCam, dzCam) || 1;
+        const forwardDot = (dxCam * normCamX + dzCam * normCamZ) / camDistLen;
+        const frustumCulled =
+          camDist > PEDESTRIAN_CONFIG.performance.lodFarDistM ||
+          (camDist > 26 && forwardDot < -0.22);
+
+        p.mesh.visible = !frustumCulled;
+        if (!frustumCulled) {
+          const baseStature = (p.mesh.userData.baseStature as number) || 1;
+          p.mesh.scale.setScalar(ag.statureScale * baseStature);
+          p.mesh.userData.hasHeadBasket = ag.hasHeadBasket;
+          const pedRig = p.mesh.userData.charRig as PlayerCharacterRig | undefined;
+          if (ag.dailyState === 'ragdoll' || ag.dailyState === 'injured') {
+            p.mesh.position.set(ag.ragdoll.x, ag.ragdoll.y, ag.ragdoll.z);
+            p.mesh.rotation.y = ag.ragdoll.yaw;
+            if (pedRig) poseRagdollCharacterRig(pedRig, ag.ragdoll, this.elapsed);
+          } else {
+            p.mesh.position.set(ag.x, this.marketPavementFloorY(ag.x, ag.z), ag.z);
+            p.mesh.rotation.y = ag.heading;
+            const farTier = camDist >= PEDESTRIAN_CONFIG.performance.lodMidDistM;
+            const shouldStepPose = !farTier || ((ag.id + frameIdx) % 3 === 0);
+            if (pedRig && shouldStepPose) {
+              const poseName =
+                ag.dailyState === 'sitting'
+                  ? 'sit'
+                  : ag.isMoving
+                    ? 'walk'
+                    : 'stand';
+              posePlayerCharacter(
+                pedRig,
+                poseName,
+                ag.stridePhase,
+                0,
+                ag.currentSpeed >= 2.45,
+                ag.headLookYaw,
+                ag.reactionKind,
+                farTier ? dt * 3 : dt,
+                {
+                  actualSpeedMs: ag.currentSpeed,
+                  turnLeanRad: ag.turnLean,
+                  headLookPitch: ag.headLookPitch,
+                  animStyle: ag.animStyle,
+                },
+              );
+            }
+          }
         }
 
-        // Business-district pedestrians also have contact response against AI traffic.
-        for (const traffic of this.trafficActors) {
-          if (!traffic.active || traffic.curSpeed < 1.0) continue;
-          const contact = Math.hypot(traffic.x - p.x, traffic.z - p.z);
-          if (contact >= VEHICLE_BOX_SPECS[traffic.kind].halfW + 0.62) continue;
-          const awayX = contact > 0.001 ? (p.x - traffic.x) / contact : Math.sin(traffic.heading);
-          const awayZ = contact > 0.001 ? (p.z - traffic.z) / contact : Math.cos(traffic.heading);
-          traffic.curSpeed = 0;
-          traffic.stunTimer = Math.max(traffic.stunTimer, 1.0);
-          p.x += awayX * 1.1;
-          p.z += awayZ * 1.1;
-          p.stepAsideTimer = 4.5;
-          p.reactionKind = 'startled';
-          p.reactionTimer = 1.8;
-          p.reactionCooldown = 5.0;
-          p.mesh.position.set(p.x, this.marketPavementFloorY(p.x, p.z), p.z);
-          break;
+        // Business-district pedestrians have physical contact response against AI traffic & player.
+        if (ag.dailyState !== 'ragdoll' && ag.dailyState !== 'injured') {
+          for (const traffic of this.trafficActors) {
+            if (!traffic.active || traffic.curSpeed < 1.2) continue;
+            const contact = Math.hypot(traffic.x - ag.x, traffic.z - ag.z);
+            if (contact >= VEHICLE_BOX_SPECS[traffic.kind].halfW + 0.56) continue;
+            const awayX = contact > 0.001 ? (ag.x - traffic.x) / contact : Math.sin(traffic.heading);
+            const awayZ = contact > 0.001 ? (ag.z - traffic.z) / contact : Math.cos(traffic.heading);
+            const tSpeed = Math.abs(traffic.curSpeed);
+            traffic.curSpeed = 0;
+            traffic.stunTimer = Math.max(traffic.stunTimer, 1.4);
+            triggerBusinessPedestrianImpact(ag, tSpeed, awayX, awayZ);
+            this.pushPedestrianChaosEvent('pedestrianHit', ag.x, ag.z, 30, 0.85);
+            break;
+          }
         }
 
-        if (canTriggerPedNearMiss) {
-          const contactDist = Math.hypot(this.playerX - p.x, this.playerZ - p.z);
-          if (contactDist < 1.35 && Math.abs(this.playerSpeed) > 1.0 && p.stepAsideTimer <= 0) {
+        if (canTriggerPedNearMiss && ag.dailyState !== 'ragdoll' && ag.dailyState !== 'injured') {
+          const contactDist = Math.hypot(this.playerX - ag.x, this.playerZ - ag.z);
+          if (contactDist < 1.35 && Math.abs(this.playerSpeed) > 1.2 && ag.stepAsideTimer <= 0) {
             const impactSpeed = Math.abs(this.playerSpeed);
-            const awayX = contactDist > 0.001 ? (p.x - this.playerX) / contactDist : Math.sin(this.playerHeading);
-            const awayZ = contactDist > 0.001 ? (p.z - this.playerZ) / contactDist : Math.cos(this.playerHeading);
-            p.x += awayX * 1.15;
-            p.z += awayZ * 1.15;
-            p.stepAsideTimer = 4.5;
-            p.reactionKind = 'startled';
-            p.reactionTimer = 1.8;
-            p.reactionCooldown = 5.0;
-            p.mesh.position.set(p.x, this.marketPavementFloorY(p.x, p.z), p.z);
+            const awayX = contactDist > 0.001 ? (ag.x - this.playerX) / contactDist : Math.sin(this.playerHeading);
+            const awayZ = contactDist > 0.001 ? (ag.z - this.playerZ) / contactDist : Math.cos(this.playerHeading);
+            triggerBusinessPedestrianImpact(ag, impactSpeed, awayX, awayZ);
+            this.crashDamage.applyVehicleToEntityImpact(
+              `ped_${ag.id}`,
+              'person',
+              impactSpeed,
+              { x: awayX, y: 0, z: awayZ },
+              { x: ag.x, y: groundHeightAt(ag.x, ag.z), z: ag.z },
+              'pedestrianHit',
+            );
+            this.pushPedestrianChaosEvent('pedestrianHit', ag.x, ag.z, 34, 0.95);
             this.playerSpeed = 0;
             this.boosting = false;
             this.applyDamage(Math.min(24, Math.round(impactSpeed * 2.2)));
             this.breakCombo();
             this.cleanBonusMultiplier = 1.0;
             soundEngine.playImpact('hard');
+            this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.35, this.playerZ, 4);
             this.vibrate(85);
             if (this.playerRole === 'driver') {
               this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Pedestrian collision');
@@ -16502,10 +16852,12 @@ export class MalawiEngine {
 
       const prevPedX = p.x;
       const prevPedZ = p.z;
+      let cwActualSpeed = 0;
       if (p.stepAsideTimer > 0) {
         p.stepAsideTimer = Math.max(0, p.stepAsideTimer - dt);
         const safeSideX = p.baseX >= 0 ? 10.8 : -10.8;
         p.x = THREE.MathUtils.damp(p.x, safeSideX, 6, dt);
+        cwActualSpeed = Math.abs(p.x - prevPedX) / Math.max(0.001, dt);
         p.reactionKind = p.reactionTimer > 0 && p.reactionKind === 'startled' ? 'startled' : 'yieldSidewalk';
         p.reactionTimer = Math.max(0, p.reactionTimer - dt);
       } else if (p.reactionTimer > 0) {
@@ -16516,7 +16868,15 @@ export class MalawiEngine {
           p.mesh.rotation.y += shortestAngleDelta(watchHeading, p.mesh.rotation.y) * Math.min(1, dt * 3.0);
         }
       } else {
-        p.phase += dt * 1.4;
+        const targetCrossX = (p.crossingSideX ?? p.baseX) >= 0 ? -8.5 : 8.5;
+        const safety = evaluateCrossingVehicleSafety(
+          p.x,
+          p.z,
+          targetCrossX,
+          p.z,
+          this.solidObbScratch,
+          playerVehicleProbe,
+        );
         const crossing = stepSignalisedCrossing(
           {
             x: p.x,
@@ -16529,13 +16889,19 @@ export class MalawiEngine {
             this.cityTrafficControl.getCoordinatedSignalOffset(p.crossingJunctionId ?? 'sig_old_town'),
           ),
           dt,
+          8.5,
+          1.48,
+          safety.safeToCross,
         );
         p.x = crossing.x;
         p.crossingSideX = crossing.sideX;
         p.crossedThisSignalPhase = crossing.crossedThisPhase;
+        cwActualSpeed = crossing.speedMs;
+        if (crossing.isMoving) p.phase += dt * (crossing.speedMs * 2.2);
         p.reactionKind = cwHasFocus ? 'headTurn' : 'none';
       }
-      p.mesh.position.set(p.x, 0, p.z);
+      const cwFloorY = this.marketPavementFloorY(p.x, p.z);
+      p.mesh.position.set(p.x, cwFloorY, p.z);
 
       // Crosswalk users are physical road users. If an AI car reaches one, the
       // vehicle brakes and the pedestrian recoils instead of both passing through.
@@ -16554,7 +16920,8 @@ export class MalawiEngine {
         p.reactionKind = 'startled';
         p.reactionTimer = 1.8;
         p.reactionCooldown = 5.0;
-        p.mesh.position.set(p.x, 0, p.z);
+        p.mesh.position.set(p.x, this.marketPavementFloorY(p.x, p.z), p.z);
+        this.pushPedestrianChaosEvent('pedestrianHit', p.x, p.z, 26, 0.8);
         break;
       }
 
@@ -16563,7 +16930,11 @@ export class MalawiEngine {
         const movedDist = Math.hypot(p.x - prevPedX, p.z - prevPedZ);
         const pedMoving = movedDist > 0.002;
         if (pedMoving) {
-          p.mesh.rotation.y = Math.atan2(-(p.x - prevPedX), -(p.z - prevPedZ));
+          const travelHeading = Math.atan2(-(p.x - prevPedX), -(p.z - prevPedZ));
+          p.mesh.rotation.y += shortestAngleDelta(travelHeading, p.mesh.rotation.y) * Math.min(1, dt * 6.0);
+        } else {
+          const waitHeading = (p.crossingSideX ?? p.baseX) >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+          p.mesh.rotation.y += shortestAngleDelta(waitHeading, p.mesh.rotation.y) * Math.min(1, dt * 3.5);
         }
         if (cwHasFocus) {
           const lookHeading = Math.atan2(-(cwFocusX - p.x), -(cwFocusZ - p.z));
@@ -16573,6 +16944,10 @@ export class MalawiEngine {
             1.05,
           );
           p.headLookYaw += (targetYaw - p.headLookYaw) * Math.min(1, dt * 8.5);
+        } else if (!pedMoving) {
+          // Look both ways while waiting at the kerb
+          const scanYaw = Math.sin(this.elapsed * 2.1 + p.phase) * 0.55;
+          p.headLookYaw += (scanYaw - p.headLookYaw) * Math.min(1, dt * 4.5);
         } else {
           p.headLookYaw += (0 - p.headLookYaw) * Math.min(1, dt * 6.0);
           if (Math.abs(p.headLookYaw) < 0.015) p.headLookYaw = 0;
@@ -16580,19 +16955,18 @@ export class MalawiEngine {
         posePlayerCharacter(
           pedRig,
           pedMoving ? 'walk' : 'stand',
-          this.elapsed * 4.5 + p.phase,
+          p.phase,
           0,
           false,
           p.headLookYaw,
           p.reactionKind,
+          dt,
+          { actualSpeedMs: cwActualSpeed },
         );
       }
 
       if (canTriggerPedNearMiss) {
         const d = Math.hypot(this.playerX - p.x, this.playerZ - p.z);
-        // A pedestrian is a solid road user, not a trigger volume that a car can pass
-        // through. At contact, stop the vehicle, register an impact and make the
-        // pedestrian recoil into a short recovery state.
         if (d < 1.35 && p.stepAsideTimer <= 0 && Math.abs(this.playerSpeed) > 1.0) {
           const impactSpeed = Math.abs(this.playerSpeed);
           const awayX = d > 0.001 ? (p.x - this.playerX) / d : Math.sin(this.playerHeading);
@@ -16603,6 +16977,7 @@ export class MalawiEngine {
           p.reactionKind = 'startled';
           p.reactionTimer = 1.8;
           p.reactionCooldown = 5.0;
+          this.pushPedestrianChaosEvent('pedestrianHit', p.x, p.z, 30, 0.9);
           this.playerSpeed = 0;
           this.boosting = false;
           this.applyDamage(Math.min(24, Math.round(impactSpeed * 2.2)));
@@ -16647,6 +17022,8 @@ export class MalawiEngine {
       }
     }
 
+    this.updatePedestrianDebugOverlay();
+
     if (this.mercyNpc && this.mercyNpc.root.visible) {
       const mercyTargetX =
         this.activeStoryBeat && (this.activeStoryBeat.speaker || '').toLowerCase().includes('mercy')
@@ -16689,6 +17066,10 @@ export class MalawiEngine {
       this.crashDamage.syncExternalVehicleHealth(this.playerHealth);
     }
     this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.65);
+    if (amount >= 8 && !isAirVehicleMode(this.vehicleMode) && this.elapsed - this.lastPedCrashBroadcastSec > 1.8) {
+      this.lastPedCrashBroadcastSec = this.elapsed;
+      this.pushPedestrianChaosEvent('crash', this.playerX, this.playerZ, 30, Math.min(1, amount / 24));
+    }
     soundEngine.playChime('crash');
     if (prevHp > 25 && this.playerHealth > 0 && this.playerHealth <= 25) {
       soundEngine.triggerWarningDuck();
@@ -17820,6 +18201,7 @@ export class MalawiEngine {
 
     bus.on('ambush:started', (p) => {
       soundEngine.playChime('warning');
+      this.pushPedestrianChaosEvent('siren', this.playerX, this.playerZ, 42, 0.78);
       this.emitRadio(
         'Road Watch · Rural Alert',
         `Rural ambush ahead on ${p.corridorName}! Keep above 84 km/h, take the clear shoulder gap, or Call 990 [${this.getKeyBindings().callPolice ?? 'KeyC'}].`,
@@ -17856,6 +18238,7 @@ export class MalawiEngine {
     bus.on('weapon:shotFired', (p) => {
       soundEngine.playChime('shot');
       this.vfx.emitCollisionSparks(p.x, p.y, p.z, 3);
+      this.pushPedestrianChaosEvent('gunfire', p.x, p.z, 34, 0.92);
     });
 
     bus.on('vehicle:subsystemHit', (p) => {
@@ -18369,6 +18752,24 @@ export class MalawiEngine {
       (this.escapeRouteLine.material as THREE.Material).dispose();
       this.escapeRouteLine = null;
       this.escapeRoutePositions = null;
+    }
+    if (this.pedDebugGroup) {
+      this.pedDebugGroup.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh || (c as THREE.LineSegments).isLineSegments) {
+          const obj = c as THREE.Mesh;
+          if (!obj.userData?.sharedGeo) obj.geometry.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach((mm) => mm.dispose());
+          else obj.material?.dispose();
+        }
+      });
+      this.pedDebugGroup = null;
+      this.pedDebugLinesGeo = null;
+      this.pedDebugLines = null;
+      this.pedDebugPoolRings = [];
+    }
+    if (this.pedDebugBannerEl) {
+      this.pedDebugBannerEl.remove();
+      this.pedDebugBannerEl = null;
     }
     if (this.approachGateGroup) {
       this.approachGateGroup.traverse((c) => {

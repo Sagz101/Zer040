@@ -3524,6 +3524,21 @@ export function createKabazaMoto(): THREE.Group {
   return g;
 }
 
+const PED_PHONE_GEO = new THREE.BoxGeometry(0.075, 0.14, 0.016);
+const PED_PHONE_MAT = new THREE.MeshStandardMaterial({
+  color: 0x0f172a,
+  emissive: 0x38bdf8,
+  emissiveIntensity: 0.75,
+  roughness: 0.25,
+  metalness: 0.35,
+});
+const PED_BASKET_GEO = new THREE.CylinderGeometry(0.24, 0.15, 0.17, 12);
+const PED_BASKET_RIM_GEO = new THREE.TorusGeometry(0.23, 0.025, 6, 12);
+const PED_BASKET_MAT = new THREE.MeshStandardMaterial({
+  color: 0xb6894c,
+  roughness: 0.88,
+});
+
 export function createPedestrian(shirtColor: number, variantIndex = 0): THREE.Group {
   const preset = getPedestrianDiversityPreset(variantIndex, shirtColor);
   const index = Math.abs(Math.trunc(variantIndex));
@@ -3543,9 +3558,38 @@ export function createPedestrian(shirtColor: number, variantIndex = 0): THREE.Gr
     hasShades: index % 13 === 7,
     emissiveAccent: false,
   });
+
+  // Compact handheld phone prop shown during checkingPhone / recording states.
+  const phoneMesh = new THREE.Mesh(PED_PHONE_GEO, PED_PHONE_MAT);
+  phoneMesh.userData.sharedGeo = true;
+  phoneMesh.userData.sharedMat = true;
+  phoneMesh.position.set(0, -0.24, -0.055);
+  phoneMesh.rotation.x = -0.35;
+  phoneMesh.visible = false;
+  rig.forearmRBone.add(phoneMesh);
+  rig.root.userData.phoneMesh = phoneMesh;
+
+  // Woven market head-load basket shown on Malawian street carriers.
+  const basketGroup = new THREE.Group();
+  const basketBody = new THREE.Mesh(PED_BASKET_GEO, PED_BASKET_MAT);
+  basketBody.userData.sharedGeo = true;
+  basketBody.userData.sharedMat = true;
+  const basketRim = new THREE.Mesh(PED_BASKET_RIM_GEO, PED_BASKET_MAT);
+  basketRim.userData.sharedGeo = true;
+  basketRim.userData.sharedMat = true;
+  basketRim.rotation.x = Math.PI / 2;
+  basketRim.position.y = 0.08;
+  basketGroup.add(basketBody, basketRim);
+  basketGroup.position.set(0, 0.27, 0);
+  basketGroup.visible = false;
+  rig.headGroup.add(basketGroup);
+  rig.root.userData.basketMesh = basketGroup;
+  rig.root.userData.hasHeadBasket = false;
+
   // Small deterministic height variation prevents the crowd reading as repeated clones.
   const stature = preset.outfitKind === 'school' ? 0.92 : [0.97, 1.0, 1.03, 0.99, 1.01][index % 5];
   rig.root.scale.set(stature, stature, stature);
+  rig.root.userData.baseStature = stature;
   rig.root.userData.charRig = rig;
   rig.root.userData.pedestrianVariant = index;
   return rig.root;
