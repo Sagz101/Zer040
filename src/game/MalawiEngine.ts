@@ -17,6 +17,8 @@ import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
 import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics';
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
+import { resolvePlanarVehicleCollision } from './vehicleCollisionImpulse';
+import { integrateVehicleLateralSpeed } from './vehicleLateralDynamics';
 import { createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
 import { computeWallCollisionResponse } from './wallCollisionResponse';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
@@ -775,6 +777,7 @@ export class MalawiEngine {
   private playerHeading = 0;
   private prevPlayerHeading = 0;
   private playerSpeed = 0;
+  private playerLateralSpeed = 0;
   private playerVertVel = 0;
   private playerRoll = 0;
   private prevPlayerRoll = 0;
@@ -5614,6 +5617,7 @@ export class MalawiEngine {
     this.parkedCarX = cp.x;
     this.parkedCarZ = cp.z;
     this.vehicleStability = createVehicleStabilityState();
+    this.playerLateralSpeed = 0;
     this.crashDamage.resetAll(this.playerY);
     this.crashDamage.syncExternalVehicleHealth(this.playerHealth);
     this.playerCar.root.scale.set(1, 1, 1);
@@ -7291,6 +7295,7 @@ export class MalawiEngine {
     this.vehicleDamage = createVehicleDamageState();
     this.wheelIntegrity = createWheelIntegrityState();
     this.vehicleStability = createVehicleStabilityState();
+    this.playerLateralSpeed = 0;
     this.crashDamage.resetAll(this.playerY);
     this.crashDamage.resetWorldEntities();
     this.playerCar.root.scale.set(1, 1, 1);
@@ -11351,6 +11356,7 @@ export class MalawiEngine {
     }
     if (stabilityResult && !stabilityResult.canDrive) {
       this.playerSpeed = 0;
+      this.playerLateralSpeed = 0;
       this.boosting = false;
     }
 
@@ -11374,11 +11380,18 @@ export class MalawiEngine {
       }
     }
 
+    this.playerLateralSpeed = integrateVehicleLateralSpeed({
+      speed: this.playerLateralSpeed,
+      dt,
+      grip: surfaceGripMult * rainSlip,
+      airborne: this.crashDamage.vehicleFall.airborne,
+    });
     const planarMotion = computeVehiclePlanarMotion({
       x: this.playerX,
       z: this.playerZ,
       heading: this.playerHeading,
       speed: this.playerSpeed,
+      lateralSpeed: this.playerLateralSpeed,
       dt,
       minX: WORLD_BOUNDS.minX + 18,
       maxX: WORLD_BOUNDS.maxX - 18,
@@ -11389,6 +11402,7 @@ export class MalawiEngine {
 
     if (isInLakeMalawiWater(nextX, nextZ)) {
       this.playerSpeed = 0;
+      this.playerLateralSpeed = 0;
     } else {
       const nextSurface = resolveGradeSeparatedSurfaceElevation(nextX, nextZ, this.playerY, groundHeightAt(nextX, nextZ));
       const resolved = this.sweepStaticColliders(
@@ -11415,9 +11429,24 @@ export class MalawiEngine {
         });
 
         const response = computeWallCollisionResponse({ impactSpeedKmh, intoWall });
+        const impulse = resolvePlanarVehicleCollision({
+          velocityX: vx,
+          velocityZ: vz,
+          normalX: resolved.nx,
+          normalZ: resolved.nz,
+          restitution: response.kind === 'direct' ? 0.045 : 0.08,
+          friction: response.kind === 'direct' ? 0.48 : 0.34,
+        });
+        const responseScale = response.kind === 'glancing' ? response.speedMultiplier : 1;
+        const postVx = impulse.velocityX * responseScale;
+        const postVz = impulse.velocityZ * responseScale;
+        const rightX = Math.cos(this.playerHeading);
+        const rightZ = -Math.sin(this.playerHeading);
+        this.playerSpeed = postVx * fwdX + postVz * fwdZ;
+        this.playerLateralSpeed = postVx * rightX + postVz * rightZ;
+
         if (response.kind === 'direct') {
-          // Direct solid wall contact: cancel forward motion completely and block push-through
-          this.playerSpeed = response.stopVehicle ? 0 : this.playerSpeed * response.speedMultiplier;
+          // A direct hit removes most normal velocity while retaining physically plausible tangential motion.
           this.boosting = false;
           this.boostCooldownTimer = Math.max(this.boostCooldownTimer, response.boostCooldownSec);
           this.shakeIntensity = Math.min(response.shakeCap, this.shakeIntensity + response.shakeIncrease);
@@ -11430,8 +11459,7 @@ export class MalawiEngine {
             soundEngine.playImpact('scrape');
           }
         } else {
-          // Glancing scrape along wall: slow car, nudge slightly clear
-          this.playerSpeed *= response.speedMultiplier;
+          // A glancing hit sheds speed through contact friction and leaves a decaying lateral slide.
           this.shakeIntensity = Math.min(response.shakeCap, this.shakeIntensity + response.shakeIncrease);
           if (response.sparks > 0) {
             this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.5, this.playerZ, response.sparks);
