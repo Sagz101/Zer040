@@ -17079,6 +17079,10 @@ export class MalawiEngine {
     this.playerHealth = Math.min(100, this.playerHealth + amount);
     this.vehicleDamage = repairVehicleComponents(this.vehicleDamage, amount);
     this.wheelIntegrity = repairWheelIntegrity(this.wheelIntegrity, amount);
+    // A major workshop repair includes a safe jack-and-recover procedure for a rolled vehicle.
+    if (amount >= 50 && this.vehicleStability.rolloverPhase === 'on-side') {
+      this.vehicleStability = createVehicleStabilityState();
+    }
     this.crashDamage.playerVehicle.heal(amount);
     this.crashDamage.playerOccupant.heal(amount * 0.5);
   }
