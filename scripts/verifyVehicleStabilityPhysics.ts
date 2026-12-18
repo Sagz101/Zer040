@@ -54,6 +54,15 @@ assert.equal(impactState.rolloverPhase, 'rolling',
 assert.ok(impactState.rollRateRadPerSec > 1.5);
 const cappedImpulse = applyVehicleRolloverImpulse(impactState, 120, 1);
 assert.ok(cappedImpulse <= 4.2, 'impact roll impulse must be bounded');
+const oppositeImpactState = createVehicleStabilityState();
+applyVehicleRolloverImpulse(oppositeImpactState, 24, -0.9);
+const oppositeStep = stepVehicleStability(oppositeImpactState, {
+  dt: 1 / 60, speedMs: 18, yawRateRadPerSec: 0, grip: 1,
+  suspensionHealthPct: 100, wheelIntegrity: wheels, airborne: false,
+});
+assert.ok(oppositeStep.rollAngleRad < 0,
+  'the rollover integration must preserve the sign of an impact-driven roll impulse');
+
 const settledState = createVehicleStabilityState();
 settledState.rolloverPhase = 'on-side';
 assert.equal(applyVehicleRolloverImpulse(settledState, 40, 1), 0,
