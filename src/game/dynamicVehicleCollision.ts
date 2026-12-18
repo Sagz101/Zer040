@@ -54,3 +54,66 @@ export function resolveDynamicVehicleImpulse(input: DynamicVehicleImpulseInput):
     collided: true,
   };
 }
+
+export interface PlayerTrafficCollisionInput {
+  playerHeading: number;
+  playerSpeed: number;
+  playerLateralSpeed: number;
+  playerMass: number;
+  trafficHeading: number;
+  trafficSpeed: number;
+  trafficMass: number;
+  normalX: number;
+  normalZ: number;
+  restitution?: number;
+  friction?: number;
+}
+export interface PlayerTrafficCollisionResult {
+  collided: boolean;
+  playerSpeed: number;
+  playerLateralSpeed: number;
+  trafficSpeed: number;
+  trafficHeading: number;
+  impactSpeed: number;
+  normalImpulse: number;
+}
+
+/** Resolves player/AI contact and converts world-space impulses back to each vehicle's local motion axes. */
+export function resolvePlayerTrafficCollision(input: PlayerTrafficCollisionInput): PlayerTrafficCollisionResult {
+  const playerForward = { x: -Math.sin(input.playerHeading), z: -Math.cos(input.playerHeading) };
+  const playerRight = { x: Math.cos(input.playerHeading), z: -Math.sin(input.playerHeading) };
+  const trafficForward = { x: -Math.sin(input.trafficHeading), z: -Math.cos(input.trafficHeading) };
+  const playerVelocity = {
+    x: playerForward.x * input.playerSpeed + playerRight.x * input.playerLateralSpeed,
+    z: playerForward.z * input.playerSpeed + playerRight.z * input.playerLateralSpeed,
+  };
+  const trafficVelocity = {
+    x: trafficForward.x * Math.max(0, input.trafficSpeed),
+    z: trafficForward.z * Math.max(0, input.trafficSpeed),
+  };
+  const impulse = resolveDynamicVehicleImpulse({
+    velocityA: playerVelocity,
+    velocityB: trafficVelocity,
+    normalX: input.normalX,
+    normalZ: input.normalZ,
+    massA: input.playerMass,
+    massB: input.trafficMass,
+    restitution: input.restitution ?? 0.06,
+    friction: input.friction ?? 0.32,
+  });
+  const playerForwardSpeed = impulse.velocityA.x * playerForward.x + impulse.velocityA.z * playerForward.z;
+  const playerSideSpeed = impulse.velocityA.x * playerRight.x + impulse.velocityA.z * playerRight.z;
+  const trafficSpeed = Math.hypot(impulse.velocityB.x, impulse.velocityB.z);
+  const trafficHeading = trafficSpeed > 1e-5
+    ? Math.atan2(-impulse.velocityB.x, -impulse.velocityB.z)
+    : input.trafficHeading;
+  return {
+    collided: impulse.collided,
+    playerSpeed: playerForwardSpeed,
+    playerLateralSpeed: playerSideSpeed,
+    trafficSpeed,
+    trafficHeading,
+    impactSpeed: impulse.normalClosingSpeed,
+    normalImpulse: impulse.normalImpulse,
+  };
+}
