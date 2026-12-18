@@ -192,6 +192,7 @@ import {
   TrafficBodyKind,
   VEHICLE_BOX_SPECS,
 } from './trafficSimulation';
+import { resolvePlayerTrafficCollision } from './dynamicVehicleCollision';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
 import { stepTrafficWaypointNavigation, TrafficWaypointState, isRoundaboutExitBlocked } from './trafficWaypointNavigation';
@@ -16516,16 +16517,10 @@ export class MalawiEngine {
           const d = Math.hypot(dx, dz);
           t.hitCooldown = 0.65;
           t.stunTimer = t.kind === 'bicycle' ? 1.8 : 2.4;
-          t.curSpeed = 0;
-          const speedKmh = Math.abs(this.playerSpeed) * 3.6;
           const distSafe = Math.max(0.1, d);
           const push = hitRadius + 0.15 - distSafe;
           this.playerX = tSeg.x + (dx / distSafe) * push;
           this.playerZ = tSeg.z + (dz / distSafe) * push;
-
-          const fwdX = -Math.sin(this.playerHeading);
-          const fwdZ = -Math.cos(this.playerHeading);
-          const intoTraffic = fwdX * ((t.x - tSeg.x) / distSafe) + fwdZ * ((t.z - tSeg.z) / distSafe);
 
           if (this.playerRole === 'police') this.policeCollisions++;
           this.boosting = false;
@@ -16533,6 +16528,7 @@ export class MalawiEngine {
           this.cleanBonusMultiplier = Math.max(1.0, this.cleanBonusMultiplier - 0.2);
 
           if (t.kind === 'bicycle') {
+            t.curSpeed = 0;
             const bikeImpactMs = Math.abs(this.playerSpeed) * 0.65;
             this.playerSpeed *= 0.65;
             this.crashDamage.applyVehicleToEntityImpact(
@@ -16552,37 +16548,60 @@ export class MalawiEngine {
             this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.4, this.playerZ, 4);
             soundEngine.playImpact('scrape');
           } else {
-            const massScale = t.kind === 'truck' || t.kind === 'shuttle' ? 1.2 : 1.0;
-            const relNormalMs = computeNormalImpactSpeed(
-              { x: fwdX * this.playerSpeed, y: 0, z: fwdZ * this.playerSpeed },
-              { x: dx / distSafe, y: 0, z: dz / distSafe },
-            ) * massScale;
-            const trafficImpact = this.crashDamage.applyPlayerVehicleImpact({
-              impactSpeedMs: Math.max(relNormalMs, Math.abs(this.playerSpeed) * 0.55 * massScale),
-              normal: { x: dx / distSafe, y: 0, z: dz / distSafe },
-              point: { x: this.playerX, y: this.playerY + 0.55, z: this.playerZ },
-              source: 'trafficVehicle',
+            const contactNormalX = (t.x - tSeg.x) / distSafe;
+            const contactNormalZ = (t.z - tSeg.z) / distSafe;
+            const collision = resolvePlayerTrafficCollision({
+              playerHeading: this.playerHeading,
+              playerSpeed: this.playerSpeed,
+              playerLateralSpeed: this.playerLateralSpeed,
+              playerMass: pColSpec.mass,
+              trafficHeading: t.heading,
+              trafficSpeed: t.curSpeed,
+              trafficMass: VEHICLE_BOX_SPECS[t.kind].mass,
+              normalX: contactNormalX,
+              normalZ: contactNormalZ,
+              restitution: 0.06,
+              friction: 0.32,
             });
-            this.crashDamage.applyVehicleToEntityImpact(
-              `traffic_${t.kind}_${t.mesh.id}`,
-              t.kind === 'truck' || t.kind === 'shuttle' ? 'truck' : 'car',
-              Math.max(relNormalMs, Math.abs(this.playerSpeed)),
-              { x: -dx / distSafe, y: 0, z: -dz / distSafe },
-              { x: t.x, y: trafficSurfaceY, z: t.z },
-              'vehicleCollision',
-            );
-            if (this.inGetawayCar) {
-              this.heavyCollisionAfterLanding = true;
+            if (collision.collided) {
+              this.playerSpeed = collision.playerSpeed;
+              this.playerLateralSpeed = collision.playerLateralSpeed;
+              t.curSpeed = collision.trafficSpeed;
+              t.heading = collision.trafficHeading;
+              t.mesh.rotation.y = t.heading;
+              const trafficObbIndex = this.trafficObbIdx[idx];
+              if (trafficObbIndex >= 0) {
+                const trafficBody = this.solidObbScratch[trafficObbIndex];
+                trafficBody.speed = t.curSpeed;
+                trafficBody.heading = t.heading;
+              }
+              const impactSpeed = collision.impactSpeed;
+              const trafficImpact = this.crashDamage.applyPlayerVehicleImpact({
+                impactSpeedMs: impactSpeed,
+                normal: { x: dx / distSafe, y: 0, z: dz / distSafe },
+                point: { x: this.playerX, y: this.playerY + 0.55, z: this.playerZ },
+                source: 'trafficVehicle',
+              });
+              this.crashDamage.applyVehicleToEntityImpact(
+                `traffic_${t.kind}_${t.mesh.id}`,
+                t.kind === 'truck' || t.kind === 'shuttle' ? 'truck' : 'car',
+                impactSpeed,
+                { x: -dx / distSafe, y: 0, z: -dz / distSafe },
+                { x: t.x, y: trafficSurfaceY, z: t.z },
+                'vehicleCollision',
+              );
+              if (this.inGetawayCar) {
+                this.heavyCollisionAfterLanding = true;
+              }
+              this.cargoIntegrity = Math.max(
+                15,
+                this.cargoIntegrity - Math.round(Math.max(trafficImpact.appliedDamage, impactSpeed * 3.6 * 0.16) * 0.8),
+              );
+              this.hitstopTimer = 0.05;
+              this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, 12);
+              soundEngine.playImpact('hard');
+              this.vibrate(65);
             }
-            this.playerSpeed = intoTraffic > 0.52 ? 0 : this.playerSpeed * 0.5;
-            this.cargoIntegrity = Math.max(
-              15,
-              this.cargoIntegrity - Math.round(Math.max(trafficImpact.appliedDamage, speedKmh * 0.16) * 0.8),
-            );
-            this.hitstopTimer = 0.05;
-            this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, 12);
-            soundEngine.playImpact('hard');
-            this.vibrate(65);
           }
         }
       }
