@@ -963,6 +963,10 @@ export interface TelemetrySnapshot {
   oneTimeHintId?: string | null;
   oneTimeHintEn?: string | null;
   oneTimeHintNy?: string | null;
+  cameraMode?: 'chase' | 'hood' | 'cockpit' | 'cinematic';
+  blownWheelCount?: number;
+  takedownCount?: number;
+  spotlightLocked?: boolean;
 
   // Rural Bandit Ambush Telemetry
   ambush?: AmbushTelemetryState;

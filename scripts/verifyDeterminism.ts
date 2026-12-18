@@ -671,3 +671,25 @@ console.log('verifyDeterminism: conflict-aware junction yielding verified.');
  }
 
 console.log('verifyDeterminism: speed-sensitive steering response verified.');
+
+// 13. Tactical PIT maneuver rear-quarter commitment at pursuitLevel >= 2
+{
+  const pitPlan = computeContainmentAssignments({
+    playerX: 0,
+    playerZ: 120,
+    playerHeading: 0,
+    playerSpeed: 24,
+    onFoot: false,
+    pursuitLevel: 2,
+    plateAlertActive: false,
+    awarenessState: 'alerted',
+    units: [
+      { id: 'dir_0', kind: 'directorate', x: 1, z: 25, chasing: true },
+      { id: 'dir_1', kind: 'directorate', x: -3.2, z: 125, chasing: true },
+      { id: 'pol_0', kind: 'police', x: 3.4, z: 126, chasing: true },
+    ],
+  });
+  const flanker = pitPlan.assignments.find((a) => a.role === 'flankLeft' || a.role === 'flankRight');
+  assert.ok(flanker && (flanker.pitTargetSide === -1 || flanker.pitTargetSide === 1), 'Closing flank unit at pursuitLevel >= 2 should commit to rear-quarter PIT vector');
+}
+console.log('verifyDeterminism: tactical PIT rear-quarter targeting verified.');

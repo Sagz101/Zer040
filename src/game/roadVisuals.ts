@@ -34,6 +34,35 @@ function addInstanced(
   return mesh;
 }
 
+export interface StreetlampPlacement {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+export function getCapitalStreetlampPositions(): StreetlampPlacement[] {
+  const out: StreetlampPlacement[] = [];
+  for (let z = 224; z >= 112; z -= 28) {
+    const angle = roadTangentAngle(z);
+    const cx = roadCenterX(z);
+    for (const side of [-1, 1]) {
+      const px = cx + Math.cos(angle) * side * 16.4;
+      const pz = z - Math.sin(angle) * side * 16.4;
+      if (getRoadSurfaceAt(px, pz) !== 'gravel') continue;
+      const armYaw = angle + (side > 0 ? Math.PI : 0);
+      const lampOffset = 0.82;
+      out.push({
+        x: px + Math.cos(armYaw) * lampOffset,
+        y: 6.12,
+        z: pz - Math.sin(armYaw) * lampOffset,
+        yaw: armYaw,
+      });
+    }
+  }
+  return out;
+}
+
 /**
  * Adds a lightweight, instanced road-furniture pass to the capital M1 corridor.
  * The pass is decorative only: it does not alter road geometry, collision or navigation.
@@ -224,24 +253,12 @@ export function addLilongweRoadVisuals(parent: THREE.Group): void {
   const arms: InstanceTransform[] = [];
   const lamps: InstanceTransform[] = [];
 
-  for (let z = 224; z >= 112; z -= 28) {
-    const angle = roadTangentAngle(z);
-    const cx = roadCenterX(z);
-    for (const side of [-1, 1]) {
-      const px = cx + Math.cos(angle) * side * 16.4;
-      const pz = z - Math.sin(angle) * side * 16.4;
-      if (getRoadSurfaceAt(px, pz) !== 'gravel') continue;
-      const armYaw = angle + (side > 0 ? Math.PI : 0);
-      const lampOffset = 0.82;
-      poles.push({ x: px, y: 3.15, z: pz });
-      arms.push({ x: px, y: 6.22, z: pz, yaw: armYaw });
-      lamps.push({
-        x: px + Math.cos(armYaw) * lampOffset,
-        y: 6.12,
-        z: pz - Math.sin(armYaw) * lampOffset,
-        yaw: armYaw,
-      });
-    }
+  for (const lamp of getCapitalStreetlampPositions()) {
+    const px = lamp.x - Math.cos(lamp.yaw) * 0.82;
+    const pz = lamp.z + Math.sin(lamp.yaw) * 0.82;
+    poles.push({ x: px, y: 3.15, z: pz });
+    arms.push({ x: px, y: 6.22, z: pz, yaw: lamp.yaw });
+    lamps.push(lamp);
   }
 
   const poleMesh = addInstanced(

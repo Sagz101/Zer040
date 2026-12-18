@@ -1769,4 +1769,63 @@ assert(customHudHtml.includes('z40-pursuit-bar-floating'), 'Moved pursuit bar mu
 assert(customHudHtml.includes('--hud-scale:1.3') && customHudHtml.includes('--hud-scale:0.75') && customHudHtml.includes('--hud-scale:1.25'), 'Custom HUD scale CSS vars missing');
 console.log('[OK] Custom HUD layout settings, sanitization, and anchor/scale rendering verified');
 
+// 20. Pursuit Drama HUD (Camera cycle button, Spotlight Lock, Takedown counter & Blown Tyre warning)
+const pursuitDramaHudHtml = renderToStaticMarkup(
+  React.createElement(GameHUD, {
+    telemetry: makeTelemetry({
+      vehicleMode: 'car',
+      speedKmh: 112,
+      pursuitLevel: 2,
+      playerPursuitState: 'hunted',
+      policeAwareness: 'alerted',
+      cameraMode: 'cockpit',
+      spotlightLocked: true,
+      takedownCount: 2,
+      blownWheelCount: 2,
+    }),
+    radio: null,
+    language: 'en',
+    coopRoom: null,
+    showTouchControls: false,
+    inputSource: 'keyboard',
+    accessibility: DEFAULT_ACCESSIBILITY,
+    onPullOver: noop,
+    onPolicePullOver: noop,
+    onConfirmPlate: noop,
+    onDismissPlate: noop,
+    onHandoffPing: noop,
+    onPause: noop,
+    onExitEnter: noop,
+    onInteract: noop,
+    onToggleFlightAssist: noop,
+    onToggleYawAssist: noop,
+    onToggleHoverAssist: noop,
+    onStartEngine: noop,
+    onShutDownEngine: noop,
+    onSelectLandingSite: noop,
+    onGoAround: noop,
+    onFlightThrottle: noop,
+    onFlightCollective: noop,
+    onAdjustTrim: noop,
+    onTogglePumaCargo: noop,
+    onClaimPilotSeat: noop,
+    onSendQuickChat: noop,
+    onSendHazardCallout: noop,
+    onPingMap: noop,
+    onPingRingRoute: noop,
+    onActivateRocket: noop,
+    onTouchJoystick: noop,
+    onVirtualControl: noop,
+    onCycleCamera: noop,
+  }),
+);
+assert(
+  pursuitDramaHudHtml.includes('data-testid="camera-cycle-btn"') && pursuitDramaHudHtml.includes('COCKPIT [N]'),
+  'HUD missing compact camera cycle button with current mode label',
+);
+assert(pursuitDramaHudHtml.includes('SPOTLIGHT LOCK'), 'Pursuit bar missing SPOTLIGHT LOCK indicator');
+assert(pursuitDramaHudHtml.includes('2 TAKEDOWNS'), 'Pursuit bar missing takedown counter');
+assert(pursuitDramaHudHtml.includes('2 TYRES BLOWN'), 'Speedometer missing blown tyre warning');
+console.log('[OK] Pursuit Drama HUD (Camera button, Spotlight Lock, Takedown counter, Blown Tyres) verified');
+
 console.log('ALL UI REDESIGN ASSERTIONS PASSED.');

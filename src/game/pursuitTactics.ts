@@ -29,6 +29,7 @@ export interface ContainmentAssignment {
   desiredHeading: number;
   targetSpeed: number;
   intersectionZ: number;
+  pitTargetSide?: -1 | 1;
 }
 
 export interface ContainmentSummary {
@@ -237,6 +238,7 @@ export function computeContainmentAssignments(params: {
     let targetZ = anchorZ;
     let targetSpeed = baseSpeed;
     let desiredHeading = Math.atan2(-(anchorX - unit.x), -(anchorZ - unit.z));
+    let pitTargetSide: -1 | 1 | undefined;
 
     if (isSearching && searchPeaks && searchPeaks.length > 0) {
       // Searching mode: sweep highest-probability belief grid cells rather than snapping to player
@@ -273,16 +275,35 @@ export function computeContainmentAssignments(params: {
         desiredHeading = playerHeading + (unit.x >= playerX ? -0.78 : 0.78);
       }
     } else if (role === 'flankLeft') {
-      const pinchDist = Math.hypot(unit.x - playerX, unit.z - playerZ) < 12 ? 2.65 : 3.6;
-      targetX = playerX - rightX * pinchDist + fwdX * 1.4;
-      targetZ = playerZ - rightZ * pinchDist + fwdZ * 1.4;
-      targetSpeed = baseSpeed + (unit.kind === 'directorate' ? 2.0 : 0.5);
+      const dist = Math.hypot(unit.x - playerX, unit.z - playerZ);
+      const commitPit = pursuitLevel >= 2 && dist < 17 && Math.abs(playerSpeed) > 10;
+      if (commitPit) {
+        pitTargetSide = -1;
+        // Aim slightly ahead/into rear-left quarter fender for authentic PIT spinout
+        targetX = playerX - rightX * 1.95 - fwdX * 1.65;
+        targetZ = playerZ - rightZ * 1.95 - fwdZ * 1.65;
+        targetSpeed = baseSpeed + (unit.kind === 'directorate' ? 3.4 : 1.8);
+      } else {
+        const pinchDist = dist < 12 ? 2.65 : 3.6;
+        targetX = playerX - rightX * pinchDist + fwdX * 1.4;
+        targetZ = playerZ - rightZ * pinchDist + fwdZ * 1.4;
+        targetSpeed = baseSpeed + (unit.kind === 'directorate' ? 2.0 : 0.5);
+      }
       desiredHeading = Math.atan2(-(targetX - unit.x), -(targetZ - unit.z));
     } else if (role === 'flankRight') {
-      const pinchDist = Math.hypot(unit.x - playerX, unit.z - playerZ) < 12 ? 2.65 : 3.6;
-      targetX = playerX + rightX * pinchDist + fwdX * 1.4;
-      targetZ = playerZ + rightZ * pinchDist + fwdZ * 1.4;
-      targetSpeed = baseSpeed + (unit.kind === 'directorate' ? 2.0 : 0.5);
+      const dist = Math.hypot(unit.x - playerX, unit.z - playerZ);
+      const commitPit = pursuitLevel >= 2 && dist < 17 && Math.abs(playerSpeed) > 10;
+      if (commitPit) {
+        pitTargetSide = 1;
+        targetX = playerX + rightX * 1.95 - fwdX * 1.65;
+        targetZ = playerZ + rightZ * 1.95 - fwdZ * 1.65;
+        targetSpeed = baseSpeed + (unit.kind === 'directorate' ? 3.4 : 1.8);
+      } else {
+        const pinchDist = dist < 12 ? 2.65 : 3.6;
+        targetX = playerX + rightX * pinchDist + fwdX * 1.4;
+        targetZ = playerZ + rightZ * pinchDist + fwdZ * 1.4;
+        targetSpeed = baseSpeed + (unit.kind === 'directorate' ? 2.0 : 0.5);
+      }
       desiredHeading = Math.atan2(-(targetX - unit.x), -(targetZ - unit.z));
     } else {
       // rearRammer closes behind to finish the box-in
@@ -302,6 +323,7 @@ export function computeContainmentAssignments(params: {
       desiredHeading,
       targetSpeed,
       intersectionZ,
+      pitTargetSide,
     });
   }
 

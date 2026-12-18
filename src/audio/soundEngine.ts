@@ -473,6 +473,26 @@ class SoundEngine {
     this.scrubGain?.gain.setTargetAtTime(0, now, 0.06);
   }
 
+  public playBackfirePop(): void {
+    if (!this.ctx || !this.initialized || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } catch {
+      // Ignore transient Web Audio errors
+    }
+  }
+
   public updateContinuous(params: {
     active: boolean;
     mode: 'car' | 'dornier228' | 'gazelle' | 'puma';
@@ -486,6 +506,7 @@ class SoundEngine {
     tyreScrub?: number;
     surfaceType?: 'tarmac' | 'gravel' | 'air';
     proximityRush?: number;
+    rainWetness?: number;
   }): void {
     const sirenOn = Boolean(params.sirenActive || params.pursuitLevel > 0);
     if (!this.ctx || !this.initialized || this.muted || (!params.active && !sirenOn)) {
@@ -511,31 +532,46 @@ class SoundEngine {
       this.oggRotorGain?.gain.setTargetAtTime(0, now, 0.06);
       this.scrubGain?.gain.setTargetAtTime(0, now, 0.06);
     } else if (params.mode === 'car') {
-      const freq = 52 + params.speedRatio * 95;
+      // Virtual 5-speed gear cadence so acceleration shifts audibly through RPM bands
+      const clampedSpd = Math.max(0, Math.min(1.2, params.speedRatio));
+      const gearScaled = clampedSpd * 4.4;
+      const gearFrac = gearScaled - Math.floor(gearScaled);
+      const rpmNorm = Math.min(1.15, 0.28 + gearFrac * 0.62 + clampedSpd * 0.25);
+      const freq = 48 + rpmNorm * 92;
       const hasOggCar = Boolean(this.oggCarGain && this.oggCarSrc);
-      this.engineOsc?.frequency.setTargetAtTime(freq, now, 0.06);
-      this.engineHarmonicOsc?.frequency.setTargetAtTime(freq * 2.02, now, 0.06);
+      this.engineOsc?.frequency.setTargetAtTime(freq, now, 0.045);
+      this.engineHarmonicOsc?.frequency.setTargetAtTime(freq * 2.02, now, 0.045);
       this.engineGain?.gain.setTargetAtTime(
-        (hasOggCar ? 0.012 : 0.025) + params.speedRatio * (hasOggCar ? 0.02 : 0.045),
+        (hasOggCar ? 0.012 : 0.025) + rpmNorm * (hasOggCar ? 0.022 : 0.046),
         now,
-        0.06,
+        0.05,
       );
       if (this.oggCarSrc && this.oggCarGain) {
-        this.oggCarSrc.playbackRate.setTargetAtTime(0.75 + params.speedRatio * 0.85, now, 0.06);
-        this.oggCarGain.gain.setTargetAtTime(0.05 + params.speedRatio * 0.09, now, 0.06);
+        this.oggCarSrc.playbackRate.setTargetAtTime(0.76 + rpmNorm * 0.78, now, 0.05);
+        this.oggCarGain.gain.setTargetAtTime(0.05 + clampedSpd * 0.09, now, 0.06);
       }
       this.rotorGain?.gain.setTargetAtTime(0, now, 0.08);
       this.oggTurbopropGain?.gain.setTargetAtTime(0, now, 0.08);
       this.oggRotorGain?.gain.setTargetAtTime(0, now, 0.08);
 
-      // Surface-aware tyre scrub (tarmac squeal vs gravel grit)
+      // Surface-aware tyre scrub + wet-tarmac rain hiss
       if (this.scrubGain && this.scrubFilter) {
         const scrub = Math.max(0, Math.min(1, params.tyreScrub ?? 0));
-        if (scrub > 0.06 && params.surfaceType !== 'air') {
+        const wetHiss =
+          params.surfaceType !== 'air'
+            ? Math.max(0, Math.min(1, params.rainWetness ?? 0)) * Math.min(1, clampedSpd * 1.1) * 0.52
+            : 0;
+        const combined = Math.max(scrub, wetHiss);
+        if (combined > 0.05 && params.surfaceType !== 'air') {
           const isGravel = params.surfaceType === 'gravel';
-          this.scrubFilter.frequency.setTargetAtTime(isGravel ? 420 : 1220, now, 0.05);
-          this.scrubFilter.Q.setTargetAtTime(isGravel ? 0.85 : 2.6, now, 0.05);
-          this.scrubGain.gain.setTargetAtTime(scrub * (isGravel ? 0.065 : 0.045), now, 0.05);
+          const isWetDominant = wetHiss > scrub && !isGravel;
+          this.scrubFilter.frequency.setTargetAtTime(isGravel ? 420 : isWetDominant ? 2150 : 1220, now, 0.05);
+          this.scrubFilter.Q.setTargetAtTime(isGravel ? 0.85 : isWetDominant ? 0.65 : 2.6, now, 0.05);
+          this.scrubGain.gain.setTargetAtTime(
+            combined * (isGravel ? 0.065 : isWetDominant ? 0.038 : 0.045),
+            now,
+            0.05,
+          );
         } else {
           this.scrubGain.gain.setTargetAtTime(0, now, 0.06);
         }

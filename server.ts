@@ -22,7 +22,33 @@ import type {
   QuickChatKey,
 } from './src/types/game';
 
-const PORT = Number(process.env.PORT) || 3000;
+function readCliFlag(flag: string): string | undefined {
+  const prefix = `${flag}=`;
+  for (let i = 2; i < process.argv.length; i++) {
+    const arg = process.argv[i];
+    if (arg === flag && i + 1 < process.argv.length) return process.argv[i + 1];
+    if (arg.startsWith(prefix)) return arg.slice(prefix.length);
+  }
+  return undefined;
+}
+
+function resolveListenPort(): number {
+  const cliPort = Number(readCliFlag('--port'));
+  if (Number.isInteger(cliPort) && cliPort > 0 && cliPort <= 65535) return cliPort;
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
+  if (Number.isInteger(envPort) && envPort > 0 && envPort <= 65535) {
+    if (Number.isInteger(nginxPort) && envPort === nginxPort) {
+      return defaultAppPort;
+    }
+    return envPort;
+  }
+  return defaultAppPort;
+}
+
+const PORT = resolveListenPort();
+const HOST = readCliFlag('--host') || process.env.HOST || '0.0.0.0';
 const GRACE_PERIOD_MS = 30_000;
 
 interface SocketMeta {
@@ -1355,8 +1381,8 @@ async function startServer() {
     process.exit(1);
   });
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Zero40 server listening on http://0.0.0.0:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`Zero40 server listening on http://${HOST}:${PORT}`);
   });
 }
 

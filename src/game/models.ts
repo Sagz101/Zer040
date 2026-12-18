@@ -42,6 +42,8 @@ export interface PlayerCarRig {
   steeringWheel: THREE.Group;
   boostFlames: THREE.Mesh[];
   rocketPods?: THREE.Group;
+  wipers?: THREE.Group[];
+  brakeRotorMat?: THREE.MeshStandardMaterial;
 }
 
 /**
@@ -226,6 +228,7 @@ export interface GunshipRig {
   root: THREE.Group;
   mainRotor: THREE.Group;
   tailRotor: THREE.Group;
+  searchBeam?: THREE.Mesh;
 }
 
 export interface TrafficLightRig {
@@ -1312,11 +1315,16 @@ export function createPlayerCar(
     pillar.rotation.x = tilt;
     root.add(pillar);
   }
-  for (const wx of [-0.34, 0.26]) {
-    const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.022, 0.025), trimMat);
-    wiper.position.set(wx, 1.02, -0.66);
-    wiper.rotation.z = 0.08;
-    root.add(wiper);
+  const wipers: THREE.Group[] = [];
+  for (const wx of [-0.56, 0.04]) {
+    const wiperPivot = new THREE.Group();
+    wiperPivot.position.set(wx, 1.0, -0.68);
+    wiperPivot.rotation.set(0.42, 0, 0.08);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.022, 0.026), trimMat);
+    blade.position.set(0.22, 0.02, 0);
+    wiperPivot.add(blade);
+    root.add(wiperPivot);
+    wipers.push(wiperPivot);
   }
 
   const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.62, 0.035), glassMat);
@@ -1550,6 +1558,18 @@ export function createPlayerCar(
   rocketPods.visible = false;
   root.add(rocketPods);
 
+  // Dedicated player brake-rotor heat material so heavy high-speed braking glows cherry-orange
+  const playerRotorMat = brakeRotorMat.clone();
+  playerRotorMat.emissive.setHex(0xff3b0a);
+  playerRotorMat.emissiveIntensity = 0;
+  for (const wheel of wheels) {
+    for (const child of wheel.children) {
+      if (child instanceof THREE.Mesh && child.material === brakeRotorMat) {
+        child.material = playerRotorMat;
+      }
+    }
+  }
+
   return {
     root,
     wheels,
@@ -1564,6 +1584,8 @@ export function createPlayerCar(
     steeringWheel,
     boostFlames: [boostFlameL, boostFlameR],
     rocketPods,
+    wipers,
+    brakeRotorMat: playerRotorMat,
   };
 }
 
@@ -4163,7 +4185,7 @@ export function createMilitaryGunship(textures: ProceduralTextureSet): GunshipRi
     jetGlowCones: [],
   };
 
-  return { root, mainRotor, tailRotor };
+  return { root, mainRotor, tailRotor, searchBeam };
 }
 
 export function createMinibus(textures: ProceduralTextureSet): THREE.Group {

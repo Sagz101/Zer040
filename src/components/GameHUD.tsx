@@ -19,6 +19,7 @@ import { EscapeRouteOverlay } from './EscapeRouteOverlay';
 import { Minimap } from './Minimap';
 import {
   AlertTriangle,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -97,6 +98,7 @@ interface GameHUDProps {
   starterHintVisible?: boolean;
   minimalHud?: boolean;
   onToggleMinimalHud?: () => void;
+  onCycleCamera?: () => void;
   onDismissStarterHint?: () => void;
 }
 
@@ -377,6 +379,7 @@ export function GameHUD({
   starterHintVisible,
   minimalHud = false,
   onToggleMinimalHud,
+  onCycleCamera,
   onDismissStarterHint,
 }: GameHUDProps) {
   const t = TRANSLATIONS[language];
@@ -1660,6 +1663,14 @@ export function GameHUD({
             · {t.lostThemIn} {lostSec}s
           </span>
         )}
+        {telemetry.spotlightLocked && (
+          <span className="font-mono-tabular text-sky-200">· SPOTLIGHT LOCK</span>
+        )}
+        {(telemetry.takedownCount ?? 0) > 0 && (
+          <span className="font-mono-tabular text-emerald-200">
+            · {telemetry.takedownCount} {telemetry.takedownCount === 1 ? 'TAKEDOWN' : 'TAKEDOWNS'}
+          </span>
+        )}
       </div>
     );
   };
@@ -1733,6 +1744,11 @@ export function GameHUD({
                 className={`h-full ${telemetry.health > 40 ? 'bg-amber-400' : 'bg-red-500'}`}
                 style={{ width: `${telemetry.health}%` }}
               />
+            </div>
+          )}
+          {(telemetry.blownWheelCount ?? 0) > 0 && (
+            <div className="mt-0.5 font-mono-tabular text-[9px] font-bold tracking-wide text-rose-400">
+              {telemetry.blownWheelCount === 1 ? 'TYRE BLOWN' : `${telemetry.blownWheelCount} TYRES BLOWN`}
             </div>
           )}
         </div>
@@ -2630,9 +2646,31 @@ export function GameHUD({
           )}
         </div>
 
-        {/* UPPER-RIGHT: Clean 48px Pause Button + Cinematic HUD [H] Toggle + Live Arcade Chase Combo */}
+        {/* UPPER-RIGHT: Camera Toggle [N] + Cinematic HUD [H] + Clean 48px Pause Button + Live Arcade Chase Combo */}
         <div className="relative flex flex-col items-end gap-1.5 shrink-0 pointer-events-auto">
           <div className="flex items-center gap-1.5">
+            {onCycleCamera && telemetry.vehicleMode !== 'onFoot' && (
+              <button
+                type="button"
+                data-testid="camera-cycle-btn"
+                onClick={onCycleCamera}
+                title={showKeyHints ? 'Cycle Camera [N]' : 'Cycle Camera'}
+                aria-label="Cycle Camera Mode"
+                className="flex items-center gap-1.5 px-2.5 min-h-[44px] min-w-[44px] rounded-xl border border-white/15 bg-[#0c1317]/72 hover:bg-[#17252d] text-stone-200 backdrop-blur-sm shadow-lg cursor-pointer touch-btn whitespace-nowrap shrink-0"
+              >
+                <Camera className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span className="font-mono-tabular text-[10px] font-bold tracking-wider uppercase">
+                  {telemetry.cameraMode === 'hood'
+                    ? 'HOOD'
+                    : telemetry.cameraMode === 'cockpit'
+                      ? 'COCKPIT'
+                      : telemetry.cameraMode === 'cinematic'
+                        ? 'ACTION'
+                        : 'CAM'}
+                  {showKeyHints ? ' [N]' : ''}
+                </span>
+              </button>
+            )}
             {onToggleMinimalHud && (
               <button
                 type="button"

@@ -2028,6 +2028,7 @@ export default function App() {
           starterHintVisible={screen === 'playing' && starterHintVisible}
           minimalHud={minimalHud}
           onToggleMinimalHud={() => setMinimalHud((v) => !v)}
+          onCycleCamera={() => engineRef.current?.cycleCameraMode()}
           onDismissStarterHint={dismissStarterHint}
         />
       )}
