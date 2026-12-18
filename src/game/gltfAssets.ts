@@ -381,7 +381,7 @@ function attachVehiclePbrAndWeatherShader(
   uniforms: VehiclePbrUniforms,
   isPhysical = false,
 ): void {
-  mat.customProgramCacheKey = () => (isPhysical ? 'zero40_car_phys_v4' : 'zero40_car_pbr_v4');
+  mat.customProgramCacheKey = () => (isPhysical ? 'zero40_car_phys_v5' : 'zero40_car_pbr_v5');
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWetness = uniforms.uWetness;
     shader.uniforms.uDirt = uniforms.uDirt;
@@ -468,14 +468,20 @@ if (uPaintMode > 1.5) {
   float shadeLum = clamp(z40Max * 1.26, 0.42, 1.1);
   diffuseColor.rgb = uPaintTint * shadeLum;
 }
+float vehNdotV = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
+float vehFresnel = pow(1.0 - vehNdotV, 3.0);
 if (z40TrimOrGlassOrLight < 0.5) {
-  // Automotive metallic paint micro-flake & subtle body crease highlights
-  float flake = fract(sin(dot(floor(vVehMeterPos * 220.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-  diffuseColor.rgb *= (0.975 + smoothstep(0.62, 0.98, flake) * 0.065);
+  // Metallic automotive paint micro-flake + grazing clearcoat sheen
+  float flake = fract(sin(dot(floor(vVehMeterPos * 260.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  diffuseColor.rgb *= (0.97 + smoothstep(0.58, 0.98, flake) * 0.085);
+  diffuseColor.rgb += vec3(0.04, 0.048, 0.06) * vehFresnel;
 }
 if (z40Glass > 0.5) {
-  diffuseColor.rgb = mix(z40Vc, vec3(0.04, 0.08, 0.12), 0.72);
+  vec3 deepTint = mix(z40Vc, vec3(0.04, 0.08, 0.12), 0.72);
+  diffuseColor.rgb = mix(deepTint, vec3(0.32, 0.52, 0.72), vehFresnel * 0.65);
 }
+// Lower wheel-arch & rocker grounding ambient occlusion
+diffuseColor.rgb *= (0.85 + 0.15 * smoothstep(0.06, 0.54, vVehMeterPos.y));
 float dirtBand = (1.0 - smoothstep(0.16, 0.72, vVehMeterPos.y)) * clamp(uDirt, 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.25, 0.14), dirtBand * 0.58);
 float zScuffStart = max(0.85, uHalfDims.z * 0.55);
@@ -503,8 +509,9 @@ float z40GlassR = clamp(
   0.0, 1.0
 );
 float targetRoughR = mix(uPaintRough, 0.74, z40MatteR);
-targetRoughR = mix(targetRoughR, 0.05, z40GlassR);
-roughnessFactor = mix(targetRoughR, 0.10, clamp(uWetness, 0.0, 1.0));
+targetRoughR = mix(targetRoughR, 0.045, z40GlassR);
+float rainDrop = smoothstep(0.76, 0.96, fract(sin(dot(floor(vVehMeterPos.xz * 65.0), vec2(12.9898, 78.233))) * 43758.5453));
+roughnessFactor = mix(targetRoughR, mix(0.11, 0.04, rainDrop), clamp(uWetness, 0.0, 1.0));
 roughnessFactor = mix(roughnessFactor, 0.92, (1.0 - smoothstep(0.16, 0.72, vVehMeterPos.y)) * clamp(uDirt, 0.0, 1.0) * 0.75);
 float scuffRough = smoothstep(max(0.85, uHalfDims.z * 0.55), max(1.2, uHalfDims.z * 0.96), abs(vVehMeterPos.z)) * clamp(uDamage, 0.0, 1.0);
 roughnessFactor = mix(roughnessFactor, 0.88, scuffRough * 0.65);`,
@@ -525,15 +532,15 @@ float z40GlassM = clamp(
   + step(z40MaxM, 0.22) * step(0.055, z40VcM.b) * step(0.045, z40VcM.g),
   0.0, 1.0
 );
-metalnessFactor = mix(0.42, 0.08, z40MatteM);
-metalnessFactor = mix(metalnessFactor, 0.76, z40GlassM);`,
+metalnessFactor = mix(0.46, 0.08, z40MatteM);
+metalnessFactor = mix(metalnessFactor, 0.82, z40GlassM);`,
       );
   };
   mat.needsUpdate = true;
 }
 
 function attachWheelPbrShader(mat: THREE.MeshStandardMaterial): void {
-  mat.customProgramCacheKey = () => 'zero40_wheel_pbr_v1';
+  mat.customProgramCacheKey = () => 'zero40_wheel_pbr_v2';
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -541,8 +548,8 @@ function attachWheelPbrShader(mat: THREE.MeshStandardMaterial): void {
         `#include <roughnessmap_fragment>
 #ifdef USE_COLOR
 float wMaxR = max(vColor.r, max(vColor.g, vColor.b));
-float isRimR = smoothstep(0.14, 0.28, wMaxR);
-roughnessFactor = mix(0.78, 0.22, isRimR);
+float isRimR = smoothstep(0.13, 0.26, wMaxR);
+roughnessFactor = mix(0.84, 0.16, isRimR);
 #endif`,
       )
       .replace(
@@ -550,8 +557,8 @@ roughnessFactor = mix(0.78, 0.22, isRimR);
         `#include <metalnessmap_fragment>
 #ifdef USE_COLOR
 float wMaxM = max(vColor.r, max(vColor.g, vColor.b));
-float isRimM = smoothstep(0.14, 0.28, wMaxM);
-metalnessFactor = mix(0.05, 0.84, isRimM);
+float isRimM = smoothstep(0.13, 0.26, wMaxM);
+metalnessFactor = mix(0.04, 0.90, isRimM);
 #endif`,
       );
   };
@@ -559,24 +566,27 @@ metalnessFactor = mix(0.05, 0.84, isRimM);
 }
 
 function attachAircraftPbrShader(mat: THREE.MeshStandardMaterial): void {
-  mat.customProgramCacheKey = () => 'zero40_air_pbr_v2';
+  mat.customProgramCacheKey = () => 'zero40_air_pbr_v3';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vAirObjPos;`,
+varying vec3 vAirObjPos;
+varying vec3 vAirObjNorm;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-vAirObjPos = position;`,
+vAirObjPos = position;
+vAirObjNorm = normal;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vAirObjPos;`,
+varying vec3 vAirObjPos;
+varying vec3 vAirObjNorm;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -590,13 +600,21 @@ float aGlass = clamp(
   0.0, 1.0
 );
 if (aGlass > 0.5) {
-  diffuseColor.rgb = mix(aVc, vec3(0.04, 0.09, 0.14), 0.65);
+  float aFres = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vAirObjNorm))), 2.6);
+  vec3 canopyTint = mix(vec3(0.03, 0.07, 0.12), vec3(0.24, 0.34, 0.42), aFres * 0.72);
+  diffuseColor.rgb = mix(aVc, canopyTint, 0.7);
 } else {
-  // Subtle aerospace riveted aluminum panel seams & sheet-metal variation
-  vec2 pUv = abs(fract(vAirObjPos.xz * 2.2) - 0.5);
-  float seam = 1.0 - smoothstep(0.47, 0.495, max(pUv.x, pUv.y));
-  float panelHash = fract(sin(dot(floor(vAirObjPos.xz * 2.2), vec2(12.9898, 78.233))) * 43758.5453);
-  diffuseColor.rgb *= (0.93 + seam * 0.07) * (0.96 + panelHash * 0.06);
+  // Circumferential fuselage ring frames + longitudinal stringers + staggered rivet seams
+  float ringPhase = abs(fract(vAirObjPos.z * 1.65) - 0.5);
+  float strPhase = abs(fract((vAirObjPos.x * 2.1 + vAirObjPos.y * 1.75)) - 0.5);
+  float seam = 1.0 - smoothstep(0.465, 0.494, max(ringPhase, strPhase));
+  float rivetBand = smoothstep(0.44, 0.468, max(ringPhase, strPhase)) * (1.0 - smoothstep(0.468, 0.485, max(ringPhase, strPhase)));
+  float rivetDot = step(0.55, sin(vAirObjPos.z * 48.0 + vAirObjPos.x * 38.0));
+  float panelHash = fract(sin(dot(floor(vec2(vAirObjPos.z * 1.65, vAirObjPos.x * 2.1 + vAirObjPos.y * 1.75)), vec2(12.9898, 78.233))) * 43758.5453);
+  diffuseColor.rgb *= (0.92 + seam * 0.08 - rivetBand * rivetDot * 0.035) * (0.955 + panelHash * 0.065);
+  // Subtle warm titanium exhaust heat tint near aft fuselage/nacelles
+  float aftHeat = smoothstep(2.4, 5.4, vAirObjPos.z) * smoothstep(0.2, 0.7, aMax);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.96, 0.86), aftHeat * 0.28);
 }
 #endif`,
       )
@@ -612,8 +630,10 @@ float aGlassR = clamp(
   0.0, 1.0
 );
 float aTyreR = step(aMaxR, 0.12) * step(aMaxR - min(aVcR.r, min(aVcR.g, aVcR.b)), 0.04);
-roughnessFactor = mix(0.24, 0.76, aTyreR);
-roughnessFactor = mix(roughnessFactor, 0.05, aGlassR);
+float ringR = abs(fract(vAirObjPos.z * 1.65) - 0.5);
+float microRough = 0.2 + 0.06 * smoothstep(0.42, 0.495, ringR);
+roughnessFactor = mix(microRough, 0.78, aTyreR);
+roughnessFactor = mix(roughnessFactor, 0.038, aGlassR);
 #endif`,
       )
       .replace(
@@ -628,8 +648,9 @@ float aGlassM = clamp(
   0.0, 1.0
 );
 float aTyreM = step(aMaxM, 0.12) * step(aMaxM - min(aVcM.r, min(aVcM.g, aVcM.b)), 0.04);
-metalnessFactor = mix(0.52, 0.06, aTyreM);
-metalnessFactor = mix(metalnessFactor, 0.78, aGlassM);
+float aftMet = smoothstep(2.4, 5.4, vAirObjPos.z) * 0.18;
+metalnessFactor = mix(0.54 + aftMet, 0.05, aTyreM);
+metalnessFactor = mix(metalnessFactor, 0.84, aGlassM);
 #endif`,
       );
   };
@@ -794,6 +815,176 @@ function getSharedRotorBlurTex(): THREE.CanvasTexture | null {
   sharedRotorBlurTex = new THREE.CanvasTexture(c);
   sharedRotorBlurTex.colorSpace = THREE.SRGBColorSpace;
   return sharedRotorBlurTex;
+}
+
+let sharedNavLensGeo: THREE.SphereGeometry | null = null;
+let sharedAvionicsMat: THREE.MeshStandardMaterial | null = null;
+let sharedTurbofanFaceMat: THREE.MeshStandardMaterial | null = null;
+let sharedHeatMetalMat: THREE.MeshStandardMaterial | null = null;
+let sharedClearLensMat: THREE.MeshPhysicalMaterial | null = null;
+
+function getSharedNavLensGeo(): THREE.SphereGeometry {
+  if (!sharedNavLensGeo) sharedNavLensGeo = new THREE.SphereGeometry(0.112, 10, 8);
+  return sharedNavLensGeo;
+}
+
+function getSharedHeatMetalMat(): THREE.MeshStandardMaterial {
+  if (!sharedHeatMetalMat) {
+    sharedHeatMetalMat = new THREE.MeshStandardMaterial({
+      color: 0x6b5c52,
+      roughness: 0.24,
+      metalness: 0.88,
+      envMapIntensity: 1.45,
+    });
+    sharedHeatMetalMat.userData.sharedMat = true;
+  }
+  return sharedHeatMetalMat;
+}
+
+function getSharedClearLensMat(): THREE.MeshPhysicalMaterial {
+  if (!sharedClearLensMat) {
+    sharedClearLensMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.06,
+      metalness: 0.1,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    sharedClearLensMat.userData.sharedMat = true;
+  }
+  return sharedClearLensMat;
+}
+
+function getSharedAvionicsMat(): THREE.MeshStandardMaterial {
+  if (!sharedAvionicsMat) {
+    let tex: THREE.CanvasTexture | null = null;
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 192;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#070b12';
+        ctx.fillRect(0, 0, 512, 192);
+        // Twin PFD Artificial Horizons (left + right displays)
+        for (const px of [12, 344]) {
+          ctx.fillStyle = '#0284c7';
+          ctx.fillRect(px, 16, 156, 78);
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(px, 94, 156, 82);
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(px + 8, 94);
+          ctx.lineTo(px + 148, 94);
+          ctx.stroke();
+          // Pitch ladder & airspeed/altimeter tapes
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+          ctx.fillRect(px + 4, 24, 24, 140);
+          ctx.fillRect(px + 128, 24, 24, 140);
+          ctx.strokeStyle = '#22c55e';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px, 16, 156, 160);
+        }
+        // Center MFD: Lilongwe radar sweep & twin engine N1/EGT arc gauges
+        ctx.fillStyle = '#051520';
+        ctx.fillRect(182, 16, 148, 160);
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(182, 16, 148, 160);
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+        ctx.beginPath();
+        ctx.arc(256, 108, 48, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(256, 108, 28, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+        for (const [gx, col] of [
+          [214, '#22c55e'],
+          [298, '#f59e0b'],
+        ] as Array<[number, string]>) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(gx, 46, 18, Math.PI * 0.75, Math.PI * 2.05);
+          ctx.stroke();
+        }
+      }
+      tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
+    sharedAvionicsMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      ...(tex
+        ? { map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.92 }
+        : { emissive: 0x0b6570, emissiveIntensity: 0.6 }),
+      roughness: 0.16,
+      metalness: 0.12,
+    });
+    sharedAvionicsMat.userData.sharedMat = true;
+  }
+  return sharedAvionicsMat;
+}
+
+function getSharedTurbofanFaceMat(): THREE.MeshStandardMaterial {
+  if (!sharedTurbofanFaceMat) {
+    let tex: THREE.CanvasTexture | null = null;
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const cx = 128;
+        const cy = 128;
+        ctx.fillStyle = '#090d14';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 22; i++) {
+          const a = (i * Math.PI * 2) / 22;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a);
+          const g = ctx.createLinearGradient(0, -10, 118, 12);
+          g.addColorStop(0, '#1e293b');
+          g.addColorStop(0.55, '#64748b');
+          g.addColorStop(1, '#334155');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(24, -4);
+          ctx.lineTo(118, -11);
+          ctx.lineTo(116, 7);
+          ctx.lineTo(24, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        // Dark titanium spinner cone + white spiral safety stripe
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx - 4, cy, 18, 0.2, Math.PI * 1.45);
+        ctx.stroke();
+      }
+      tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
+    sharedTurbofanFaceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      color: tex ? 0xffffff : 0x334155,
+      roughness: 0.24,
+      metalness: 0.85,
+      envMapIntensity: 1.35,
+    });
+    sharedTurbofanFaceMat.userData.sharedMat = true;
+  }
+  return sharedTurbofanFaceMat;
 }
 
 function getSharedTrafficPlateMat(): THREE.MeshStandardMaterial {
@@ -1895,13 +2086,16 @@ function addTrafficVehicleDetail(wrapper: THREE.Group, bounds: NormalizedBounds,
   const rearZ = bounds.bumperMaxZ;
   const height = Math.max(1.25, bounds.maxY - bounds.minY);
   const midZ = (frontZ + rearZ) * 0.5;
-  const dark = new THREE.MeshStandardMaterial({ color: 0x171d22, roughness: 0.62, metalness: 0.28 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xb9c5cb, roughness: 0.26, metalness: 0.82 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x9ec8dc, roughness: 0.2, metalness: 0.35, clearcoat: 0.72 });
-  const headlamp = new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffe8a6, emissiveIntensity: 0.7, roughness: 0.22 });
-  const tailLamp = new THREE.MeshStandardMaterial({ color: 0x9e2028, emissive: 0xff1728, emissiveIntensity: 0.48, roughness: 0.24 });
+  const dark = getSharedDarkTrimMat();
+  const chrome = getSharedChromeMat();
+  const plateMat = getSharedTrafficPlateMat();
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x9ec8dc, roughness: 0.14, metalness: 0.45, clearcoat: 0.82 });
+  const headlamp = new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffe8a6, emissiveIntensity: 0.85, roughness: 0.16 });
+  const tailLamp = new THREE.MeshStandardMaterial({ color: 0x9e2028, emissive: 0xff1728, emissiveIntensity: 0.55, roughness: 0.2 });
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.userData.sharedGeo = geometry === unitBox;
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
     mesh.castShadow = true;
@@ -1910,61 +2104,75 @@ function addTrafficVehicleDetail(wrapper: THREE.Group, bounds: NormalizedBounds,
     return mesh;
   };
 
-  // A narrow lower sill and front/rear valances give the body a finished lower edge.
-  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, Math.max(0.16, height * 0.17), midZ, halfW * 1.82, height * 0.085, Math.max(1.2, (rearZ - frontZ) * 0.72));
-  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.22, frontZ - 0.035, halfW * 1.78, height * 0.12, 0.12);
-  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.22, rearZ + 0.035, halfW * 1.78, height * 0.12, 0.12);
+  // Narrow lower sill, front splitter, and rear aero valance
+  add(unitBox, dark, 0, Math.max(0.16, height * 0.17), midZ, halfW * 1.82, height * 0.085, Math.max(1.2, (rearZ - frontZ) * 0.72));
+  add(unitBox, dark, 0, height * 0.22, frontZ - 0.035, halfW * 1.78, height * 0.12, 0.12);
+  add(unitBox, dark, 0, height * 0.22, rearZ + 0.035, halfW * 1.78, height * 0.12, 0.12);
 
-  // Recessed grille with horizontal metallic bars, positioned just ahead of the nose.
+  // Recessed grille with horizontal metallic bars & front license plate
   const grilleW = halfW * 0.66;
-  add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.39, frontZ - 0.055, grilleW, height * 0.17, 0.055);
+  add(unitBox, dark, 0, height * 0.39, frontZ - 0.055, grilleW, height * 0.17, 0.055);
   for (let i = 0; i < 4; i++) {
-    add(new THREE.BoxGeometry(1, 1, 1), chrome, 0, height * (0.34 + i * 0.035), frontZ - 0.09, grilleW * 0.94, height * 0.012, 0.025);
+    add(unitBox, chrome, 0, height * (0.34 + i * 0.035), frontZ - 0.09, grilleW * 0.94, height * 0.012, 0.025);
   }
 
   for (const side of [-1, 1]) {
     const x = side * halfW * 0.88;
-    // Headlamp and rear combination-lamp lenses.
-    add(new THREE.BoxGeometry(1, 1, 1), headlamp, x, height * 0.48, frontZ - 0.06, halfW * 0.22, height * 0.105, 0.045);
-    add(new THREE.BoxGeometry(1, 1, 1), tailLamp, x, height * 0.42, rearZ + 0.055, halfW * 0.2, height * 0.14, 0.045);
+    // Recessed headlamp bezel + dual projector rings + combination rear-lamp lenses
+    add(unitBox, dark, x, height * 0.48, frontZ - 0.045, halfW * 0.24, height * 0.12, 0.035);
+    add(unitBox, headlamp, x, height * 0.48, frontZ - 0.065, halfW * 0.21, height * 0.095, 0.035);
+    add(unitBox, tailLamp, x, height * 0.42, rearZ + 0.055, halfW * 0.2, height * 0.14, 0.045);
 
-    // Wing mirrors sit outside the cabin and use a short swept support.
-    const mirrorStem = add(new THREE.BoxGeometry(1, 1, 1), dark, side * halfW * 0.98, height * 0.61, frontZ * 0.24 + rearZ * 0.04, 0.055, 0.045, 0.34);
+    // Wing mirrors outside the cabin with swept support + mirror glass
+    const mirrorStem = add(unitBox, dark, side * halfW * 0.98, height * 0.61, frontZ * 0.24 + rearZ * 0.04, 0.055, 0.045, 0.34);
     mirrorStem.rotation.y = side * 0.16;
-    add(new THREE.BoxGeometry(1, 1, 1), glass, side * halfW * 1.07, height * 0.64, frontZ * 0.24 + rearZ * 0.04, 0.19, 0.105, 0.13);
+    add(unitBox, glass, side * halfW * 1.07, height * 0.64, frontZ * 0.24 + rearZ * 0.04, 0.19, 0.105, 0.13);
 
-    // Side protection strip and door handles add scale cues without covering the source model.
-    add(new THREE.BoxGeometry(1, 1, 1), chrome, side * (halfW + 0.012), height * 0.32, midZ, 0.022, 0.025, Math.max(0.9, (rearZ - frontZ) * 0.42));
+    // Side protection strip and door handles
+    add(unitBox, chrome, side * (halfW + 0.012), height * 0.32, midZ, 0.022, 0.025, Math.max(0.9, (rearZ - frontZ) * 0.42));
     for (let door = 0; door < 2; door++) {
       const z = frontZ * 0.18 + rearZ * 0.18 + (door === 0 ? -0.22 : 0.62);
-      add(new THREE.BoxGeometry(1, 1, 1), chrome, side * (halfW + 0.025), height * 0.53, z, 0.035, 0.045, 0.18);
+      add(unitBox, chrome, side * (halfW + 0.025), height * 0.53, z, 0.035, 0.045, 0.18);
     }
   }
 
-  // Vehicle-family-specific silhouettes: roof rails for 4x4s, pickup bed rails and bus destination boards.
+  // Vehicle-family-specific silhouettes: roof rails for 4x4s, pickup bed rails, shark-fin aerials, and bus destination boards
   if (sceneKey === 'car_ranger_4x4' || sceneKey === 'car_scout_4x4' || sceneKey === 'car_suv') {
     const railLength = Math.max(1.8, (rearZ - frontZ) * 0.62);
     for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(1, 1, 1), dark, side * halfW * 0.62, height * 0.91, midZ, 0.055, 0.055, railLength);
-      add(new THREE.BoxGeometry(1, 1, 1), chrome, side * halfW * 0.62, height * 0.91 + 0.045, midZ, 0.035, 0.035, railLength * 0.92);
+      add(unitBox, dark, side * halfW * 0.62, height * 0.91, midZ, 0.055, 0.055, railLength);
+      add(unitBox, chrome, side * halfW * 0.62, height * 0.91 + 0.045, midZ, 0.035, 0.035, railLength * 0.92);
     }
+  } else if (sceneKey !== 'car_bus' && sceneKey !== 'car_truck') {
+    add(unitBox, dark, 0, height * 0.98, midZ + 0.45, 0.04, 0.09, 0.16);
   }
   if (sceneKey === 'car_pickup' || sceneKey === 'car_truck') {
     const bedStart = frontZ + (rearZ - frontZ) * 0.43;
     for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(1, 1, 1), dark, side * halfW * 0.84, height * 0.54, (bedStart + rearZ) * 0.5, 0.075, height * 0.26, Math.max(0.8, (rearZ - bedStart) * 0.9));
-      add(new THREE.BoxGeometry(1, 1, 1), chrome, side * halfW * 0.84, height * 0.69, (bedStart + rearZ) * 0.5, 0.045, 0.035, Math.max(0.8, (rearZ - bedStart) * 0.88));
+      add(unitBox, dark, side * halfW * 0.84, height * 0.54, (bedStart + rearZ) * 0.5, 0.075, height * 0.26, Math.max(0.8, (rearZ - bedStart) * 0.9));
+      add(unitBox, chrome, side * halfW * 0.84, height * 0.69, (bedStart + rearZ) * 0.5, 0.045, 0.035, Math.max(0.8, (rearZ - bedStart) * 0.88));
     }
   }
   if (sceneKey === 'car_bus') {
-    add(new THREE.BoxGeometry(1, 1, 1), dark, 0, height * 0.9, frontZ - 0.08, halfW * 1.18, height * 0.18, 0.12);
-    add(new THREE.BoxGeometry(1, 1, 1), chrome, 0, height * 0.9, frontZ - 0.15, halfW * 0.78, height * 0.075, 0.035);
+    add(unitBox, dark, 0, height * 0.9, frontZ - 0.08, halfW * 1.18, height * 0.18, 0.12);
+    add(unitBox, chrome, 0, height * 0.9, frontZ - 0.15, halfW * 0.78, height * 0.075, 0.035);
   }
 
-  // Rear registration plate and exhaust outlets are deliberately small and shared-material.
-  add(new THREE.BoxGeometry(1, 1, 1), chrome, 0, height * 0.23, rearZ + 0.065, halfW * 0.38, height * 0.07, 0.025);
+  // Printed Malawian registration plate + dual metallic exhaust tips
+  const rearPlateMesh = new THREE.Mesh(getSharedPlateGeo(), plateMat);
+  rearPlateMesh.userData.sharedGeo = true;
+  rearPlateMesh.userData.sharedMat = true;
+  rearPlateMesh.position.set(0, height * 0.25, rearZ + 0.07);
+  wrapper.add(rearPlateMesh);
   if (halfW < 1.25) {
-    for (const side of [-1, 1]) add(new THREE.CylinderGeometry(0.045, 0.055, 0.1, 8), chrome, side * halfW * 0.48, height * 0.16, rearZ + 0.075, 1, 1, 1);
+    const exGeo = getSharedExhaustGeo();
+    for (const side of [-1, 1]) {
+      const tip = new THREE.Mesh(exGeo, chrome);
+      tip.userData.sharedGeo = true;
+      tip.userData.sharedMat = true;
+      tip.position.set(side * halfW * 0.48, height * 0.16, rearZ + 0.075);
+      wrapper.add(tip);
+    }
   }
 }
 
@@ -2217,12 +2425,14 @@ function createProceduralWheelMesh(radius: number, width: number, twin: boolean)
   const darkTrimMat = getSharedDarkTrimMat();
 
   const offsets = twin ? [-(width * 0.68), width * 0.68] : [0];
-  const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 18);
+  const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 22);
   tireGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width * 1.03, 14);
+  const rimGeo = new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width * 1.03, 16);
   rimGeo.rotateZ(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, width * 1.08, 10);
+  const hubGeo = new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, width * 1.08, 12);
   hubGeo.rotateZ(Math.PI / 2);
+  const capGeo = new THREE.CylinderGeometry(radius * 0.11, radius * 0.11, width * 1.14, 10);
+  capGeo.rotateZ(Math.PI / 2);
 
   for (const ox of offsets) {
     const tire = new THREE.Mesh(tireGeo, tireMat);
@@ -2232,7 +2442,9 @@ function createProceduralWheelMesh(radius: number, width: number, twin: boolean)
     rim.position.x = ox;
     const hub = new THREE.Mesh(hubGeo, darkTrimMat);
     hub.position.x = ox;
-    wheelGrp.add(tire, rim, hub);
+    const cap = new THREE.Mesh(capGeo, rimMat);
+    cap.position.x = ox;
+    wheelGrp.add(tire, rim, hub, cap);
   }
   return wheelGrp;
 }
@@ -2259,12 +2471,12 @@ function buildGearLegAssembly(spec: {
   const lowerLen = dropLen * 0.55;
   const strutR = Math.max(0.032, spec.wheelRadius * 0.2);
 
-  // Upper hydraulic housing + chrome lower oleo piston + diagonal drag brace
-  const upper = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 1.25, strutR * 1.1, upperLen, 10), strutMat);
+  // Upper hydraulic housing + chrome lower oleo piston + diagonal drag brace + scissor torque links
+  const upper = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 1.28, strutR * 1.12, upperLen, 12), strutMat);
   upper.position.set(0, -upperLen * 0.5, 0);
   upper.castShadow = true;
 
-  const piston = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.85, strutR * 0.82, lowerLen, 10), chromeMat);
+  const piston = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.85, strutR * 0.82, lowerLen, 12), chromeMat);
   piston.position.set(0, -(dropLen - lowerLen * 0.5), 0);
 
   const brace = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.6, strutR * 0.6, dropLen * 0.68, 8), strutMat);
@@ -2272,9 +2484,18 @@ function buildGearLegAssembly(spec: {
   brace.position.set(0, -dropLen * 0.34, braceZ * 0.5);
   brace.rotation.x = Math.atan2(braceZ, dropLen * 0.52);
 
-  // Axle crossbar & torque scissor link
+  const scissorSign = spec.name === 'gear-nose' ? 1 : -1;
+  const scissorArmGeo = new THREE.BoxGeometry(strutR * 0.55, dropLen * 0.26, strutR * 0.72);
+  const scissorUp = new THREE.Mesh(scissorArmGeo, chromeMat);
+  scissorUp.position.set(0, -dropLen * 0.54, scissorSign * strutR * 1.45);
+  scissorUp.rotation.x = scissorSign * 0.62;
+  const scissorLo = new THREE.Mesh(scissorArmGeo, chromeMat);
+  scissorLo.position.set(0, -dropLen * 0.72, scissorSign * strutR * 1.45);
+  scissorLo.rotation.x = -scissorSign * 0.62;
+
+  // Axle crossbar & brake caliper assembly
   const axleW = spec.twinWheels ? spec.wheelWidth * 1.9 : spec.wheelWidth * 1.25;
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.65, strutR * 0.65, axleW, 8), chromeMat);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 0.65, strutR * 0.65, axleW, 10), chromeMat);
   axle.rotation.z = Math.PI / 2;
   axle.position.set(0, -dropLen, 0);
 
@@ -2282,20 +2503,23 @@ function buildGearLegAssembly(spec: {
   wheelGroup.name = `proc-wheel-${spec.name}`;
   wheelGroup.position.set(0, -dropLen, 0);
 
-  pivot.add(upper, piston, brace, axle, wheelGroup);
+  pivot.add(upper, piston, brace, scissorUp, scissorLo, axle, wheelGroup);
 
   if (spec.hasTaxiLamp) {
+    const lampBezel = new THREE.Mesh(new THREE.CylinderGeometry(strutR * 1.5, strutR * 1.2, strutR * 1.15, 12), strutMat);
+    lampBezel.rotation.x = Math.PI / 2;
+    lampBezel.position.set(0, -dropLen * 0.48, -strutR * 1.55);
     const lamp = new THREE.Mesh(
-      new THREE.CylinderGeometry(strutR * 1.35, strutR * 1.0, strutR * 1.1, 10),
+      new THREE.CylinderGeometry(strutR * 1.18, strutR * 0.95, strutR * 1.2, 10),
       new THREE.MeshStandardMaterial({
         color: 0xfffbeb,
         emissive: 0xfef3c7,
-        emissiveIntensity: 1.4,
+        emissiveIntensity: 1.5,
       }),
     );
     lamp.rotation.x = Math.PI / 2;
-    lamp.position.set(0, -dropLen * 0.48, -strutR * 1.6);
-    pivot.add(lamp);
+    lamp.position.set(0, -dropLen * 0.48, -strutR * 1.62);
+    pivot.add(lampBezel, lamp);
   }
 
   let door: GearDoorBinding | null = null;
@@ -2572,18 +2796,16 @@ function discoverAircraftAnimNodes(root: THREE.Object3D): {
 function attachAircraftLightsAndVfx(
   kind: AircraftKind,
   wrapper: THREE.Group,
-  anim: ReturnType<typeof discoverAircraftAnimNodes>,
+  anim: Pick<ReturnType<typeof discoverAircraftAnimNodes>, 'propellers' | 'mainRotors' | 'tailRotors'>,
 ): AircraftVfxRig {
   wrapper.updateMatrixWorld(true);
-  const fullBox = new THREE.Box3().setFromObject(wrapper);
-  const spanW = Math.max(2, fullBox.max.x - fullBox.min.x);
-  const bodyL = Math.max(2, fullBox.max.z - fullBox.min.z);
+  const fullBox = new THREE.Box3();
   const isHeli = AIRCRAFT_GLB_SPECS[kind].propSpinAxis === 'y';
 
-  // Scan extreme port (-X) and starboard (+X) vertices for exact wingtip nav-light coordinates
-  let portTip = new THREE.Vector3(fullBox.min.x, fullBox.min.y + (fullBox.max.y - fullBox.min.y) * 0.45, 0);
-  let stbdTip = new THREE.Vector3(fullBox.max.x, fullBox.min.y + (fullBox.max.y - fullBox.min.y) * 0.45, 0);
-  let tailTip = new THREE.Vector3(0, fullBox.max.y * 0.72, fullBox.max.z - 0.15);
+  // Scan visible, non-shield meshes for accurate airframe bounds & wingtip nav-light coordinates
+  let portTip = new THREE.Vector3(-4, 1.5, 0);
+  let stbdTip = new THREE.Vector3(4, 1.5, 0);
+  let tailTip = new THREE.Vector3(0, 2.2, 4.5);
   let minVx = Infinity;
   let maxVx = -Infinity;
   let maxVz = -Infinity;
@@ -2591,7 +2813,8 @@ function attachAircraftLightsAndVfx(
 
   wrapper.traverse((obj) => {
     const m = obj as THREE.Mesh;
-    if (!m.isMesh || !m.geometry?.attributes?.position) return;
+    if (!m.isMesh || !m.visible || !m.geometry?.attributes?.position) return;
+    if (m.name === 'shieldBubble' || m.name === 'glb_contact_shadow') return;
     // Skip spinning main rotor on helicopters so wingtip/hull lights sit on sponsons/stabilizers, not rotor tips!
     const ln = m.name.toLowerCase();
     const { isRotor } = getHierarchyTag(m, wrapper);
@@ -2600,6 +2823,7 @@ function attachAircraftLightsAndVfx(
     const step = pos.count > 1600 ? 4 : 1;
     for (let i = 0; i < pos.count; i += step) {
       vTmp.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      fullBox.expandByPoint(vTmp);
       if (vTmp.x < minVx) {
         minVx = vTmp.x;
         portTip.copy(vTmp);
@@ -2614,6 +2838,9 @@ function attachAircraftLightsAndVfx(
       }
     }
   });
+  if (fullBox.isEmpty()) fullBox.setFromObject(wrapper);
+  const spanW = Math.max(2, fullBox.max.x - fullBox.min.x);
+  const bodyL = Math.max(2, fullBox.max.z - fullBox.min.z);
 
   const navPortMat = new THREE.MeshStandardMaterial({
     color: 0xff2222,
@@ -2647,34 +2874,40 @@ function attachAircraftLightsAndVfx(
   });
 
   const navGeo = getSharedNavGeo();
+  const navLensGeo = getSharedNavLensGeo();
+  const clearLensMat = getSharedClearLensMat();
   const navScale = Math.max(0.65, Math.min(1.45, Math.max(spanW, bodyL) / 13.5));
 
-  const portNav = new THREE.Mesh(navGeo, navPortMat);
-  portNav.userData.sharedGeo = true;
-  portNav.scale.setScalar(navScale);
-  portNav.position.copy(portTip);
+  const addBeaconWithLens = (mat: THREE.Material, pos: THREE.Vector3, sx: number, sy: number, sz: number) => {
+    const bulb = new THREE.Mesh(navGeo, mat);
+    bulb.userData.sharedGeo = true;
+    bulb.scale.set(sx, sy, sz);
+    bulb.position.copy(pos);
+    const lens = new THREE.Mesh(navLensGeo, clearLensMat);
+    lens.userData.sharedGeo = true;
+    lens.userData.sharedMat = true;
+    lens.scale.set(sx, sy, sz);
+    lens.position.copy(pos);
+    wrapper.add(bulb, lens);
+  };
 
-  const stbdNav = new THREE.Mesh(navGeo, navStbdMat);
-  stbdNav.userData.sharedGeo = true;
-  stbdNav.scale.setScalar(navScale);
-  stbdNav.position.copy(stbdTip);
-
-  const tailStrobe = new THREE.Mesh(navGeo, strobeMat);
-  tailStrobe.userData.sharedGeo = true;
-  tailStrobe.scale.setScalar(navScale * 0.9);
-  tailStrobe.position.set(0, tailTip.y, tailTip.z);
-
-  const dorsalBeacon = new THREE.Mesh(navGeo, beaconMat);
-  dorsalBeacon.userData.sharedGeo = true;
-  dorsalBeacon.scale.setScalar(navScale * 1.15);
-  dorsalBeacon.position.set(0, isHeli ? fullBox.max.y * 0.56 : fullBox.max.y * 0.72, isHeli ? bodyL * 0.12 : -bodyL * 0.05);
-
-  const landingLamp = new THREE.Mesh(navGeo, landingMat);
-  landingLamp.userData.sharedGeo = true;
-  landingLamp.scale.set(navScale * 1.25, navScale * 0.9, navScale * 0.65);
-  landingLamp.position.set(0, Math.max(0.35, fullBox.max.y * 0.24), fullBox.min.z + 0.18);
-
-  wrapper.add(portNav, stbdNav, tailStrobe, dorsalBeacon, landingLamp);
+  addBeaconWithLens(navPortMat, portTip, navScale, navScale, navScale);
+  addBeaconWithLens(navStbdMat, stbdTip, navScale, navScale, navScale);
+  addBeaconWithLens(strobeMat, new THREE.Vector3(0, tailTip.y, tailTip.z), navScale * 0.9, navScale * 0.9, navScale * 0.9);
+  addBeaconWithLens(
+    beaconMat,
+    new THREE.Vector3(0, isHeli ? fullBox.max.y * 0.56 : fullBox.max.y * 0.72, isHeli ? bodyL * 0.12 : -bodyL * 0.05),
+    navScale * 1.15,
+    navScale * 1.15,
+    navScale * 1.15,
+  );
+  addBeaconWithLens(
+    landingMat,
+    new THREE.Vector3(0, Math.max(0.35, fullBox.max.y * 0.24), fullBox.min.z + 0.18),
+    navScale * 1.25,
+    navScale * 0.9,
+    navScale * 0.65,
+  );
 
   // Translucent motion-blur discs bound inside each propeller / rotor so high RPM looks like real spinning blades!
   const propBlurMats: THREE.MeshBasicMaterial[] = [];
@@ -2882,48 +3115,71 @@ function attachAircraftCockpitAndRotorDetails(
   wrapper: THREE.Group,
   anim: ReturnType<typeof discoverAircraftAnimNodes>,
 ): void {
-  const needsCockpitKit = kind === 'puma' || kind === 'medevacHeli';
-  if (needsCockpitKit) {
+  const hasCockpit = kind !== 'heavyDrone' && kind !== 'evtol';
+  if (hasCockpit) {
     wrapper.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(wrapper);
     const width = Math.max(1.1, bounds.max.x - bounds.min.x);
     const height = Math.max(1.0, bounds.max.y - bounds.min.y);
     const length = Math.max(2.0, bounds.max.z - bounds.min.z);
-    const cockpitZ = bounds.min.z + length * 0.17;
-    const cockpitY = bounds.min.y + height * 0.58;
+    const isTandem = kind === 'fighterJet' || kind === 'glider';
+    const cockpitZ = bounds.min.z + length * (kind === 'puma' || kind === 'medevacHeli' ? 0.17 : 0.22);
+    const cockpitY = bounds.min.y + height * 0.56;
     const detail = new THREE.Group();
     detail.name = 'aircraft_cockpit_detail_kit';
-    const seatMat = new THREE.MeshStandardMaterial({ color: 0x26343b, roughness: 0.86 });
-    const panelMat = new THREE.MeshStandardMaterial({ color: 0x141d24, roughness: 0.72, metalness: 0.16 });
-    const displayMat = new THREE.MeshStandardMaterial({
-      color: 0x17434a,
-      emissive: 0x0b6570,
-      emissiveIntensity: 0.48,
-      roughness: 0.28,
-    });
-    const seatWidth = Math.min(0.42, width * 0.18);
-    for (const side of [-1, 1]) {
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x202b33, roughness: 0.82 });
+    const panelMat = getSharedDarkTrimMat();
+    const avionicsMat = getSharedAvionicsMat();
+
+    const seatWidth = isTandem ? Math.min(0.3, width * 0.12) : Math.min(0.4, width * 0.16);
+    const seatXs = isTandem ? [0] : [-width * 0.11, width * 0.11];
+    for (const sx of seatXs) {
       const seat = new THREE.Group();
-      seat.position.set(side * width * 0.13, cockpitY - height * 0.23, cockpitZ + length * 0.08);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(seatWidth, 0.12, 0.42), seatMat);
-      base.position.y = -0.12;
-      const back = new THREE.Mesh(new THREE.BoxGeometry(seatWidth, 0.5, 0.13), seatMat);
-      back.position.set(0, 0.16, 0.14);
-      seat.add(base, back);
+      seat.position.set(sx, cockpitY - height * 0.2, cockpitZ + length * 0.06);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(seatWidth, 0.1, 0.36), seatMat);
+      base.position.y = -0.1;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(seatWidth, 0.44, 0.11), seatMat);
+      back.position.set(0, 0.14, 0.12);
+      const headrest = new THREE.Mesh(new THREE.BoxGeometry(seatWidth * 0.65, 0.14, 0.09), seatMat);
+      headrest.position.set(0, 0.4, 0.14);
+      seat.add(base, back, headrest);
       detail.add(seat);
     }
-    const panel = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.min(width * 0.58, 1.55), Math.max(0.14, height * 0.12), 0.14),
-      panelMat,
-    );
-    panel.position.set(0, cockpitY + height * 0.03, cockpitZ - length * 0.015);
-    panel.rotation.x = -0.16;
+
+    const panelW = isTandem ? Math.min(width * 0.16, 0.62) : Math.min(width * 0.48, 1.35);
+    const panelH = Math.max(0.13, height * 0.11);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(panelW, panelH, 0.13), panelMat);
+    panel.userData.sharedMat = true;
+    panel.position.set(0, cockpitY + height * 0.02, cockpitZ - length * 0.02);
+    panel.rotation.x = -0.18;
     detail.add(panel);
-    for (const x of [-1, -0.33, 0.33, 1]) {
-      const display = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.025), displayMat);
-      display.position.set(x * width * 0.12, panel.position.y + 0.015, panel.position.z - 0.08);
-      detail.add(display);
+
+    const avionicsScreen = new THREE.Mesh(new THREE.PlaneGeometry(panelW * 0.88, panelH * 0.8), avionicsMat);
+    avionicsScreen.userData.sharedMat = true;
+    avionicsScreen.position.set(0, panel.position.y + 0.01, panel.position.z + 0.072);
+    avionicsScreen.rotation.x = -0.18;
+    detail.add(avionicsScreen);
+
+    // Recessed titanium N1 turbofan compressor faces inside turbine intake nacelles
+    const nozzleSpecs = AIRCRAFT_GLB_SPECS[kind].jetNozzles;
+    if (nozzleSpecs && nozzleSpecs.length > 0 && kind !== 'fighterJet') {
+      const fanMat = getSharedTurbofanFaceMat();
+      const heatMat = getSharedHeatMetalMat();
+      const discGeo = getSharedDiscGeo();
+      for (const [nx, ny, nz, nr] of nozzleSpecs) {
+        const intakeFan = new THREE.Mesh(discGeo, fanMat);
+        intakeFan.userData.sharedGeo = true;
+        intakeFan.userData.sharedMat = true;
+        intakeFan.scale.setScalar(nr * 0.88);
+        intakeFan.position.set(nx, ny, nz - 1.35);
+        intakeFan.rotation.y = Math.PI;
+        const nozzleRim = new THREE.Mesh(new THREE.TorusGeometry(nr * 0.94, nr * 0.09, 8, 18), heatMat);
+        nozzleRim.userData.sharedMat = true;
+        nozzleRim.position.set(nx, ny, nz - 0.02);
+        detail.add(intakeFan, nozzleRim);
+      }
     }
+
     wrapper.add(detail);
   }
 
@@ -3133,7 +3389,7 @@ export function createBaseAircraftRig(
   const spanScale = spec.targetMaxSpanOrLen;
   const fuseLen = isHeli ? spanScale * 0.56 : spanScale * 0.72;
   const fuseRadius = isHeli ? 0.85 : THREE.MathUtils.clamp(spanScale * 0.056, 0.52, 1.05);
-  const bodyMat = new THREE.MeshStandardMaterial({
+  const bodyMat = new THREE.MeshPhysicalMaterial({
     color:
       kind === 'fighterJet'
         ? 0x64748b
@@ -3142,34 +3398,55 @@ export function createBaseAircraftRig(
           : kind === 'evtol' || kind === 'heavyDrone'
             ? 0x0f172a
             : 0xf1f5f9,
-    roughness: 0.24,
-    metalness: 0.32,
+    roughness: 0.22,
+    metalness: 0.34,
+    clearcoat: 0.58,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.25,
   });
-  const bellyNavyMat = new THREE.MeshStandardMaterial({
+  const bellyNavyMat = new THREE.MeshPhysicalMaterial({
     color: kind === 'fighterJet' ? 0x334155 : 0x0f2544,
-    roughness: 0.3,
-    metalness: 0.35,
+    roughness: 0.26,
+    metalness: 0.36,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.18,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: kind === 'medevacHeli' ? 0xdc2626 : kind === 'evtol' ? 0x38bdf8 : 0x166534,
     roughness: 0.32,
     metalness: 0.35,
   });
-  const canopyMat = new THREE.MeshStandardMaterial({
+  const canopyMat = new THREE.MeshPhysicalMaterial({
     color: 0x0f2230,
-    roughness: 0.08,
-    metalness: 0.84,
+    roughness: 0.055,
+    metalness: 0.22,
+    clearcoat: 0.96,
+    clearcoatRoughness: 0.04,
+    transparent: true,
+    opacity: 0.66,
+    depthWrite: false,
   });
   const intakeChromeMat = getSharedChromeMat();
+  const darkTrimMat = getSharedDarkTrimMat();
+  const avionicsMat = getSharedAvionicsMat();
+  const fanFaceMat = getSharedTurbofanFaceMat();
+  const heatMat = getSharedHeatMetalMat();
 
   const fuse = new THREE.Mesh(
-    new THREE.CapsuleGeometry(fuseRadius, fuseLen, 8, 14),
+    new THREE.CapsuleGeometry(fuseRadius, fuseLen, 10, 18),
     bodyMat,
   );
   fuse.rotation.x = Math.PI / 2;
   fuse.position.set(0, isHeli ? 1.35 : 1.58, 0);
   fuse.castShadow = true;
   bodyTilt.add(fuse);
+
+  // Dorsal VHF blade antenna + nose pitot probe
+  const vhfBlade = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.38, 0.28), darkTrimMat);
+  vhfBlade.userData.sharedMat = true;
+  vhfBlade.position.set(0, (isHeli ? 1.35 : 1.58) + fuseRadius + 0.16, -0.4);
+  vhfBlade.rotation.x = 0.32;
+  bodyTilt.add(vhfBlade);
 
   const propellers: THREE.Object3D[] = [];
   const mainRotors: THREE.Object3D[] = [];
@@ -3181,24 +3458,35 @@ export function createBaseAircraftRig(
   if (!isHeli) {
     const halfSpan = spanScale * 0.48;
     const belly = new THREE.Mesh(
-      new THREE.CapsuleGeometry(fuseRadius * 0.92, fuseLen * 0.88, 6, 12),
+      new THREE.CapsuleGeometry(fuseRadius * 0.92, fuseLen * 0.88, 8, 16),
       bellyNavyMat,
     );
     belly.rotation.x = Math.PI / 2;
     belly.position.set(0, 1.46, 0.1);
     const noseCone = new THREE.Mesh(
-      new THREE.ConeGeometry(fuseRadius * 0.92, fuseRadius * 2.2, 14),
+      new THREE.ConeGeometry(fuseRadius * 0.92, fuseRadius * 2.2, 18),
       bodyMat,
     );
     noseCone.rotation.x = -Math.PI / 2;
     noseCone.position.set(0, 1.56, -(fuseLen * 0.5 + fuseRadius * 1.1));
+    const nosePitot = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.44, 8), intakeChromeMat);
+    nosePitot.userData.sharedMat = true;
+    nosePitot.rotation.x = Math.PI / 2;
+    nosePitot.position.set(0, 1.52, -(fuseLen * 0.5 + fuseRadius * 2.2));
     const cockpitVisor = new THREE.Mesh(
-      new THREE.BoxGeometry(fuseRadius * 1.25, fuseRadius * 0.42, fuseRadius * 1.2),
+      new THREE.BoxGeometry(fuseRadius * 1.25, fuseRadius * 0.44, fuseRadius * 1.25),
       canopyMat,
     );
     cockpitVisor.position.set(0, 1.58 + fuseRadius * 0.56, -(fuseLen * 0.42));
     cockpitVisor.rotation.x = 0.45;
-    bodyTilt.add(belly, noseCone, cockpitVisor);
+    cockpitVisor.renderOrder = 2;
+
+    // Flight-deck PFD/MFD glareshield inside base visor
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(fuseRadius * 0.95, fuseRadius * 0.28), avionicsMat);
+    dash.userData.sharedMat = true;
+    dash.position.set(0, 1.58 + fuseRadius * 0.46, -(fuseLen * 0.44));
+    dash.rotation.x = -0.25;
+    bodyTilt.add(belly, noseCone, nosePitot, cockpitVisor, dash);
 
     // Swept tapered ExtrudeGeometry wing planform + upturned winglets
     const sweepBack = kind === 'glider' ? 0.5 : halfSpan * 0.28;
@@ -3240,13 +3528,41 @@ export function createBaseAircraftRig(
         const podX = kind === 'businessJet' ? side * (fuseRadius * 1.35) : side * (halfSpan * 0.36);
         const podY = kind === 'businessJet' ? 2.05 : wingY - 0.42;
         const podZ = kind === 'businessJet' ? fuseLen * 0.34 : -0.55;
-        const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.5, 6, 10), bodyMat);
+        const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.5, 8, 14), bodyMat);
         pod.rotation.x = Math.PI / 2;
         pod.position.set(podX, podY, podZ);
-        const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 6, 14), intakeChromeMat);
+        const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 18), intakeChromeMat);
+        intakeRing.userData.sharedMat = true;
         intakeRing.position.set(podX, podY, podZ - 0.92);
-        bodyTilt.add(pod, intakeRing);
+        const fanDisc = new THREE.Mesh(getSharedDiscGeo(), fanFaceMat);
+        fanDisc.userData.sharedGeo = true;
+        fanDisc.userData.sharedMat = true;
+        fanDisc.scale.setScalar(0.26);
+        fanDisc.position.set(podX, podY, podZ - 0.88);
+        fanDisc.rotation.y = Math.PI;
+        const exhaustRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 8, 16), heatMat);
+        exhaustRing.userData.sharedMat = true;
+        exhaustRing.position.set(podX, podY, podZ + 0.92);
+        bodyTilt.add(pod, intakeRing, fanDisc, exhaustRing);
       }
+    }
+
+    if (kind === 'cessna' || kind === 'warbird') {
+      const noseProp = new THREE.Group();
+      noseProp.position.set(0, 1.56, -(fuseLen * 0.5 + fuseRadius * 2.15));
+      const spinCone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 14), intakeChromeMat);
+      spinCone.userData.sharedMat = true;
+      spinCone.rotation.x = -Math.PI / 2;
+      noseProp.add(spinCone);
+      for (let i = 0; i < 3; i++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.52, 0.03), darkTrimMat);
+        b.userData.sharedMat = true;
+        b.rotation.z = (i * Math.PI * 2) / 3;
+        b.rotation.y = 0.22;
+        noseProp.add(b);
+      }
+      bodyTilt.add(noseProp);
+      propellers.push(noseProp);
     }
 
     // Swept dorsal tailfin + swept horizontal stabilizer
@@ -3315,13 +3631,56 @@ export function createBaseAircraftRig(
       rollingWheels.push({ node: built.wheelGroup, radius: leg.r });
     }
   } else {
+    // Glazed heli nose canopy + avionics console + tail boom + skid struts
+    const heliGlaze = new THREE.Mesh(new THREE.SphereGeometry(fuseRadius * 0.95, 16, 12), canopyMat);
+    heliGlaze.scale.set(0.95, 0.78, 1.25);
+    heliGlaze.position.set(0, 1.42, -fuseLen * 0.48);
+    heliGlaze.renderOrder = 2;
+    const heliDash = new THREE.Mesh(new THREE.PlaneGeometry(fuseRadius * 1.0, fuseRadius * 0.28), avionicsMat);
+    heliDash.userData.sharedMat = true;
+    heliDash.position.set(0, 1.32, -fuseLen * 0.56);
+    heliDash.rotation.x = -0.25;
+    const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, fuseLen * 0.72, 12), bodyMat);
+    tailBoom.rotation.x = Math.PI / 2;
+    tailBoom.position.set(0, 1.55, fuseLen * 0.65);
+    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 0.52), accentMat);
+    tailFin.position.set(0, 2.0, fuseLen * 0.96);
+    tailFin.rotation.x = 0.28;
+    bodyTilt.add(heliGlaze, heliDash, tailBoom, tailFin);
+
+    for (const sx of [-0.95, 0.95]) {
+      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 3.8, 8), darkTrimMat);
+      skid.userData.sharedMat = true;
+      skid.rotation.x = Math.PI / 2;
+      skid.position.set(sx, 0.14, 0);
+      bodyTilt.add(skid);
+    }
+
     const rotorHub = new THREE.Group();
     rotorHub.position.set(0, 2.45, 0);
-    const bladeA = new THREE.Mesh(new THREE.BoxGeometry(spec.targetMaxSpanOrLen * 0.82, 0.06, 0.24), accentMat);
-    const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, spec.targetMaxSpanOrLen * 0.82), accentMat);
-    rotorHub.add(bladeA, bladeB);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.34, 12), intakeChromeMat);
+    mast.userData.sharedMat = true;
+    const swash = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 14), heatMat);
+    swash.userData.sharedMat = true;
+    swash.position.y = -0.1;
+    rotorHub.add(mast, swash);
+    for (let i = 0; i < 4; i++) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, spec.targetMaxSpanOrLen * 0.82), accentMat);
+      b.rotation.y = (i * Math.PI) / 2;
+      rotorHub.add(b);
+    }
     bodyTilt.add(rotorHub);
     mainRotors.push(rotorHub);
+
+    const tRotor = new THREE.Group();
+    tRotor.position.set(0.22, 2.25, fuseLen * 0.98);
+    for (let i = 0; i < 4; i++) {
+      const tb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.12), accentMat);
+      tb.rotation.x = (i * Math.PI) / 2;
+      tRotor.add(tb);
+    }
+    bodyTilt.add(tRotor);
+    tailRotors.push(tRotor);
   }
 
   const rig: GenericAircraftRig = {
@@ -3348,6 +3707,7 @@ export function createBaseAircraftRig(
     shieldBubble,
   };
   bodyTilt.userData.aircraftAnim = rig;
+  bodyTilt.userData.aircraftVfx = attachAircraftLightsAndVfx(kind, bodyTilt, rig);
   return rig;
 }
 
