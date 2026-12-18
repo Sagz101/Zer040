@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createVehicleStabilityState, stepVehicleStability } from '../src/game/vehicleStabilityPhysics';
+import { applyVehicleRolloverImpulse, createVehicleStabilityState, stepVehicleStability } from '../src/game/vehicleStabilityPhysics';
 
 const wheels = { frontLeft: 100, frontRight: 100, rearLeft: 100, rearRight: 100 };
 const state = createVehicleStabilityState();
@@ -42,5 +42,21 @@ for (let i = 0; i < 90 && rollover.rolloverPhase !== 'on-side'; i++) {
 assert.equal(rollover.rolloverPhase, 'on-side');
 assert.equal(rollover.canDrive, false);
 assert.equal(rollover.tractionScale, 0);
+
+
+const impactState = createVehicleStabilityState();
+assert.equal(applyVehicleRolloverImpulse(impactState, 24, 0.05), 0,
+  'a near-frontal impact must not add meaningful roll impulse');
+const sideImpulse = applyVehicleRolloverImpulse(impactState, 24, 0.9);
+assert.ok(sideImpulse > 1.5, 'a high-energy side impact should add roll angular velocity');
+assert.equal(impactState.rolloverPhase, 'rolling',
+  'a sufficiently strong side impact should enter the rolling phase');
+assert.ok(impactState.rollRateRadPerSec > 1.5);
+const cappedImpulse = applyVehicleRolloverImpulse(impactState, 120, 1);
+assert.ok(cappedImpulse <= 4.2, 'impact roll impulse must be bounded');
+const settledState = createVehicleStabilityState();
+settledState.rolloverPhase = 'on-side';
+assert.equal(applyVehicleRolloverImpulse(settledState, 40, 1), 0,
+  'an already overturned vehicle must not accumulate additional roll impulse');
 
 console.log('ZERO40 vehicle stability checks passed.');
