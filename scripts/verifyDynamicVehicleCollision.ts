@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { resolveDynamicVehicleImpulse } from '../src/game/dynamicVehicleCollision';
+import { resolveDynamicVehicleImpulse, resolvePlayerTrafficCollision } from '../src/game/dynamicVehicleCollision';
 
 // Normal points from A toward B. A moving along +normal is closing on B.
 const headOn = resolveDynamicVehicleImpulse({
@@ -38,3 +38,39 @@ const separating = resolveDynamicVehicleImpulse({
 });
 assert.equal(separating.collided, false);
 console.log('ZERO40 dynamic vehicle collision impulse checks passed.');
+
+const playerVsStoppedCar = resolvePlayerTrafficCollision({
+  playerHeading: 0, playerSpeed: 20, playerLateralSpeed: 0, playerMass: 1.15,
+  trafficHeading: 0, trafficSpeed: 0, trafficMass: 1.05,
+  normalX: 0, normalZ: -1,
+});
+assert.equal(playerVsStoppedCar.collided, true);
+assert.ok(playerVsStoppedCar.playerSpeed < 20);
+assert.ok(playerVsStoppedCar.trafficSpeed > 0);
+assert.ok(playerVsStoppedCar.impactSpeed > 19);
+
+const playerVsHeavyTruck = resolvePlayerTrafficCollision({
+  playerHeading: 0, playerSpeed: 18, playerLateralSpeed: 0, playerMass: 1.15,
+  trafficHeading: 0, trafficSpeed: 0, trafficMass: 2.7,
+  normalX: 0, normalZ: -1,
+});
+assert.ok(playerVsHeavyTruck.playerSpeed < playerVsStoppedCar.playerSpeed);
+assert.ok(playerVsHeavyTruck.trafficSpeed < playerVsStoppedCar.trafficSpeed);
+
+const glancingPlayerHit = resolvePlayerTrafficCollision({
+  playerHeading: 0, playerSpeed: 12, playerLateralSpeed: 5, playerMass: 1.15,
+  trafficHeading: 0, trafficSpeed: 0, trafficMass: 1.05,
+  normalX: 0, normalZ: -1, friction: 0.32,
+});
+assert.equal(glancingPlayerHit.collided, true);
+assert.ok(Math.abs(glancingPlayerHit.playerLateralSpeed - 5) > 0.01);
+
+const separatingPlayerContact = resolvePlayerTrafficCollision({
+  playerHeading: 0, playerSpeed: -4, playerLateralSpeed: 0, playerMass: 1.15,
+  trafficHeading: 0, trafficSpeed: 0, trafficMass: 1.05,
+  normalX: 0, normalZ: -1,
+});
+assert.equal(separatingPlayerContact.collided, false);
+assert.equal(separatingPlayerContact.playerSpeed, -4);
+
+console.log('ZERO40 player-to-traffic momentum exchange checks passed.');
