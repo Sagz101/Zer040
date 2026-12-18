@@ -16486,6 +16486,7 @@ export class MalawiEngine {
         t.x = body.x;
         t.z = body.z;
         t.curSpeed = body.speed;
+        t.heading = body.heading;
         if (t.regionalPath) {
           const path = t.regionalPath;
           const dx = path.toX - path.fromX;
@@ -16597,6 +16598,7 @@ export class MalawiEngine {
       p.x = b.x;
       p.z = b.z;
       p.curSpeed = b.speed;
+      p.heading = b.heading;
       if (b.staticCollisionResolved) p.stunTimer = Math.max(p.stunTimer, 0.55);
       p.rig.root.position.set(p.x, groundHeightAt(p.x, p.z), p.z);
     }
@@ -16609,6 +16611,7 @@ export class MalawiEngine {
       d.x = b.x;
       d.z = b.z;
       d.curSpeed = b.speed;
+      d.heading = b.heading;
       if (b.staticCollisionResolved) d.stunTimer = Math.max(d.stunTimer, 0.55);
       d.rig.root.position.set(d.x, groundHeightAt(d.x, d.z), d.z);
     }

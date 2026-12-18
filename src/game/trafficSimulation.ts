@@ -1,6 +1,7 @@
 import { getPlayerCarSpec } from './progressionData';
 import type { StaticCollider } from './collisionPhysics';
 import { sweepCircleStaticColliders } from './collisionPhysics';
+import { resolveDynamicVehicleImpulse } from './dynamicVehicleCollision';
 
 export type TrafficBodyKind =
   | 'minibus'
@@ -751,30 +752,34 @@ export function resolveSolidVehiclePairs(
         b.x += res.nx * push * shareB;
         b.z += res.nz * push * shareB;
 
-        // Resolve impact energy for every contact, including side and crossing
-        // collisions. The previous solver only damped same-direction rear-end hits,
-        // allowing crossing vehicles to separate geometrically while keeping speed.
-        if (!a.isStaticObstacle && !b.isStaticObstacle) {
-          const closingSpeed = computeClosingSpeedAlongNormal(a, b, res.nx, res.nz);
-          if (closingSpeed > 0.65) {
-            const impactScale = Math.min(0.85, closingSpeed / 18);
-            a.speed = Math.max(0, a.speed * (1 - impactScale * shareA * 1.8));
-            b.speed = Math.max(0, b.speed * (1 - impactScale * shareB * 1.8));
-            if (closingSpeed > 5.5) {
-              a.speed *= 0.55;
-              b.speed *= 0.55;
-            }
+        // Exchange normal and tangential momentum using vehicle mass. Static
+        // obstacles have zero inverse mass; dynamic contacts preserve momentum.
+        const velocityA = {
+          x: a.isStaticObstacle ? 0 : -Math.sin(a.heading) * Math.max(0, a.speed),
+          z: a.isStaticObstacle ? 0 : -Math.cos(a.heading) * Math.max(0, a.speed),
+        };
+        const velocityB = {
+          x: b.isStaticObstacle ? 0 : -Math.sin(b.heading) * Math.max(0, b.speed),
+          z: b.isStaticObstacle ? 0 : -Math.cos(b.heading) * Math.max(0, b.speed),
+        };
+        const impulse = resolveDynamicVehicleImpulse({
+          velocityA,
+          velocityB,
+          normalX: res.nx,
+          normalZ: res.nz,
+          massA: a.isStaticObstacle ? 0 : mA,
+          massB: b.isStaticObstacle ? 0 : mB,
+          restitution: 0.045,
+          friction: 0.38,
+        });
+        if (impulse.collided) {
+          if (!a.isStaticObstacle) {
+            a.speed = Math.hypot(impulse.velocityA.x, impulse.velocityA.z);
+            if (a.speed > 0.18) a.heading = headingFromVelocityXZ(impulse.velocityA.x, impulse.velocityA.z);
           }
-
-          // A same-direction rear-end contact must principally brake the following car.
-          const forwardDot =
-            (-Math.sin(a.heading)) * (-Math.sin(b.heading)) +
-            (-Math.cos(a.heading)) * (-Math.cos(b.heading));
-          if (forwardDot > 0.7 && a.dir === b.dir) {
-            const aAhead = (a.x - b.x) * -Math.sin(a.heading) +
-              (a.z - b.z) * -Math.cos(a.heading) > 0;
-            if (aAhead) b.speed = Math.min(b.speed, Math.max(0, a.speed * 0.82));
-            else a.speed = Math.min(a.speed, Math.max(0, b.speed * 0.82));
+          if (!b.isStaticObstacle) {
+            b.speed = Math.hypot(impulse.velocityB.x, impulse.velocityB.z);
+            if (b.speed > 0.18) b.heading = headingFromVelocityXZ(impulse.velocityB.x, impulse.velocityB.z);
           }
         }
       }
