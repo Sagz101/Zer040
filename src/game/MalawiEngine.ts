@@ -16607,6 +16607,109 @@ export class MalawiEngine {
       }
     }
 
+    // Law-enforcement vehicles use the same swept player-contact impulse as civilian traffic.
+    // Keep this separate from the OBB depenetration pass: that pass intentionally skips
+    // player pairs, so these contacts need explicit momentum exchange and damage handling.
+    if (playerBodyIndex >= 0 && this.running && !this.paused && !this.rocketActive &&
+        (this.vehicleMode === 'car' || this.vehicleMode === 'truck')) {
+      const resolveLawVehicleHit = (
+        actor: PoliceActor | DirectorateActor,
+        kind: 'police' | 'directorate',
+        actorId: string,
+      ): void => {
+        if (!actor.rig.root.visible || actor.hitCooldown > 0) return;
+        const actorIndex = Number(actorId);
+        const actorObbIndex = kind === 'police'
+          ? this.policeObbIdx[actorIndex]
+          : this.dirObbIdx[actorIndex];
+        const actorBody = actorObbIndex >= 0 ? this.solidObbScratch[actorObbIndex] : undefined;
+        const actorX = actorBody?.x ?? actor.x;
+        const actorZ = actorBody?.z ?? actor.z;
+        const actorHeading = actorBody?.heading ?? actor.heading;
+        const actorSpeed = actorBody?.speed ?? actor.curSpeed;
+        const actorSpec = VEHICLE_BOX_SPECS[kind];
+        const hitRadius = (pColSpec.halfW + actorSpec.halfW) * 0.78 + 0.7;
+        const actorSurfaceY = groundHeightAt(actorX, actorZ);
+        if (Math.abs((this.playerY + 0.9) - (actorSurfaceY + 0.9)) >= 1.8) return;
+        const segment = closestPointOnSegmentXZ(
+          this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, actorX, actorZ,
+        );
+        if (segment.distSq >= hitRadius * hitRadius) return;
+        const dx = segment.x - actor.x;
+        const dz = segment.z - actor.z;
+        const distance = Math.hypot(dx, dz);
+        const safeDistance = Math.max(0.1, distance);
+        const collision = resolvePlayerTrafficCollision({
+          playerHeading: this.playerHeading,
+          playerSpeed: this.playerSpeed,
+          playerLateralSpeed: this.playerLateralSpeed,
+          playerMass: pColSpec.mass,
+          trafficHeading: actorHeading,
+          trafficSpeed: actorSpeed,
+          trafficMass: actorSpec.mass,
+          normalX: -dx / safeDistance,
+          normalZ: -dz / safeDistance,
+          restitution: 0.06,
+          friction: 0.32,
+        });
+        if (!collision.collided) return;
+
+        actor.hitCooldown = 0.65;
+        actor.stunTimer = Math.max(actor.stunTimer, 1.1);
+        this.playerSpeed = collision.playerSpeed;
+        this.playerLateralSpeed = collision.playerLateralSpeed;
+        actor.curSpeed = collision.trafficSpeed;
+        actor.heading = collision.trafficHeading;
+        actor.rig.root.rotation.y = actor.heading;
+        if (actorBody) {
+          actorBody.speed = actor.curSpeed;
+          actorBody.heading = actor.heading;
+        }
+
+        const penetrationPush = hitRadius + 0.15 - safeDistance;
+        if (penetrationPush > 0) {
+          this.playerX = segment.x + (dx / safeDistance) * penetrationPush;
+          this.playerZ = segment.z + (dz / safeDistance) * penetrationPush;
+        }
+        if (this.playerRole === 'police') this.policeCollisions++;
+        this.boosting = false;
+        this.breakCombo();
+        this.cleanBonusMultiplier = Math.max(1.0, this.cleanBonusMultiplier - 0.2);
+        const impactNormal = { x: dx / safeDistance, y: 0, z: dz / safeDistance };
+        const impact = this.crashDamage.applyPlayerVehicleImpact({
+          impactSpeedMs: collision.impactSpeed,
+          normal: impactNormal,
+          point: { x: this.playerX, y: this.playerY + 0.55, z: this.playerZ },
+          source: kind === 'police' ? 'policeVehicle' : 'directorateVehicle',
+        });
+        this.crashDamage.applyVehicleToEntityImpact(
+          `${kind}_${actorId}`,
+          'car',
+          collision.impactSpeed,
+          { x: -impactNormal.x, y: 0, z: -impactNormal.z },
+          { x: actorX, y: actorSurfaceY, z: actorZ },
+          'vehicleCollision',
+        );
+        this.cargoIntegrity = Math.max(
+          15,
+          this.cargoIntegrity - Math.round(Math.max(impact.appliedDamage, collision.impactSpeed * 3.6 * 0.16) * 0.8),
+        );
+        this.hitstopTimer = 0.05;
+        this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, 12);
+        soundEngine.playImpact('hard');
+        this.vibrate(65);
+      };
+
+      for (let i = 0; i < this.policeActors.length; i++) {
+        const actor = this.policeActors[i];
+        if (this.policeObbIdx[i] >= 0) resolveLawVehicleHit(actor, 'police', String(i));
+      }
+      for (let i = 0; i < this.directorateActors.length; i++) {
+        const actor = this.directorateActors[i];
+        if (this.dirObbIdx[i] >= 0) resolveLawVehicleHit(actor, 'directorate', String(i));
+      }
+    }
+
     // Write back resolved AI Police / Directorate / Hover Bike separations too
     for (let i = 0; i < this.policeActors.length; i++) {
       const obbIdx = this.policeObbIdx[i];
