@@ -30,4 +30,13 @@ const bounded = computeVehiclePlanarMotion({
 });
 assert.equal(bounded.nextX, -100);
 
+const lateral = computeVehiclePlanarMotion({
+  x: 0, z: 0, heading: 0, speed: 10, lateralSpeed: 3, dt: 0.5,
+  minX: -100, maxX: 100, minZ: -100, maxZ: 100,
+});
+assert.equal(lateral.velocityX, 3);
+assert.equal(lateral.velocityZ, -10);
+assert.equal(lateral.nextX, 1.5);
+assert.equal(lateral.nextZ, -5);
+
 console.log('ZERO40 planar vehicle motion checks passed.');
