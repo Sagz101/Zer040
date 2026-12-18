@@ -16517,15 +16517,10 @@ export class MalawiEngine {
           const d = Math.hypot(dx, dz);
           t.hitCooldown = 0.65;
           t.stunTimer = t.kind === 'bicycle' ? 1.8 : 2.4;
-          const speedKmh = Math.abs(this.playerSpeed) * 3.6;
           const distSafe = Math.max(0.1, d);
           const push = hitRadius + 0.15 - distSafe;
           this.playerX = tSeg.x + (dx / distSafe) * push;
           this.playerZ = tSeg.z + (dz / distSafe) * push;
-
-          const fwdX = -Math.sin(this.playerHeading);
-          const fwdZ = -Math.cos(this.playerHeading);
-          const intoTraffic = fwdX * ((t.x - tSeg.x) / distSafe) + fwdZ * ((t.z - tSeg.z) / distSafe);
 
           if (this.playerRole === 'police') this.policeCollisions++;
           this.boosting = false;
