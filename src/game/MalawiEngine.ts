@@ -19,7 +19,7 @@ import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
 import { resolvePlanarVehicleCollision } from './vehicleCollisionImpulse';
 import { integrateVehicleLateralSpeed } from './vehicleLateralDynamics';
-import { createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
+import { applyVehicleRolloverImpulse, createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
 import { computeWallCollisionResponse } from './wallCollisionResponse';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
@@ -11427,6 +11427,7 @@ export class MalawiEngine {
         const intoWall = planarSpeed > 1e-6
           ? Math.max(0, -(vx * resolved.nx + vz * resolved.nz) / planarSpeed)
           : 0;
+        this.applyVehicleImpactRoll(normalImpactMs, resolved.nx, resolved.nz);
         const wallImpact = this.crashDamage.applyPlayerVehicleImpact({
           impactSpeedMs: normalImpactMs,
           normal: { x: resolved.nx, y: 0, z: resolved.nz },
@@ -11966,6 +11967,7 @@ export class MalawiEngine {
           { x: actor.x, y: this.playerY, z: actor.z },
           'vehicleCollision',
         );
+        this.applyVehicleImpactRoll(impactMs, -awayX / awayLength, -awayZ / awayLength);
         this.crashDamage.applyPlayerVehicleImpact({
           impactSpeedMs: impactMs * (actorDamageType === 'largeAnimal' ? 0.85 : 0.45),
           normal: { x: -awayX / awayLength, y: 0, z: -awayZ / awayLength },
@@ -12176,6 +12178,7 @@ export class MalawiEngine {
           { x: o.x, y: o.y, z: o.z },
           'vehicleCollision',
         );
+        this.applyVehicleImpactRoll(crossingSpeedMs, -toX, -toZ);
         this.crashDamage.applyPlayerVehicleImpact({
           impactSpeedMs: crossingSpeedMs * 0.5,
           normal: { x: -toX, y: 0, z: -toZ },
@@ -16539,6 +16542,7 @@ export class MalawiEngine {
               { x: t.x, y: trafficSurfaceY, z: t.z },
               'vehicleCollision',
             );
+            this.applyVehicleImpactRoll(bikeImpactMs, dx / distSafe, dz / distSafe);
             this.crashDamage.applyPlayerVehicleImpact({
               impactSpeedMs: bikeImpactMs,
               normal: { x: dx / distSafe, y: 0, z: dz / distSafe },
@@ -16576,6 +16580,7 @@ export class MalawiEngine {
                 trafficBody.heading = t.heading;
               }
               const impactSpeed = collision.impactSpeed;
+              this.applyVehicleImpactRoll(impactSpeed, dx / distSafe, dz / distSafe);
               const trafficImpact = this.crashDamage.applyPlayerVehicleImpact({
                 impactSpeedMs: impactSpeed,
                 normal: { x: dx / distSafe, y: 0, z: dz / distSafe },
@@ -16676,6 +16681,7 @@ export class MalawiEngine {
         this.breakCombo();
         this.cleanBonusMultiplier = Math.max(1.0, this.cleanBonusMultiplier - 0.2);
         const impactNormal = { x: dx / safeDistance, y: 0, z: dz / safeDistance };
+        this.applyVehicleImpactRoll(collision.impactSpeed, impactNormal.x, impactNormal.z);
         const impact = this.crashDamage.applyPlayerVehicleImpact({
           impactSpeedMs: collision.impactSpeed,
           normal: impactNormal,
@@ -17247,6 +17253,14 @@ export class MalawiEngine {
     }
     this.crashDamage.playerVehicle.heal(amount);
     this.crashDamage.playerOccupant.heal(amount * 0.5);
+  }
+
+  private applyVehicleImpactRoll(impactSpeedMs: number, normalX: number, normalZ: number): void {
+    if (this.vehicleMode !== 'car' && this.vehicleMode !== 'truck') return;
+    const rightX = Math.cos(this.playerHeading);
+    const rightZ = -Math.sin(this.playerHeading);
+    const lateralNormal = normalX * rightX + normalZ * rightZ;
+    applyVehicleRolloverImpulse(this.vehicleStability, impactSpeedMs, lateralNormal);
   }
 
   private applyDamage(amount: number): void {
