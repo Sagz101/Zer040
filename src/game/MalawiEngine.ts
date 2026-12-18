@@ -16618,12 +16618,21 @@ export class MalawiEngine {
         actorId: string,
       ): void => {
         if (!actor.rig.root.visible || actor.hitCooldown > 0) return;
+        const actorIndex = Number(actorId);
+        const actorObbIndex = kind === 'police'
+          ? this.policeObbIdx[actorIndex]
+          : this.dirObbIdx[actorIndex];
+        const actorBody = actorObbIndex >= 0 ? this.solidObbScratch[actorObbIndex] : undefined;
+        const actorX = actorBody?.x ?? actor.x;
+        const actorZ = actorBody?.z ?? actor.z;
+        const actorHeading = actorBody?.heading ?? actor.heading;
+        const actorSpeed = actorBody?.speed ?? actor.curSpeed;
         const actorSpec = VEHICLE_BOX_SPECS[kind];
         const hitRadius = (pColSpec.halfW + actorSpec.halfW) * 0.78 + 0.7;
-        const actorSurfaceY = groundHeightAt(actor.x, actor.z);
+        const actorSurfaceY = groundHeightAt(actorX, actorZ);
         if (Math.abs((this.playerY + 0.9) - (actorSurfaceY + 0.9)) >= 1.8) return;
         const segment = closestPointOnSegmentXZ(
-          this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, actor.x, actor.z,
+          this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ, actorX, actorZ,
         );
         if (segment.distSq >= hitRadius * hitRadius) return;
         const dx = segment.x - actor.x;
@@ -16635,8 +16644,8 @@ export class MalawiEngine {
           playerSpeed: this.playerSpeed,
           playerLateralSpeed: this.playerLateralSpeed,
           playerMass: pColSpec.mass,
-          trafficHeading: actor.heading,
-          trafficSpeed: actor.curSpeed,
+          trafficHeading: actorHeading,
+          trafficSpeed: actorSpeed,
           trafficMass: actorSpec.mass,
           normalX: -dx / safeDistance,
           normalZ: -dz / safeDistance,
@@ -16652,11 +16661,7 @@ export class MalawiEngine {
         actor.curSpeed = collision.trafficSpeed;
         actor.heading = collision.trafficHeading;
         actor.rig.root.rotation.y = actor.heading;
-        const actorObbIndex = kind === 'police'
-          ? this.policeObbIdx[Number(actorId)]
-          : this.dirObbIdx[Number(actorId)];
-        if (actorObbIndex >= 0) {
-          const actorBody = this.solidObbScratch[actorObbIndex];
+        if (actorBody) {
           actorBody.speed = actor.curSpeed;
           actorBody.heading = actor.heading;
         }
@@ -16682,7 +16687,7 @@ export class MalawiEngine {
           'car',
           collision.impactSpeed,
           { x: -impactNormal.x, y: 0, z: -impactNormal.z },
-          { x: actor.x, y: actorSurfaceY, z: actor.z },
+          { x: actorX, y: actorSurfaceY, z: actorZ },
           'vehicleCollision',
         );
         this.cargoIntegrity = Math.max(
