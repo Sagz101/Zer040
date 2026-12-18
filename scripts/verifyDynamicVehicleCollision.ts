@@ -15,7 +15,7 @@ const heavyVsLight = resolveDynamicVehicleImpulse({
   velocityA: { x: 0, z: 12 }, velocityB: { x: 0, z: 0 },
   normalX: 0, normalZ: 1, massA: 3, massB: 1, restitution: 0,
 });
-assert.ok(Math.abs(heavyVsLight.velocityA.z) < Math.abs(heavyVsLight.velocityB.z));
+assert.ok(Math.abs(12 - heavyVsLight.velocityA.z) < Math.abs(heavyVsLight.velocityB.z), 'the heavier vehicle must undergo a smaller velocity change than the lighter vehicle');
 
 const glancing = resolveDynamicVehicleImpulse({
   velocityA: { x: 8, z: 10 }, velocityB: { x: 0, z: 0 },
