@@ -755,8 +755,8 @@ export function resolveSolidVehiclePairs(
         // Exchange normal and tangential momentum using vehicle mass. Static
         // obstacles have zero inverse mass; dynamic contacts preserve momentum.
         const velocityA = {
-          x: -Math.sin(a.heading) * Math.max(0, a.speed),
-          z: -Math.cos(a.heading) * Math.max(0, a.speed),
+          x: a.isStaticObstacle ? 0 : -Math.sin(a.heading) * Math.max(0, a.speed),
+          z: a.isStaticObstacle ? 0 : -Math.cos(a.heading) * Math.max(0, a.speed),
         };
         const velocityB = {
           x: b.isStaticObstacle ? 0 : -Math.sin(b.heading) * Math.max(0, b.speed),
