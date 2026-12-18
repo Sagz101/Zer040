@@ -164,7 +164,7 @@ export function stepVehicleStability(
   const dampingRatio = 0.82 - suspension * 0.12;
   if (state.rolloverPhase === 'rolling') {
     state.rollRateRadPerSec = clamp(
-      state.rollRateRadPerSec + Math.sign(loadTransferRatio || state.rollAngleRad || 1) * 3.4 * dt,
+      state.rollRateRadPerSec + Math.sign(loadTransferRatio || state.rollAngleRad || state.rollRateRadPerSec || 1) * 3.4 * dt,
       -5.5,
       5.5,
     );
