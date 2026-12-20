@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { computeWallCollisionResponse } from '../src/game/wallCollisionResponse';
+import { sweepCircleStaticColliders } from '../src/game/collisionPhysics';
 
 const direct = computeWallCollisionResponse({ impactSpeedKmh: 14.01, intoWall: 0.61 });
 assert.equal(direct.kind, 'direct');
@@ -24,3 +25,11 @@ assert.equal(shallowGlance.kind, 'glancing');
 assert.equal(shallowGlance.sparks, 5);
 
 console.log('ZERO40 wall collision response checks passed.');
+
+const narrowWall = [{ minX: -0.15, maxX: 0.15, minZ: -0.5, maxZ: 0.5, minY: 0, maxY: 2.2, label: 'test wall' }];
+const highSpeedSweep = sweepCircleStaticColliders(-80, 0, 80, 0, 0.8, narrowWall);
+assert.equal(highSpeedSweep.hit, true, 'a high-speed vehicle must not tunnel through a narrow wall');
+assert.equal(highSpeedSweep.nx, -1, 'the swept contact normal must oppose travel direction');
+assert.ok(highSpeedSweep.x < -0.9 && highSpeedSweep.x > -1.2, 'the vehicle must stop at the expanded wall boundary');
+const elevatedSweep = sweepCircleStaticColliders(-80, 0, 80, 0, 0.8, narrowWall, 8, 0.9, 8);
+assert.equal(elevatedSweep.hit, false, 'vehicles on a higher deck must pass above low ground obstacles');
