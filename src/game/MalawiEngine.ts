@@ -12341,6 +12341,9 @@ export class MalawiEngine {
         if (!hit) continue;
 
         actor.collisionCooldown = 2.8;
+        // Preserve the true pre-response impact velocity for entity and vehicle damage.
+        // Player speed is reduced below as the post-impact response, not the collision input.
+        const impactMs = Math.abs(this.playerSpeed);
         const awayX = actor.x - hit.x;
         const awayZ = actor.z - hit.z;
         const awayLength = Math.hypot(awayX, awayZ) || 1;
@@ -12362,7 +12365,6 @@ export class MalawiEngine {
             : actor.animalSpecies === 'cattle'
               ? 'largeAnimal'
               : 'smallAnimal';
-        const impactMs = Math.abs(this.playerSpeed);
         this.crashDamage.applyVehicleToEntityImpact(
           `rural_${actor.kind}_${Math.round(actor.anchorX)}_${Math.round(actor.anchorZ)}`,
           actorDamageType,
@@ -12577,11 +12579,12 @@ export class MalawiEngine {
         if (o.crossingState) o.crossingState.active = false;
         o.mesh.visible = false;
         this.miniObjectiveFaults++;
+        // Capture collision speed before applying the post-impact speed response.
+        const crossingSpeedMs = Math.abs(this.playerSpeed);
         this.playerSpeed *= speedKmh > 55 ? 0.12 : 0.34;
         this.boosting = false;
         this.breakCombo();
         const crossingEntityType = o.def.kind === 'marketCrowd' ? 'person' : 'smallAnimal';
-        const crossingSpeedMs = Math.abs(this.playerSpeed);
         this.crashDamage.applyVehicleToEntityImpact(
           `crossing_${o.def.kind}_${Math.round(o.x)}_${Math.round(o.z)}`,
           crossingEntityType,
