@@ -7,6 +7,8 @@ export interface RuralAmbientActorState {
   kind: RuralAmbientActorKind;
   x: number;
   z: number;
+  previousX?: number;
+  previousZ?: number;
   anchorX: number;
   anchorZ: number;
   radiusX: number;
