@@ -655,6 +655,7 @@ export class WildlifeSystem {
         species: a.species, homeX: a.homeX, homeZ: a.homeZ,
         playerX, playerZ, playerVelocityX, playerVelocityZ,
         dt: safeDt, phase: a.phase, elapsed,
+        impactRecoveryTimer: a.impactRecoveryTimer,
       });
       a.x = motion.x;
       a.z = motion.z;
