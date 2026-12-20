@@ -105,7 +105,7 @@ export function stepVehicleStability(
   }
 
   if (state.rolloverPhase === 'on-side') {
-    state.rollAngleRad = Math.sign(state.rollAngleRad || 1) * 1.22;
+    state.rollAngleRad = Math.sign(state.rollAngleRad || 1) * 1.48;
     state.rollRateRadPerSec = 0;
     state.rolloverProgress = 1;
     return {
@@ -183,14 +183,14 @@ export function stepVehicleStability(
     }
   }
 
-  if (state.rolloverPhase === 'rolling' && Math.abs(state.rollAngleRad) >= 1.22) {
+  if (state.rolloverPhase === 'rolling' && Math.abs(state.rollAngleRad) >= 1.48) {
     state.rolloverPhase = 'on-side';
-    state.rollAngleRad = Math.sign(state.rollAngleRad) * 1.22;
+    state.rollAngleRad = Math.sign(state.rollAngleRad) * 1.48;
     state.rollRateRadPerSec = 0;
   }
 
   const physicalProgress = clamp((Math.abs(loadTransferRatio) - 0.72) / 0.55, 0, 1);
-  const angularProgress = clamp(Math.abs(state.rollAngleRad) / 1.22, 0, 1);
+  const angularProgress = clamp(Math.abs(state.rollAngleRad) / 1.48, 0, 1);
   const weakestWheelHealth = Math.min(
     pct(wheels.frontLeft),
     pct(wheels.frontRight),
