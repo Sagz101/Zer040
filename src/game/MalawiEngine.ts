@@ -190,6 +190,7 @@ import {
   resolvePlayerObbPush,
   resolveVehicleBodiesAgainstStaticColliders,
   resolveSolidVehiclePairs,
+  resolveSweptVehiclePairs,
   shortestAngleDelta,
   SolidObbBody,
   TrafficBodyKind,
@@ -16901,6 +16902,8 @@ export class MalawiEngine {
       const obbIdx = this.trafficObbIdx[idx];
       if (obbIdx >= 0) {
         const body = this.solidObbScratch[obbIdx];
+        body.previousX = t.prevX;
+        body.previousZ = t.prevZ;
         body.x = t.x;
         body.z = t.z;
         body.heading = t.heading;
@@ -16911,7 +16914,9 @@ export class MalawiEngine {
       }
     }
 
-    // 4. Solve solid OBB pairwise collisions across ALL vehicles so no car passes through another
+    // Continuous pair detection catches high-speed crossings that endpoint OBB overlap misses.
+    resolveSweptVehiclePairs(this.solidObbScratch, playerBodyIndex);
+    // Resolve any remaining endpoint penetration with the established OBB solver.
     resolveSolidVehiclePairs(this.solidObbScratch, 2, playerBodyIndex);
     if (playerBodyIndex >= 0 && this.running && !this.paused && !this.rocketActive) {
       const playerPush = resolvePlayerObbPush(this.solidObbScratch, playerBodyIndex);

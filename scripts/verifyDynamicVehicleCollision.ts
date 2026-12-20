@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolveDynamicVehicleImpulse, resolvePlayerTrafficCollision } from '../src/game/dynamicVehicleCollision';
+import { resolveSweptVehiclePairs, type SolidObbBody } from '../src/game/trafficSimulation';
 
 // Normal points from A toward B. A moving along +normal is closing on B.
 const headOn = resolveDynamicVehicleImpulse({
@@ -74,3 +75,41 @@ assert.equal(separatingPlayerContact.collided, false);
 assert.equal(separatingPlayerContact.playerSpeed, -4);
 
 console.log('ZERO40 player-to-traffic momentum exchange checks passed.');
+
+
+const sweptA: SolidObbBody = {
+  id: 'swept-a', kind: 'sedan', x: 10, z: 0, previousX: -10, previousZ: 0,
+  heading: -Math.PI / 2, speed: 40,
+};
+const sweptB: SolidObbBody = {
+  id: 'swept-b', kind: 'sedan', x: 0, z: 10, previousX: 0, previousZ: -10,
+  heading: Math.PI, speed: 40,
+};
+const sweptCount = resolveSweptVehiclePairs([sweptA, sweptB]);
+assert.equal(sweptCount, 1, 'vehicles crossing between endpoints must be detected');
+assert.ok(Math.hypot(sweptA.x - sweptB.x, sweptA.z - sweptB.z) > 0,
+  'swept contact must rewind and separate the vehicles instead of allowing path crossing');
+assert.ok(sweptA.speed < 40 && sweptB.speed < 40,
+  'swept contact must exchange momentum and reduce the crossing vehicles speeds');
+
+const separatedA: SolidObbBody = {
+  id: 'separated-a', kind: 'sedan', x: 10, z: 0, previousX: -10, previousZ: 0,
+  heading: -Math.PI / 2, speed: 40,
+};
+const separatedB: SolidObbBody = {
+  id: 'separated-b', kind: 'sedan', x: 0, z: 20, previousX: 0, previousZ: 0,
+  heading: Math.PI, speed: 40,
+};
+assert.equal(resolveSweptVehiclePairs([separatedA, separatedB]), 0,
+  'vehicles whose swept paths remain outside collision clearance must not collide');
+
+const gradeSeparatedA: SolidObbBody = {
+  id: 'upper-deck', kind: 'sedan', x: 10, z: 0, previousX: -10, previousZ: 0,
+  heading: -Math.PI / 2, speed: 40, elevation: 8,
+};
+const gradeSeparatedB: SolidObbBody = {
+  id: 'ground-road', kind: 'sedan', x: 0, z: 10, previousX: 0, previousZ: -10,
+  heading: Math.PI, speed: 40, elevation: 0,
+};
+assert.equal(resolveSweptVehiclePairs([gradeSeparatedA, gradeSeparatedB]), 0,
+  'crossing paths on vertically separated road decks must not collide');
