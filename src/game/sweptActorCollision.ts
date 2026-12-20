@@ -35,7 +35,9 @@ export function sweptMovingCircleHit(
     const entry = (-b - root) / (2 * a);
     const exit = (-b + root) / (2 * a);
     if (exit < 0 || entry > 1) return null;
-    time = Math.max(0, entry);
+    // Preserve the helper's historical closest-approach contact point while
+    // using the quadratic roots only to establish continuous overlap.
+    time = Math.max(0, Math.min(1, -(rx * dx + rz * dz) / a));
   }
   const vehicleX = vehiclePrevX + (vehicleNextX - vehiclePrevX) * time;
   const vehicleZ = vehiclePrevZ + (vehicleNextZ - vehiclePrevZ) * time;
