@@ -261,6 +261,8 @@ function attachAmbientMotion(
   const updaters = (parent.userData.ruralAmbientUpdaters ??= []) as Array<(dt: number) => void>;
   updaters.push((dt: number) => {
     const threats = (parent.userData.ruralVehicleThreats ?? []) as RuralVehicleThreat[];
+    actor.previousX = actor.x;
+    actor.previousZ = actor.z;
     const result = stepRuralAmbientActor(actor, dt, actors, threats);
     place(result);
   });
