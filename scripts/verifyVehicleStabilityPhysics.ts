@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyVehicleRolloverImpulse, createVehicleStabilityState, stepVehicleStability } from '../src/game/vehicleStabilityPhysics';
+import { applyVehicleRolloverImpulse, computeRolloverImpactDamage, createVehicleStabilityState, stepVehicleStability } from '../src/game/vehicleStabilityPhysics';
 
 const wheels = { frontLeft: 100, frontRight: 100, rearLeft: 100, rearRight: 100 };
 const state = createVehicleStabilityState();
@@ -71,3 +71,7 @@ assert.equal(applyVehicleRolloverImpulse(settledState, 40, 1), 0,
   'an already overturned vehicle must not accumulate additional roll impulse');
 
 console.log('ZERO40 vehicle stability checks passed.');
+
+assert.equal(computeRolloverImpactDamage(8), 0, 'low-energy impacts must not create rollover damage');
+assert.ok(computeRolloverImpactDamage(24) > 20, 'a high-energy rollover should damage vehicle components');
+assert.equal(computeRolloverImpactDamage(200), 42, 'rollover damage severity must be capped');
