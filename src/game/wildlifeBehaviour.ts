@@ -33,7 +33,7 @@ export function stepWildlifeMotion(state: WildlifeMotionState, input: WildlifeMo
   const invDistance = 1 / Math.max(0.001, distance);
   const awayX = dx * invDistance;
   const awayZ = dz * invDistance;
-  const playerClosing = input.playerVelocityX * awayX + input.playerVelocityZ * awayZ < -1.0;
+  const playerClosing = input.playerVelocityX * awayX + input.playerVelocityZ * awayZ > 1.0;
   const threatRadius = input.species === 'guineafowl' ? 19 : 29;
   const threatened = distance < threatRadius && (playerClosing || distance < 13);
   const alertTarget = threatened || state.flightTimer > 0 ? 1 : 0;
