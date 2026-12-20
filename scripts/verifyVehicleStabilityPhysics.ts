@@ -42,6 +42,8 @@ for (let i = 0; i < 90 && rollover.rolloverPhase !== 'on-side'; i++) {
 assert.equal(rollover.rolloverPhase, 'on-side');
 assert.equal(rollover.canDrive, false);
 assert.equal(rollover.tractionScale, 0);
+assert.ok(Math.abs(rollover.rollAngleRad) >= 1.47 && Math.abs(rollover.rollAngleRad) <= 1.48,
+  'an overturned vehicle should settle close to a true side-resting pose');
 
 
 const impactState = createVehicleStabilityState();
