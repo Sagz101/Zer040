@@ -21,6 +21,8 @@ const animal = createRoadCrossing(0, 0, 0, 1, 8, 'livestock', -1, 5);
 assert.ok(animal.startZ < 0 && animal.endZ > 0, 'livestock uses the road-normal crossing axis');
 assert.equal(sweptRoadCrossingHit(-5, 0, 5, 0, 0, 0, 1), true, 'swept test catches a fast vehicle crossing');
 assert.equal(sweptRoadCrossingHit(-5, 4, 5, 4, 0, 0, 1), false, 'swept test rejects distant paths');
+assert.equal(sweptRoadCrossingHit(-8, 0, 8, 0, 0, 8, 1.2, 0, -8), true,
+  'moving pedestrian crossing paths are detected between endpoints');
 assert.equal(shouldDispatchWitnessReport(2, false), true, 'nearby pedestrians can report a collision');
 assert.equal(shouldDispatchWitnessReport(0, true), true, 'nearby rural settlements can report a collision');
 assert.equal(shouldDispatchWitnessReport(0, false), false, 'no witnesses means no witness dispatch');
