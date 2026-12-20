@@ -204,4 +204,18 @@ export const REACTIVE_NEWS_POOL: ReactiveRadioNews[] = [
     textNy: 'Capt. Yami: "Wina analemba lamulo lobisa kutseka bwalo la ndege usiku—ndayatsabe nyali!"',
     tone: 'warning',
   },
+  {
+    id: 'news_banda_market_order',
+    channel: 'Police 990 · Band',
+    textEn: 'Sgt. Banda (990-01): "Slow past Old Town crossings, units. We protect Lilongwe commuters—we do not chase paperwork through a market."',
+    textNy: 'Sgt. Banda (990-01): "Chepetsani liwiro pa Old Town. Timateteza anthu—osati kutsata mapepala m’msika!"',
+    tone: 'info',
+  },
+  {
+    id: 'news_banda_vs_040',
+    channel: 'Police 990 · Band',
+    textEn: 'Sgt. Banda (990-01): "Tell 040 MG to verify the chassis before paging my pickups. Two LL 402 MW sightings means a desk problem."',
+    textNy: 'Sgt. Banda (990-01): "Auze 040 MG atsimikizire galimoto kaye. Manambala awiri a LL 402 MW ndi vuto la mu ofesi."',
+    tone: 'alert',
+  },
 ];

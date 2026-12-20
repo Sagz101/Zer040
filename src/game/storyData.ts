@@ -1,62 +1,263 @@
 import { CampaignEndingId, CareerLevelId, StoryBeatPayload, StoryChoiceId } from '../types/game';
 
 export interface StoryCharacterBio {
-  id: 'tadala' | 'mercy' | 'joe' | 'kachingwe' | 'nkhoma' | 'yami';
+  id: 'tadala' | 'mercy' | 'banda' | 'joe' | 'kachingwe' | 'nkhoma' | 'yami';
   name: string;
+  faction: 'zero40' | 'police990' | 'directorate040' | 'civilian' | 'antagonist';
   roleEn: string;
   roleNy: string;
   summaryEn: string;
   summaryNy: string;
+  wantEn: string;
+  wantNy: string;
 }
+
+export interface NarrativeTextPair {
+  en: string;
+  ny: string;
+}
+
+export interface RolePayoffSpec {
+  role: 'driver' | 'police' | 'directorate';
+  titleEn: string;
+  titleNy: string;
+  leadCharacter: string;
+  creedEn: string;
+  creedNy: string;
+  shiftEn: string;
+  shiftNy: string;
+}
+
+export interface LilongweSetPieceSpec {
+  id: string;
+  chapter: CareerLevelId;
+  titleEn: string;
+  titleNy: string;
+  districtEn: string;
+  districtNy: string;
+  fantasyEn: string;
+  fantasyNy: string;
+}
+
+export const CAMPAIGN_PREMISE: NarrativeTextPair = {
+  en: 'LL 402 MW is not just a licence plate—it is Tadala Mwale’s late father’s cold-chain courier permit, staked against Auntie Mercy’s Capital Garage roof. When an inside fixer clones that plate onto a silver diesel-runner to hide diverted clinic fuel, one revoked permit threatens Mercy’s livelihood, three lakeside clinics’ generators, and Tadala’s last link to her father. To clear LL 402 MW, she has to outrun the city’s ANPR grid, turn rival officers into witnesses, and fly the raw ledger past Lilongwe before the morning purge.',
+  ny: 'LL 402 MW si nambala chabe—ndi chilolezo cha makalata chomwe bambo ake a Tadala anamusiya, chomwe Auntie Mercy anaika ngati chikole cha Capital Garage. Wina atatengera nambalayo pa galimoto yotuwa yonyamula mafuta abedwa a zipatala, Tadala ayenera kuthawa kamera za ANPR, kupeza umboni, ndi kuupereka ku Chisamba asanaononge garaji ya Mercy ndi zipatala zitatu.',
+};
+
+export const STORY_TONE_AND_RULES = {
+  toneEn: 'Grounded, urgent, street-warm Malawian pursuit drama where every siren answers to paperwork, family surety, and who pays when the fuel stops arriving.',
+  toneNy: 'Nkhani ya liwiro yeniyeni ya ku Malawi komwe chenjezo lirilonse limakhudza banja, garaji, ndi mafuta a zipatala.',
+  dialogueRules: [
+    {
+      en: 'Dispatch first, poetry never: keep every radio line under two breathy beats so players read it at 140 km/h.',
+      ny: 'Chidule pa wailesi: mawu achidule oti oendetsa awerenge ali pa liwiro.',
+    },
+    {
+      en: 'Local weight in every noun: anchor pressure in real stakes—axle weights, minibus stages, cold-chain diesel, garage surety, and morning tribunal desks.',
+      ny: 'Mawu a m’derali: kulemera kwa galimoto, siteshoni za minibasi, mafuta a chipatala, ndi garaji ya Mercy.',
+    },
+    {
+      en: 'Natural EN/Chichewa code-switching: let warmth and urgency slip into Chichewa greetings and warnings (Tiyeni, Dikirani, Samalani, Bambo), never forced textbook translations.',
+      ny: 'Chichewa ndi Chingerezi mwachilengedwe: mawu ngati Tiyeni, Dikirani, Samalani popanda kukakamiza.',
+    },
+  ] as NarrativeTextPair[],
+};
+
+export const ANTI_CLICHE_RULES: NarrativeTextPair[] = [
+  {
+    en: 'No neon-rain cyberpunk clichés, megacorps, or hacker wizards—Lilongwe 2063 is sunlit tarmac, red dust, corrugated market roofs, and overworked civic servers.',
+    ny: 'Palibe nthano za cyberpunk—Lilongwe 2063 ndi dzuwa, fumbi lofiira, misika, ndi maofesi a boma.',
+  },
+  {
+    en: 'No American cop-show banter or shoot-first antiheroes—Police 990 protects neighbours and emergency lanes; Directorate 040 trusts audit trails.',
+    ny: 'Palibe khalidwe la apolisi a ku America—990 amateteza anthu; 040 amatsatira zolembedwa.',
+  },
+  {
+    en: 'No cutscene lectures or mustache-twirling villains—reveal the clone plate through gantry snaps, weighbridge logs, and mid-chase radio friction.',
+    ny: 'Palibe mauthenga aatali—umboni ukumveka kudzera pa kamera, Weighbridge, ndi wailesi.',
+  },
+];
+
+export const CENTRAL_MYSTERY = {
+  questionEn: 'Who cloned LL 402 MW—and why that specific permit?',
+  questionNy: 'Ndani anatengera nambala LL 402 MW—ndi chifukwa chiyani?',
+  answerEn: 'Deputy Director Lloyd Nkhoma cloned LL 402 MW because Tadala’s father’s legacy cold-chain permit carries automatic after-hours clearance on M1 clinic corridors. A silver-grey utility sedan borrows the plate to haul diverted relief diesel to private contractors while Nkhoma’s override signature mutes the weighbridge alarms. No long flashback explains it—you assemble the chain chase by chase: ANPR snapshot (Ch.1), 2,400 kg axle mismatch (Ch.2), forged freight stamp (Ch.3), live dispatch override (Ch.4), and tribunal gate seal (Ch.5).',
+  answerNy: 'Deputy Director Nkhoma anatengera LL 402 MW chifukwa chilolezo cha bambo ake a Tadala chimalola kuyenda usiku pa msewu wa M1. Galimoto yotuwa imanyamula mafuta abedwa a zipatala. Umboni umasonkhanitsidwa sitepe ndi sitepe: kamera (Ch.1), kulemera kwa 2,400 kg (Ch.2), chidindo chabodza (Ch.3), lamulo la pa wailesi (Ch.4), ndi chipata cha mboni (Ch.5).',
+};
+
+export const ROLE_SWITCH_PAYOFF: RolePayoffSpec[] = [
+  {
+    role: 'driver',
+    titleEn: 'Courier · Tadala Mwale (LL 402 MW)',
+    titleNy: 'Woyendetsa · Tadala Mwale (LL 402 MW)',
+    leadCharacter: 'Tadala Mwale & Auntie Mercy',
+    creedEn: 'Keep the wheels clean, save Mercy’s garage, and get the clinic ledger past the purge.',
+    creedNy: 'Sungani garaji ya Mercy ndi kupereka buku la zipatala.',
+    shiftEn: 'Every corner is personal: your father’s permit is on the line and every siren treats you like a ghost convoy.',
+    shiftNy: 'Mpikisano wonse ndi waumwini chifukwa cha chilolezo cha bambo ake.',
+  },
+  {
+    role: 'police',
+    titleEn: 'Malawi Police Service · Unit 990',
+    titleNy: 'Apolisi a Malawi · Gulu 990',
+    leadCharacter: 'Sgt. Kondwani Banda (990-01)',
+    creedEn: 'Protect commuters first, verify before blocking a road, and refuse to become a cover-up’s muscle.',
+    creedNy: 'Tetezani anthu poyamba ndipo tsimikizirani musanatseke msewu.',
+    shiftEn: 'Flipping to 990 shifts the fantasy from survival to stewardship: you keep Old Town crossings safe, untangle M1 collisions, and feel the sting when Directorate overrides send you after the wrong car.',
+    shiftNy: 'Mukakhala 990, mumateteza anthu ndi misewu ndipo mumamva chifukwa chomwe malamulo a Directorate amavutira.',
+  },
+  {
+    role: 'directorate',
+    titleEn: 'Road Traffic Directorate · 040 MG',
+    titleNy: 'Road Traffic Directorate · 040 MG',
+    leadCharacter: 'Insp. Mphatso Kachingwe (040 MG 001)',
+    creedEn: 'The plate scanner is only as honest as the office signing its exceptions.',
+    creedNy: 'Sikana ya nambala ndi yokhulupirika ngati ofesi yomwe imasaina chilolezo.',
+    shiftEn: 'Flipping to 040 MG puts the ANPR grid in your hands: dismissing decoys, checking axle weights, and realising a silver sedan carrying Tadala’s plate keeps disappearing off your own command’s ledger.',
+    shiftNy: 'Mukakhala 040 MG, mumawerenga sikana za ANPR ndikuona zolemba zabodza zokhala m’manja mwa akulu anu.',
+  },
+];
+
+export const LILONGWE_SET_PIECES: LilongweSetPieceSpec[] = [
+  {
+    id: 'sp_anpr_gantry',
+    chapter: 1,
+    titleEn: 'Capital M1 ANPR Gantry',
+    titleNy: 'Kamera ya ANPR pa M1 Capital',
+    districtEn: 'Capital Centre · M1 North',
+    districtNy: 'Capital Centre · M1 Kumpoto',
+    fantasyEn: 'A sunlit overhead scanner flashes LL 402 MW while displaying a silver diesel-runner—forcing a split-second route choice right off Mercy’s tarmac.',
+    fantasyNy: 'Kamera ikuwala LL 402 MW pamene ikuwonetsa galimoto ina yotuwa—kupangitsa kusankha msewu mwachangu.',
+  },
+  {
+    id: 'sp_market_cut',
+    chapter: 1,
+    titleEn: 'Old Town Market Cut-Through',
+    titleNy: 'Misewu ya Msika wa Old Town',
+    districtEn: 'Old Town & Market Corridor',
+    districtNy: 'Old Town ndi Msika',
+    fantasyEn: 'Break Police 990 sightlines between corrugated stalls, minibus bays, and dust shoulders without clipping pedestrians.',
+    fantasyNy: 'Thawani apolisi 990 pakati pa masitolo ndi minibasi popanda kugunda anthu.',
+  },
+  {
+    id: 'sp_courier_yard',
+    chapter: 1,
+    titleEn: 'West Rail Courier Yard',
+    titleNy: 'Bwalo la Kalata ku West Rail',
+    districtEn: 'West Rail Service Road',
+    districtNy: 'West Rail Service Road',
+    fantasyEn: 'Bail out on foot beside idling freight sheds, grab the raw dispatch log before it is wiped, and lose your tail before rolling back into Mercy’s garage.',
+    fantasyNy: 'Tulukani pansi pafupi ndi njanji, tengani buku laumboni, ndikubwerera kwa Mercy popanda kuthamangitsidwa.',
+  },
+  {
+    id: 'sp_weighbridge',
+    chapter: 2,
+    titleEn: 'M1 Weighbridge Second Sighting',
+    titleNy: 'Umboni Wachiwiri ku Weighbridge',
+    districtEn: 'M1 Haulage Corridor',
+    districtNy: 'Msewu wa M1',
+    fantasyEn: 'Thread slow diesel lorries through the axle-scale apron as 040 MG sedans log 2,400 kg of stolen fuel under your featherweight rally coupe’s plate.',
+    fantasyNy: 'Dutsani malole pa sikeli pamene 040 MG ikulemba 2,400 kg pa nambala ya galimoto yanu.',
+  },
+  {
+    id: 'sp_ridge_fog',
+    chapter: 3,
+    titleEn: 'Blantyre Ridge Switchback Fog',
+    titleNy: 'Chifunga cha Mapiri a Blantyre',
+    districtEn: 'Highland Switchbacks',
+    districtNy: 'Mapiri a Kumwera',
+    fantasyEn: 'Climb blinding highland bends past stalled haulage and a tense hilltop roadblock bay while deciding whether Kachingwe can be trusted with proof.',
+    fantasyNy: 'Kwerani mapiri a chifunga ndikusankha ngati Kachingwe angakhulupiriridwe.',
+  },
+  {
+    id: 'sp_runway18',
+    chapter: 5,
+    titleEn: 'Chisamba Runway 18 & Lakeshore Gate',
+    titleNy: 'Runway 18 ya Chisamba ndi Chipata cha Nyanja',
+    districtEn: 'Chisamba Airstrip · Lake Corridor',
+    districtNy: 'Chisamba · Nyanja ya Malawi',
+    fantasyEn: 'Spool the Dornier 228 out of locked-down Lilongwe, dodge private rotorcraft spotlight traps over the lake haze, and deliver the sealed ledger on wheels to the tribunal gate.',
+    fantasyNy: 'Ulutsani Dornier 228 kuchoka ku Lilongwe, thawani helikopita, ndi kukapereka umboni ku chipata.',
+  },
+];
 
 export const CAMPAIGN_CAST: StoryCharacterBio[] = [
   {
     id: 'tadala',
     name: 'Tadala Mwale',
-    roleEn: 'Protagonist · Courier Driver (LL 402 MW)',
+    faction: 'zero40',
+    roleEn: 'Protagonist · Cold-Chain Courier (LL 402 MW)',
     roleNy: 'Woyendetsa Kalata · LL 402 MW',
-    summaryEn: 'Fast, proud, and honest. She must clear her name, trace the diverted clinic supplies, and deliver the sealed ledger to independent oversight. Her flaw is treating self-reliance as strength even when it puts her allies at risk.',
-    summaryNy: 'Wachangu, wonyada komanso wachilungamo. Cholinga: kupereka buku laumboni kufika ku Chisamba.',
+    summaryEn: 'Fast, stubborn, and fiercely loyal to the clinics on her father’s old route. Losing LL 402 MW means losing her father’s name and Auntie Mercy’s mortgaged garage. Her flaw is trying to carry every chase solo instead of trusting the people beside her.',
+    summaryNy: 'Wachangu, wouma mtima komanso wokhulupirika ku zipatala za bambo ake. Kutaya LL 402 MW ndi kutaya garaji ya Mercy.',
+    wantEn: 'Clear her father’s permit, save Mercy’s garage, and keep three rural clinics running.',
+    wantNy: 'Kuyeretsa chilolezo cha bambo ake ndi kupulumutsa garaji ya Mercy.',
   },
   {
     id: 'mercy',
     name: 'Auntie Mercy Chirwa',
-    roleEn: 'Garage Owner & Radio Ally · Callsign Zero40',
-    roleNy: 'Mwini Garaji & Bwenzi la Wailesi',
-    summaryEn: 'A former rally mechanic who runs Radio Zero40. She knows the transport network, has old contacts at the airstrip, and protects Tadala without hiding the cost of Tadala’s choices.',
-    summaryNy: 'Makani wokalamba wa mpikisano yemwe amakonza galimoto ndi kuchenjeza Tadala pa wailesi.',
+    faction: 'zero40',
+    roleEn: 'Capital Garage Owner & Radio Zero40',
+    roleNy: 'Mwini Capital Garage · Wailesi ya Zero40',
+    summaryEn: 'A sharp-tongued former rally mechanic who co-signed Tadala’s permit with her garage lease. She tunes the coupe, runs the encrypted Zero40 band, and tells Tadala the hard truth when pride starts risking both of their roofs.',
+    summaryNy: 'Makanika wokalamba wa mpikisano yemwe anaika garaji yake ngati chikole cha LL 402 MW. Amatsogolera Tadala pa wailesi.',
+    wantEn: 'Keep Tadala alive, her bay doors open, and Lilongwe’s couriers off somebody else’s scapegoat list.',
+    wantNy: 'Kuteteza Tadala ndi kusunga Capital Garage.',
   },
   {
-    id: 'joe',
-    name: 'Bambo Joe',
-    roleEn: 'Lilongwe–M1 Minibus Driver',
-    roleNy: 'Dalaivala wa Minibasi',
-    summaryEn: 'Knows every pothole, minibus stage and informal traffic signal along M1. His network can open a corridor or leave Tadala without local intelligence, depending on whether she helped him when it mattered.',
-    summaryNy: 'Amadziwa mabowo onse pa M1. Amathandiza ngati Tadala anamuimira.',
+    id: 'banda',
+    name: 'Sgt. Kondwani Banda',
+    faction: 'police990',
+    roleEn: 'Police 990 Rapid Response · Callsign 990-01',
+    roleNy: 'Apolisi 990 · Callsign 990-01',
+    summaryEn: 'Twelve years working M1 collisions and Old Town market patrols. Dry, street-tired, and allergic to paperwork cowboys, Banda wants clean stops and safe pedestrians—not chasing a courier because a Directorate desk flashed red.',
+    summaryNy: 'Msilikali wa 990 wazaka 12 pa M1. Amaopa kuyambitsa ngozi m’misika chifukwa cha malamulo aakulu a Directorate.',
+    wantEn: 'Stop his pickups from being used as muscle in a cover-up and get civilians home intact.',
+    wantNy: 'Kuteteza anthu ndi kuletsa apolisi kugwiritsidwa ntchito mobisa.',
   },
   {
     id: 'kachingwe',
     name: 'Inspector Mphatso Kachingwe',
+    faction: 'directorate040',
     roleEn: 'Directorate 040 MG Pursuer · 040 MG 001',
-    roleNy: 'Woyang’anira wa 040 MG',
-    summaryEn: 'A disciplined road-traffic officer who believes procedure protects ordinary people. He begins by enforcing the alert, then risks his career when the records show that his own command has been compromised.',
-    summaryNy: 'Msilikali wachilungamo wa Directorate yemwe akufufuza ngati lamulo ndi loona.',
+    roleNy: 'Woyang’anira wa 040 MG · 040 MG 001',
+    summaryEn: 'A meticulous highway auditor who believes rules protect ordinary Malawians—and frequently clashes with Sgt. Banda over pace versus procedure. He enforces the LL 402 MW alert until the axle weights prove his own command tampered with the log.',
+    summaryNy: 'Msilikali wachilungamo wa Directorate yemwe amakhulupirira malamulo mpaka umboni utasonyeza kuti akulu ake anasokoneza.',
+    wantEn: 'Build an audit trail clean enough to survive an internal tribunal—even if it burns his career.',
+    wantNy: 'Kusunga umboni woona womwe ungatsutse achinyengo m’bungwe lake.',
+  },
+  {
+    id: 'joe',
+    name: 'Bambo Joe',
+    faction: 'civilian',
+    roleEn: 'Lilongwe–M1 Minibus Driver',
+    roleNy: 'Dalaivala wa Minibasi pa M1',
+    summaryEn: 'Runs the loudest voice on the M1 matola grapevine. Knows every pothole, informal hand-signal, and staged roadblock between Old Town and the Weighbridge. Stop for his breakdown and the whole corridor opens; blow past him and you drive blind.',
+    summaryNy: 'Amadziwa mabowo ndi zotsekera zonse pa M1. Ngati mumuthandiza, minibasi zonse zikuchenjezani.',
+    wantEn: 'Keep his passengers moving safely and make sure the rich men driving silver sedans stop wrecking the shoulder.',
+    wantNy: 'Kuyendetsa anthu bwino ndi kuletsa magalimoto abodza pa M1.',
   },
   {
     id: 'nkhoma',
     name: 'Deputy Director Lloyd Nkhoma',
-    roleEn: 'Senior Directorate Official (Antagonist)',
-    roleNy: 'Wachiwiri kwa Mtsogoleri',
+    faction: 'antagonist',
+    roleEn: 'Senior Directorate Logistics Fixer',
+    roleNy: 'Wachiwiri kwa Mtsogoleri wa Directorate',
     summaryEn: 'A senior logistics fixer who built an off-book transport fund after repeated procurement failures. He tells himself that diverting clinic fuel and relief cargo is temporary and necessary; when contractors and officials become dependent on the scheme, he clones plates and buries manifests to protect the network and his position. His rationalisation explains the conspiracy; it does not excuse it.',
-    summaryNy: 'Mtsogoleri wobisika amene anayika mbendera pa LL 402 MW.',
+    summaryNy: 'Mtsogoleri wobisika amene anayika mbendera pa LL 402 MW kuti abise ndalama za mafuta a zipatala.',
+    wantEn: 'Keep his shadow reserve buried until the morning server purge washes his signature clean.',
+    wantNy: 'Kubisa siginecha yake asanapezeke pa ofesi.',
   },
   {
     id: 'yami',
     name: 'Captain Yamikani "Yami" Gondwe',
-    roleEn: 'Pilot Contact · Chisamba Airstrip',
-    roleNy: 'Woyendetsa Ndege ku Chisamba',
-    summaryEn: 'A calm, dry-humoured bush pilot who knows Chisamba’s unofficial air routes. He will fly the aircraft, but insists that the evidence—not a reckless escape—must determine what happens after landing.',
-    summaryNy: 'Woyendetsa ndege wodekha amene amaphunzitsa Tadala kuwuluka ndi Dornier 228.',
+    faction: 'civilian',
+    roleEn: 'Bush Pilot · Chisamba Airstrip',
+    roleNy: 'Woyendetsa Ndege · Chisamba',
+    summaryEn: 'An unhurried bush pilot who learned half his crosswind habits from Auntie Mercy’s old rally notes. He will put the Dornier 228 on Runway 18, but refuses to run a reckless getaway—only the ledger buys a seat.',
+    summaryNy: 'Woyendetsa ndege wodekha yemwe amaphunzira ndi Auntie Mercy. Amakwera ndege chifukwa cha umboni wokha.',
+    wantEn: 'Fly the evidence out clean without trading Lilongwe’s airstrip for a smuggling strip.',
+    wantNy: 'Kuwuluka ndi umboni woona ndikusamala bwalo la Chisamba.',
   },
 ];
 
@@ -64,6 +265,12 @@ export interface ChapterNarrativeSpec {
   level: CareerLevelId;
   chapterTitleEn: string;
   chapterTitleNy: string;
+  emotionalBeatEn: string;
+  emotionalBeatNy: string;
+  pursuitFantasyEn: string;
+  pursuitFantasyNy: string;
+  decisionEn: string;
+  decisionNy: string;
   setupEn: string;
   setupNy: string;
   twistEn: string;
@@ -89,17 +296,23 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
     level: 1,
     chapterTitleEn: 'Chapter 1 · The Duplicate',
     chapterTitleNy: 'Mutu 1 · Nambala Yabedwa',
-    setupEn: 'Meet Auntie Mercy at Capital Garage and clear the M1 ANPR gantry. A cloned LL 402 MW has triggered a citywide alert, while a second vehicle uses the confusion to move unregistered relief cargo.',
-    setupNy: 'Kumanani ndi Auntie Mercy ku Capital Garage, lowani m’galimoto, ndipo dutsani kamera ya M1 ANPR komwe nambala yabedwa ya LL 402 MW yayimba chenjezo.',
-    twistEn: 'The M1 gantry flags a Silver-Grey Utility Sedan wearing LL 402 MW. It is carrying fuel drums towards an unregistered depot. Choose the Boulevard, Market Street, or West Rail Service Road, break the surveillance pattern, and recover the courier log on foot.',
-    twistNy: 'Kamera ya M1 yaona galimoto ina ya Siliva-Imvi yokhala ndi LL 402 MW. Sankhani msewu wa Boulevard, Market Street, kapena West Rail Service Road kukatenga umboni ku Courier Yard.',
-    payoffEn: 'Bring the courier dispatch log back through North Garage Entrance with zero pursuit so Auntie Mercy can lock in Evidence Step 1.',
-    payoffNy: 'Bwezerani umboni ku North Garage Entrance popanda apolisi kuti Auntie Mercy alembe Umboni Woyamba.',
+    emotionalBeatEn: 'Pride meets panic—Mercy’s garage lease rides on Tadala’s father’s plate.',
+    emotionalBeatNy: 'Garaji ya Mercy ili pangozi chifukwa cha nambala ya bambo ake a Tadala.',
+    pursuitFantasyEn: 'First flash of the M1 ANPR gantry, split-route street evasion, and a tense on-foot terminal grab.',
+    pursuitFantasyNy: 'Kamera ya ANPR pa M1, kuthawa m’misewu itatu, ndi kutenga umboni pansi.',
+    decisionEn: 'Choose your escape corridor off M1: Boulevard, Old Town Market, or West Rail Service Road.',
+    decisionNy: 'Sankhani msewu: Boulevard, Market Street, kapena West Rail Service Road.',
+    setupEn: 'Leave Auntie Mercy’s Capital Garage and roll under the M1 ANPR gantry. A cloned LL 402 MW trips a red alert, putting Mercy’s bay and three clinic fuel drops on the block.',
+    setupNy: 'Tulukani ku Capital Garage ya Auntie Mercy ndikudutsa kamera ya M1 ANPR komwe LL 402 MW yabedwa yayimba chenjezo.',
+    twistEn: 'The gantry flags a Silver-Grey Utility Sedan wearing LL 402 MW—hauling diesel drums. Pick Boulevard, Market, or West Rail Service Road, slip Sgt. Banda’s 990 units, and pull the dispatch log on foot.',
+    twistNy: 'Kamera yaona galimoto yotuwa yonyamula mafuta yokhala ndi LL 402 MW. Sankhani msewu, thawani 990 ya Sgt. Banda, ndipo tengani umboni ku West Rail.',
+    payoffEn: 'Return to North Garage Entrance with zero heat so Auntie Mercy locks Evidence Step 1 and keeps her workshop open.',
+    payoffNy: 'Bwererani ku North Garage popanda apolisi kuti Mercy alembe Umboni Woyamba.',
     setPieceTitleEn: 'M1 ANPR Gantry & Escape Corridors',
     setPieceTitleNy: 'Kamera ya M1 ANPR & Misewu Yobisala',
     miniObjectiveEn: 'Clean Run: Recover the Courier Terminal log & return to Auntie Mercy with >= 82% hull and zero tickets.',
-    miniObjectiveNy: 'Ulendo wabwino: Tengani umboni ku Courier Terminal ndi kubwerera kwa Auntie Mercy popanda kulipira faini.',
-    unlockSummaryEn: 'Unlocks Zero40 Callsign Badge & Evidence Step 1 (Courier Dispatch Log)',
+    miniObjectiveNy: 'Ulendo wabwino: Tengani umboni ku Courier Terminal ndi kubwerera kwa Mercy popanda faini.',
+    unlockSummaryEn: 'Unlocks Zero40 Callsign Badge, Evidence Step 1 & Flip Sides Preview',
     unlockSummaryNy: 'Tsegulani Baji ya Zero40 & Umboni Woyamba',
     parTimeSec: 110,
     goldTimeSec: 75,
@@ -108,32 +321,32 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
         id: 'ch1_intro_1',
         chapter: 1,
         speaker: 'Auntie Mercy',
-        speakerRoleEn: 'Capital Garage Mechanic · Callsign Zero40',
-        speakerRoleNy: 'Makanika wa Capital Garage · Zero40',
-        textEn: 'Calipers are bedded in and your boost rail is primed, Tadala. Clear the M1 ANPR gantry north of here, see why Directorate flags are flashing on LL 402 MW, and pull the raw courier log at West Rail Yard.',
-        textNy: 'Mabuleki ndi boost zakonzedwa bwino, Tadala. Dutsani kamera ya M1 ANPR kumpoto, onani chifukwa chake LL 402 MW ikufunidwa, ndipo tengani kalata yaumwini ku West Rail Yard.',
-        durationSec: 4.5,
+        speakerRoleEn: 'Capital Garage · Zero40',
+        speakerRoleNy: 'Capital Garage · Zero40',
+        textEn: 'My roof is staked on your dad’s plate, Tadala. Roll north under the M1 gantry—and pull the West Rail log before somebody scrubs LL 402 MW.',
+        textNy: 'Garaji yanga ili pa nambala ya bambo ako, Tadala. Dutsa M1 gantry—katenge umboni ku West Rail asanafute LL 402 MW.',
+        durationSec: 4.4,
       },
       {
         id: 'ch1_intro_2',
         chapter: 1,
         speaker: 'Tadala',
-        speakerRoleEn: 'LL 402 MW · Relief Courier',
-        speakerRoleNy: 'LL 402 MW · Woyendetsa Kalata',
-        textEn: 'Three clinics are waiting for fuel and cold-chain supplies. Someone has used my plate to hide a second delivery route. I will get the West Rail terminal log—but if this reaches the wrong desk, the records will disappear.',
-        textNy: 'Zipatala zitatu zikudikira mafuta a ku Nyanja ndipo wina wandiikira nambala yabodza pa kamera. Ndikatenga umboni ku West Rail panthawi yake.',
+        speakerRoleEn: 'LL 402 MW · Cold-Chain Courier',
+        speakerRoleNy: 'LL 402 MW · Woyendetsa',
+        textEn: 'Three lakeside clinics lose cold-chain fuel by Friday. If a clone sedan killed my permit, I am bringing the receipt straight back to this bay.',
+        textNy: 'Zipatala zitatu zitha mafuta Lachisanu. Ndibweretsa umboni woona ku garaji ino.',
         durationSec: 4.2,
       },
     ],
     midBeat: {
       id: 'ch1_mid_gantry',
       chapter: 1,
-      speaker: 'Auntie Mercy',
-      speakerRoleEn: 'Radio Zero40 · Encrypted Band',
-      speakerRoleNy: 'Wailesi ya Zero40',
-      textEn: 'Wait—that gantry snapshot shows a Silver-Grey Utility Sedan with heavy diesel drums wearing LL 402 MW! Cut through Market alleys or West Rail service tarmac to lose 990 sightlines!',
-      textNy: 'Dikirani—chithunzi cha kamera chikuwonetsa galimoto yotuwa yonyamula mafuta yokhala ndi LL 402 MW! Dutsani m’misewu ya Market kapena West Rail!',
-      durationSec: 4.2,
+      speaker: 'Sgt. Banda',
+      speakerRoleEn: 'Police 990-01 · Old Town Band',
+      speakerRoleNy: 'Apolisi 990-01',
+      textEn: 'Hold up—gantry just flashed LL 402 MW as a silver diesel wagon! Directorate says box the coupe. Keep market lanes clear, 990!',
+      textNy: 'Dikirani—kamera yaona galimoto yotuwa yonyamula mafuta! Samalani anthu m’msika, 990!',
+      durationSec: 4.3,
     },
     outroBeat: {
       id: 'ch1_outro',
@@ -141,8 +354,8 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
       speaker: 'Auntie Mercy',
       speakerRoleEn: 'Zero40 Garage Bay',
       speakerRoleNy: 'Garaji ya Zero40',
-      textEn: 'Got the dispatch log! Look at that override signature—somebody high inside the Directorate muted the M1 weighbridge alarm. Run this timestamp north before they purge the server.',
-      textNy: 'Umboni waoneka! Munthu wamkulu ku Directorate anazimitsa chenjezo la Weighbridge. Pitani kumpoto tsopano asanafute!',
+      textEn: 'Eeh, look at that timestamp—somebody upstairs muted the weighbridge alarm for LL 402 MW. Rest ten minutes; tomorrow we hit M1 in daylight.',
+      textNy: 'Onani nthawi iyi—mkulu wina anazimitsa chenjezo la Weighbridge. Pumulani; mawa tipita ku M1.',
       durationSec: 4.4,
     },
   },
@@ -150,18 +363,24 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
     level: 2,
     chapterTitleEn: 'Chapter 2 · Plate Alert',
     chapterTitleNy: 'Mutu 2 · Chenjezo la Nambala',
-    setupEn: 'Directorate 040 MG sedans sweep M1 traffic. Reach M1 Weighbridge to submit your Delivery Receipt and verify the second sighting.',
-    setupNy: 'Magalimoto a 040 MG akuyang’ana manambala pa M1. Fikani ku Weighbridge kukapereka risiti ndi kutsimikizira galimoto yachiwiri.',
-    twistEn: 'Inspector Kachingwe’s ANPR log spots a Silver-Grey Utility Sedan wearing cloned plate LL 402 MW—not Tadala’s Burnt-Orange Rally Coupe.',
-    twistNy: 'Sikana ya Inspector Kachingwe yaona Utility Sedan yotuwa ili ndi nambala LL 402 MW—osati galimoto ya Tadala.',
-    payoffEn: 'Submit the receipt at M1 Weighbridge so the duplicate-plate record becomes official evidence.',
-    payoffNy: 'Perekani risitiyo ku M1 Weighbridge kuti umboni wa nambala ziwiri ulembedwe.',
+    emotionalBeatEn: 'Community vs clock—will Tadala burn time to help Bambo Joe, or drive like she has no one?',
+    emotionalBeatNy: 'Chifundo kapena liwiro—kodi Tadala amuthandiza Bambo Joe?',
+    pursuitFantasyEn: 'Weighbridge traffic weaving under 040 MG plate sweeps, proving two vehicles wear LL 402 MW.',
+    pursuitFantasyNy: 'Kudutsa malole ku Weighbridge pamene 040 MG ikufufuza manambala.',
+    decisionEn: 'Stop to tow Bambo Joe’s stranded minibus (+M1 radio allies) or hold your lead.',
+    decisionNy: 'Imani kuthandiza Bambo Joe (+abwenzi pa M1) kapena pitirizani kuthamanga.',
+    setupEn: 'Directorate 040 MG sedans sweep M1 traffic. Reach M1 Weighbridge with your Delivery Receipt to lock the second sighting on record.',
+    setupNy: 'Magalimoto a 040 MG akufufuza manambala pa M1. Fikani ku Weighbridge kukapereka risiti yanu.',
+    twistEn: 'Inspector Kachingwe’s ANPR log flags 2,400 kg of axle load under LL 402 MW—a Silver-Grey Utility Sedan, not Tadala’s coupe.',
+    twistNy: 'Sikana ya Kachingwe yaona 2,400 kg pa LL 402 MW—galimoto yotuwa, osati ya Tadala.',
+    payoffEn: 'Submit the receipt at M1 Weighbridge so the duplicate-plate discrepancy becomes an official audit entry.',
+    payoffNy: 'Perekani risiti ku M1 Weighbridge kuti umboni wa nambala ziwiri ulembedwe.',
     setPieceTitleEn: 'M1 Weighbridge Second Sighting',
     setPieceTitleNy: 'Umboni Wachiwiri ku Weighbridge',
     miniObjectiveEn: 'Thread Weighbridge lorries without hitting a traffic cone or lorry.',
-    miniObjectiveNy: 'Dutsa ku Weighbridge popanda kugunda galimoto kapena koni.',
-    unlockSummaryEn: 'Unlocks Mercy’s Garage & Evidence Step 2 (Cloned Plate Verified)',
-    unlockSummaryNy: 'Tsegulani Garaji ya Mercy & Umboni Wachiwiri',
+    miniObjectiveNy: 'Dutsani ku Weighbridge popanda kugunda galimoto kapena koni.',
+    unlockSummaryEn: 'Unlocks Mercy’s Garage Upgrades & Evidence Step 2 (Cloned Plate Verified)',
+    unlockSummaryNy: 'Tsegulani Zosintha za Garaji & Umboni Wachiwiri',
     parTimeSec: 120,
     goldTimeSec: 82,
     introBeats: [
@@ -169,35 +388,35 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
         id: 'ch2_intro_1',
         chapter: 2,
         speaker: 'Insp. Kachingwe',
-        speakerRoleEn: '040 MG 001 · Highway Division',
+        speakerRoleEn: '040 MG 001 · Highway Audit',
         speakerRoleNy: '040 MG 001 · Msewu wa M1',
-        textEn: 'Attention LL 402 MW: axle sensors logged 2,400 kg under your plate twenty minutes ago while you were still inside Capital Centre. Bring your Old Town delivery receipt to the M1 Weighbridge cleanly.',
-        textNy: 'Chenjezo kwa LL 402 MW: sikana ina yaona katundu wolemera pa nambala yanu pamene munali ku Capital Centre. Bweretsani risiti ku M1 Weighbridge.',
-        durationSec: 4.6,
+        textEn: 'LL 402 MW, axle scales logged 2,400 kg under your plate twenty minutes back. Bring your Old Town receipt to M1 Weighbridge—no games.',
+        textNy: 'LL 402 MW, sikeli yaona 2,400 kg pa nambala yanu. Bweretsani risiti ku M1 Weighbridge.',
+        durationSec: 4.5,
       },
     ],
     choiceBeat: {
       id: 'ch2_joe_choice',
       chapter: 2,
       speaker: 'Bambo Joe',
-      speakerRoleEn: 'Stranded Minibus (M1 Shoulder)',
+      speakerRoleEn: 'Stranded Minibus · M1 Shoulder',
       speakerRoleNy: 'Dalaivala wa Minibasi',
-      textEn: 'Zero40! My alternator belt shredded right after a silver ghost convoy ran my minibus onto the shoulder! Spare a pull to the layby, or are 040 sedans right on your bumper?',
-      textNy: 'Zero40! Lamba langa laduka pamene galimoto yotuwa yandithamangitsa m’mphepete! Mungandithandize kapena mukuthawa 040?',
+      textEn: 'Zero40! A silver ghost convoy shoved me off the tarmac and shredded my belt. Spare a pull to the layby, or are 040 right on your bumper?',
+      textNy: 'Zero40! Galimoto yotuwa yandikankhira pambali, lamba laduka! Mungandithandize kapena mukuthawa 040?',
       durationSec: 6.0,
       choices: [
         {
           id: 'help_joe',
           labelEn: 'Stop & Help Bambo Joe (+Trust, -4s pace)',
           labelNy: 'Imani & Thandizani Bambo Joe (+Chikhulupiriro)',
-          subtextEn: 'Joe puts every minibus along M1 on your side and spots roadblocks ahead.',
-          subtextNy: 'Joe adzakuthandizani m’tsogolo ndi kuchenjeza njira.',
+          subtextEn: 'Every minibus along M1 becomes your eyes and calls out roadblocks early.',
+          subtextNy: 'Minibasi zonse pa M1 zikuchenjezani zotsekera patsogolo.',
         },
         {
           id: 'keep_lead',
           labelEn: 'Keep Your Lead (+Speed, Joe remembers)',
           labelNy: 'Pitirizani Kuthamanga (+Liwiro)',
-          subtextEn: 'Save precious seconds now; Mercy calls out your lone-wolf streak.',
+          subtextEn: 'Save seconds now; Mercy warns you that Lilongwe remembers who drove past.',
           subtextNy: 'Sungani nthawi koma Joe adzakumbukira.',
         },
       ],
@@ -206,10 +425,10 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
       id: 'ch2_outro',
       chapter: 2,
       speaker: 'Auntie Mercy',
-      speakerRoleEn: 'Zero40 Garage Radio',
-      speakerRoleNy: 'Wailesi ya Garaji Zero40',
-      textEn: 'The weighbridge has confirmed two vehicles using one registration, and Nkhoma signed the gate exception. This is not a clerical mistake: the same contractor appears on the clinic-fuel and private-fleet manifests. Upgrade your tyres and brakes before Blantyre Ridge; the road ahead will be harder than the paperwork.',
-      textNy: 'Umboni wa Weighbridge walembedwa—galimoto ziwiri pa nambala imodzi, ndi siginecha ya Nkhoma. Konzani matayala musanakwere mapiri.',
+      speakerRoleEn: 'Radio Zero40',
+      speakerRoleNy: 'Wailesi ya Zero40',
+      textEn: 'Two vehicles, one plate—and Deputy Director Nkhoma signed the gate pass. Prep your brakes for Blantyre Ridge; the hills bite harder than the paperwork.',
+      textNy: 'Galimoto ziwiri, nambala imodzi—ndi siginecha ya Nkhoma. Konzani mabuleki musanakwere mapiri.',
       durationSec: 4.4,
     },
   },
@@ -217,12 +436,18 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
     level: 3,
     chapterTitleEn: 'Chapter 3 · Blantyre Ridge',
     chapterTitleNy: 'Mutu 3 · Mapiri a Blantyre',
+    emotionalBeatEn: 'Self-reliance cracks—keeping the binder secret might cost Tadala the only honest auditor on M1.',
+    emotionalBeatNy: 'Kodi Tadala amukhulupirira Kachingwe kapena apita yekha?',
+    pursuitFantasyEn: 'Blind fog switchback climb past heavy haulage and a hilltop inspection roadblock.',
+    pursuitFantasyNy: 'Kukwera mapiri m’chifunga kudutsa malole ndi chotsekera.',
+    decisionEn: 'Send Insp. Kachingwe one photographed ledger page (opens peaceful witness ending) or hold it back.',
+    decisionNy: 'Tumizani chithunzi cha tsamba limodzi kwa Kachingwe kapena bisani onse.',
     setupEn: 'Climb the winding hillside tarmac with the Sealed Relief Ledger toward the Blantyre Ridge witness rendezvous.',
     setupNy: 'Kwerani mapiri a Blantyre ndi buku laumboni kupita komwe mboni ikudikira.',
-    twistEn: 'Kachingwe spots the cloned freight stamp—the forged entries link directly to Deputy Director Nkhoma’s relief-supply diversions.',
-    twistNy: 'Kachingwe waona chidindo chabodza—zolembedwa zabodzazo zikuloza kwa Nkhoma.',
-    payoffEn: 'Clear the hillside roadblock bay legally and confirm the witness handover route at Blantyre Ridge.',
-    payoffNy: 'Imani bwino pa chotsekera msewu ndikukafika ku Blantyre Ridge Checkpoint.',
+    twistEn: 'The forged freight stamp ties months of missing clinic diesel directly to Deputy Director Nkhoma’s contractor reserve.',
+    twistNy: 'Chidindo chabodza chikuloza mafuta abedwa kwa makontrakitala a Nkhoma.',
+    payoffEn: 'Clear the hillside roadblock bay cleanly and confirm the witness handover route.',
+    payoffNy: 'Imani bwino pa chotsekera msewu ndikutsimikizira njira ya mboni.',
     setPieceTitleEn: 'Hillside Switchback Fog & Haulage Climb',
     setPieceTitleNy: 'Chifunga cha ku Mapiri & Lole Yolemera',
     miniObjectiveEn: 'Clear the Roadblock Bay cleanly or evade pursuit up the hillside.',
@@ -237,10 +462,10 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
         chapter: 3,
         speaker: 'Tadala',
         speakerRoleEn: 'LL 402 MW · Switchback Ascent',
-        speakerRoleNy: 'LL 402 MW · Mapiri a Blantyre',
-        textEn: 'Mist is closing over Blantyre Ridge. The sealed ledger records months of fuel diversions: clinic deliveries were redirected to a contractor network, then recorded as emergency transport. Nkhoma calls it a temporary reserve; the clinics have been paying the price.',
-        textNy: 'Chifunga chikulimba ku Blantyre Ridge. M’buku ili muli maumboni onse a mafuta obeledwa—magalimoto a Nkhoma amayendera katundu wachipatala.',
-        durationSec: 4.4,
+        speakerRoleNy: 'LL 402 MW · Mapiri',
+        textEn: 'Fog is swallowing the ridge. Months of clinic diesel went to Nkhoma’s private contractors—marked "temporary reserve" while wards went dark.',
+        textNy: 'Chifunga chikubisa mapiri. Mafuta a zipatala anapita kwa makontrakitala a Nkhoma.',
+        durationSec: 4.3,
       },
     ],
     choiceBeat: {
@@ -249,22 +474,22 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
       speaker: 'Insp. Kachingwe',
       speakerRoleEn: '040 MG 001',
       speakerRoleNy: '040 MG 001',
-      textEn: 'Zero40, the chassis and axle records match. Someone inside my command authorised the cloned plate. If you send me one photographed ledger page, I can preserve the audit trail—but Nkhoma will know I have crossed him. I need proof that can survive an internal inquiry.',
-      textNy: 'Zero40, ndapeza kulemera kwa galimoto yotuwa—mkulu wina m’gulu lathu anasindikiza nambalayo. Tumizani chithunzi cha tsamba limodzi ndiyimitse Nkhoma!',
+      textEn: 'Zero40, the chassis weights match. Someone above me stamped that clone. Send me one ledger page—I can freeze the audit before Nkhoma purges it.',
+      textNy: 'Zero40, mkulu wina anasindikiza nambala yabodza. Tumizani tsamba limodzi ndiyimitse Nkhoma!',
       durationSec: 6.0,
       choices: [
         {
           id: 'share_page',
           labelEn: 'Send Photographed Page (+Trust, Opens The Open Road)',
           labelNy: 'Tumizani Chithunzi (+Chikhulupiriro)',
-          subtextEn: 'Trusts Kachingwe with proof—unlocks the peaceful witness ending.',
+          subtextEn: 'Risks the binder to flip Kachingwe—unlocks the peaceful witness escort ending.',
           subtextNy: 'Kumukhulupirira Kachingwe kumatsegula mapeto a mtendere.',
         },
         {
           id: 'hide_page',
           labelEn: 'Keep Everything Hidden (Go Alone)',
           labelNy: 'Bisani Umboni Onse',
-          subtextEn: 'Protects the binder now, but Kachingwe stays bound by his orders.',
+          subtextEn: 'Keeps total control now, leaving Kachingwe bound by Directorate orders.',
           subtextNy: 'Sungani bukulo koma Kachingwe akhalabe mdani.',
         },
       ],
@@ -275,8 +500,8 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
       speaker: 'Insp. Kachingwe',
       speakerRoleEn: '040 MG 001',
       speakerRoleNy: '040 MG 001',
-      textEn: 'Ridge rendezvous confirmed. Nkhoma just sealed the south valley bridges—the tribunal auditor is waiting across the lake. Get to Chisamba’s Dornier 228 before dawn lockdown.',
-      textNy: 'Malo akukumana atsimikizidwa. Nkhoma watseka milatho ya kumwera—mboni ikudikira ku Chisamba. Fikani ku Dornier 228 mwachangu.',
+      textEn: 'Rendezvous logged. Nkhoma just locked the south bridges—get to Capt. Yami’s Dornier 228 at Chisamba before dawn lockdown.',
+      textNy: 'Nkhoma watseka milatho ya kumwera—fikani ku Dornier 228 ya Capt. Yami ku Chisamba!',
       durationSec: 4.3,
     },
   },
@@ -284,12 +509,18 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
     level: 4,
     chapterTitleEn: 'Chapter 4 · Airstrip Run',
     chapterTitleNy: 'Mutu 4 · Ulendo wa ku Chisamba',
-    setupEn: 'Road corridors south are locked down. Drive to Chisamba Dornier Apron, step out on foot, and board the waiting Dornier 228 cleanly.',
-    setupNy: 'Misewu ya kumwera yatsekedwa. Pitani ku bwalo la Dornier 228 ku Chisamba, tulukani, ndikukwera ndege mopanda mlandu.',
-    twistEn: 'Deputy Director Nkhoma overrides dispatch—"ground LL 402 MW before Chisamba!" Kachingwe stalls the relay to buy you tarmac.',
-    twistNy: 'Nkhoma walowa pa wailesi—"imitsani LL 402 MW asanakwere ndege!" Kachingwe wachedwetsa lamulo.',
-    payoffEn: 'Captain Yami waves you onto the Chisamba Apron—board the Dornier 228 with zero active pursuit to set up the runway launch.',
-    payoffNy: 'Captain Yami wakulandirani ku Chisamba—kwerani Dornier 228 popanda mlandu.',
+    emotionalBeatEn: 'Institutional crack—the pursuers start questioning orders right on open radio.',
+    emotionalBeatNy: 'Apolisi ndi Directorate ayamba kukayikira malamulo a Nkhoma pa wailesi.',
+    pursuitFantasyEn: 'High-stakes lockdown sprint across Lilongwe to board the Dornier 228 cleanly under Yami’s wing.',
+    pursuitFantasyNy: 'Kuthamangira ku Chisamba kukakwera Dornier 228 pamene misewu yatsekedwa.',
+    decisionEn: 'Run clean through the containment grid to preserve peaceful escort eligibility, or break through sirens.',
+    decisionNy: 'Dutsani bwino popanda kuthamangitsidwa kapena phwanyani zotsekera.',
+    setupEn: 'South corridors are sealed. Reach Chisamba Dornier Apron, step out on foot, and board the waiting Dornier 228 with the ledger.',
+    setupNy: 'Misewu yatsekedwa. Fikani ku Chisamba Apron, tulukani, ndikukwera Dornier 228.',
+    twistEn: 'Nkhoma hijacks priority dispatch to ground LL 402 MW—forcing Kachingwe and Sgt. Banda to choose between rank and the clinics.',
+    twistNy: 'Nkhoma walowa pa wailesi—Kachingwe ndi Sgt. Banda akusankha pakati pa udindo ndi chilungamo.',
+    payoffEn: 'Captain Yami seals the fuselage with the ledger strapped safe for the Runway 18 climb.',
+    payoffNy: 'Captain Yami watseka chitseko cha ndege ndi buku laumboni.',
     setPieceTitleEn: 'Closing Bridge Barrier & Chisamba Apron',
     setPieceTitleNy: 'Chipata cha Mlatho & Bwalo la Chisamba',
     miniObjectiveEn: 'Reach Chisamba Dornier Apron without breaking your ring combo or triggering pursuit.',
@@ -304,40 +535,40 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
         chapter: 4,
         speaker: 'Capt. Yami',
         speakerRoleEn: 'Chisamba Air Tower',
-        speakerRoleNy: 'Bwalo la Ndege la Chisamba',
-        textEn: 'Zero40, I pulled the runway lights for Auntie Mercy’s old bush callsign—same 2040 tape she taught me on. Thread the containment grid to Chisamba Apron, cut your engine clean, and board the Dornier 228.',
-        textNy: 'Zero40, ndayatsa nyali za bwalo la ndege chifukwa cha Auntie Mercy. Fikani ku Chisamba Apron popanda apolisi, tulukani, ndikukwera Dornier 228.',
-        durationSec: 4.6,
+        speakerRoleNy: 'Bwalo la Chisamba',
+        textEn: 'Zero40, runway lamps are lit for Mercy’s old callsign. Bring the ledger intact—no cowboys on my apron, eeh?',
+        textNy: 'Zero40, nyali za bwalo zayaka chifukwa cha Mercy. Bweretsani buku bwino.',
+        durationSec: 4.4,
       },
       {
         id: 'ch4_intro_2',
         chapter: 4,
         speaker: 'Dep. Dir. Nkhoma',
-        speakerRoleEn: 'Directorate Priority Override',
-        speakerRoleNy: 'Lamulo la Nkhoma',
-        textEn: 'Priority Red. Close the north exits and impound LL 402 MW. The clinics can wait; the contractor network cannot be exposed. I built the reserve to keep transport moving when the system failed. Now everyone wants a scapegoat, and I will not let one ledger destroy the people who kept my operation running.',
-        textNy: 'Lamulo Lofiira! Tsekani misewu yonse ya kumpoto ndikugwira LL 402 MW asanakwere Dornier 228!',
+        speakerRoleEn: 'Priority Red Override',
+        speakerRoleNy: 'Lamulo Lofiira la Nkhoma',
+        textEn: 'Priority Red: seal north exits and hold LL 402 MW! One missing ledger does not sink a network keeping this city moving.',
+        textNy: 'Lamulo Lofiira: tsekani misewu ndikugwira LL 402 MW asanafike ku Chisamba!',
         durationSec: 4.2,
       },
     ],
     midBeat: {
-      id: 'ch4_mid_kachingwe',
+      id: 'ch4_mid_banda',
       chapter: 4,
-      speaker: 'Insp. Kachingwe',
-      speakerRoleEn: '040 MG 001 · Relay Jammed',
-      speakerRoleNy: '040 MG 001',
-      textEn: 'Nkhoma has ordered the bridges sealed and is using emergency channels to make the diversion look like a lawful security operation. I have delayed one relay, not stopped the order. Get to Chisamba; after that, the ledger must speak for itself.',
-      textNy: 'Nkhoma akuganiza kuti alamulira wailesi yonse. Ndachedwetsa lamulo lake—thamangani kufika ku Chisamba!',
-      durationSec: 4.2,
+      speaker: 'Sgt. Banda',
+      speakerRoleEn: 'Police 990-01 · Standing Down',
+      speakerRoleNy: 'Apolisi 990-01',
+      textEn: 'Directorate wants us spiking school lanes for a courier? Negative, 990. Hold the outer bridge and let Kachingwe sort his own mess.',
+      textNy: 'Ayi, 990! Sititseka misewu ya anthu chifukwa cha woyendetsa mmodzi. Tetezani mlatho.',
+      durationSec: 4.3,
     },
     outroBeat: {
       id: 'ch4_outro',
       chapter: 4,
       speaker: 'Capt. Yami',
       speakerRoleEn: 'Chisamba Air Tower',
-      speakerRoleNy: 'Bwalo la Ndege la Chisamba',
-      textEn: 'Door sealed and ledger strapped into the co-pilot satchel! Auntie Mercy sends her love—hit the starters and climb out before Nkhoma’s private rotorcraft locks onto Runway 18.',
-      textNy: 'Chitseko chatsekedwa ndipo buku lasungidwa! Yambitsani injini musanakumane ndi helikopita ya Nkhoma!',
+      speakerRoleNy: 'Bwalo la Chisamba',
+      textEn: 'Hatch locked, ledger strapped in. Mercy sends love—spool both props before Nkhoma’s private gunship paints Runway 18!',
+      textNy: 'Chitseko chatsekedwa. Yambitsani injini musanakumane ndi helikopita ya Nkhoma!',
       durationSec: 4.3,
     },
   },
@@ -345,12 +576,18 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
     level: 5,
     chapterTitleEn: 'Chapter 5 · Road to Runway',
     chapterTitleNy: 'Mutu 5 · Njira ya Bwalo la Ndege',
-    setupEn: 'Seated in the Dornier 228 at Chisamba: start engines, lift off, select Lakeside or Highland strip, land & stop, shut down & exit, and drive the support car to the witness gate.',
-    setupNy: 'Mukhale m’ndege ya Dornier 228: yambitsani injini, ulukani, sankhani bwalo, terani, zimitsani, ndikupereka umboni ku chipata.',
-    twistEn: 'Nkhoma’s private gunship and SAM traps lock the valley while Police 990 races to protect the witness gate on the ground.',
-    twistNy: 'Helikopita ya Nkhoma ikuopseza mlengalenga pamene Apolisi 990 akudikira kuteteza mboni pansi.',
-    payoffEn: 'Authenticate the sealed ledger at the final witness checkpoint as Driver, 040 MG, and Police 990 close the case.',
-    payoffNy: 'Tsimikizirani buku laumboni ku chipata pamene Dalaivala, 040 MG ndi 990 akutseka mlandu.',
+    emotionalBeatEn: 'No one clears Lilongwe alone—Tadala stops running solo and lets the city carry the truth home.',
+    emotionalBeatNy: 'Sitithawa tokha—Lilongwe yonse yathandiza kubweretsa chilungamo.',
+    pursuitFantasyEn: 'Runway 18 turboprop launch, lakeside or highland landing, and a final support-car dash to the tribunal gate.',
+    pursuitFantasyNy: 'Kuwuluka pa Runway 18, kutera ku Nyanja kapena Mapiri, ndi kukapereka umboni.',
+    decisionEn: 'Choose Lakeside or Highland strip and fly clean—air hits or rough landings shape which ending unlocks.',
+    decisionNy: 'Sankhani bwalo la Nyanja kapena Mapiri ndipo ulukani bwino.',
+    setupEn: 'Seated in the Dornier 228: start engines, lift off Runway 18, land at Lakeside or Highland strip, exit, and drive the ledger to the witness gate.',
+    setupNy: 'M’ndege ya Dornier 228: yambitsani injini, ulukani, terani, tulukani, ndikupereka umboni ku chipata.',
+    twistEn: 'Nkhoma’s private rotorcraft locks down the haze above while Sgt. Banda’s 990 pickups hold the witness gate open on the ground.',
+    twistNy: 'Helikopita ya Nkhoma ikuopseza mlengalenga pamene 990 ya Sgt. Banda ikuteteza chipata pansi.',
+    payoffEn: 'Authenticate the sealed ledger as Driver, Directorate 040 MG, and Police 990 close the case together.',
+    payoffNy: 'Tsimikizirani buku laumboni pamene Dalaivala, 040 MG ndi 990 akutseka mlandu.',
     setPieceTitleEn: 'Runway 18 Climb & Witness Authentication',
     setPieceTitleNy: 'Kuwuluka pa Runway 18 & Mboni',
     miniObjectiveEn: 'Zero enemy air hits (unshielded or shielded) & zero heavy collisions after landing.',
@@ -365,9 +602,9 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
         chapter: 5,
         speaker: 'Capt. Yami',
         speakerRoleEn: 'Chisamba Air Tower',
-        speakerRoleNy: 'Bwalo la Ndege la Chisamba',
-        textEn: 'Tiyeni, Zero40! Spool both turboprops [F], lift off Runway 18, pick Lakeside or Highland strip, and thread the shield rings if gunships close in!',
-        textNy: 'Tiyeni, Zero40! Yambitsani injini [F], ulukani pa Runway 18, sankhani bwalo la Nyanja kapena Mapiri!',
+        speakerRoleNy: 'Bwalo la Chisamba',
+        textEn: 'Tiyeni, Zero40! Spool props [F], lift off Runway 18, pick Lakeside or Highland strip, and keep her level out of Nkhoma’s spotlight.',
+        textNy: 'Tiyeni, Zero40! Yambitsani injini [F], ulukani pa Runway 18, sankhani Nyanja kapena Mapiri.',
         durationSec: 4.4,
       },
       {
@@ -376,19 +613,29 @@ export const CAMPAIGN_CHAPTERS: Record<CareerLevelId, ChapterNarrativeSpec> = {
         speaker: 'Tadala',
         speakerRoleEn: 'Dornier 228 Cockpit',
         speakerRoleNy: 'Mkati mwa Dornier 228',
-        textEn: 'Four chapters of hiding taught me one truth: nobody clears Lilongwe alone. Receipt, ANPR clone proof, Mercy’s tune, and the sealed clinic ledger—all airborne on Runway 18.',
-        textNy: 'Tsopano ndamvetsa: sitimapambana tokha. Risiti, umboni wa ANPR, ndi buku la chipatala tili nazo m’mlengalenga.',
+        textEn: 'Mercy’s garage, Joe’s matola horns, Banda’s pickups, Kachingwe’s stamp. I am done running solo—let us get these clinics their fuel.',
+        textNy: 'Garaji ya Mercy, Joe, Banda, ndi Kachingwe. Ndasiya kuthamanga ndekha—tipereke umboni.',
         durationSec: 4.4,
       },
     ],
+    midBeat: {
+      id: 'ch5_mid_banda',
+      chapter: 5,
+      speaker: 'Sgt. Banda',
+      speakerRoleEn: 'Police 990-01 · Witness Gate',
+      speakerRoleNy: 'Apolisi 990-01 · Chipata',
+      textEn: 'Gate is clear and tribunal seals are waiting, Zero40. Touch her down smooth—nobody touches that ledger on 990’s watch.',
+      textNy: 'Chipata chatseguka, Zero40. Terani bwino—palibe amene agwira bukuli.',
+      durationSec: 4.2,
+    },
     outroBeat: {
       id: 'ch5_outro',
       chapter: 5,
       speaker: 'Insp. Kachingwe',
       speakerRoleEn: '040 MG 001 · Tribunal Perimeter',
       speakerRoleNy: '040 MG 001 · Chipata cha Mboni',
-      textEn: 'The witness has authenticated the original clinic manifests. The evidence is now outside Directorate control. Nkhoma’s radio has gone silent; whether he faces arrest, suspension, or a wider inquiry will depend on the record you have brought to the gate. Tadala, your plate can finally be judged against the facts.',
-      textNy: 'Mboni yatsimikizira buku laumboni! Apolisi 990 amanga Nkhoma. Nambala ya LL 402 MW yayeretsedwa!',
+      textEn: 'Manifests authenticated outside Directorate control. Nkhoma’s radio just went dead. Tadala—LL 402 MW is finally judged on the facts.',
+      textNy: 'Umboni watsimikizidwa! Wailesi ya Nkhoma yazima. LL 402 MW yayeretsedwa!',
       durationSec: 4.5,
     },
   },
@@ -410,9 +657,9 @@ export const CAMPAIGN_ENDINGS: Record<CampaignEndingId, CampaignEndingId extends
     titleEn: 'Ending I · Clean Escape',
     titleNy: 'Mapeto I · Kupulumuka Bwino',
     epilogueEn:
-      'The sealed ledger and supporting dispatch records reach independent oversight intact. Nkhoma is suspended pending a formal inquiry, the contractor accounts are frozen, and the clinics receive a verified replacement schedule. Kachingwe switches off his beacon—not because the case is over, but because Tadala is now a protected witness rather than a wanted driver.',
+      'The sealed ledger reaches independent oversight intact. Nkhoma is suspended pending inquiry, contractor accounts are frozen, and the lakeside clinics receive a verified fuel schedule. Outside the gate, Kachingwe kills his roof beacon while Sgt. Banda salutes—LL 402 MW is back on Mercy’s bay lift, cleared.',
     epilogueNy:
-      'Buku laumboni lafika bwino. Nkhoma waimitsidwa ntchito m’mawa. Pa msewu wa M1, Inspector Kachingwe wazimitsa nyali ya polisi ndikupereka ulemu kwa LL 402 MW.',
+      'Buku laumboni lafika bwino. Nkhoma waimitsidwa ntchito, zipatala zalandira mafuta, ndipo Kachingwe ndi Sgt. Banda apereka ulemu kwa LL 402 MW.',
     badgeTextEn: 'Nkhoma Exposed · Plate LL 402 MW Cleared',
     badgeTextNy: 'Nkhoma Waululika · Nambala Yayeretsedwa',
   },
@@ -421,9 +668,9 @@ export const CAMPAIGN_ENDINGS: Record<CampaignEndingId, CampaignEndingId extends
     titleEn: 'Ending II · Narrow Escape',
     titleNy: 'Mapeto II · Kupulumuka Mopanda Chifundo',
     epilogueEn:
-      'The ledger reaches the magistrate, but damaged evidence and a fractured chain of custody leave parts of Nkhoma’s contractor network untouched. Tadala clears her immediate charge, yet the clinics still need answers. At Capital Garage, Mercy hands her a wrench: "We rebuild the car—and then we finish the work."',
+      'The ledger reaches the magistrate, but bruised evidence and broken seals let parts of Nkhoma’s contractor network slip free. Tadala clears her own charge and saves Capital Garage—though the fight for the clinics continues. Mercy drops a spanner in her palm: "We rebuild the car, then we finish the audit."',
     epilogueNy:
-      'Tadala wafika kuchipata ndi galimoto yowonongeka komanso milandu—koma umboni wafika kwa oweruza. Ku garaji, Auntie Mercy wamupatsa sipana: "Timanga pamodzi."',
+      'Umboni wafika kwa oweruza koma zina zinawonongeka. Garaji ya Mercy yapulumuka ndipo amupatsa sipana: "Timanga pamodzi."',
     badgeTextEn: 'Ledger Delivered · Garage Rebuilt Together',
     badgeTextNy: 'Umboni Waperekedwa · Garaji Yamangidwanso',
   },
@@ -432,9 +679,9 @@ export const CAMPAIGN_ENDINGS: Record<CampaignEndingId, CampaignEndingId extends
     titleEn: 'Ending III · The Open Road',
     titleNy: 'Mapeto III · Msewu Wotseguka',
     epilogueEn:
-      'Because Tadala kept the first four operations clean and trusted Kachingwe with the photographed ledger page, Internal Affairs preserves the evidence and arranges an independent witness escort. The contractor network is exposed in open proceedings. Tadala walks into court in daylight—not as a fugitive, but as the person whose records made the inquiry possible.',
+      'By keeping Chapters 1–4 clean and trusting Insp. Kachingwe with a ledger page, Tadala flips both institutions onto her side. Sgt. Banda’s 990 escort clears the boulevard in daylight, Internal Affairs freezes the Directorate server, and Mercy hangs LL 402 MW beneath fresh paint—a witness’s permit, not a fugitive’s.',
     epilogueNy:
-      'Chifukwa Tadala anayendetsa Sitepe 1–4 mopanda kuthamangitsidwa ndikupereka tsamba laumboni kwa Kachingwe, akulu avomereza umboni wake mwa mtendere. Akufika ngati mboni yaufulu.',
+      'Chifukwa Tadala anayendetsa bwino ndikukhulupirira Kachingwe, Sgt. Banda amuteteza masana. Nambala LL 402 MW yayeretsedwa mwa mtendere.',
     badgeTextEn: 'Peaceful Witness Route · Zero40 Legend',
     badgeTextNy: 'Njira ya Mtendere · Mboni ya Ufulu',
   },
@@ -485,9 +732,9 @@ export function buildThreeRoleContributions(opts: {
       titleEn: 'Courier / Driver (Tadala · LL 402 MW)',
       titleNy: 'Woyendetsa Kalata (Tadala · LL 402 MW)',
       statusEn: opts.deliveredLedger
-        ? 'Carried Old Town receipt & sealed ledger across Chisamba to the witness gate.'
+        ? 'Protected Mercy’s garage & delivered clinic dispatch records across Chisamba to the witness gate.'
         : 'Attempted courier run toward the witness gate.',
-      statusNy: 'Anatenga risiti ya Old Town ndi buku laumboni kupita nalo ku chipata.',
+      statusNy: 'Anateteza garaji ya Mercy ndi kupereka buku laumboni ku chipata.',
       completed: opts.deliveredLedger,
     },
     {
@@ -510,12 +757,12 @@ export function buildThreeRoleContributions(opts: {
       titleNy: 'Apolisi a Malawi (Gulu 990)',
       statusEn: opts.witnessAuthenticated
         ? opts.allFirstFourNoPursuit
-          ? 'Transitioned from traffic stop to full witness escort & tribunal gate security.'
-          : 'Secured final witness perimeter upon ledger authentication.'
-        : 'Maintained highway checkpoint & witness protection readiness.',
+          ? 'Sgt. Kondwani Banda converted the traffic stop into a daylight witness escort & secured the tribunal gate.'
+          : 'Sgt. Kondwani Banda held the final witness perimeter against Directorate interference.'
+        : 'Sgt. Kondwani Banda kept Old Town lanes safe & maintained witness gate readiness.',
       statusNy: opts.witnessAuthenticated
-        ? 'Adateteza njira ya mboni ndi chipata chotsimikizira umboni.'
-        : 'Anadikira pamsewu wa M1.',
+        ? 'Sgt. Kondwani Banda adateteza njira ya mboni ndi chipata.'
+        : 'Sgt. Kondwani Banda anasunga chitetezo pa M1.',
       completed: opts.witnessAuthenticated,
     },
   ];
@@ -523,17 +770,21 @@ export function buildThreeRoleContributions(opts: {
 
 export const STORY_REACTION_LINES = {
   helpJoeLater: {
-    en: 'Bambo Joe on M1 Radio: "Clear lane ahead, Zero40! We owe you for that fan belt!"',
+    en: 'Bambo Joe (M1 Matola): "Clear bay ahead, Zero40! We owe you for that fan belt!"',
     ny: 'Bambo Joe pa Wailesi: "Msewu uli bwino Zero40! Tikukumbukira thandizo lanu!"',
   },
   skipJoeLater: {
-    en: 'Bambo Joe on M1 Radio: "Zero40 blew straight past my breakdown—watch the minibus bays yourself!"',
+    en: 'Bambo Joe (M1 Matola): "Zero40 blew past my breakdown—watch the minibus stages yourself!"',
     ny: 'Bambo Joe pa Wailesi: "Zero40 anandisiya ndekha—samalani nokha pa siteshoni!"',
+  },
+  bandaWarning: {
+    en: 'Sgt. Banda (990-01): "Keep pedestrians clean, LL 402 MW. We sort the paperwork at the gate, not in the market!"',
+    ny: 'Sgt. Banda (990-01): "Samalani anthu m’msika! Tikambirana ku chipata."',
   },
   kachingweDoubt: {
     en: 'Insp. Kachingwe (040 MG 001): "Something in these dispatch logs stinks, Zero40. Do not force a crash."',
     ny: 'Insp. Kachingwe: "Zina m’makalata awa sizili bwino, Zero40. Musagunde."',
   },
   culturalDisclaimer:
-    'Story note: Tadala, Mercy, Bambo Joe, Kachingwe, Nkhoma, Yami, the 040 MG unit, and Chisamba Airstrip placement are fictionalized for gameplay. Have a Malawian Chichewa speaker review idioms and real-world geography before retail launch.',
+    'Story note: Tadala, Mercy, Sgt. Kondwani Banda, Bambo Joe, Kachingwe, Nkhoma, Yami, the 040 MG unit, and Chisamba Airstrip placement are fictionalized for gameplay. Have a Malawian Chichewa speaker review idioms and real-world geography before retail launch.',
 };

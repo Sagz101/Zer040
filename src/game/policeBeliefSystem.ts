@@ -581,20 +581,20 @@ export function buildMercyTacticalCallout(params: {
   }
   if (roadblockTelegraphActive) {
     return {
-      en: 'Auntie Mercy: "990 setting cones ahead — cut an alley or brace for the gap!"',
-      ny: 'Auntie Mercy: "Apolisi akuyika chotsekera patsogolo — dulani msewu wina!"',
+      en: 'Auntie Mercy: "990 dropping cones ahead — cut the market alley, Tiyeni!"',
+      ny: 'Auntie Mercy: "990 akuyika chotsekera patsogolo — dulani msewu wa msika!"',
     };
   }
   if (leftCount >= 2) {
     return {
-      en: 'Auntie Mercy: "Two units hugging your left flank!"',
-      ny: 'Auntie Mercy: "Magalimoto awiri akubwera kumanzere!"',
+      en: 'Auntie Mercy: "Two units hugging your left flank — keep off the dust shoulder!"',
+      ny: 'Auntie Mercy: "Magalimoto awiri ali kumanzere — samalani pamphepete!"',
     };
   }
   if (rightCount >= 2) {
     return {
-      en: 'Auntie Mercy: "Two units closing on your right!"',
-      ny: 'Auntie Mercy: "Magalimoto awiri akubwera kumanja!"',
+      en: 'Auntie Mercy: "Two units closing on your right — hold your line, niece!"',
+      ny: 'Auntie Mercy: "Magalimoto awiri akubwera kumanja — gwirirani msewu!"',
     };
   }
   if (hasBlock) {

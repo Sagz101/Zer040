@@ -251,7 +251,7 @@ export type CampaignEndingId = 'cleanEscape' | 'narrowEscape' | 'theOpenRoad';
 export interface StoryBeatPayload {
   id: string;
   chapter: CareerLevelId;
-  speaker: 'Tadala' | 'Auntie Mercy' | 'Bambo Joe' | 'Insp. Kachingwe' | 'Capt. Yami' | 'Dep. Dir. Nkhoma' | 'Narrator';
+  speaker: 'Tadala' | 'Auntie Mercy' | 'Bambo Joe' | 'Sgt. Banda' | 'Insp. Kachingwe' | 'Capt. Yami' | 'Dep. Dir. Nkhoma' | 'Narrator';
   speakerRoleEn: string;
   speakerRoleNy: string;
   textEn: string;

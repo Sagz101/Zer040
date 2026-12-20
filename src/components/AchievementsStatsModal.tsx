@@ -1,7 +1,18 @@
 import { useState } from 'react';
 import { CareerLevelId, Language } from '../types/game';
 import { ACHIEVEMENTS, AchievementDef, COLLECTIBLES } from '../game/progressionData';
-import { CAMPAIGN_CAST, CAMPAIGN_CHAPTERS, CAMPAIGN_ENDINGS, STORY_REACTION_LINES } from '../game/storyData';
+import {
+  ANTI_CLICHE_RULES,
+  CAMPAIGN_CAST,
+  CAMPAIGN_CHAPTERS,
+  CAMPAIGN_ENDINGS,
+  CAMPAIGN_PREMISE,
+  CENTRAL_MYSTERY,
+  LILONGWE_SET_PIECES,
+  ROLE_SWITCH_PAYOFF,
+  STORY_REACTION_LINES,
+  STORY_TONE_AND_RULES,
+} from '../game/storyData';
 import { buildShareableStatsSummary, Zero40SaveV2 } from '../game/saveSystem';
 import { Award, Check, Copy, Download, Medal, Sparkles, Trophy, Users, X } from 'lucide-react';
 
@@ -294,27 +305,195 @@ export function AchievementsStatsModal({ save, language, onClose }: Achievements
           </div>
         )}
 
-        {/* Story Cast & Endings */}
+        {/* Story Cast, Arc, Mystery & Endings */}
         {tab === 'story' && (
-          <div className="mt-4 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {CAMPAIGN_CAST.map((c) => (
-                <div key={c.id} className="rounded-xl border border-white/10 bg-[#0b1115] p-3">
-                  <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span className="font-display text-xs font-bold text-white">{c.name}</span>
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-sky-300">
-                    {language === 'en' ? c.roleEn : c.roleNy}
-                  </div>
-                  <p className="mt-1 text-xs text-stone-300 leading-snug">
-                    {language === 'en' ? c.summaryEn : c.summaryNy}
-                  </p>
-                </div>
-              ))}
-            </div>
+          <div className="mt-4 space-y-5">
+            {/* Core Premise */}
+            <section className="border-l-2 border-amber-400 pl-4 py-1">
+              <div className="font-mono-tabular text-[10px] uppercase tracking-[0.2em] text-amber-300">
+                {language === 'en' ? 'Core Premise · LL 402 MW' : 'Nkhani Yaikulu · LL 402 MW'}
+              </div>
+              <p className="mt-1.5 text-sm text-stone-100 leading-relaxed">
+                {language === 'en' ? CAMPAIGN_PREMISE.en : CAMPAIGN_PREMISE.ny}
+              </p>
+              <p className="mt-2 text-xs italic text-stone-400">
+                {language === 'en' ? STORY_TONE_AND_RULES.toneEn : STORY_TONE_AND_RULES.toneNy}
+              </p>
+            </section>
 
-            <div className="space-y-2">
+            {/* Cast */}
+            <section className="space-y-2">
+              <div className="font-display text-xs font-bold uppercase tracking-wider text-amber-300">
+                {language === 'en' ? 'Cast of Lilongwe 2063' : 'Anthu a mu Nkhani'}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {CAMPAIGN_CAST.map((c) => {
+                  const accentClass =
+                    c.faction === 'police990'
+                      ? 'text-teal-300'
+                      : c.faction === 'directorate040'
+                        ? 'text-yellow-300'
+                        : c.faction === 'antagonist'
+                          ? 'text-rose-300'
+                          : 'text-sky-300';
+                  return (
+                    <div key={c.id} className="rounded-lg border border-white/10 bg-[#0b1115] p-3">
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span className="font-display text-xs font-bold text-white">{c.name}</span>
+                      </div>
+                      <div className={`mt-0.5 text-[11px] font-medium ${accentClass}`}>
+                        {language === 'en' ? c.roleEn : c.roleNy}
+                      </div>
+                      <p className="mt-1.5 text-xs text-stone-300 leading-snug">
+                        {language === 'en' ? c.summaryEn : c.summaryNy}
+                      </p>
+                      <div className="mt-2 border-t border-white/10 pt-1.5 text-[11px] text-stone-400">
+                        <span className="font-mono-tabular uppercase text-[9px] text-amber-300/90 mr-1.5">
+                          {language === 'en' ? 'Drive:' : 'Cholinga:'}
+                        </span>
+                        {language === 'en' ? c.wantEn : c.wantNy}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Central Mystery */}
+            <section className="rounded-lg border border-white/10 bg-[#0b1115] p-3.5 space-y-1.5">
+              <div className="font-mono-tabular text-[10px] uppercase tracking-[0.2em] text-teal-300">
+                {language === 'en' ? 'Central Mystery' : 'Chinsinsi Chachikulu'}
+              </div>
+              <div className="font-display text-sm font-bold text-white">
+                {language === 'en' ? CENTRAL_MYSTERY.questionEn : CENTRAL_MYSTERY.questionNy}
+              </div>
+              <p className="text-xs text-stone-300 leading-relaxed">
+                {language === 'en' ? CENTRAL_MYSTERY.answerEn : CENTRAL_MYSTERY.answerNy}
+              </p>
+            </section>
+
+            {/* Five-Chapter Arc */}
+            <section className="space-y-2">
+              <div className="font-display text-xs font-bold uppercase tracking-wider text-amber-300">
+                {language === 'en' ? 'Five-Chapter Campaign Arc' : 'Mitu Isanu ya Nkhani'}
+              </div>
+              <div className="divide-y divide-white/10 rounded-lg border border-white/10 bg-[#0b1115]">
+                {([1, 2, 3, 4, 5] as CareerLevelId[]).map((lvl) => {
+                  const ch = CAMPAIGN_CHAPTERS[lvl];
+                  return (
+                    <div key={lvl} className="p-3 space-y-1.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="font-display text-xs font-bold text-white">
+                          {language === 'en' ? ch.chapterTitleEn : ch.chapterTitleNy}
+                        </span>
+                        <span className="font-mono-tabular text-[10px] text-teal-300">
+                          {language === 'en' ? ch.setPieceTitleEn : ch.setPieceTitleNy}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-300 leading-snug">
+                        {language === 'en' ? ch.setupEn : ch.setupNy}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-stone-400">
+                        <div>
+                          <span className="block font-mono-tabular text-[9px] uppercase text-amber-300/90">
+                            {language === 'en' ? 'Heart' : 'Mtima'}
+                          </span>
+                          {language === 'en' ? ch.emotionalBeatEn : ch.emotionalBeatNy}
+                        </div>
+                        <div>
+                          <span className="block font-mono-tabular text-[9px] uppercase text-sky-300/90">
+                            {language === 'en' ? 'Pursuit' : 'Kuthamangitsa'}
+                          </span>
+                          {language === 'en' ? ch.pursuitFantasyEn : ch.pursuitFantasyNy}
+                        </div>
+                        <div>
+                          <span className="block font-mono-tabular text-[9px] uppercase text-emerald-300/90">
+                            {language === 'en' ? 'Choice' : 'Chisankho'}
+                          </span>
+                          {language === 'en' ? ch.decisionEn : ch.decisionNy}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Flip-Sides Ideological Payoffs */}
+            <section className="space-y-2">
+              <div className="font-display text-xs font-bold uppercase tracking-wider text-amber-300">
+                {language === 'en' ? 'Flip-Sides Role Payoffs' : 'Magawo Atatu'}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {ROLE_SWITCH_PAYOFF.map((r) => (
+                  <div key={r.role} className="rounded-lg border border-white/10 bg-[#0b1115] p-3 space-y-1">
+                    <div className="font-display text-xs font-bold text-white">
+                      {language === 'en' ? r.titleEn : r.titleNy}
+                    </div>
+                    <div className="font-mono-tabular text-[10px] text-amber-300">{r.leadCharacter}</div>
+                    <p className="text-[11px] font-medium text-teal-200 leading-snug">
+                      {language === 'en' ? r.creedEn : r.creedNy}
+                    </p>
+                    <p className="text-[11px] text-stone-400 leading-snug">
+                      {language === 'en' ? r.shiftEn : r.shiftNy}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Lilongwe Set-Pieces */}
+            <section className="space-y-2">
+              <div className="font-display text-xs font-bold uppercase tracking-wider text-amber-300">
+                {language === 'en' ? 'Lilongwe Set-Pieces' : 'Malo Aakulu a ku Lilongwe'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {LILONGWE_SET_PIECES.map((sp) => (
+                  <div key={sp.id} className="rounded-lg border border-white/10 bg-[#0b1115] p-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-display text-xs font-bold text-white">
+                        {language === 'en' ? sp.titleEn : sp.titleNy}
+                      </span>
+                      <span className="font-mono-tabular text-[10px] text-stone-400 shrink-0">Ch.{sp.chapter}</span>
+                    </div>
+                    <div className="text-[10px] text-sky-300/90">
+                      {language === 'en' ? sp.districtEn : sp.districtNy}
+                    </div>
+                    <p className="mt-1 text-[11px] text-stone-300 leading-snug">
+                      {language === 'en' ? sp.fantasyEn : sp.fantasyNy}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Voice & Guardrails */}
+            <section className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="rounded-lg border border-white/10 bg-[#0b1115] p-3 space-y-1.5">
+                <div className="font-mono-tabular text-[10px] uppercase tracking-[0.18em] text-amber-300">
+                  {language === 'en' ? 'Radio & Dialogue Rules' : 'Malamulo a Wailesi'}
+                </div>
+                <ul className="space-y-1.5 text-[11px] text-stone-300 leading-snug list-disc list-inside">
+                  {STORY_TONE_AND_RULES.dialogueRules.map((rule, idx) => (
+                    <li key={idx}>{language === 'en' ? rule.en : rule.ny}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-[#0b1115] p-3 space-y-1.5">
+                <div className="font-mono-tabular text-[10px] uppercase tracking-[0.18em] text-rose-300">
+                  {language === 'en' ? 'What Zero40 Avoids' : 'Zomwe Zero40 Imapewa'}
+                </div>
+                <ul className="space-y-1.5 text-[11px] text-stone-300 leading-snug list-disc list-inside">
+                  {ANTI_CLICHE_RULES.map((rule, idx) => (
+                    <li key={idx}>{language === 'en' ? rule.en : rule.ny}</li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+
+            {/* Campaign Endings */}
+            <section className="space-y-2">
               <div className="font-display text-xs font-bold uppercase tracking-wider text-amber-300">
                 Campaign Endings Unlocked ({save.endingsEarned.length}/3)
               </div>
@@ -323,7 +502,7 @@ export function AchievementsStatsModal({ save, language, onClose }: Achievements
                 return (
                   <div
                     key={end.id}
-                    className={`rounded-xl border p-3 ${
+                    className={`rounded-lg border p-3 ${
                       earned ? 'border-emerald-400/50 bg-[#0d1f17]' : 'border-white/10 bg-[#0b1115] opacity-75'
                     }`}
                   >
@@ -346,9 +525,9 @@ export function AchievementsStatsModal({ save, language, onClose }: Achievements
                   </div>
                 );
               })}
-            </div>
+            </section>
 
-            <p className="rounded-xl border border-white/10 bg-[#0b1115] p-3 text-[11px] text-stone-400 leading-relaxed">
+            <p className="rounded-lg border border-white/10 bg-[#0b1115] p-3 text-[11px] text-stone-400 leading-relaxed">
               {STORY_REACTION_LINES.culturalDisclaimer}
             </p>
           </div>

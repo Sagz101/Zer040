@@ -252,8 +252,8 @@ export function TitleScreen({
             </svg>
             <p className="text-xs sm:text-sm text-[#FEF3C7]/85 leading-relaxed max-w-md border-l border-amber-400/60 pl-3.5">
               {language === 'en'
-                ? 'Skim the M1 corridor at breakneck speed, slip past the ANPR grid, and make the Chisamba escape run.'
-                : 'Thamangani pa msewu wa M1, dumphani kamera za ANPR, ndipo fika ku Chisamba.'}
+                ? 'A cloned LL 402 MW puts Auntie Mercy’s garage and three lakeside clinics on the block. Outrun the M1 ANPR grid, flip rival officers into witnesses, and fly the ledger past Lilongwe.'
+                : 'Nambala yabedwa ya LL 402 MW yaika garaji ya Auntie Mercy ndi zipatala zitatu pangozi. Thawani kamera za M1, pezani umboni, ndipo fikani ku Chisamba.'}
             </p>
           </div>
 
@@ -381,8 +381,8 @@ export function TitleScreen({
               </h2>
               <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-300">
                 {language === 'en'
-                  ? 'Lilongwe is your theatre of operations. Build your record on the road, complete the opening round and earn access to the law-enforcement fleet.'
-                  : 'Lilongwe ndi malo a ntchito yanu. Malizani ulendo woyamba kuti mutsegule magalimoto a apolisi.'}
+                  ? 'Clear your late father’s cold-chain permit as Tadala, then flip sides to Police 990 (Sgt. Banda) or Directorate 040 (Insp. Kachingwe).'
+                  : 'Yeretsani chilolezo cha bambo ake ngati Tadala, kenako tsegulani Apolisi 990 (Sgt. Banda) ndi Directorate 040 (Insp. Kachingwe).'}
               </p>
 
               <div className="mt-6 flex items-end justify-between gap-4">
