@@ -48,6 +48,32 @@ export function createVehicleStabilityState(): VehicleStabilityState {
 }
 
 /**
+ * Adds a deterministic roll impulse from an off-centre vehicle impact.
+ * lateralNormal is the impact normal projected onto the vehicle's right axis
+ * (-1..1); frontal/rear impacts therefore contribute little roll energy.
+ */
+export function applyVehicleRolloverImpulse(
+  state: VehicleStabilityState,
+  impactSpeedMs: number,
+  lateralNormal: number,
+): number {
+  const speed = Math.max(0, Number.isFinite(impactSpeedMs) ? impactSpeedMs : 0);
+  const sideFactor = clamp(lateralNormal, -1, 1);
+  if (state.rolloverPhase === 'on-side' || speed < 7 || Math.abs(sideFactor) < 0.3) return 0;
+
+  const impulse = clamp(speed * sideFactor * 0.075, -4.2, 4.2);
+  state.rollRateRadPerSec = clamp(state.rollRateRadPerSec + impulse, -6.5, 6.5);
+  if (Math.abs(impulse) >= 1.15 && Math.abs(state.rollAngleRad) < 0.45) {
+    state.rolloverPhase = 'rolling';
+  }
+  state.rolloverProgress = Math.max(
+    state.rolloverProgress,
+    clamp((Math.abs(state.rollRateRadPerSec) - 0.8) / 5.7, 0, 0.72),
+  );
+  return impulse;
+}
+
+/**
  * A deterministic sprung-chassis and lateral-load-transfer model.
  * It is deliberately planar: vertical suspension travel and roof/world contact
  * remain separate engine responsibilities.
@@ -138,7 +164,7 @@ export function stepVehicleStability(
   const dampingRatio = 0.82 - suspension * 0.12;
   if (state.rolloverPhase === 'rolling') {
     state.rollRateRadPerSec = clamp(
-      state.rollRateRadPerSec + Math.sign(loadTransferRatio || state.rollAngleRad || 1) * 3.4 * dt,
+      state.rollRateRadPerSec + Math.sign(loadTransferRatio || state.rollAngleRad || state.rollRateRadPerSec || 1) * 3.4 * dt,
       -5.5,
       5.5,
     );
