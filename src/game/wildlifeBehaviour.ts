@@ -25,6 +25,18 @@ export interface WildlifeMotionInput {
   impactRecoveryTimer?: number;
 }
 
+
+/** Species-scaled escape impulse; higher-speed impacts produce a stronger displacement. */
+export function getWildlifeImpactImpulse(
+  species: WildlifeMotionSpecies,
+  impactSpeedMs: number,
+): number {
+  const speed = Number.isFinite(impactSpeedMs) ? Math.max(0, impactSpeedMs) : 0;
+  const speedScale = Math.max(0.35, Math.min(2.4, speed / 8));
+  const speciesImpulse = species === 'guineafowl' ? 1.1 : 1.8;
+  return speciesImpulse * speedScale;
+}
+
 /** Deterministic, planar wildlife threat response and return-to-home steering. */
 export function stepWildlifeMotion(state: WildlifeMotionState, input: WildlifeMotionInput): WildlifeMotionState {
   const dt = Math.max(0, Math.min(0.1, input.dt));
