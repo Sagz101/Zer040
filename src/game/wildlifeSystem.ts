@@ -44,6 +44,10 @@ export interface WildlifeActor {
   velocityX: number;
   velocityZ: number;
   flightTimer: number;
+  previousX: number;
+  previousZ: number;
+  collisionCooldown: number;
+  impactRecoveryTimer: number;
 }
 
 interface WildlifeGeometryBank {
@@ -595,6 +599,10 @@ export class WildlifeSystem {
         velocityX: 0,
         velocityZ: 0,
         flightTimer: 0,
+        previousX: sp.x,
+        previousZ: sp.z,
+        collisionCooldown: 0,
+        impactRecoveryTimer: 0,
       });
     });
   }
@@ -624,6 +632,10 @@ export class WildlifeSystem {
 
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
+      a.previousX = a.x;
+      a.previousZ = a.z;
+      a.collisionCooldown = Math.max(0, a.collisionCooldown - safeDt);
+      a.impactRecoveryTimer = Math.max(0, a.impactRecoveryTimer - safeDt);
       const dx = a.x - playerX;
       const dz = a.z - playerZ;
       const distSq = dx * dx + dz * dz;
@@ -671,6 +683,23 @@ export class WildlifeSystem {
         }
       }
     }
+  }
+
+  public getActors(): readonly WildlifeActor[] {
+    return this.actors;
+  }
+
+  /** Register a single non-graphic impact response and temporarily prevent repeat hits. */
+  public registerImpact(actor: WildlifeActor, awayX: number, awayZ: number): void {
+    if (!this.actors.includes(actor) || actor.collisionCooldown > 0) return;
+    const length = Math.hypot(awayX, awayZ) || 1;
+    actor.collisionCooldown = 3.2;
+    actor.impactRecoveryTimer = 1.6;
+    actor.alertBlend = 1;
+    actor.flightTimer = 2.2;
+    actor.velocityX = (awayX / length) * (actor.species === 'guineafowl' ? 1.1 : 1.8);
+    actor.velocityZ = (awayZ / length) * (actor.species === 'guineafowl' ? 1.1 : 1.8);
+    actor.baseHeading = Math.atan2(-actor.velocityX, -actor.velocityZ);
   }
 
   public getStatus(): {
