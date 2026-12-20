@@ -66,6 +66,11 @@ export function shouldDispatchWitnessReport(witnessCount: number, settlementNear
   return witnessCount > 0 || settlementNearby;
 }
 
+/** Only a temporary Level 1 witness report may stand down automatically. */
+export function shouldStandDownWitnessSearch(pursuitLevel: 0 | 1 | 2 | 3): boolean {
+  return pursuitLevel === 1;
+}
+
 /** Countdown for a temporary witness-led search; it never clears a higher pursuit tier. */
 export function stepWitnessSearchTimer(remainingSec: number, dt: number): {
   remainingSec: number;
