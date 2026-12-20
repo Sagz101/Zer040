@@ -101,6 +101,9 @@ export interface SolidObbBody {
   kind: TrafficBodyKind;
   x: number;
   z: number;
+  /** Previous fixed-step position, used for continuous pair collision checks. */
+  previousX?: number;
+  previousZ?: number;
   heading: number;
   speed: number;
   dir?: 1 | -1;
@@ -711,6 +714,87 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
     blockedLaneCount,
     evaluatedLaneCount: laneEvaluations.length,
   };
+}
+
+/**
+ * Detects fast vehicle pairs whose paths crossed between fixed-step endpoints.
+ * A conservative swept-circle test supplies continuous detection; the existing
+ * OBB solver remains responsible for contacts that still overlap at the endpoint.
+ * Swept contacts are rewound to first closest approach and receive the same
+ * mass-aware momentum exchange as ordinary dynamic contacts.
+ */
+export function resolveSweptVehiclePairs(
+  bodies: SolidObbBody[],
+  skipPlayerIndex = -1,
+): number {
+  let resolved = 0;
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i];
+    if (a.isStaticObstacle) continue;
+    const a0x = a.previousX ?? a.x;
+    const a0z = a.previousZ ?? a.z;
+    const avx = a.x - a0x;
+    const avz = a.z - a0z;
+    for (let j = i + 1; j < bodies.length; j++) {
+      if (i === skipPlayerIndex || j === skipPlayerIndex) continue;
+      const b = bodies[j];
+      if (b.isStaticObstacle) continue;
+      const verticalGap = Math.abs((a.elevation ?? 0) - (b.elevation ?? 0));
+      if (verticalGap >= (a.halfHeight ?? 0.9) + (b.halfHeight ?? 0.9)) continue;
+      // Endpoint overlaps are handled by the OBB penetration solver below.
+      if (testVehicleObbOverlap(a, b, 0.14).collided) continue;
+      const b0x = b.previousX ?? b.x;
+      const b0z = b.previousZ ?? b.z;
+      const bvx = b.x - b0x;
+      const bvz = b.z - b0z;
+      const r0x = b0x - a0x;
+      const r0z = b0z - a0z;
+      const rvx = bvx - avx;
+      const rvz = bvz - avz;
+      const relativeTravelSq = rvx * rvx + rvz * rvz;
+      if (relativeTravelSq < 1e-8) continue;
+      const t = Math.max(0, Math.min(1, -(r0x * rvx + r0z * rvz) / relativeTravelSq));
+      const dx = r0x + rvx * t;
+      const dz = r0z + rvz * t;
+      const distance = Math.hypot(dx, dz);
+      const specA = VEHICLE_BOX_SPECS[a.kind];
+      const specB = VEHICLE_BOX_SPECS[b.kind];
+      // 0.78 of each OBB circumradius balances corner coverage with false positives.
+      const radiusA = Math.hypot(a.customHalfW ?? specA.halfW, a.customHalfL ?? specA.halfL) * 0.78;
+      const radiusB = Math.hypot(b.customHalfW ?? specB.halfW, b.customHalfL ?? specB.halfL) * 0.78;
+      if (distance > radiusA + radiusB) continue;
+      const safeDistance = Math.max(1e-6, distance);
+      const nx = dx / safeDistance;
+      const nz = dz / safeDistance;
+      const velocityA = { x: -Math.sin(a.heading) * Math.max(0, a.speed), z: -Math.cos(a.heading) * Math.max(0, a.speed) };
+      const velocityB = { x: -Math.sin(b.heading) * Math.max(0, b.speed), z: -Math.cos(b.heading) * Math.max(0, b.speed) };
+      const impulse = resolveDynamicVehicleImpulse({
+        velocityA, velocityB, normalX: nx, normalZ: nz,
+        massA: specA.mass, massB: specB.mass, restitution: 0.035, friction: 0.3,
+      });
+      if (!impulse.collided) continue;
+      const contactAx = a0x + avx * t;
+      const contactAz = a0z + avz * t;
+      const contactBx = b0x + bvx * t;
+      const contactBz = b0z + bvz * t;
+      const invA = 1 / Math.max(0.01, specA.mass);
+      const invB = 1 / Math.max(0.01, specB.mass);
+      const invSum = invA + invB;
+      const correction = Math.max(0, radiusA + radiusB - distance) + 0.035;
+      a.x = contactAx - nx * correction * (invA / invSum);
+      a.z = contactAz - nz * correction * (invA / invSum);
+      b.x = contactBx + nx * correction * (invB / invSum);
+      b.z = contactBz + nz * correction * (invB / invSum);
+      a.previousX = a.x; a.previousZ = a.z;
+      b.previousX = b.x; b.previousZ = b.z;
+      a.speed = Math.hypot(impulse.velocityA.x, impulse.velocityA.z);
+      b.speed = Math.hypot(impulse.velocityB.x, impulse.velocityB.z);
+      if (a.speed > 0.18) a.heading = headingFromVelocityXZ(impulse.velocityA.x, impulse.velocityA.z);
+      if (b.speed > 0.18) b.heading = headingFromVelocityXZ(impulse.velocityB.x, impulse.velocityB.z);
+      resolved++;
+    }
+  }
+  return resolved;
 }
 
 /**
