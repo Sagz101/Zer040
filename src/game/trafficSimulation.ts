@@ -763,9 +763,10 @@ export function resolveSweptVehiclePairs(
       const radiusA = Math.hypot(a.customHalfW ?? specA.halfW, a.customHalfL ?? specA.halfL) * 0.78;
       const radiusB = Math.hypot(b.customHalfW ?? specB.halfW, b.customHalfL ?? specB.halfL) * 0.78;
       if (distance > radiusA + radiusB) continue;
-      const safeDistance = Math.max(1e-6, distance);
-      const nx = dx / safeDistance;
-      const nz = dz / safeDistance;
+      // At an exact centre-line crossing the separation vector is zero; use
+      // the opposing relative travel direction to define a stable impact normal.
+      const nx = distance > 1e-5 ? dx / distance : -rvx / Math.sqrt(relativeTravelSq);
+      const nz = distance > 1e-5 ? dz / distance : -rvz / Math.sqrt(relativeTravelSq);
       const velocityA = { x: -Math.sin(a.heading) * Math.max(0, a.speed), z: -Math.cos(a.heading) * Math.max(0, a.speed) };
       const velocityB = { x: -Math.sin(b.heading) * Math.max(0, b.speed), z: -Math.cos(b.heading) * Math.max(0, b.speed) };
       const impulse = resolveDynamicVehicleImpulse({
