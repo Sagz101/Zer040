@@ -52,6 +52,13 @@ export function createVehicleStabilityState(): VehicleStabilityState {
  * lateralNormal is the impact normal projected onto the vehicle's right axis
  * (-1..1); frontal/rear impacts therefore contribute little roll energy.
  */
+/** Converts rollover-entry impact energy into one-time component damage points. */
+export function computeRolloverImpactDamage(impactSpeedMs: number): number {
+  const speed = Math.max(0, Number.isFinite(impactSpeedMs) ? impactSpeedMs : 0);
+  if (speed < 9) return 0;
+  return clamp((speed - 9) * 1.35, 0, 42);
+}
+
 export function applyVehicleRolloverImpulse(
   state: VehicleStabilityState,
   impactSpeedMs: number,
