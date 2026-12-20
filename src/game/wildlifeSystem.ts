@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GraphicsPreset } from '../types/game';
-import { stepWildlifeMotion } from './wildlifeBehaviour';
+import { getWildlifeImpactImpulse, stepWildlifeMotion } from './wildlifeBehaviour';
 import { eastbankRouteX, getDistrictAt, westernFreightX } from './cityNetwork';
 import {
   bonusBranchX,
@@ -691,15 +691,16 @@ export class WildlifeSystem {
   }
 
   /** Register a single non-graphic impact response and temporarily prevent repeat hits. */
-  public registerImpact(actor: WildlifeActor, awayX: number, awayZ: number): void {
+  public registerImpact(actor: WildlifeActor, awayX: number, awayZ: number, impactSpeedMs: number): void {
     if (!this.actors.includes(actor) || actor.collisionCooldown > 0) return;
     const length = Math.hypot(awayX, awayZ) || 1;
     actor.collisionCooldown = 3.2;
     actor.impactRecoveryTimer = 1.6;
     actor.alertBlend = 1;
     actor.flightTimer = 2.2;
-    actor.velocityX = (awayX / length) * (actor.species === 'guineafowl' ? 1.1 : 1.8);
-    actor.velocityZ = (awayZ / length) * (actor.species === 'guineafowl' ? 1.1 : 1.8);
+    const escapeImpulse = getWildlifeImpactImpulse(actor.species, impactSpeedMs);
+    actor.velocityX = (awayX / length) * escapeImpulse;
+    actor.velocityZ = (awayZ / length) * escapeImpulse;
     actor.baseHeading = Math.atan2(-actor.velocityX, -actor.velocityZ);
   }
 
