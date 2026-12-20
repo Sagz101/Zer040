@@ -12256,6 +12256,77 @@ export class MalawiEngine {
     const speedKmh = Math.abs(this.playerSpeed) * 3.6;
     if (speedKmh < 1) return;
 
+    // Native wildlife uses the same continuous relative-motion sweep and witness-reporting
+    // pathway as rural livestock and traders. A single impact starts a recovery/flight state.
+    const wildlifeActors = this.wildlifeSystem?.getActors() ?? [];
+    for (const animal of wildlifeActors) {
+      if (animal.collisionCooldown > 0) continue;
+      const radius = animal.species === 'kudu' ? 1.75 : animal.species === 'guineafowl' ? 0.72 : 1.25;
+      const hit = sweptRuralActorHit(
+        this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ,
+        animal.x, animal.z, radius, animal.previousX, animal.previousZ,
+      );
+      if (!hit) continue;
+
+      const impactMs = Math.abs(this.playerSpeed);
+      const awayX = animal.x - hit.x;
+      const awayZ = animal.z - hit.z;
+      const awayLength = Math.hypot(awayX, awayZ) || 1;
+      const normalX = awayX / awayLength;
+      const normalZ = awayZ / awayLength;
+      this.wildlifeSystem?.registerImpact(animal, normalX, normalZ);
+      this.playerSpeed *= impactMs * 3.6 > 55 ? 0.12 : 0.34;
+      this.boosting = false;
+      this.breakCombo();
+      this.miniObjectiveFaults++;
+      this.ringPoints = Math.max(0, this.ringPoints - 100);
+
+      const entityType = animal.species === 'kudu' ? 'largeAnimal' : 'smallAnimal';
+      this.crashDamage.applyVehicleToEntityImpact(
+        `wildlife_${animal.species}_${Math.round(animal.homeX)}_${Math.round(animal.homeZ)}`,
+        entityType,
+        impactMs,
+        { x: normalX, y: 0, z: normalZ },
+        { x: animal.x, y: animal.y, z: animal.z },
+        'vehicleCollision',
+      );
+      this.applyVehicleImpactRoll(impactMs, -normalX, -normalZ);
+      this.crashDamage.applyPlayerVehicleImpact({
+        impactSpeedMs: impactMs * (entityType === 'largeAnimal' ? 0.72 : 0.38),
+        normal: { x: -normalX, y: 0, z: -normalZ },
+        point: { x: this.playerX, y: this.playerY + 0.4, z: this.playerZ },
+        source: 'animal',
+      });
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+      this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.3);
+      soundEngine.playImpact('hard');
+      this.vibrate([65, 35, 65]);
+
+      const witnesses = this.pedestrians.filter((ped) =>
+        ped.active && Math.hypot(ped.x - animal.x, ped.z - animal.z) < 48,
+      ).length + this.regionalAmbientGroups.reduce((count, group) => {
+        const nearby = (group.userData.ruralAmbientActors ?? []) as RuralAmbientActorState[];
+        return count + nearby.filter((other) =>
+          other.kind === 'trader' && Math.hypot(other.x - animal.x, other.z - animal.z) < 48,
+        ).length;
+      }, 0);
+      const settlementNearby = REGIONAL_SETTLEMENTS.some((settlement) =>
+        Math.hypot(settlement.x - animal.x, settlement.z - animal.z) < 85,
+      );
+      if (this.playerRole === 'driver' && this.pursuitLevel === 0 && !this.plateAlertActive &&
+          shouldDispatchWitnessReport(witnesses, settlementNearby)) {
+        this.triggerPolicePursuit(
+          'Roadside witnesses reported a vehicle striking wildlife! Malawi Police 990 units are searching for the vehicle.',
+          'Anthu a m’mphepete mwa msewu anena za galimoto kugunda nyama zakutchire! Apolisi 990 akufufuza galimotoyo.',
+        );
+        this.plateRecorded = false;
+        this.witnessReportPursuitTimer = 8.5;
+      } else {
+        this.setAlertReason('Wildlife collision — slow down and check the roadside!', 4.5);
+      }
+      return;
+    }
+
     for (const group of this.regionalAmbientGroups) {
       const actors = (group.userData.ruralAmbientActors ?? []) as RuralAmbientActorState[];
       for (const actor of actors) {
