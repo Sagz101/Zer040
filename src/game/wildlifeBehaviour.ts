@@ -21,6 +21,8 @@ export interface WildlifeMotionInput {
   dt: number;
   phase: number;
   elapsed: number;
+  /** Seconds remaining in the post-impact movement recovery window. */
+  impactRecoveryTimer?: number;
 }
 
 /** Deterministic, planar wildlife threat response and return-to-home steering. */
@@ -65,7 +67,11 @@ export function stepWildlifeMotion(state: WildlifeMotionState, input: WildlifeMo
     }
   }
 
-  const velocityBlend = 1 - Math.exp(-(flightTimer > 0 ? 4.2 : 1.6) * dt);
+  // A recent impact leaves the animal briefly disoriented: preserve momentum and
+  // let steering recover progressively instead of snapping to a new flight vector.
+  const recoveringFromImpact = (input.impactRecoveryTimer ?? 0) > 0;
+  const steeringRate = flightTimer > 0 ? (recoveringFromImpact ? 2.1 : 4.2) : 1.6;
+  const velocityBlend = 1 - Math.exp(-steeringRate * dt);
   const velocityX = state.velocityX + (desiredX * desiredSpeed - state.velocityX) * velocityBlend;
   const velocityZ = state.velocityZ + (desiredZ * desiredSpeed - state.velocityZ) * velocityBlend;
   const speed = Math.hypot(velocityX, velocityZ);
