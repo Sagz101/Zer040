@@ -12274,7 +12274,7 @@ export class MalawiEngine {
       const awayLength = Math.hypot(awayX, awayZ) || 1;
       const normalX = awayX / awayLength;
       const normalZ = awayZ / awayLength;
-      this.wildlifeSystem?.registerImpact(animal, normalX, normalZ);
+      this.wildlifeSystem?.registerImpact(animal, normalX, normalZ, impactMs);
       this.playerSpeed *= impactMs * 3.6 > 55 ? 0.12 : 0.34;
       this.boosting = false;
       this.breakCombo();
