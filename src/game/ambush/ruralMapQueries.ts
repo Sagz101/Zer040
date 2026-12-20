@@ -274,12 +274,58 @@ export function getCellularSignalBars(
   return clamped as 0 | 1 | 2 | 3 | 4;
 }
 
+/**
+ * Checks whether a point sits on an open highway stretch eligible for opportunistic
+ * highway bandit roadblocks (excludes Capital urban core and immediate hubs/garages/airstrips).
+ * Note: classifyRoadLocation() and checkAmbushExclusionZones() keep their strict 300m rural
+ * semantics for unit tests and police signal logic.
+ */
+export function isOpenHighwayBanditZone(
+  x: number,
+  z: number,
+  extraExcludedPoints: ReadonlyArray<{ id: string; x: number; z: number }> = [],
+): boolean {
+  const road = classifyRoadLocation(x, z);
+  if (road.isRural) {
+    return !checkAmbushExclusionZones(x, z, extraExcludedPoints).excluded;
+  }
+  if (road.tag !== 'm1Trunk') return false;
+  // Keep Capital urban core & immediate garage/airstrip/active-roadblock aprons safe
+  if (z > 195 || z < -410) return false;
+  const stationBufferM = 48;
+  for (const s of REGIONAL_SETTLEMENTS) {
+    if (Math.hypot(x - s.x, z - s.z) < 180) return false;
+  }
+  for (const hub of AMBUSH_CONFIG.map.hubLocations) {
+    // Only protect player spawn & main roundabout; active roadblocks arrive via extraExcludedPoints
+    if (hub.id === 'roadblockDefault') continue;
+    if (Math.hypot(x - hub.x, z - hub.z) < 65) return false;
+  }
+  for (const strip of AMBUSH_CONFIG.map.airstripLocations) {
+    if (Math.hypot(x - strip.x, z - strip.z) < 85) return false;
+  }
+  for (const g of LANDMARKS.garages) {
+    if (Math.hypot(x - g.x, z - g.z) < stationBufferM) return false;
+  }
+  for (const f of LANDMARKS.fuelStops) {
+    if (Math.hypot(x - f.x, z - f.z) < stationBufferM) return false;
+  }
+  for (const spot of RANDOM_ROAD_CHECK_SPOTS) {
+    if (Math.hypot(x - spot.roadX, z - spot.roadZ) < 28) return false;
+  }
+  for (const extra of extraExcludedPoints) {
+    if (Math.hypot(x - extra.x, z - extra.z) < 70) return false;
+  }
+  return true;
+}
+
 export function findForwardEscapableAmbushSite(
   playerX: number,
   playerZ: number,
   playerHeading: number,
   rng: SeededRng,
   extraExcludedPoints: ReadonlyArray<{ id: string; x: number; z: number }> = [],
+  allowOpenHighway = true,
 ): AmbushSpawnSite | null {
   const fwdX = -Math.sin(playerHeading);
   const fwdZ = -Math.cos(playerHeading);
@@ -288,25 +334,32 @@ export function findForwardEscapableAmbushSite(
   const maxD = AMBUSH_CONFIG.director.maxSpawnAheadM;
   const step = AMBUSH_CONFIG.director.probeStepM;
 
-  const candidates: AmbushSpawnSite[] = [];
+  const ruralCandidates: AmbushSpawnSite[] = [];
+  const highwayCandidates: AmbushSpawnSite[] = [];
 
   for (let dist = minD; dist <= maxD; dist += step) {
     const probeX = playerX + fwdX * dist;
     const probeZ = playerZ + fwdZ * dist;
     const road = classifyRoadLocation(probeX, probeZ);
-    if (!road.isRural) continue;
-    if (road.corridorWidthM < AMBUSH_CONFIG.map.minCorridorWidthM) continue;
+    const isRuralOk =
+      road.isRural &&
+      road.corridorWidthM >= AMBUSH_CONFIG.map.minCorridorWidthM &&
+      !checkAmbushExclusionZones(road.centerX, road.centerZ, extraExcludedPoints).excluded;
+    const isHighwayOk =
+      allowOpenHighway &&
+      !isRuralOk &&
+      road.tag === 'm1Trunk' &&
+      isOpenHighwayBanditZone(road.centerX, road.centerZ, extraExcludedPoints);
+
+    if (!isRuralOk && !isHighwayOk) continue;
 
     // Ensure point is forward of player (never behind)
     const dx = road.centerX - playerX;
     const dz = road.centerZ - playerZ;
     const actualDist = Math.hypot(dx, dz);
-    if (actualDist < minD * 0.85) continue;
+    if (actualDist < minD * 0.78) continue;
     const fwdDot = (dx * fwdX + dz * fwdZ) / Math.max(1, actualDist);
     if (fwdDot <= 0.1) continue;
-
-    const exclusion = checkAmbushExclusionZones(road.centerX, road.centerZ, extraExcludedPoints);
-    if (exclusion.excluded) continue;
 
     // Orient tangent to align along direction away from / facing player cleanly
     const alignDot = road.tangentX * fwdX + road.tangentZ * fwdZ;
@@ -314,7 +367,7 @@ export function findForwardEscapableAmbushSite(
     const tz = alignDot >= 0 ? road.tangentZ : -road.tangentZ;
     const heading = Math.atan2(-tx, -tz);
 
-    candidates.push({
+    const candidate: AmbushSpawnSite = {
       x: road.centerX,
       y: groundHeightAt(road.centerX, road.centerZ),
       z: road.centerZ,
@@ -323,12 +376,16 @@ export function findForwardEscapableAmbushSite(
       heading,
       corridorId: road.corridorId,
       corridorName: road.corridorName,
-      corridorWidthM: road.corridorWidthM,
-      roadTag: road.tag as 'rural' | 'mountainRural',
+      corridorWidthM: Math.max(AMBUSH_CONFIG.map.minCorridorWidthM, road.corridorWidthM),
+      roadTag: road.tag === 'mountainRural' ? 'mountainRural' : 'rural',
       distAheadM: Math.round(actualDist),
-    });
+    };
+
+    if (isRuralOk) ruralCandidates.push(candidate);
+    else highwayCandidates.push(candidate);
   }
 
-  if (candidates.length === 0) return null;
-  return rng.pick(candidates);
+  if (ruralCandidates.length > 0) return rng.pick(ruralCandidates);
+  if (highwayCandidates.length > 0) return rng.pick(highwayCandidates);
+  return null;
 }

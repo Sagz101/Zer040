@@ -4938,19 +4938,364 @@ export function createBusStop(textures?: ProceduralTextureSet, cache?: MarketSha
   return g;
 }
 
-export function createFishingBoat(): THREE.Group {
+function buildTaperedBoatHull(
+  length: number,
+  width: number,
+  height: number,
+  hullColor: number,
+  trimColor: number,
+  innerColor = 0x3b2619,
+): THREE.Group {
   const g = new THREE.Group();
-  const hull = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 0.85, 6.2),
-    new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.8 }),
+  const halfL = length * 0.5;
+  const halfW = width * 0.5;
+
+  // 2D plan silhouette with pointed bow (-Z) and gently tapered transom stern (+Z)
+  const outerShape = new THREE.Shape();
+  outerShape.moveTo(0, -halfL);
+  outerShape.quadraticCurveTo(halfW * 1.12, -halfL * 0.35, halfW, halfL * 0.35);
+  outerShape.lineTo(halfW * 0.78, halfL);
+  outerShape.lineTo(-halfW * 0.78, halfL);
+  outerShape.lineTo(-halfW, halfL * 0.35);
+  outerShape.quadraticCurveTo(-halfW * 1.12, -halfL * 0.35, 0, -halfL);
+
+  const hullGeo = new THREE.ExtrudeGeometry(outerShape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: 0.14,
+    bevelSize: 0.12,
+    bevelSegments: 2,
+  });
+  hullGeo.rotateX(Math.PI / 2);
+  const hullMat = new THREE.MeshStandardMaterial({ color: hullColor, roughness: 0.72, metalness: 0.06 });
+  const hull = new THREE.Mesh(hullGeo, hullMat);
+  hull.position.y = height;
+  hull.castShadow = true;
+  hull.receiveShadow = true;
+  g.add(hull);
+
+  // Painted gunwale trim ring slightly proud of upper hull edge
+  const trimGeo = new THREE.ExtrudeGeometry(outerShape, {
+    depth: Math.max(0.16, height * 0.24),
+    bevelEnabled: false,
+  });
+  trimGeo.rotateX(Math.PI / 2);
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.52, metalness: 0.12 });
+  const trim = new THREE.Mesh(trimGeo, trimMat);
+  trim.scale.set(1.045, 1, 1.02);
+  trim.position.y = height + 0.06;
+  g.add(trim);
+
+  // Dark recessed deck interior to give the hull depth
+  const innerShape = new THREE.Shape();
+  innerShape.moveTo(0, -halfL * 0.8);
+  innerShape.quadraticCurveTo(halfW * 0.84, -halfL * 0.25, halfW * 0.76, halfL * 0.3);
+  innerShape.lineTo(halfW * 0.58, halfL * 0.88);
+  innerShape.lineTo(-halfW * 0.58, halfL * 0.88);
+  innerShape.lineTo(-halfW * 0.76, halfL * 0.3);
+  innerShape.quadraticCurveTo(-halfW * 0.84, -halfL * 0.25, 0, -halfL * 0.8);
+  const innerGeo = new THREE.ShapeGeometry(innerShape);
+  innerGeo.rotateX(-Math.PI / 2);
+  const inner = new THREE.Mesh(
+    innerGeo,
+    new THREE.MeshStandardMaterial({ color: innerColor, roughness: 0.88 }),
   );
-  hull.position.y = 0.4;
-  const trim = new THREE.Mesh(
-    new THREE.BoxGeometry(2.18, 0.2, 5.8),
-    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.6 }),
+  inner.position.y = height + 0.08;
+  g.add(inner);
+
+  return g;
+}
+
+export function createFishingBoat(accentColor = 0x0ea5e9): THREE.Group {
+  const g = new THREE.Group();
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x5c3820, roughness: 0.82 });
+  const woodLight = new THREE.MeshStandardMaterial({ color: 0xa46c3c, roughness: 0.76 });
+
+  const hull = buildTaperedBoatHull(7.8, 2.35, 0.92, 0x7c4a2d, accentColor);
+  hull.position.y = -0.22;
+  g.add(hull);
+
+  // Wooden cross-bench thwarts
+  for (const bz of [-1.45, 0.2, 1.85]) {
+    const w = bz < 0 ? 1.55 : bz > 1 ? 1.5 : 1.9;
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, 0.42), woodLight);
+    bench.position.set(0, 0.62, bz);
+    g.add(bench);
+  }
+
+  // Oar resting diagonally along starboard gunwale
+  const oarShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.2, 6), woodLight);
+  oarShaft.rotation.x = Math.PI / 2;
+  oarShaft.rotation.z = -0.14;
+  oarShaft.position.set(0.68, 0.78, 0.55);
+  g.add(oarShaft);
+
+  // Small fish crate / folded net bundle
+  const crate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.75, 0.42, 0.95),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 }),
   );
-  trim.position.y = 0.75;
-  g.add(hull, trim);
+  crate.position.set(-0.22, 0.76, -0.55);
+  g.add(crate);
+
+  const netBundle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.38, 8, 7),
+    new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.92 }),
+  );
+  netBundle.scale.set(1.15, 0.65, 1.3);
+  netBundle.position.set(0.18, 0.76, 1.1);
+  g.add(netBundle);
+
+  // Stern outboard motor block
+  const motor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.58, 0.44),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.45 }),
+  );
+  motor.position.set(0, 0.78, 3.92);
+  g.add(motor);
+
+  // Bow lantern pole (visible at dawn/night)
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.25, 6), woodDark);
+  pole.position.set(0, 1.2, -2.95);
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfde68a }),
+  );
+  lamp.position.set(0, 1.86, -2.95);
+  g.add(pole, lamp);
+
+  return g;
+}
+
+export function createLakeSailboat(sailColor = 0xfef3c7, hullAccent = 0x0d9488): THREE.Group {
+  const g = new THREE.Group();
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x4e2f1d, roughness: 0.8 });
+  const mastMat = new THREE.MeshStandardMaterial({ color: 0x8d5b34, roughness: 0.74 });
+
+  const hull = buildTaperedBoatHull(11.8, 3.1, 1.22, 0x6b3f24, hullAccent);
+  hull.position.y = -0.32;
+  g.add(hull);
+
+  // Raised wooden stern deck / locker
+  const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.32, 2.35), woodDark);
+  sternDeck.position.set(0, 0.92, 4.15);
+  g.add(sternDeck);
+
+  // Main mast
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 11.4, 8), mastMat);
+  mast.position.set(0, 6.2, -0.35);
+  mast.castShadow = true;
+  g.add(mast);
+
+  // Slanted lateen yardarm spar (traditional Lake Malawi dhow rig)
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 13.6, 6), mastMat);
+  yard.position.set(0, 8.6, 0.25);
+  yard.rotation.x = 0.62;
+  g.add(yard);
+
+  // Triangular sunlit lateen sail billowing gently to starboard
+  const sailGeo = new THREE.BufferGeometry();
+  const sailVerts = new Float32Array([
+    0.0, 2.7, -4.7,
+    0.85, 6.8, -0.4,
+    0.0, 12.6, 3.6,
+
+    0.0, 2.7, -4.7,
+    0.25, 2.4, 4.1,
+    0.85, 6.8, -0.4,
+
+    0.85, 6.8, -0.4,
+    0.25, 2.4, 4.1,
+    0.0, 12.6, 3.6,
+  ]);
+  sailGeo.setAttribute('position', new THREE.BufferAttribute(sailVerts, 3));
+  sailGeo.computeVertexNormals();
+  const sail = new THREE.Mesh(
+    sailGeo,
+    new THREE.MeshStandardMaterial({
+      color: sailColor,
+      roughness: 0.72,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }),
+  );
+  sail.castShadow = true;
+  g.add(sail);
+
+  // Small colored pennant flag at masthead
+  const pennantGeo = new THREE.ConeGeometry(0.28, 1.35, 3);
+  pennantGeo.rotateX(Math.PI / 2);
+  const pennant = new THREE.Mesh(
+    pennantGeo,
+    new THREE.MeshStandardMaterial({ color: hullAccent, roughness: 0.65 }),
+  );
+  pennant.position.set(0, 11.75, 0.35);
+  g.add(pennant);
+
+  // Stern warm lantern
+  const lantern = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfcd34d }),
+  );
+  lantern.position.set(0, 1.65, 5.15);
+  g.add(lantern);
+
+  return g;
+}
+
+/**
+ * MV Ilala-inspired Lake Malawi passenger & cargo vessel.
+ */
+export function createLakeFerry(): THREE.Group {
+  const g = new THREE.Group();
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, metalness: 0.1 });
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x0f2b4c, roughness: 0.48, metalness: 0.2 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5, metalness: 0.18 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78, metalness: 0.1 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0c4a6e,
+    emissiveIntensity: 0.65,
+    roughness: 0.15,
+    metalness: 0.65,
+  });
+
+  // Lower navy hull with crimson boot-top waterline stripe
+  const hull = buildTaperedBoatHull(29, 7.6, 2.55, 0x0f2b4c, 0xb91c1c, 0x334155);
+  hull.position.y = -0.55;
+  g.add(hull);
+
+  // Crisp white upper hull skirt
+  const upperHull = buildTaperedBoatHull(28.4, 7.4, 1.15, 0xf8fafc, 0x0284c7, 0x475569);
+  upperHull.position.y = 1.95;
+  g.add(upperHull);
+
+  // Main passenger cabin deckhouse
+  const cabin1 = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.15, 16.5), whiteMat);
+  cabin1.position.set(0, 4.05, 1.2);
+  cabin1.castShadow = true;
+  cabin1.receiveShadow = true;
+  g.add(cabin1);
+
+  const cabinWinBand1 = new THREE.Mesh(new THREE.BoxGeometry(5.92, 0.72, 14.8), glassMat);
+  cabinWinBand1.position.set(0, 4.25, 1.2);
+  g.add(cabinWinBand1);
+
+  // Second upper deck & sun awning
+  const cabin2 = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.85, 11.4), whiteMat);
+  cabin2.position.set(0, 6.02, 0.6);
+  cabin2.castShadow = true;
+  g.add(cabin2);
+
+  const bridgeWin = new THREE.Mesh(new THREE.BoxGeometry(5.12, 0.75, 4.2), glassMat);
+  bridgeWin.position.set(0, 6.25, -3.2);
+  g.add(bridgeWin);
+
+  const upperDeckFloor = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 13.8), deckMat);
+  upperDeckFloor.position.set(0, 5.14, 1.1);
+  g.add(upperDeckFloor);
+
+  // Sun-deck canopy roof
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 8.2), navyMat);
+  awning.position.set(0, 7.1, 3.0);
+  g.add(awning);
+
+  // Signature red-and-navy smokestack funnel
+  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 2.9, 12), redMat);
+  funnel.position.set(0, 8.35, 1.4);
+  funnel.rotation.x = 0.08;
+  funnel.castShadow = true;
+  const funnelBand = new THREE.Mesh(new THREE.CylinderGeometry(0.79, 0.82, 0.6, 12), navyMat);
+  funnelBand.position.set(0, 9.25, 1.48);
+  funnelBand.rotation.x = 0.08;
+  g.add(funnel, funnelBand);
+
+  // Foredeck cargo hatch & colorful crates
+  const hatch = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 3.8), deckMat);
+  hatch.position.set(0, 3.35, -8.8);
+  g.add(hatch);
+  const crate1 = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.8, 1.3),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 }),
+  );
+  crate1.position.set(-0.75, 4.02, -8.5);
+  const crate2 = new THREE.Mesh(
+    new THREE.BoxGeometry(1.0, 0.7, 1.1),
+    new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.7 }),
+  );
+  crate2.position.set(0.85, 3.98, -9.2);
+  g.add(crate1, crate2);
+
+  // Radar mast & navigation lights (white masthead, port red, starboard green)
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 4.4, 8), whiteMat);
+  mast.position.set(0, 9.1, -3.5);
+  const mastLamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+  );
+  mastLamp.position.set(0, 11.4, -3.5);
+  const portLight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+  );
+  portLight.position.set(-2.95, 6.2, -3.9);
+  const starboardLight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+  );
+  starboardLight.position.set(2.95, 6.2, -3.9);
+  g.add(mast, mastLamp, portLight, starboardLight);
+
+  return g;
+}
+
+export function createLakeJetty(length = 38): THREE.Group {
+  const g = new THREE.Group();
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x7c5432, roughness: 0.88 });
+  const pilingMat = new THREE.MeshStandardMaterial({ color: 0x453020, roughness: 0.92 });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+
+  // Main timber walkway extending toward +X (out into Lake Malawi)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(length, 0.28, 3.8), deckMat);
+  deck.position.set(length * 0.5, 0, 0);
+  deck.receiveShadow = true;
+  deck.castShadow = true;
+  g.add(deck);
+
+  // Side timber curbs
+  for (const cz of [-1.75, 1.75]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(length, 0.16, 0.22), pilingMat);
+    curb.position.set(length * 0.5, 0.2, cz);
+    g.add(curb);
+  }
+
+  // Pilings sinking down into the lakebed
+  const postGeo = new THREE.CylinderGeometry(0.18, 0.2, 3.8, 7);
+  const postSteps = Math.max(3, Math.floor(length / 7));
+  for (let i = 0; i <= postSteps; i++) {
+    const px = (i / postSteps) * length;
+    for (const pz of [-1.65, 1.65]) {
+      const post = new THREE.Mesh(postGeo, pilingMat);
+      post.position.set(px, -1.55, pz);
+      g.add(post);
+    }
+  }
+
+  // Seaward mooring posts + warm lanterns
+  for (const pz of [-1.65, 1.65]) {
+    const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 6), pilingMat);
+    lampPost.position.set(length - 0.6, 1.1, pz);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMat);
+    bulb.position.set(length - 0.6, 2.28, pz);
+    g.add(lampPost, bulb);
+  }
+
+  // Seaward T-head platform for moored fishing boats
+  const head = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.28, 10.5), deckMat);
+  head.position.set(length, 0, 0);
+  head.receiveShadow = true;
+  g.add(head);
+
   return g;
 }
 

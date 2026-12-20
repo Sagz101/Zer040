@@ -12,6 +12,7 @@ import {
   checkAmbushExclusionZones,
   classifyRoadLocation,
   findForwardEscapableAmbushSite,
+  isOpenHighwayBanditZone,
 } from './ruralMapQueries';
 
 export interface DirectorEvaluateInput {
@@ -126,19 +127,24 @@ export class BanditDirector {
     }
 
     const road = classifyRoadLocation(input.playerX, input.playerZ);
-    if (!road.isRural && !force) {
+    const inHighwayBanditZone =
+      !road.isRural &&
+      isOpenHighwayBanditZone(input.playerX, input.playerZ, input.extraExcludedPoints);
+    if (!road.isRural && !inHighwayBanditZone && !force) {
       this.lastEligibilityReason = `non_rural_${road.tag}`;
       return null;
     }
 
-    const exclusion = checkAmbushExclusionZones(
-      input.playerX,
-      input.playerZ,
-      input.extraExcludedPoints,
-    );
-    if (exclusion.excluded && !force) {
-      this.lastEligibilityReason = exclusion.reason;
-      return null;
+    if (road.isRural) {
+      const exclusion = checkAmbushExclusionZones(
+        input.playerX,
+        input.playerZ,
+        input.extraExcludedPoints,
+      );
+      if (exclusion.excluded && !force) {
+        this.lastEligibilityReason = exclusion.reason;
+        return null;
+      }
     }
 
     if (!force) {

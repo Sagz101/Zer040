@@ -290,6 +290,9 @@ import {
   createHangar,
   createHelipad,
   createKabazaMoto,
+  createLakeFerry,
+  createLakeJetty,
+  createLakeSailboat,
   createLegacyDirectorateCar,
   createLegacyPlayerCar,
   createLegacyPoliceCar,
@@ -1400,13 +1403,35 @@ export class MalawiEngine {
   private activeUnitRoles = { chasers: 0, blockers: 0, spotters: 0 };
   private usedVehicleSwapInRun = false;
 
-  // Rural Bandit Ambush System & 3D Pools
+  // Bandit Roadblock & Ambush System & 3D Pools
   private ambushSystem!: AmbushSystem;
   private ambushBanditMeshes: Array<{ root: THREE.Group; beacon: THREE.Mesh }> = [];
   private ambushProjectileMeshes: THREE.Mesh[] = [];
+  private ambushRoadblockGroup: THREE.Group | null = null;
+  private ambushFlareMesh: THREE.Mesh | null = null;
+  private ambushFlareHalo: THREE.Mesh | null = null;
+  private ambushFootBandits: Array<{ root: THREE.Group; armPivot: THREE.Group; baton: THREE.Mesh }> = [];
+  private ambushBarricadeBumpCooldown = 0;
   private lastAmbushTickOutput: AmbushTickOutput | null = null;
   private ambushCallRequested = false;
   private ambushPursuitSuppressSec = 0;
+  private lakeBoats: Array<{
+    root: THREE.Group;
+    wake: THREE.Mesh | null;
+    kind: 'moored' | 'fishing' | 'sailboat' | 'ferry';
+    centerX: number;
+    centerZ: number;
+    radiusX: number;
+    radiusZ: number;
+    speed: number;
+    phase: number;
+    baseYaw: number;
+    bobAmp: number;
+    rollAmp: number;
+    heelRad: number;
+    lastX: number;
+    lastZ: number;
+  }> = [];
   private readonly continuousSimulation = new SimulationSystemPipeline();
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
@@ -1936,12 +1961,7 @@ export class MalawiEngine {
       westRailSec.add(stop);
       registerRotatedCollider(this.staticColliders, hillsBus.x, hillsBus.z, -Math.PI / 2, -2.25, 2.25, 0.15, 1.1, 'busStop');
     }
-    for (let i = 0; i < 3; i++) {
-      const boat = createFishingBoat();
-      boat.position.set(148, -0.7, 32 + i * 16);
-      boat.rotation.y = 0.35;
-      eastbankSec.add(boat);
-    }
+    this.buildLakeMalawiFleet();
 
     // 8. Traffic Signal Gantry at Capital Crossroads (z = 330) & Speed Limit Signs (all poles off tarmac)
     const addPoleCollider = (px: number, pz: number, halfSpan: number, maxY: number, label: string): void => {
@@ -9900,6 +9920,7 @@ export class MalawiEngine {
         }
       }
     }
+    this.updateLakeBoats();
     const rainWetness =
       this.weather === 'rain' ? Math.max(0.65, this.lastAppliedWeatherMods.intensity) : 0;
     this.cityWorld?.update(this.playerX, this.playerZ, this.elapsed, dt, this.graphicsPreset, this.timeOfDay, {
@@ -18928,6 +18949,204 @@ export class MalawiEngine {
     };
   }
 
+  private buildLakeMalawiFleet(): void {
+    const WATER_Y = -1.15;
+    this.lakeBoats = [];
+
+    // Two timber fishing jetties running from the sandy west beach out into navigable water
+    const jettyDefs: ReadonlyArray<{ x: number; z: number; length: number }> = [
+      { x: 226, z: 40, length: 38 },
+      { x: 226, z: -175, length: 36 },
+    ];
+    for (const jd of jettyDefs) {
+      const jetty = createLakeJetty(jd.length);
+      jetty.position.set(jd.x, -0.35, jd.z);
+      this.scene.add(jetty);
+    }
+
+    const wakeGeo = new THREE.PlaneGeometry(1, 1);
+    wakeGeo.rotateX(-Math.PI / 2);
+    const wakeMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+
+    const addBoat = (
+      root: THREE.Group,
+      kind: 'moored' | 'fishing' | 'sailboat' | 'ferry',
+      centerX: number,
+      centerZ: number,
+      opts: {
+        radiusX?: number;
+        radiusZ?: number;
+        speed?: number;
+        phase?: number;
+        baseYaw?: number;
+        bobAmp?: number;
+        rollAmp?: number;
+        heelRad?: number;
+        wakeW?: number;
+        wakeL?: number;
+        wakeZ?: number;
+      } = {},
+    ): void => {
+      let wake: THREE.Mesh | null = null;
+      if (opts.wakeW && opts.wakeL) {
+        wake = new THREE.Mesh(wakeGeo, wakeMat);
+        wake.scale.set(opts.wakeW, 1, opts.wakeL);
+        wake.position.set(0, 0.05, opts.wakeZ ?? 7.5);
+        root.add(wake);
+      }
+      root.position.set(centerX, WATER_Y, centerZ);
+      root.rotation.y = opts.baseYaw ?? 0;
+      this.scene.add(root);
+      this.lakeBoats.push({
+        root,
+        wake,
+        kind,
+        centerX,
+        centerZ,
+        radiusX: opts.radiusX ?? 0,
+        radiusZ: opts.radiusZ ?? 0,
+        speed: opts.speed ?? 0,
+        phase: opts.phase ?? 0,
+        baseYaw: opts.baseYaw ?? 0,
+        bobAmp: opts.bobAmp ?? 0.09,
+        rollAmp: opts.rollAmp ?? 0.045,
+        heelRad: opts.heelRad ?? 0,
+        lastX: centerX,
+        lastZ: centerZ,
+      });
+    };
+
+    // 1. Six moored wooden fishing boats floating clearly off the jetties & sandy shoreline (x >= 264)
+    const mooredSpecs: ReadonlyArray<{ x: number; z: number; yaw: number; accent: number }> = [
+      { x: 266, z: 26, yaw: 0.25, accent: 0x0ea5e9 },
+      { x: 270, z: 54, yaw: -0.3, accent: 0xdc2626 },
+      { x: 265, z: 86, yaw: 0.55, accent: 0xf59e0b },
+      { x: 266, z: -158, yaw: 0.18, accent: 0x10b981 },
+      { x: 269, z: -192, yaw: -0.42, accent: 0x0284c7 },
+      { x: 268, z: -260, yaw: 0.4, accent: 0xea580c },
+    ];
+    mooredSpecs.forEach((m, i) => {
+      addBoat(createFishingBoat(m.accent), 'moored', m.x, m.z, {
+        baseYaw: m.yaw,
+        phase: i * 1.37,
+        bobAmp: 0.1,
+        rollAmp: 0.055,
+      });
+    });
+
+    // 2. Five active fishing boats cruising gentle open loops in the western/mid bay
+    const cruisingFishing: ReadonlyArray<{
+      cx: number;
+      cz: number;
+      rx: number;
+      rz: number;
+      speed: number;
+      accent: number;
+    }> = [
+      { cx: 332, cz: 78, rx: 32, rz: 48, speed: 0.085, accent: 0x0ea5e9 },
+      { cx: 345, cz: -75, rx: 36, rz: 54, speed: -0.072, accent: 0xf59e0b },
+      { cx: 362, cz: -255, rx: 42, rz: 58, speed: 0.068, accent: 0xef4444 },
+      { cx: 328, cz: -415, rx: 30, rz: 46, speed: -0.078, accent: 0x10b981 },
+      { cx: 392, cz: -565, rx: 44, rz: 56, speed: 0.064, accent: 0x0284c7 },
+    ];
+    cruisingFishing.forEach((c, i) => {
+      addBoat(createFishingBoat(c.accent), 'fishing', c.cx, c.cz, {
+        radiusX: c.rx,
+        radiusZ: c.rz,
+        speed: c.speed,
+        phase: i * 1.18,
+        bobAmp: 0.11,
+        rollAmp: 0.05,
+        wakeW: 2.6,
+        wakeL: 9.5,
+        wakeZ: 8.2,
+      });
+    });
+
+    // 3. Five traditional Lake Malawi lateen sailboats / dhows gliding across the bay
+    const sailboatSpecs: ReadonlyArray<{
+      cx: number;
+      cz: number;
+      rx: number;
+      rz: number;
+      speed: number;
+      sail: number;
+      accent: number;
+    }> = [
+      { cx: 410, cz: 52, rx: 52, rz: 66, speed: 0.06, sail: 0xfef3c7, accent: 0x0d9488 },
+      { cx: 525, cz: -45, rx: 58, rz: 78, speed: -0.052, sail: 0xffffff, accent: 0xb91c1c },
+      { cx: 420, cz: -290, rx: 54, rz: 74, speed: 0.048, sail: 0xfde68a, accent: 0x0369a1 },
+      { cx: 545, cz: -380, rx: 52, rz: 84, speed: -0.056, sail: 0xfff7ed, accent: 0xd97706 },
+      { cx: 515, cz: -610, rx: 64, rz: 62, speed: 0.05, sail: 0xfef9c3, accent: 0x0f766e },
+    ];
+    sailboatSpecs.forEach((s, i) => {
+      addBoat(createLakeSailboat(s.sail, s.accent), 'sailboat', s.cx, s.cz, {
+        radiusX: s.rx,
+        radiusZ: s.rz,
+        speed: s.speed,
+        phase: i * 1.45,
+        bobAmp: 0.14,
+        rollAmp: 0.04,
+        heelRad: s.speed >= 0 ? 0.09 : -0.09,
+        wakeW: 3.4,
+        wakeL: 13,
+        wakeZ: 11.8,
+      });
+    });
+
+    // 4. Flagship MV Ilala-inspired Lake Ferry cruising north-south along the deep central channel
+    addBoat(createLakeFerry(), 'ferry', 465, -220, {
+      radiusX: 16,
+      radiusZ: 280,
+      speed: 0.022,
+      phase: 0.35,
+      bobAmp: 0.12,
+      rollAmp: 0.018,
+      wakeW: 8.6,
+      wakeL: 26,
+      wakeZ: 26.5,
+    });
+  }
+
+  private updateLakeBoats(): void {
+    if (this.lakeBoats.length === 0) return;
+    const t = this.elapsed;
+    const WATER_Y = -1.15;
+    for (let i = 0; i < this.lakeBoats.length; i++) {
+      const b = this.lakeBoats[i];
+      if (b.kind === 'moored') {
+        b.root.position.y = WATER_Y + Math.sin(t * 1.55 + b.phase) * b.bobAmp;
+        b.root.rotation.z = Math.sin(t * 1.1 + b.phase) * b.rollAmp;
+        b.root.rotation.x = Math.cos(t * 0.9 + b.phase) * (b.rollAmp * 0.55);
+        continue;
+      }
+
+      const ang = t * b.speed + b.phase;
+      const x = b.centerX + Math.cos(ang) * b.radiusX;
+      const z = b.centerZ + Math.sin(ang) * b.radiusZ;
+      const dx = -Math.sin(ang) * b.radiusX * b.speed;
+      const dz = Math.cos(ang) * b.radiusZ * b.speed;
+      // Local bow faces -Z, so yaw = atan2(-dx, -dz)
+      const yaw = Math.atan2(-dx, -dz);
+
+      b.root.position.set(x, WATER_Y + Math.sin(t * 1.3 + b.phase) * b.bobAmp, z);
+      b.root.rotation.y = yaw;
+      b.root.rotation.z = b.heelRad + Math.sin(t * 1.05 + b.phase) * b.rollAmp;
+      b.root.rotation.x = Math.cos(t * 0.85 + b.phase) * (b.rollAmp * 0.45);
+      if (b.wake) {
+        const pulse = 0.88 + Math.sin(t * 3.8 + b.phase) * 0.12;
+        b.wake.scale.x = b.kind === 'ferry' ? 8.6 * pulse : b.kind === 'sailboat' ? 3.4 * pulse : 2.6 * pulse;
+      }
+      b.lastX = x;
+      b.lastZ = z;
+    }
+  }
+
   private initAmbushSystem(): void {
     this.ambushSystem = new AmbushSystem(2063);
     const bus = this.ambushSystem.bus;
@@ -18936,9 +19155,9 @@ export class MalawiEngine {
       soundEngine.playChime('warning');
       this.pushPedestrianChaosEvent('siren', this.playerX, this.playerZ, 42, 0.78);
       this.emitRadio(
-        'Road Watch · Rural Alert',
-        `Rural ambush ahead on ${p.corridorName}! Keep above 84 km/h, take the clear shoulder gap, or Call 990 [${this.getKeyBindings().callPolice ?? 'KeyC'}].`,
-        `Ambush ya m'mudzi pa ${p.corridorName}! Pitirirani liwiro >84 km/h kapena imbirani 990.`,
+        'Road Watch · Bandit Alert',
+        `Bandit roadblock ahead on ${p.corridorName}! Keep moving through the open lane, or Call 990 [${this.getKeyBindings().callPolice ?? 'KeyC'}].`,
+        `Zigawenga zatseka msewu pa ${p.corridorName}! Pitani mbali yotseguka kapena imbirani 990.`,
         'alert',
       );
     });
@@ -19040,15 +19259,141 @@ export class MalawiEngine {
       this.scene.add(bolt);
       this.ambushProjectileMeshes.push(bolt);
     }
+
+    // Pooled makeshift bandit roadblock barricade + pulsing flare (zero runtime allocation)
+    const roadblockGroup = new THREE.Group();
+    const drumGeo = new THREE.CylinderGeometry(0.36, 0.39, 0.96, 10);
+    const stripeGeo = new THREE.CylinderGeometry(0.385, 0.385, 0.22, 10);
+    const drumRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55, metalness: 0.25 });
+    const drumDarkMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.75, metalness: 0.15 });
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.45,
+      roughness: 0.4,
+    });
+    const drumOffsets: readonly number[] = [-1.45, -0.1, 1.3];
+    for (let i = 0; i < drumOffsets.length; i++) {
+      const drum = new THREE.Mesh(drumGeo, i % 2 === 0 ? drumRedMat : drumDarkMat);
+      drum.position.set(drumOffsets[i], 0.48, i === 1 ? 0.18 : 0);
+      drum.castShadow = true;
+      roadblockGroup.add(drum);
+      const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+      stripe.position.set(0, 0.18, 0);
+      drum.add(stripe);
+    }
+    const plankGeo = new THREE.BoxGeometry(3.55, 0.24, 0.12);
+    const plankMat = new THREE.MeshStandardMaterial({
+      color: 0xb45309,
+      roughness: 0.85,
+      metalness: 0.05,
+    });
+    const plank = new THREE.Mesh(plankGeo, plankMat);
+    plank.position.set(-0.08, 0.88, 0.22);
+    plank.rotation.z = 0.03;
+    roadblockGroup.add(plank);
+
+    const warnSignGeo = new THREE.BoxGeometry(2.1, 0.14, 0.14);
+    const warnSignMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xb91c1c,
+      emissiveIntensity: 0.9,
+    });
+    const warnStrip = new THREE.Mesh(warnSignGeo, warnSignMat);
+    warnStrip.position.set(-0.08, 1.02, 0.25);
+    roadblockGroup.add(warnStrip);
+
+    const flareMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+    const flare = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), flareMat);
+    flare.position.set(-1.9, 0.18, -0.55);
+    roadblockGroup.add(flare);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xff5a1f,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.28, 1.25, 16), haloMat);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.set(-1.9, 0.06, -0.55);
+    roadblockGroup.add(halo);
+    roadblockGroup.visible = false;
+    this.scene.add(roadblockGroup);
+    this.ambushRoadblockGroup = roadblockGroup;
+    this.ambushFlareMesh = flare;
+    this.ambushFlareHalo = halo;
+
+    // Pooled 2 waving foot bandits trying to wave down & stop incoming cars
+    const legGeo = new THREE.BoxGeometry(0.22, 0.78, 0.22);
+    const torsoGeo = new THREE.BoxGeometry(0.54, 0.7, 0.3);
+    const headGeo = new THREE.SphereGeometry(0.2, 8, 8);
+    const bandanaGeo = new THREE.CylinderGeometry(0.215, 0.215, 0.1, 10);
+    const armGeo = new THREE.BoxGeometry(0.16, 0.58, 0.16);
+    const batonGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.52, 6);
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.9 });
+    const jacketMats = [
+      new THREE.MeshStandardMaterial({ color: 0x262626, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x3b261d, roughness: 0.85 }),
+    ];
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x5c3824, roughness: 0.78 });
+    const bandanaMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.35,
+      roughness: 0.65,
+    });
+    const batonMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+    for (let i = 0; i < 2; i++) {
+      const root = new THREE.Group();
+      const leftLeg = new THREE.Mesh(legGeo, pantsMat);
+      leftLeg.position.set(-0.14, 0.39, 0);
+      const rightLeg = new THREE.Mesh(legGeo, pantsMat);
+      rightLeg.position.set(0.14, 0.39, 0);
+      const torso = new THREE.Mesh(torsoGeo, jacketMats[i]);
+      torso.position.set(0, 1.12, 0);
+      torso.castShadow = true;
+      const head = new THREE.Mesh(headGeo, skinMat);
+      head.position.set(0, 1.66, 0);
+      const bandana = new THREE.Mesh(bandanaGeo, bandanaMat);
+      bandana.position.set(0, 1.72, 0);
+      const leftArm = new THREE.Mesh(armGeo, jacketMats[i]);
+      leftArm.position.set(-0.36, 1.1, 0);
+      leftArm.rotation.z = 0.22;
+
+      const armPivot = new THREE.Group();
+      armPivot.position.set(0.35, 1.38, 0);
+      const rightArm = new THREE.Mesh(armGeo, jacketMats[i]);
+      rightArm.position.set(0, 0.26, 0);
+      const baton = new THREE.Mesh(batonGeo, batonMat);
+      baton.position.set(0, 0.66, 0);
+      armPivot.add(rightArm, baton);
+
+      root.add(leftLeg, rightLeg, torso, head, bandana, leftArm, armPivot);
+      root.visible = false;
+      this.scene.add(root);
+      this.ambushFootBandits.push({ root, armPivot, baton });
+    }
   }
 
   private stepAmbushSystem(dt: number): void {
     if (!this.ambushSystem) return;
+    if (this.ambushBarricadeBumpCooldown > 0) {
+      this.ambushBarricadeBumpCooldown = Math.max(0, this.ambushBarricadeBumpCooldown - dt);
+    }
     const isGround = this.vehicleMode === 'car' || this.vehicleMode === 'truck';
+    const inCh1Intro =
+      this.gameMode === 'career' &&
+      this.careerLevel === 1 &&
+      (this.ch1Beat === 'leaveGarage' || this.ch1Beat === 'passScanner');
     const eligible =
-      this.gameMode === 'freeRoam' &&
+      (this.gameMode === 'freeRoam' ||
+        this.gameMode === 'career' ||
+        this.gameMode === 'pursuitChallenge') &&
       this.playerRole === 'driver' &&
       isGround &&
+      !inCh1Intro &&
       !this.inGetawayCar &&
       !this.coopModeKind;
 
@@ -19174,12 +19519,16 @@ export class MalawiEngine {
     if (!this.ambushSystem) return;
     const agentPool = this.ambushSystem.agents.getPool();
     const flash = Math.floor(this.elapsed * 8) % 2 === 0;
+    let blockerState: import('./ambush/banditAgents').BanditAgentState | null = null;
     for (let i = 0; i < this.ambushBanditMeshes.length; i++) {
       const visual = this.ambushBanditMeshes[i];
       const state = agentPool[i];
       if (!state || !state.active) {
         visual.root.visible = false;
         continue;
+      }
+      if (state.role === 'BLOCKER') {
+        blockerState = state;
       }
       visual.root.visible = true;
       visual.root.position.set(state.x, state.y, state.z);
@@ -19197,6 +19546,77 @@ export class MalawiEngine {
       const d = Math.hypot(this.playerX - state.x, this.playerZ - state.z);
       if (d < 3.6 && Math.abs(this.playerSpeed) > 6 && this.running && !this.paused) {
         this.ambushSystem.agents.applyRamImpact(state.id);
+      }
+    }
+
+    // Position and animate roadside barricade, flare, and 2 waving foot bandits beside the BLOCKER
+    if (blockerState && this.ambushRoadblockGroup) {
+      const tx = blockerState.corridorTangentX;
+      const tz = blockerState.corridorTangentZ;
+      const perpX = -tz;
+      const perpZ = tx;
+      const offX = blockerState.x - blockerState.blockerCenterX;
+      const offZ = blockerState.z - blockerState.blockerCenterZ;
+      const sideSign = offX * perpX + offZ * perpZ >= 0 ? 1 : -1;
+
+      // Anchor barricade slightly behind the blocker sedan on the SAME shoulder side so the opposite lane stays clear
+      const barX = blockerState.x + perpX * sideSign * 2.2 - tx * 3.8;
+      const barZ = blockerState.z + perpZ * sideSign * 2.2 - tz * 3.8;
+      const barY = groundHeightAt(barX, barZ);
+      const barYaw = Math.atan2(tx, tz);
+      this.ambushRoadblockGroup.visible = true;
+      this.ambushRoadblockGroup.position.set(barX, barY, barZ);
+      this.ambushRoadblockGroup.rotation.set(0, barYaw, 0);
+
+      if (this.ambushFlareMesh) {
+        const s = 0.85 + Math.sin(this.elapsed * 14) * 0.25;
+        this.ambushFlareMesh.scale.setScalar(s);
+      }
+      if (this.ambushFlareHalo) {
+        const hs = 0.8 + ((this.elapsed * 2.2) % 1) * 0.7;
+        this.ambushFlareHalo.scale.setScalar(hs);
+        (this.ambushFlareHalo.material as THREE.MeshBasicMaterial).opacity = flash ? 0.5 : 0.22;
+      }
+
+      // Light barricade bump if player clips the drums/plank
+      const barDist = Math.hypot(this.playerX - barX, this.playerZ - barZ);
+      if (
+        barDist < 2.35 &&
+        Math.abs(this.playerSpeed) > 5 &&
+        this.ambushBarricadeBumpCooldown <= 0 &&
+        this.running &&
+        !this.paused
+      ) {
+        this.ambushBarricadeBumpCooldown = 1.4;
+        this.vfx.emitCollisionSparks(barX, barY + 0.7, barZ, 10);
+        this.shakeIntensity = Math.min(0.55, this.shakeIntensity + 0.22);
+        soundEngine.playChime('crash');
+      }
+
+      // Place 2 waving foot bandits beside the barricade facing incoming traffic
+      for (let i = 0; i < this.ambushFootBandits.length; i++) {
+        const fb = this.ambushFootBandits[i];
+        const latExtra = i === 0 ? -0.9 : 1.45;
+        const alongExtra = i === 0 ? -2.2 : -5.4;
+        const fx = blockerState.x + perpX * sideSign * (1.7 + latExtra) + tx * alongExtra;
+        const fz = blockerState.z + perpZ * sideSign * (1.7 + latExtra) + tz * alongExtra;
+        const fy = groundHeightAt(fx, fz);
+        fb.root.visible = true;
+        fb.root.position.set(fx, fy, fz);
+        // Face incoming player
+        const faceYaw = Math.atan2(this.playerX - fx, this.playerZ - fz);
+        fb.root.rotation.set(0, faceYaw, 0);
+        // Energetic waving motion with amber flash baton
+        fb.armPivot.rotation.z = -0.35 + Math.sin(this.elapsed * 9.5 + i * 2.1) * 0.55;
+        fb.armPivot.rotation.x = Math.cos(this.elapsed * 6.5 + i) * 0.18;
+        (fb.baton.material as THREE.MeshBasicMaterial).color.setHex(
+          flash && i === 0 ? 0xef4444 : 0xfbbf24,
+        );
+      }
+    } else {
+      if (this.ambushRoadblockGroup) this.ambushRoadblockGroup.visible = false;
+      for (let i = 0; i < this.ambushFootBandits.length; i++) {
+        this.ambushFootBandits[i].root.visible = false;
       }
     }
 
