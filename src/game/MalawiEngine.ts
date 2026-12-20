@@ -22,7 +22,7 @@ import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
 import { resolvePlanarVehicleCollision } from './vehicleCollisionImpulse';
 import { integrateVehicleLateralSpeed } from './vehicleLateralDynamics';
-import { applyVehicleRolloverImpulse, createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
+import { applyVehicleRolloverImpulse, computeRolloverImpactDamage, createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
 import { computeWallCollisionResponse } from './wallCollisionResponse';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
 import {
@@ -17691,7 +17691,23 @@ export class MalawiEngine {
     const rightX = Math.cos(this.playerHeading);
     const rightZ = -Math.sin(this.playerHeading);
     const lateralNormal = normalX * rightX + normalZ * rightZ;
+    const previousPhase = this.vehicleStability.rolloverPhase;
     applyVehicleRolloverImpulse(this.vehicleStability, impactSpeedMs, lateralNormal);
+    // Rollover-entry damage is applied once, on the stable/wheel-lift -> rolling transition,
+    // rather than every frame while the chassis continues rotating.
+    if (previousPhase !== 'rolling' && previousPhase !== 'on-side' && this.vehicleStability.rolloverPhase === 'rolling') {
+      const damage = computeRolloverImpactDamage(impactSpeedMs);
+      if (damage > 0) {
+        this.vehicleDamage = applyVehicleComponentDamage(this.vehicleDamage, damage, 'side');
+        this.wheelIntegrity = damageWheelIntegrity(
+          this.wheelIntegrity,
+          impactSpeedMs,
+          lateralNormal < 0 ? -1 : 1,
+          0,
+        );
+        this.setAlertReason('Severe rollover impact — suspension and wheels damaged. Reach a garage for repairs.', 5.2);
+      }
+    }
   }
 
   private applyDamage(amount: number): void {
