@@ -83,7 +83,7 @@ const sweptA: SolidObbBody = {
 };
 const sweptB: SolidObbBody = {
   id: 'swept-b', kind: 'sedan', x: 0, z: 10, previousX: 0, previousZ: -10,
-  heading: 0, speed: 40,
+  heading: Math.PI, speed: 40,
 };
 const sweptCount = resolveSweptVehiclePairs([sweptA, sweptB]);
 assert.equal(sweptCount, 1, 'vehicles crossing between endpoints must be detected');
@@ -98,7 +98,7 @@ const separatedA: SolidObbBody = {
 };
 const separatedB: SolidObbBody = {
   id: 'separated-b', kind: 'sedan', x: 0, z: 20, previousX: 0, previousZ: 0,
-  heading: 0, speed: 40,
+  heading: Math.PI, speed: 40,
 };
 assert.equal(resolveSweptVehiclePairs([separatedA, separatedB]), 0,
   'vehicles whose swept paths remain outside collision clearance must not collide');
@@ -109,7 +109,7 @@ const gradeSeparatedA: SolidObbBody = {
 };
 const gradeSeparatedB: SolidObbBody = {
   id: 'ground-road', kind: 'sedan', x: 0, z: 10, previousX: 0, previousZ: -10,
-  heading: 0, speed: 40, elevation: 0,
+  heading: Math.PI, speed: 40, elevation: 0,
 };
 assert.equal(resolveSweptVehiclePairs([gradeSeparatedA, gradeSeparatedB]), 0,
   'crossing paths on vertically separated road decks must not collide');
