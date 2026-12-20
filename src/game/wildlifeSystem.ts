@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GraphicsPreset } from '../types/game';
+import { stepWildlifeMotion } from './wildlifeBehaviour';
 import { eastbankRouteX, getDistrictAt, westernFreightX } from './cityNetwork';
 import {
   bonusBranchX,
@@ -38,6 +39,11 @@ export interface WildlifeActor {
   phase: number;
   grazeCycleSpeed: number;
   alertBlend: number;
+  homeX: number;
+  homeZ: number;
+  velocityX: number;
+  velocityZ: number;
+  flightTimer: number;
 }
 
 interface WildlifeGeometryBank {
@@ -534,6 +540,8 @@ export class WildlifeSystem {
   private actors: WildlifeActor[] = [];
   private isSoftwareGl: boolean;
   private targetCount: number;
+  private previousPlayerX: number | null = null;
+  private previousPlayerZ: number | null = null;
 
   constructor(scene: THREE.Scene, isSoftwareGl: boolean, targetCount = 24, seedRng?: () => number) {
     this.isSoftwareGl = isSoftwareGl;
@@ -582,6 +590,11 @@ export class WildlifeSystem {
         phase: idx * 1.37 + rng() * 2.5,
         grazeCycleSpeed: sp.species === 'guineafowl' ? 2.4 : 0.65 + rng() * 0.45,
         alertBlend: 0,
+        homeX: sp.x,
+        homeZ: sp.z,
+        velocityX: 0,
+        velocityZ: 0,
+        flightTimer: 0,
       });
     });
   }
@@ -604,6 +617,10 @@ export class WildlifeSystem {
     const cullSq = cullDist * cullDist;
     const safeDt = Math.min(0.1, Math.max(0.001, dt));
     const dampK = 1 - Math.exp(-4.5 * safeDt);
+    const playerVelocityX = this.previousPlayerX === null ? 0 : (playerX - this.previousPlayerX) / safeDt;
+    const playerVelocityZ = this.previousPlayerZ === null ? 0 : (playerZ - this.previousPlayerZ) / safeDt;
+    this.previousPlayerX = playerX;
+    this.previousPlayerZ = playerZ;
 
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
@@ -617,9 +634,27 @@ export class WildlifeSystem {
       }
       a.root.visible = true;
 
-      // Subtle alert raise when vehicle passes close by on the roadside (purely visual, non-interactive)
-      const isAlert = distSq < 625; // 25m
-      a.alertBlend += ((isAlert ? 1 : 0) - a.alertBlend) * dampK;
+      // Wildlife detects an approaching vehicle, flees, then gradually returns to its home range.
+      const motion = stepWildlifeMotion({
+        x: a.x, z: a.z, heading: a.baseHeading,
+        velocityX: a.velocityX, velocityZ: a.velocityZ,
+        alert: a.alertBlend, flightTimer: a.flightTimer,
+      }, {
+        species: a.species, homeX: a.homeX, homeZ: a.homeZ,
+        playerX, playerZ, playerVelocityX, playerVelocityZ,
+        dt: safeDt, phase: a.phase, elapsed,
+      });
+      a.x = motion.x;
+      a.z = motion.z;
+      a.baseHeading = motion.heading;
+      a.velocityX = motion.velocityX;
+      a.velocityZ = motion.velocityZ;
+      a.alertBlend = motion.alert;
+      a.flightTimer = motion.flightTimer;
+      a.y = groundHeightAt(a.x, a.z);
+      a.root.position.set(a.x, a.y, a.z);
+      a.root.rotation.y = a.baseHeading;
+      const isAlert = a.alertBlend > 0.08;
 
       if (a.species === 'guineafowl') {
         const peck = Math.max(0, Math.sin(elapsed * a.grazeCycleSpeed + a.phase));
