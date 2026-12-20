@@ -37,6 +37,24 @@ for (let i = 0; i < 240; i++) {
 assert.ok(recovering.x < 45, 'wildlife must steer back toward its home range after the threat clears');
 assert.ok(Number.isFinite(recovering.heading) && Number.isFinite(recovering.x), 'wildlife motion must remain numerically stable');
 
+const impactState: WildlifeMotionState = {
+  x: 18, z: 0, heading: Math.PI / 2,
+  velocityX: 0, velocityZ: 0, alert: 1, flightTimer: 1.5,
+};
+const normalFlight = stepWildlifeMotion(impactState, {
+  species: 'kudu', homeX: 18, homeZ: 0,
+  playerX: 0, playerZ: 0, playerVelocityX: 12, playerVelocityZ: 0,
+  dt: 1 / 60, phase: 0.8, elapsed: 1,
+});
+const impactRecovery = stepWildlifeMotion(impactState, {
+  species: 'kudu', homeX: 18, homeZ: 0,
+  playerX: 0, playerZ: 0, playerVelocityX: 12, playerVelocityZ: 0,
+  dt: 1 / 60, phase: 0.8, elapsed: 1, impactRecoveryTimer: 1.2,
+});
+assert.ok(impactRecovery.velocityX > 0, 'an impacted animal must continue moving away');
+assert.ok(impactRecovery.velocityX < normalFlight.velocityX,
+  'post-impact recovery must preserve momentum with a gradual steering response');
+
 const stationary = stepWildlifeMotion(base, {
   species: 'bushbuck', homeX: 18, homeZ: 0,
   playerX: -100, playerZ: 0, playerVelocityX: 0, playerVelocityZ: 0,
