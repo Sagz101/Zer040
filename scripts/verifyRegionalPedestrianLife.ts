@@ -72,6 +72,8 @@ assert.ok(sweptHit, 'a fast vehicle crossing an actor between frames is detected
 assert.equal(sweptHit?.x, 0, 'swept collision reports the closest point on the player path');
 assert.equal(sweptRuralActorHit(-12, 4, 12, 4, 0, 0, 1.4), null, 'nearby but separated paths do not collide');
 assert.ok(sweptRuralActorHit(0, 0, 0, 0, 0.5, 0, 1.4), 'overlapping actors are detected even when the player is stationary');
+const crossingWildlife = sweptRuralActorHit(-8, 0, 8, 0, 0, 8, 1.2, 0, -8);
+assert.ok(crossingWildlife, 'crossing vehicle and wildlife paths are detected even when neither endpoint overlaps');
 console.log('Swept rural actor collision checks passed.');
 
 const impactedGoat = makeActor('livestock', 0, 0);

@@ -12265,6 +12265,7 @@ export class MalawiEngine {
         const hit = sweptRuralActorHit(
           this.prevPlayerX, this.prevPlayerZ, this.playerX, this.playerZ,
           actor.x, actor.z, radius,
+          actor.previousX ?? actor.x, actor.previousZ ?? actor.z,
         );
         if (!hit) continue;
 
