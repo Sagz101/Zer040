@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
+import { getWildlifeImpactImpulse, stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
 
 const base: WildlifeMotionState = {
   x: 18, z: 0, heading: Math.PI / 2,
@@ -54,6 +54,16 @@ const impactRecovery = stepWildlifeMotion(impactState, {
 assert.ok(impactRecovery.velocityX > 0, 'an impacted animal must continue moving away');
 assert.ok(impactRecovery.velocityX < normalFlight.velocityX,
   'post-impact recovery must preserve momentum with a gradual steering response');
+
+
+const lowImpact = getWildlifeImpactImpulse('kudu', 2);
+const highImpact = getWildlifeImpactImpulse('kudu', 18);
+const birdImpact = getWildlifeImpactImpulse('guineafowl', 18);
+assert.ok(highImpact > lowImpact, 'higher-speed impacts must produce a stronger wildlife escape impulse');
+assert.ok(highImpact <= 1.8 * 2.4, 'wildlife impact impulse must remain bounded at extreme speeds');
+assert.ok(birdImpact < highImpact, 'small birds must retain a lower species-scaled impact response');
+assert.equal(getWildlifeImpactImpulse('kudu', Number.NaN), 1.8 * 0.35,
+  'invalid impact speeds must fall back to the bounded minimum response');
 
 const stationary = stepWildlifeMotion(base, {
   species: 'bushbuck', homeX: 18, homeZ: 0,
