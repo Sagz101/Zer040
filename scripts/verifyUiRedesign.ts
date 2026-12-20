@@ -442,27 +442,41 @@ const pauseProps = {
   onBackToTitle: noop,
 };
 const pauseCollapsedHtml = renderToStaticMarkup(React.createElement(PauseGameOverModal, pauseProps));
-for (const item of ['data-testid="pause-primary-actions"', 'Resume', 'Objective', 'Map', 'Settings', 'Quit', 'MK 45,000']) {
-  assert(pauseCollapsedHtml.includes(item), `Collapsed Pause menu missing "${item}"`);
+for (const item of [
+  'data-testid="pause-command-center"',
+  'data-testid="pause-map-view"',
+  'data-testid="pause-tab-map"',
+  'data-testid="pause-tab-case"',
+  'data-testid="pause-tab-ops"',
+  'data-testid="pause-tab-stats"',
+  'data-testid="pause-tab-settings"',
+  'data-testid="pause-tab-game"',
+  'data-testid="pause-tab-online"',
+  'Resume',
+  'MAP',
+  'CASE',
+  'OPS',
+  'STATS',
+  'SETTINGS',
+  'GAME',
+  'ONLINE',
+  '45,000',
+]) {
+  assert(pauseCollapsedHtml.includes(item), `Pause Command Center missing "${item}"`);
 }
-assert(!pauseCollapsedHtml.includes('data-testid="pause-objective-drawer"'), 'Objective drawer must start collapsed by default');
+assert(!pauseCollapsedHtml.includes('data-testid="pause-objective-drawer"'), 'CASE drawer should not render while on default MAP tab');
 
 const pauseExpandedHtml = renderToStaticMarkup(
   React.createElement(PauseGameOverModal, { ...pauseProps, initialShowObjective: true }),
 );
 for (const item of [
   'data-testid="pause-objective-drawer"',
-  'Start Mission',
-  'Career &amp; Flight',
-  'Garage &amp; Radio',
-  'Photo Mode',
-  'Settings',
-  'MK 45,000',
+  '45,000',
   'Cloned-Plate Evidence Chain',
   '1. Delivery Receipt',
   '4. Witness Authentication',
 ]) {
-  assert(pauseExpandedHtml.includes(item), `Expanded Pause Objective drawer missing "${item}"`);
+  assert(pauseExpandedHtml.includes(item), `Pause CASE tab missing "${item}"`);
 }
 
 const silencedHtml = renderToStaticMarkup(
@@ -478,7 +492,7 @@ assert(
   silencedHtml.includes('Silenced') && silencedHtml.includes('Retry Checkpoint'),
   'PauseGameOverModal must render Silenced fail state with Retry Checkpoint action',
 );
-console.log('[OK] PauseGameOverModal 5-option Pause, Objective Evidence drawer & Silenced retry verified');
+console.log('[OK] PauseGameOverModal GTA Command Center, MAP default, CASE Evidence & Silenced retry verified');
 
 // 4. On-Foot HUD in Touch Preview
 const onFootTouchHtml = renderHud(
@@ -489,8 +503,10 @@ assert(onFootTouchHtml.includes('SPRINT'), 'On-foot touch missing SPRINT');
 assert(onFootTouchHtml.includes('Enter Car'), 'On-foot touch missing Enter Car');
 assert(!onFootTouchHtml.includes('[E]'), 'On-foot Touch Preview leaked keyboard badge [E]');
 assert(!onFootTouchHtml.includes('BRAKE') && !onFootTouchHtml.includes('THR '), 'On-foot leaked vehicle controls');
-assert(!onFootTouchHtml.includes('MK 25,000'), 'Live HUD leaked cash counter');
-console.log('[OK] On-foot Touch Preview verified (analog stick + SPRINT + contextual Enter Car, zero key badges)');
+assert(onFootTouchHtml.includes('data-testid="hud-wanted-stars"'), 'Live HUD missing 5-slot wanted stars strip');
+assert(onFootTouchHtml.includes('data-testid="hud-cash-stack"'), 'Live HUD missing MK cash stack');
+assert(onFootTouchHtml.includes('MISSION'), 'Live HUD missing MISSION kicker');
+console.log('[OK] On-foot Touch Preview verified (analog stick + SPRINT + contextual Enter Car + GTA stars/cash)');
 
 // 5. Driving HUD in Touch Preview (buttons vs analog steer, hull hidden at 100%)
 const driveButtonsHtml = renderHud(

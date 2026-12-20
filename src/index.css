@@ -950,3 +950,135 @@ canvas {
   right: max(18px, env(safe-area-inset-right));
   transform-origin: bottom right;
 }
+
+/* ============================================================================
+   ZERO40 GTA-Standard Tactical HUD & Sharp Utilitarian Chrome (2-3px corners)
+   ============================================================================ */
+.z40-status-bar {
+  min-height: 36px !important;
+  padding: 4px 12px !important;
+  border-radius: 2px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: linear-gradient(180deg, rgba(6, 10, 14, 0.94), rgba(4, 7, 10, 0.84)) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: none !important;
+}
+.z40-status-kicker {
+  color: #f5b51b !important;
+  font-size: 8px !important;
+  letter-spacing: 0.18em !important;
+}
+.z40-mode-chip {
+  border-radius: 2px !important;
+  border-color: rgba(245, 181, 27, 0.45) !important;
+  background: rgba(20, 18, 12, 0.9) !important;
+  color: #fde68a !important;
+}
+
+.z40-mission-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(7, 11, 16, 0.94), rgba(4, 7, 10, 0.88));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+}
+.z40-mission-kicker {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #080d11;
+  background: #f5b51b;
+  padding: 1px 5px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.z40-wanted-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(6, 10, 14, 0.72), rgba(4, 7, 10, 0.45));
+}
+.z40-star-slot {
+  font-size: 18px;
+  line-height: 1;
+  text-shadow: 0 2px 0 #000, 0 0 4px rgba(0, 0, 0, 0.95);
+  transition: color 120ms ease, transform 120ms ease;
+}
+.z40-star-slot.is-empty {
+  color: rgba(255, 255, 255, 0.2);
+}
+.z40-star-slot.is-filled {
+  color: #f5b51b;
+  text-shadow: 0 2px 0 #000, 0 0 10px rgba(245, 181, 27, 0.65);
+}
+@keyframes z40-wanted-flash {
+  0%, 48% {
+    color: #f5b51b;
+    text-shadow: 0 2px 0 #000, 0 0 12px rgba(245, 181, 27, 0.85);
+  }
+  52%, 100% {
+    color: #ff4455;
+    text-shadow: 0 2px 0 #000, 0 0 14px rgba(239, 68, 68, 0.95);
+  }
+}
+.z40-wanted-strip.is-flashing .z40-star-slot.is-filled {
+  animation: z40-wanted-flash 0.7s steps(1, end) infinite;
+}
+
+.z40-cash-stack {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(6, 10, 14, 0.68), rgba(4, 7, 10, 0.35));
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 0 #000, 0 0 8px rgba(0, 0, 0, 0.9);
+}
+.z40-cash-currency {
+  color: #62df91;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"],
+[data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"],
+[data-ui-dock="navigation"] [data-testid="tactical-map-panel"],
+.z40-vitals-strip,
+.z40-device-button {
+  border-radius: 2px !important;
+  background: linear-gradient(180deg, rgba(8, 12, 16, 0.94), rgba(4, 7, 10, 0.88)) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55) !important;
+}
+
+@media (max-width: 640px) {
+  .z40-star-slot {
+    font-size: 14px;
+  }
+  .z40-cash-stack {
+    font-size: 14px;
+  }
+  .z40-cash-currency {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .z40-wanted-strip.is-flashing .z40-star-slot.is-filled {
+    animation: none;
+  }
+}
+

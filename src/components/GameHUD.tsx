@@ -1800,21 +1800,24 @@ export function GameHUD({
       )}
       {!minimalHud && (
         <section aria-label="Mission status" className="z40-status-bar pointer-events-none">
-          <div className="z40-status-brand"><span className="z40-status-mark">40</span><span><strong>ZERO40</strong><small> MALAWI PURSUIT</small></span></div>
-          <div className="z40-status-location"><span className="z40-status-kicker">LOCATION</span><strong>{zoneName}</strong></div>
-          <div className="z40-status-mission"><span className="z40-status-kicker">ACTIVE OBJECTIVE</span><strong>{getPrimaryObjectiveLine()}</strong></div>
-          <div className="z40-status-meta"><span className="z40-mode-chip" data-mode={interfaceMode.toLowerCase().replace(/\s+/g, '-')}>{interfaceMode}</span><span className="z40-status-time">{interfaceClock}</span></div>
+          <div className="z40-status-location">
+            <span className="z40-status-kicker">{language === 'en' ? 'LOCATION' : 'MALO'}</span>
+            <strong>{zoneName}</strong>
+          </div>
+          <div className="z40-status-mission">
+            <span className="z40-status-kicker">{language === 'en' ? 'MISSION' : 'NTCHITO'}</span>
+            <strong>{getPrimaryObjectiveLine()}</strong>
+          </div>
+          <div className="z40-status-meta">
+            <span className="z40-mode-chip" data-mode={interfaceMode.toLowerCase().replace(/\s+/g, '-')}>{interfaceMode}</span>
+            <span className="z40-status-time tabular-nums">{interfaceClock}</span>
+          </div>
         </section>
       )}
       {minimalHud && (speeding || telemetry.stallWarning || telemetry.descentRateWarning || telemetry.policeAwareness === 'alerted' || telemetry.landingCallout) && (
         <div role="alert" aria-live="assertive" className="z40-cinematic-warning">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{speeding ? 'SPEED LIMIT EXCEEDED' : telemetry.stallWarning ? 'STALL WARNING' : telemetry.descentRateWarning ? 'DESCENT RATE WARNING' : telemetry.policeAwareness === 'alerted' ? 'POLICE SEARCH ACTIVE' : telemetry.landingCallout === 'flareNow' ? 'FLARE — LANDING' : 'FLIGHT / LANDING ALERT'}</span>
-        </div>
-      )}
-      {!minimalHud && telemetry.pursuitLevel > 0 && (
-        <div key={telemetry.pursuitLevel} className="z40-wanted-stars" aria-label={`Wanted level ${telemetry.pursuitLevel}`}>
-          {Array.from({length:Math.min(5,telemetry.pursuitLevel)},(_,i)=><span key={i}>★</span>)}
         </div>
       )}
       <div className="z40-mobile-device-dock pointer-events-auto">
@@ -2533,11 +2536,14 @@ export function GameHUD({
           <div className="w-10 shrink-0" aria-hidden="true" />
         )}
 
-        {/* UPPER-CENTER: Ultra-clean single-line Objective + Pursuit State + Max 1 Alert (keeps central road open!) */}
+        {/* UPPER-CENTER: Crisp sharp objective strip with MISSION / NTCHITO kicker */}
         <div data-hud-element="objective-pursuit" className="flex flex-col items-center gap-1 flex-1 min-w-[160px] max-w-md sm:max-w-lg text-center px-1 sm:px-2">
           {!minimalHud && (
-            <div className="rounded-xl border border-white/10 bg-[#0b1318]/72 backdrop-blur-sm px-2.5 sm:px-3.5 py-1 text-[11px] font-display font-semibold text-white shadow truncate w-full max-w-full">
-              {getPrimaryObjectiveLine()}
+            <div className="z40-mission-strip w-full max-w-full" data-testid="hud-mission-strip">
+              <span className="z40-mission-kicker">{language === 'en' ? 'MISSION' : 'NTCHITO'}</span>
+              <span className="truncate font-display text-[11px] font-bold text-white tracking-wide">
+                {getPrimaryObjectiveLine()}
+              </span>
             </div>
           )}
 
@@ -2703,14 +2709,49 @@ export function GameHUD({
             <button
               data-hud-element="pause"
               onClick={onPause}
-              className={`min-w-[48px] min-h-[48px] rounded-xl border border-white/20 hover:bg-[#17252d] flex items-center justify-center text-white shadow-xl cursor-pointer touch-btn ${
-                minimalHud ? 'bg-[#0c1317]/60' : 'bg-[#0c1317]/90'
+              className={`min-w-[44px] min-h-[44px] rounded-[2px] border border-white/22 hover:bg-[#17252d] flex items-center justify-center text-white shadow-xl cursor-pointer touch-btn ${
+                minimalHud ? 'bg-[#070b0f]/65' : 'bg-[#070b0f]/92'
               }`}
               aria-label="Pause"
             >
-              <Pause className="w-5 h-5" />
+              <Pause className="w-4 h-4" />
             </button>
           </div>
+
+          {/* GTA-Standard Top-Right: 5-Slot Wanted Stars + Hard-Shadow MK Cash Stack */}
+          {!minimalHud && (
+            <div className="flex flex-col items-end gap-0.5 pointer-events-none select-none pr-0.5">
+              <div
+                data-testid="hud-wanted-stars"
+                className={`z40-wanted-strip ${
+                  telemetry.pursuitLevel > 0 &&
+                  (telemetry.policeAwareness === 'alerted' || telemetry.policeAwareness === 'searching')
+                    ? 'is-flashing'
+                    : telemetry.pursuitLevel > 0
+                      ? 'is-active'
+                      : ''
+                }`}
+                aria-label={`${language === 'en' ? 'Wanted level' : 'Mulingo wofunidwa'} ${Math.min(5, telemetry.pursuitLevel)} / 5`}
+              >
+                {[0, 1, 2, 3, 4].map((slot) => {
+                  const filled = slot < Math.min(5, telemetry.pursuitLevel);
+                  return (
+                    <span
+                      key={slot}
+                      className={`z40-star-slot ${filled ? 'is-filled' : 'is-empty'}`}
+                      aria-hidden="true"
+                    >
+                      ★
+                    </span>
+                  );
+                })}
+              </div>
+              <div data-testid="hud-cash-stack" className="z40-cash-stack font-mono-tabular">
+                <span className="z40-cash-currency">MK</span>
+                <span>{telemetry.cash.toLocaleString()}</span>
+              </div>
+            </div>
+          )}
 
           {!minimalHud &&
             telemetry.vehicleMode !== 'onFoot' &&

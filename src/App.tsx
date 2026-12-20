@@ -161,6 +161,7 @@ export default function App() {
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
   const [radio, setRadio] = useState<RadioMessage | null>(null);
+  const [recentRadio, setRecentRadio] = useState<RadioMessage[]>([]);
   const [activeStoryBeat, setActiveStoryBeat] = useState<StoryBeatPayload | null>(null);
   const [activeChallenge, setActiveChallenge] = useState<ChallengeSpec | null>(null);
   const [achievementToast, setAchievementToast] = useState<{ title: string; rewardMk: number } | null>(null);
@@ -459,7 +460,10 @@ export default function App() {
 
     const engine = new MalawiEngine(el, {
       onTelemetry: (snap) => setTelemetry(snap),
-      onRadio: (msg) => setRadio(msg),
+      onRadio: (msg) => {
+        setRadio(msg);
+        setRecentRadio((prev) => [msg, ...prev.filter((m) => m.id !== msg.id)].slice(0, 8));
+      },
       onDynamicRadioStationChange: (track) => {
         setSave((prev) => (prev.radioTrack === track ? prev : { ...prev, radioTrack: track }));
       },
@@ -2316,7 +2320,19 @@ export default function App() {
           weather={telemetry?.weather}
           timeOfDay={telemetry?.timeOfDay}
           isCoopMode={Boolean(coopRoom)}
+          coopRoom={coopRoom}
           hasCheckpoint={Boolean(save.midRunCheckpoint)}
+          muted={muted}
+          progress={progress}
+          collectiblesFound={save.collectibles}
+          recentRadio={recentRadio}
+          onToggleLanguage={handleToggleLanguage}
+          onToggleMute={handleToggleMute}
+          onSetWaypoint={(wp) => {
+            if (wp && coopRoom) {
+              coopClientRef.current?.sendMapPing(wp.x, wp.z, 'route');
+            }
+          }}
           onStartJob={() => engineRef.current?.startNextDrivingJob()}
           onOpenCareer={() => {
             setPrevScreenBeforeModal('paused');
