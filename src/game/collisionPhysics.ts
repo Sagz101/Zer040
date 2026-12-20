@@ -80,37 +80,64 @@ export function sweepCircleStaticColliders(
 ): CircleColliderResolution {
   const dx = x1 - x0;
   const dz = z1 - z0;
-  const dist = Math.hypot(dx, dz);
-  const maxStep = Math.max(0.25, radius * 0.45);
-
-  if (dist <= maxStep) {
-    return resolveCircleStaticColliders(x1, z1, radius, colliders, elevationEnd, halfHeight);
-  }
-
-  const steps = Math.min(12, Math.ceil(dist / maxStep));
-  let curX = x0;
-  let curZ = z0;
-  let anyHit = false;
+  const safeRadius = Math.max(0, Number.isFinite(radius) ? radius : 0);
+  let earliestT = Infinity;
   let hitNx = 0;
   let hitNz = 0;
 
-  const stepDx = dx / steps;
-  const stepDz = dz / steps;
-
-  for (let s = 1; s <= steps; s++) {
-    const stepElevation = elevation + (elevationEnd - elevation) * (s / steps);
-    const res = resolveCircleStaticColliders(curX + stepDx, curZ + stepDz, radius, colliders, stepElevation, halfHeight);
-    curX = res.x;
-    curZ = res.z;
-    if (res.hit) {
-      anyHit = true;
-      hitNx = res.nx;
-      hitNz = res.nz;
-      break;
+  // Continuous segment-vs-expanded-AABB time of impact. Expanding each box by
+  // the circle radius is conservative at corners, but cannot tunnel regardless
+  // of travel distance (unlike a capped sub-step loop).
+  for (const collider of colliders) {
+    const minX = collider.minX - safeRadius;
+    const maxX = collider.maxX + safeRadius;
+    const minZ = collider.minZ - safeRadius;
+    const maxZ = collider.maxZ + safeRadius;
+    let enter = 0;
+    let exit = 1;
+    let nx = 0;
+    let nz = 0;
+    const axes: Array<{ origin: number; delta: number; min: number; max: number; xAxis: boolean }> = [
+      { origin: x0, delta: dx, min: minX, max: maxX, xAxis: true },
+      { origin: z0, delta: dz, min: minZ, max: maxZ, xAxis: false },
+    ];
+    let misses = false;
+    for (const axis of axes) {
+      if (Math.abs(axis.delta) < 1e-10) {
+        if (axis.origin < axis.min || axis.origin > axis.max) { misses = true; break; }
+        continue;
+      }
+      let near = (axis.min - axis.origin) / axis.delta;
+      let far = (axis.max - axis.origin) / axis.delta;
+      let nearNormal = -1;
+      if (near > far) { const swap = near; near = far; far = swap; nearNormal = 1; }
+      if (near > enter) {
+        enter = near;
+        nx = axis.xAxis ? nearNormal : 0;
+        nz = axis.xAxis ? 0 : nearNormal;
+      }
+      exit = Math.min(exit, far);
+      if (enter > exit) { misses = true; break; }
     }
+    if (misses || exit < 0 || enter > 1) continue;
+    const t = Math.max(0, enter);
+    const y = elevation + (elevationEnd - elevation) * t;
+    const colliderMinY = collider.minY ?? 0;
+    const colliderMaxY = collider.maxY ?? 2.2;
+    if (y + halfHeight <= colliderMinY || y - halfHeight >= colliderMaxY) continue;
+    if (t < earliestT) { earliestT = t; hitNx = nx; hitNz = nz; }
   }
 
-  return { x: curX, z: curZ, hit: anyHit, nx: hitNx, nz: hitNz };
+  if (!Number.isFinite(earliestT)) {
+    // Also resolve a pre-existing overlap at the destination.
+    return resolveCircleStaticColliders(x1, z1, safeRadius, colliders, elevationEnd, halfHeight);
+  }
+  if (earliestT <= 1e-8 && hitNx === 0 && hitNz === 0) {
+    const initial = resolveCircleStaticColliders(x0, z0, safeRadius, colliders, elevation, halfHeight);
+    if (initial.hit) return initial;
+  }
+  const safeT = Math.max(0, earliestT - 1e-4 / Math.max(1, Math.hypot(dx, dz)));
+  return { x: x0 + dx * safeT, z: z0 + dz * safeT, hit: true, nx: hitNx, nz: hitNz };
 }
 
 /**
