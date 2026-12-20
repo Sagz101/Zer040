@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   createRoadCrossing,
   shouldDispatchWitnessReport,
+  shouldStandDownWitnessSearch,
   stepRoadCrossing,
   stepWitnessSearchTimer,
   sweptRoadCrossingHit,
@@ -26,6 +27,11 @@ assert.equal(sweptRoadCrossingHit(-8, 0, 8, 0, 0, 8, 1.2, 0, -8), true,
 assert.equal(shouldDispatchWitnessReport(2, false), true, 'nearby pedestrians can report a collision');
 assert.equal(shouldDispatchWitnessReport(0, true), true, 'nearby rural settlements can report a collision');
 assert.equal(shouldDispatchWitnessReport(0, false), false, 'no witnesses means no witness dispatch');
+assert.equal(shouldStandDownWitnessSearch(0), false, 'an expired witness timer must not clear an already-ended pursuit');
+assert.equal(shouldStandDownWitnessSearch(1), true, 'temporary Level 1 witness searches may stand down');
+assert.equal(shouldStandDownWitnessSearch(2), false, 'witness timer must not clear a Level 2 pursuit');
+assert.equal(shouldStandDownWitnessSearch(3), false, 'witness timer must not clear a Level 3 pursuit');
+
 let searchRemaining = 8.5;
 let searchStoodDown = false;
 for (let i = 0; i < 34; i++) {
