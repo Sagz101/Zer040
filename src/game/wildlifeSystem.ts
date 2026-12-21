@@ -31,6 +31,7 @@ export interface WildlifeActor {
   root: THREE.Group;
   headPivot: THREE.Group;
   tailPivot: THREE.Group | null;
+  legPivots: THREE.Group[];
   x: number;
   y: number;
   z: number;
@@ -393,7 +394,7 @@ function buildAntelopeMesh(
   species: 'kudu' | 'impala' | 'bushbuck',
   isMale: boolean,
   castShadow: boolean,
-): { root: THREE.Group; headPivot: THREE.Group; tailPivot: THREE.Group } {
+): { root: THREE.Group; headPivot: THREE.Group; tailPivot: THREE.Group; legPivots: THREE.Group[] } {
   const root = new THREE.Group();
   const isKudu = species === 'kudu';
   const isBushbuck = species === 'bushbuck';
@@ -426,21 +427,26 @@ function buildAntelopeMesh(
 
   // Secondary read: 4 slender legs + hooves
   const legGeo = isKudu ? bank.kuduLeg : bank.impalaLeg;
-  for (const [lx, lz] of [
+  const legPivots: THREE.Group[] = [];
+  const legSockets = [
     [-legSpreadX, -legSpreadZ],
     [legSpreadX, -legSpreadZ],
     [-legSpreadX, legSpreadZ],
     [legSpreadX, legSpreadZ],
-  ]) {
+  ];
+  legSockets.forEach(([lx, lz]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(lx, legHeight, lz);
     const leg = new THREE.Mesh(legGeo, coatMat);
-    leg.position.set(lx, legHeight * 0.5 + 0.05, lz);
+    leg.position.set(0, -legHeight * 0.5 + 0.05, 0);
     leg.castShadow = castShadow;
-    root.add(leg);
-
+    pivot.add(leg);
     const hoof = new THREE.Mesh(bank.kuduHoof, bank.hoofMat);
-    hoof.position.set(lx, 0.04, lz);
-    root.add(hoof);
-  }
+    hoof.position.set(0, -legHeight + 0.04, 0);
+    pivot.add(hoof);
+    root.add(pivot);
+    legPivots.push(pivot);
+  });
 
   // Articulated tail pivot
   const tailPivot = new THREE.Group();
@@ -494,13 +500,13 @@ function buildAntelopeMesh(
 
   headPivot.add(headMount);
   root.add(headPivot);
-  return { root, headPivot, tailPivot };
+  return { root, headPivot, tailPivot, legPivots };
 }
 
 function buildGuineafowlMesh(
   bank: WildlifeGeometryBank,
   castShadow: boolean,
-): { root: THREE.Group; headPivot: THREE.Group; tailPivot: null } {
+): { root: THREE.Group; headPivot: THREE.Group; tailPivot: null; legPivots: THREE.Group[] } {
   const root = new THREE.Group();
 
   const body = new THREE.Mesh(bank.birdBody, bank.guineaBodyMat);
@@ -535,7 +541,7 @@ function buildGuineafowlMesh(
   headPivot.add(wattle);
 
   root.add(headPivot);
-  return { root, headPivot, tailPivot: null };
+  return { root, headPivot, tailPivot: null, legPivots: [] };
 }
 
 export class WildlifeSystem {
@@ -586,6 +592,7 @@ export class WildlifeSystem {
         root: built.root,
         headPivot: built.headPivot,
         tailPivot: built.tailPivot,
+        legPivots: built.legPivots,
         x: sp.x,
         y: sp.y,
         z: sp.z,
@@ -674,6 +681,17 @@ export class WildlifeSystem {
       a.root.position.set(a.x, a.y, a.z);
       a.root.rotation.y = a.baseHeading;
       const isAlert = a.alertBlend > 0.08;
+      const locomotionSpeed = Math.hypot(a.velocityX, a.velocityZ);
+      const gaitFrequency = 3.2 + Math.min(1, locomotionSpeed / 7) * 3.8;
+      const gaitAmplitude = locomotionSpeed > 0.35
+        ? 0.12 + Math.min(1, locomotionSpeed / 7) * 0.48
+        : 0.025;
+      for (let legIndex = 0; legIndex < a.legPivots.length; legIndex++) {
+        const diagonalPhase = legIndex === 0 || legIndex === 3 ? 0 : Math.PI;
+        a.legPivots[legIndex].rotation.x =
+          Math.sin(elapsed * gaitFrequency + a.phase + diagonalPhase) *
+          gaitAmplitude * (a.alertBlend > 0.2 ? 1.15 : 1);
+      }
 
       if (a.species === 'guineafowl') {
         const peck = Math.max(0, Math.sin(elapsed * a.grazeCycleSpeed + a.phase));
