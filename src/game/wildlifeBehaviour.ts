@@ -37,6 +37,55 @@ export function getWildlifeImpactImpulse(
   return speciesImpulse * speedScale;
 }
 
+export interface WildlifeHabitatResolution {
+  x: number;
+  z: number;
+  velocityX: number;
+  velocityZ: number;
+  blocked: boolean;
+}
+
+/**
+ * Keeps kinematic wildlife inside its valid roadside habitat. If a proposed
+ * movement crosses a road, runway, water or another excluded surface, binary
+ * search finds the last valid point and damps outward momentum.
+ */
+export function resolveWildlifeHabitatMovement(
+  currentX: number,
+  currentZ: number,
+  nextX: number,
+  nextZ: number,
+  velocityX: number,
+  velocityZ: number,
+  isValid: (x: number, z: number) => boolean,
+): WildlifeHabitatResolution {
+  if (isValid(nextX, nextZ)) {
+    return { x: nextX, z: nextZ, velocityX, velocityZ, blocked: false };
+  }
+  if (!isValid(currentX, currentZ)) {
+    return { x: currentX, z: currentZ, velocityX: 0, velocityZ: 0, blocked: true };
+  }
+
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (low + high) * 0.5;
+    const x = currentX + (nextX - currentX) * mid;
+    const z = currentZ + (nextZ - currentZ) * mid;
+    if (isValid(x, z)) low = mid;
+    else high = mid;
+  }
+
+  const safeFraction = Math.max(0, low - 0.002);
+  return {
+    x: currentX + (nextX - currentX) * safeFraction,
+    z: currentZ + (nextZ - currentZ) * safeFraction,
+    velocityX: velocityX * 0.2,
+    velocityZ: velocityZ * 0.2,
+    blocked: true,
+  };
+}
+
 /** Deterministic, planar wildlife threat response and return-to-home steering. */
 export function stepWildlifeMotion(state: WildlifeMotionState, input: WildlifeMotionInput): WildlifeMotionState {
   const dt = Math.max(0, Math.min(0.1, input.dt));
