@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getWildlifeImpactImpulse, stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
+import { getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
 
 const base: WildlifeMotionState = {
   x: 18, z: 0, heading: Math.PI / 2,
@@ -64,6 +64,21 @@ assert.ok(highImpact <= 1.8 * 2.4, 'wildlife impact impulse must remain bounded 
 assert.ok(birdImpact < highImpact, 'small birds must retain a lower species-scaled impact response');
 assert.equal(getWildlifeImpactImpulse('kudu', Number.NaN), 1.8 * 0.35,
   'invalid impact speeds must fall back to the bounded minimum response');
+
+const habitatBlocked = resolveWildlifeHabitatMovement(
+  9, 4, 12, 4, 6, 0, (x) => x <= 10,
+);
+assert.equal(habitatBlocked.blocked, true, 'wildlife must detect movement beyond a habitat boundary');
+assert.ok(habitatBlocked.x <= 10 && habitatBlocked.x > 9.9,
+  'wildlife must stop at the last valid point rather than crossing an excluded surface');
+assert.ok(Math.abs(habitatBlocked.velocityX) < 1.3,
+  'blocked habitat movement must dissipate outward momentum');
+
+const habitatClear = resolveWildlifeHabitatMovement(
+  9, 4, 9.5, 4, 2, 0, (x) => x <= 10,
+);
+assert.equal(habitatClear.blocked, false, 'valid habitat movement must remain unaffected');
+assert.equal(habitatClear.velocityX, 2, 'valid habitat movement must preserve velocity');
 
 const stationary = stepWildlifeMotion(base, {
   species: 'bushbuck', homeX: 18, homeZ: 0,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GraphicsPreset } from '../types/game';
-import { getWildlifeImpactImpulse, stepWildlifeMotion } from './wildlifeBehaviour';
+import { getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion } from './wildlifeBehaviour';
 import { eastbankRouteX, getDistrictAt, westernFreightX } from './cityNetwork';
 import {
   bonusBranchX,
@@ -657,11 +657,17 @@ export class WildlifeSystem {
         dt: safeDt, phase: a.phase, elapsed,
         impactRecoveryTimer: a.impactRecoveryTimer,
       });
-      a.x = motion.x;
-      a.z = motion.z;
-      a.baseHeading = motion.heading;
-      a.velocityX = motion.velocityX;
-      a.velocityZ = motion.velocityZ;
+      const habitatMotion = resolveWildlifeHabitatMovement(
+        a.x, a.z, motion.x, motion.z, motion.velocityX, motion.velocityZ,
+        isValidWildlifeRoadsideSpot,
+      );
+      a.x = habitatMotion.x;
+      a.z = habitatMotion.z;
+      a.baseHeading = habitatMotion.blocked
+        ? Math.atan2(-habitatMotion.velocityX, -habitatMotion.velocityZ)
+        : motion.heading;
+      a.velocityX = habitatMotion.velocityX;
+      a.velocityZ = habitatMotion.velocityZ;
       a.alertBlend = motion.alert;
       a.flightTimer = motion.flightTimer;
       a.y = groundHeightAt(a.x, a.z);
