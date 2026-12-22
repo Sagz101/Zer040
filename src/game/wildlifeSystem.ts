@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GraphicsPreset } from '../types/game';
-import { getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion } from './wildlifeBehaviour';
+import { getWildlifeGaitPose, getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion } from './wildlifeBehaviour';
 import { eastbankRouteX, getDistrictAt, westernFreightX } from './cityNetwork';
 import {
   bonusBranchX,
@@ -690,40 +690,32 @@ export class WildlifeSystem {
       a.alertBlend = motion.alert;
       a.flightTimer = motion.flightTimer;
       a.y = groundHeightAt(a.x, a.z);
-      a.root.position.set(a.x, a.y, a.z);
-      a.root.rotation.y = a.baseHeading;
-      const isAlert = a.alertBlend > 0.08;
       const locomotionSpeed = Math.hypot(a.velocityX, a.velocityZ);
-      const isBird = a.species === 'guineafowl';
-      const gaitFrequency = isBird
-        ? 5.2 + Math.min(1, locomotionSpeed / 3.2) * 2.6
-        : 3.2 + Math.min(1, locomotionSpeed / 7) * 3.8;
-      const gaitAmplitude = isBird
-        ? (locomotionSpeed > 0.2 ? 0.16 + Math.min(1, locomotionSpeed / 3.2) * 0.22 : 0.035)
-        : (locomotionSpeed > 0.35 ? 0.12 + Math.min(1, locomotionSpeed / 7) * 0.48 : 0.025);
+      const gaitPose = getWildlifeGaitPose(
+        a.species, locomotionSpeed, elapsed, a.phase, a.alertBlend, a.flightTimer,
+      );
+      a.root.position.set(a.x, a.y + gaitPose.bodyBob, a.z);
+      a.root.rotation.y = a.baseHeading;
       for (let legIndex = 0; legIndex < a.legPivots.length; legIndex++) {
         const diagonalPhase = legIndex === 0 || legIndex === 3 ? 0 : Math.PI;
-        a.legPivots[legIndex].rotation.x =
-          Math.sin(elapsed * gaitFrequency + a.phase + diagonalPhase) *
-          gaitAmplitude * (a.alertBlend > 0.2 ? 1.15 : 1);
+        a.legPivots[legIndex].rotation.x = gaitPose.legSwing * (diagonalPhase === 0 ? 1 : -1);
       }
 
       if (a.species === 'guineafowl') {
         const wingFlight = a.flightTimer > 0 ? 1 : a.alertBlend * 0.25;
-        const wingBeat = Math.sin(elapsed * (a.flightTimer > 0 ? 17 : 5) + a.phase);
         for (let wingIndex = 0; wingIndex < a.wingPivots.length; wingIndex++) {
           const side = wingIndex === 0 ? -1 : 1;
-          a.wingPivots[wingIndex].rotation.z = side * (0.08 + wingBeat * 0.72 * wingFlight);
+          a.wingPivots[wingIndex].rotation.z = side * (0.08 + gaitPose.wingFlap * 0.72 * wingFlight);
           a.wingPivots[wingIndex].rotation.x = wingFlight * 0.12;
         }
         const peck = Math.max(0, Math.sin(elapsed * a.grazeCycleSpeed + a.phase));
-        a.headPivot.rotation.x = -0.15 - peck * 0.55 * (1 - a.alertBlend);
+        a.headPivot.rotation.x = -0.15 - peck * 0.55 * (1 - a.alertBlend) + gaitPose.headCounterPitch;
         a.headPivot.rotation.y = Math.sin(elapsed * 1.4 + a.phase) * 0.25;
       } else {
         const grazeWave = Math.sin(elapsed * a.grazeCycleSpeed + a.phase);
         const grazeDip = grazeWave > 0.25 ? (grazeWave - 0.25) * 0.95 : 0;
         const alertLift = a.alertBlend * 0.22;
-        a.headPivot.rotation.x = -grazeDip * (1 - a.alertBlend) + alertLift;
+        a.headPivot.rotation.x = -grazeDip * (1 - a.alertBlend) + alertLift + gaitPose.headCounterPitch;
         a.headPivot.rotation.y = Math.sin(elapsed * 0.45 + a.phase) * (0.12 + 0.16 * a.alertBlend);
         if (a.tailPivot) {
           a.tailPivot.rotation.z = Math.sin(elapsed * 3.8 + a.phase) * 0.18;
