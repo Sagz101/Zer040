@@ -32,6 +32,7 @@ export interface WildlifeActor {
   headPivot: THREE.Group;
   tailPivot: THREE.Group | null;
   legPivots: THREE.Group[];
+  wingPivots: THREE.Group[];
   x: number;
   y: number;
   z: number;
@@ -394,7 +395,7 @@ function buildAntelopeMesh(
   species: 'kudu' | 'impala' | 'bushbuck',
   isMale: boolean,
   castShadow: boolean,
-): { root: THREE.Group; headPivot: THREE.Group; tailPivot: THREE.Group; legPivots: THREE.Group[] } {
+): { root: THREE.Group; headPivot: THREE.Group; tailPivot: THREE.Group; legPivots: THREE.Group[]; wingPivots: THREE.Group[] } {
   const root = new THREE.Group();
   const isKudu = species === 'kudu';
   const isBushbuck = species === 'bushbuck';
@@ -500,13 +501,13 @@ function buildAntelopeMesh(
 
   headPivot.add(headMount);
   root.add(headPivot);
-  return { root, headPivot, tailPivot, legPivots };
+  return { root, headPivot, tailPivot, legPivots, wingPivots: [] };
 }
 
 function buildGuineafowlMesh(
   bank: WildlifeGeometryBank,
   castShadow: boolean,
-): { root: THREE.Group; headPivot: THREE.Group; tailPivot: null; legPivots: THREE.Group[] } {
+): { root: THREE.Group; headPivot: THREE.Group; tailPivot: null; legPivots: THREE.Group[]; wingPivots: THREE.Group[] } {
   const root = new THREE.Group();
 
   const body = new THREE.Mesh(bank.birdBody, bank.guineaBodyMat);
@@ -514,14 +515,24 @@ function buildGuineafowlMesh(
   body.castShadow = castShadow;
   root.add(body);
 
+  const wingPivots: THREE.Group[] = [];
+  const legPivots: THREE.Group[] = [];
   for (const side of [-1, 1]) {
+    const wingPivot = new THREE.Group();
+    wingPivot.position.set(side * 0.1, 0.29, 0.02);
     const wing = new THREE.Mesh(bank.birdWing, bank.paleBellyMat);
-    wing.position.set(side * 0.13, 0.28, 0.02);
-    root.add(wing);
+    wing.position.set(side * 0.045, 0, 0);
+    wingPivot.add(wing);
+    root.add(wingPivot);
+    wingPivots.push(wingPivot);
 
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * 0.055, 0.2, 0.02);
     const leg = new THREE.Mesh(bank.birdLeg, bank.darkAccentMat);
-    leg.position.set(side * 0.055, 0.11, 0.02);
-    root.add(leg);
+    leg.position.y = -0.11;
+    legPivot.add(leg);
+    root.add(legPivot);
+    legPivots.push(legPivot);
   }
 
   const headPivot = new THREE.Group();
@@ -541,7 +552,7 @@ function buildGuineafowlMesh(
   headPivot.add(wattle);
 
   root.add(headPivot);
-  return { root, headPivot, tailPivot: null, legPivots: [] };
+  return { root, headPivot, tailPivot: null, legPivots, wingPivots };
 }
 
 export class WildlifeSystem {
@@ -593,6 +604,7 @@ export class WildlifeSystem {
         headPivot: built.headPivot,
         tailPivot: built.tailPivot,
         legPivots: built.legPivots,
+        wingPivots: built.wingPivots,
         x: sp.x,
         y: sp.y,
         z: sp.z,
@@ -682,10 +694,13 @@ export class WildlifeSystem {
       a.root.rotation.y = a.baseHeading;
       const isAlert = a.alertBlend > 0.08;
       const locomotionSpeed = Math.hypot(a.velocityX, a.velocityZ);
-      const gaitFrequency = 3.2 + Math.min(1, locomotionSpeed / 7) * 3.8;
-      const gaitAmplitude = locomotionSpeed > 0.35
-        ? 0.12 + Math.min(1, locomotionSpeed / 7) * 0.48
-        : 0.025;
+      const isBird = a.species === 'guineafowl';
+      const gaitFrequency = isBird
+        ? 5.2 + Math.min(1, locomotionSpeed / 3.2) * 2.6
+        : 3.2 + Math.min(1, locomotionSpeed / 7) * 3.8;
+      const gaitAmplitude = isBird
+        ? (locomotionSpeed > 0.2 ? 0.16 + Math.min(1, locomotionSpeed / 3.2) * 0.22 : 0.035)
+        : (locomotionSpeed > 0.35 ? 0.12 + Math.min(1, locomotionSpeed / 7) * 0.48 : 0.025);
       for (let legIndex = 0; legIndex < a.legPivots.length; legIndex++) {
         const diagonalPhase = legIndex === 0 || legIndex === 3 ? 0 : Math.PI;
         a.legPivots[legIndex].rotation.x =
@@ -694,6 +709,13 @@ export class WildlifeSystem {
       }
 
       if (a.species === 'guineafowl') {
+        const wingFlight = a.flightTimer > 0 ? 1 : a.alertBlend * 0.25;
+        const wingBeat = Math.sin(elapsed * (a.flightTimer > 0 ? 17 : 5) + a.phase);
+        for (let wingIndex = 0; wingIndex < a.wingPivots.length; wingIndex++) {
+          const side = wingIndex === 0 ? -1 : 1;
+          a.wingPivots[wingIndex].rotation.z = side * (0.08 + wingBeat * 0.72 * wingFlight);
+          a.wingPivots[wingIndex].rotation.x = wingFlight * 0.12;
+        }
         const peck = Math.max(0, Math.sin(elapsed * a.grazeCycleSpeed + a.phase));
         a.headPivot.rotation.x = -0.15 - peck * 0.55 * (1 - a.alertBlend);
         a.headPivot.rotation.y = Math.sin(elapsed * 1.4 + a.phase) * 0.25;
