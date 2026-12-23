@@ -1082,7 +1082,9 @@ export class MalawiEngine {
   private trafficLightRig!: TrafficLightRig;
   private crossTrafficLightRig!: TrafficLightRig;
   private capitalTrafficLightRig!: TrafficLightRig;
+  private capitalSouthTrafficLightRig!: TrafficLightRig;
   private capitalCrossTrafficLightRig!: TrafficLightRig;
+  private capitalEastTrafficLightRig!: TrafficLightRig;
   private capitalLightState: 'green' | 'amber' | 'red' = 'green';
   private capitalCrossLightState: 'green' | 'amber' | 'red' = 'red';
   private lightState: 'green' | 'amber' | 'red' = 'green';
@@ -2067,12 +2069,24 @@ export class MalawiEngine {
     capitalSec.add(this.capitalTrafficLightRig.root);
     addPoleCollider(-15.8, 267, 0.35, 6.2, 'capital-signal-pole');
     addPoleCollider(15.8, 267, 0.35, 6.2, 'capital-signal-pole');
+    this.capitalSouthTrafficLightRig = createTrafficLight();
+    this.capitalSouthTrafficLightRig.root.position.set(0, 0, 253);
+    this.capitalSouthTrafficLightRig.root.rotation.y = Math.PI;
+    capitalSec.add(this.capitalSouthTrafficLightRig.root);
+    addPoleCollider(-15.8, 253, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(15.8, 253, 0.35, 6.2, 'capital-signal-pole');
     this.capitalCrossTrafficLightRig = createTrafficLight();
     this.capitalCrossTrafficLightRig.root.position.set(-16.5, 0, 260);
     this.capitalCrossTrafficLightRig.root.rotation.y = Math.PI / 2;
     capitalSec.add(this.capitalCrossTrafficLightRig.root);
     addPoleCollider(-16.5, 244.2, 0.35, 6.2, 'capital-signal-pole');
     addPoleCollider(-16.5, 275.8, 0.35, 6.2, 'capital-signal-pole');
+    this.capitalEastTrafficLightRig = createTrafficLight();
+    this.capitalEastTrafficLightRig.root.position.set(16.5, 0, 260);
+    this.capitalEastTrafficLightRig.root.rotation.y = -Math.PI / 2;
+    capitalSec.add(this.capitalEastTrafficLightRig.root);
+    addPoleCollider(16.5, 244.2, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(16.5, 275.8, 0.35, 6.2, 'capital-signal-pole');
 
     const sign50 = createSpeedSign(this.textures.sign50);
     sign50.position.set(-16, 0, 355); // Left-hand roadside!
@@ -11464,7 +11478,9 @@ export class MalawiEngine {
     this.capitalLightState = this.cityTrafficControl.getSignalAspect('sig_capital_centre', 'northSouth', capitalOffset);
     this.capitalCrossLightState = this.cityTrafficControl.getSignalAspect('sig_capital_centre', 'eastWest', capitalOffset);
     applyAspect(this.capitalTrafficLightRig, this.capitalLightState);
+    applyAspect(this.capitalSouthTrafficLightRig, this.capitalLightState);
     applyAspect(this.capitalCrossTrafficLightRig, this.capitalCrossLightState);
+    applyAspect(this.capitalEastTrafficLightRig, this.capitalCrossLightState);
   }
 
   private stepGroundPhysics(dt: number): void {
