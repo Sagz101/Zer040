@@ -112,9 +112,12 @@ for (const ag of pool) {
     isPointClearOfStaticColliders(ag.x, ag.z, testStaticColliders, PEDESTRIAN_CONFIG.navigation.personalRadiusM * 0.8),
     `Active pedestrian ${ag.id} must not overlap static colliders at (${ag.x.toFixed(2)}, ${ag.z.toFixed(2)})`,
   );
-  if (!ag.transferCrossingStarted && !ag.crosswalk) {
+  if (!ag.transferCrossingStarted) {
     const surface = getRoadSurfaceAt(ag.x, ag.z);
     const onMarket = Math.abs(ag.x) >= 9.3 && Math.abs(ag.x) <= 15.2 && ag.z >= 224 && ag.z <= 406;
+    if (!onMarket && surface !== 'gravel') {
+      console.log('Unexpected non-crossing pedestrian on road', JSON.stringify({ id: ag.id, x: ag.x, z: ag.z, zoneId: ag.zoneId, surface, transferCrossingStarted: ag.transferCrossingStarted }));
+    }
     if (!onMarket) {
       assert.equal(surface, 'gravel', `Non-crossing pedestrian ${ag.id} must stay off tarmac roadbed`);
     }
