@@ -111,9 +111,18 @@ export function stepTrafficWaypointNavigation(
   const segmentX = target.x - current.x;
   const segmentZ = target.z - current.z;
   const segmentLength = Math.hypot(segmentX, segmentZ) || 1;
+  // Project the vehicle onto its current route segment and place the look-ahead
+  // point ahead of that projection. A fixed point near the segment origin makes
+  // vehicles steer back toward a point they have already passed, producing loops.
+  const projectionDistance = clamp(
+    ((x - current.x) * segmentX + (z - current.z) * segmentZ) / segmentLength,
+    0,
+    segmentLength,
+  );
   const lookAhead = Math.min(LOOKAHEAD_METRES, segmentLength * 0.72);
-  const targetX = current.x + (segmentX / segmentLength) * lookAhead;
-  const targetZ = current.z + (segmentZ / segmentLength) * lookAhead;
+  const targetDistance = Math.min(segmentLength, projectionDistance + lookAhead);
+  const targetX = current.x + (segmentX / segmentLength) * targetDistance;
+  const targetZ = current.z + (segmentZ / segmentLength) * targetDistance;
   const toTargetX = targetX - x;
   const toTargetZ = targetZ - z;
   const desiredHeading = Math.atan2(-toTargetX, -toTargetZ);
