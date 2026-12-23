@@ -85,7 +85,7 @@ export interface SignalisedCrosswalkSpawn {
 /** Two opposing kerb-side waiting positions for each configured signal junction. */
 export function buildSignalisedCrosswalkSpawns(
   junctions: readonly SignalisedCrosswalkJunction[],
-  lateralOffset = 7.5,
+  lateralOffset = 11.4,
   longitudinalOffset = 11,
 ): SignalisedCrosswalkSpawn[] {
   return junctions.flatMap((junction) => [
