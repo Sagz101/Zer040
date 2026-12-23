@@ -2065,28 +2065,28 @@ export class MalawiEngine {
 
     // Capital Centre crossroads has its own coordinated north-south / east-west signal heads.
     this.capitalTrafficLightRig = createTrafficLight();
-    this.capitalTrafficLightRig.root.position.set(0, 0, 267);
+    this.capitalTrafficLightRig.root.position.set(0, 0, 269);
     capitalSec.add(this.capitalTrafficLightRig.root);
-    addPoleCollider(-15.8, 267, 0.35, 6.2, 'capital-signal-pole');
-    addPoleCollider(15.8, 267, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(-15.8, 269, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(15.8, 269, 0.35, 6.2, 'capital-signal-pole');
     this.capitalSouthTrafficLightRig = createTrafficLight();
-    this.capitalSouthTrafficLightRig.root.position.set(0, 0, 253);
+    this.capitalSouthTrafficLightRig.root.position.set(0, 0, 251);
     this.capitalSouthTrafficLightRig.root.rotation.y = Math.PI;
     capitalSec.add(this.capitalSouthTrafficLightRig.root);
-    addPoleCollider(-15.8, 253, 0.35, 6.2, 'capital-signal-pole');
-    addPoleCollider(15.8, 253, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(-15.8, 251, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(15.8, 251, 0.35, 6.2, 'capital-signal-pole');
     this.capitalCrossTrafficLightRig = createTrafficLight();
-    this.capitalCrossTrafficLightRig.root.position.set(-16.5, 0, 260);
+    this.capitalCrossTrafficLightRig.root.position.set(-25, 0, 260);
     this.capitalCrossTrafficLightRig.root.rotation.y = Math.PI / 2;
     capitalSec.add(this.capitalCrossTrafficLightRig.root);
-    addPoleCollider(-16.5, 244.2, 0.35, 6.2, 'capital-signal-pole');
-    addPoleCollider(-16.5, 275.8, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(-25, 244.2, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(-25, 275.8, 0.35, 6.2, 'capital-signal-pole');
     this.capitalEastTrafficLightRig = createTrafficLight();
-    this.capitalEastTrafficLightRig.root.position.set(16.5, 0, 260);
+    this.capitalEastTrafficLightRig.root.position.set(25, 0, 260);
     this.capitalEastTrafficLightRig.root.rotation.y = -Math.PI / 2;
     capitalSec.add(this.capitalEastTrafficLightRig.root);
-    addPoleCollider(16.5, 244.2, 0.35, 6.2, 'capital-signal-pole');
-    addPoleCollider(16.5, 275.8, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(25, 244.2, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(25, 275.8, 0.35, 6.2, 'capital-signal-pole');
 
     const sign50 = createSpeedSign(this.textures.sign50);
     sign50.position.set(-16, 0, 355); // Left-hand roadside!
