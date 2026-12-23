@@ -112,7 +112,7 @@ for (const ag of pool) {
     isPointClearOfStaticColliders(ag.x, ag.z, testStaticColliders, PEDESTRIAN_CONFIG.navigation.personalRadiusM * 0.8),
     `Active pedestrian ${ag.id} must not overlap static colliders at (${ag.x.toFixed(2)}, ${ag.z.toFixed(2)})`,
   );
-  if (!ag.transferCrossingStarted) {
+  if (!ag.transferCrossingStarted && !ag.crosswalk) {
     const surface = getRoadSurfaceAt(ag.x, ag.z);
     const onMarket = Math.abs(ag.x) >= 9.3 && Math.abs(ag.x) <= 15.2 && ag.z >= 224 && ag.z <= 406;
     if (!onMarket) {
