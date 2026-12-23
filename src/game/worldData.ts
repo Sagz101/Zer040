@@ -113,7 +113,7 @@ export function getRoadSurfaceAt(x: number, z: number): 'tarmac' | 'gravel' {
   if (regionalRoad) return regionalRoad.roadClass === 'gravel' ? 'gravel' : 'tarmac';
   // River bridges & Capital avenues / signalised crossroads
   if (isOnRiverBridge(x, z)) return 'tarmac';
-  if (z >= 210 && z <= 435 && (Math.abs(x) < 15 || Math.abs(z - 260) < 12 || Math.hypot(x, z - 260) < 28)) {
+  if (z >= 210 && z <= 435 && (Math.abs(x) < 15 || Math.abs(z - 260) < 12 || (Math.abs(x) < 23 && Math.abs(z - 260) < 23))) {
     return 'tarmac';
   }
   // Old Town Market Street alley (x = 30.3, z = 256..356) & Capital Garage open bay spur (x = 0..36, z = 344..355)
