@@ -4973,47 +4973,6 @@ export function createSpeedSign(tex: THREE.CanvasTexture): THREE.Group {
   return g;
 }
 
-export function createRoundabout(): THREE.Group {
-  const g = new THREE.Group();
-  const asphaltRing = new THREE.Mesh(
-    new THREE.RingGeometry(11, 24, 36),
-    new THREE.MeshStandardMaterial({ color: 0x2b3035, roughness: 0.85, side: THREE.DoubleSide }),
-  );
-  asphaltRing.rotation.x = -Math.PI / 2;
-  asphaltRing.position.y = 0.032;
-  g.add(asphaltRing);
-
-  const kerbRing = new THREE.Mesh(
-    new THREE.TorusGeometry(11.1, 0.22, 8, 36),
-    new THREE.MeshStandardMaterial({ color: 0xb4aca0, roughness: 0.82 }),
-  );
-  kerbRing.rotation.x = Math.PI / 2;
-  kerbRing.position.y = 0.14;
-  g.add(kerbRing);
-
-  const island = new THREE.Mesh(
-    new THREE.CylinderGeometry(11, 11.4, 0.55, 28),
-    new THREE.MeshStandardMaterial({ color: 0x3b6e35, roughness: 0.88 }),
-  );
-  island.position.y = 0.27;
-  g.add(island);
-
-  const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 1.4, 3.2),
-    new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.7 }),
-  );
-  plinth.position.y = 1.2;
-  const obelisk = new THREE.Mesh(
-    new THREE.ConeGeometry(1.1, 7.5, 4),
-    new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.5 }),
-  );
-  obelisk.position.y = 5.6;
-  obelisk.castShadow = true;
-  g.add(plinth, obelisk);
-
-  return g;
-}
-
 export function createGarageFuelStation(
   kind: 'garage' | 'fuel',
   textures?: ProceduralTextureSet,
