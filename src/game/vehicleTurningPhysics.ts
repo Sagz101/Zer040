@@ -395,46 +395,35 @@ export function stepVehicleTurning(
   // Rotating-frame coupling: turning LEFT (+yawRate) with forward speed shifts inertial velocity RIGHT (+vLat)
   const centrifugalLatAccel = vFwd * state.yawRateRadPerSec;
 
-  // Yaw torque from front vs rear tyre lateral forces (divided by normalized inertia proxy)
-  const yawInertia = Math.max(0.55, spec.yawInertiaFactor * (L * L * 0.22));
-  const yawAccelDynamic = (a * fFront + b * fRear) / yawInertia;
+  // Road-car yaw follows the steering rack's bicycle geometry. The previous
+  // free-running two-axle yaw integration could let tyre-force feedback reverse
+  // the yaw sign during an ordinary constant-radius turn, making the chassis
+  // wag left/right instead of carving one continuous arc. Tyre forces still
+  // determine lateral slip below; yaw itself is now a damped, grip-limited
+  // response to the driver's steering angle.
+  const gripYawBound = maxLatAccel / Math.max(4, speedAbs);
+  const turnOversteer = brakeTurn
+    ? 1.14
+    : liftedOffMidCorner
+      ? 1.06
+      : input.accelInput > 0.65 && input.surface === 'gravel' && speedAbs > 8
+        ? 1.10
+        : 1.0;
+  const requestedYaw = kinYawRate * turnOversteer;
+  const targetYawRate = clamp(requestedYaw, -gripYawBound, gripYawBound);
+  const yawResponseRate = input.steeringAssist ? 9.5 : 7.2;
+  let nextYawRate = state.yawRateRadPerSec +
+    (targetYawRate - state.yawRateRadPerSec) * (1 - Math.exp(-yawResponseRate * dt));
+  const yawRateLimit = Math.max(0.12, gripYawBound * 1.12);
+  nextYawRate = clamp(nextYawRate, -yawRateLimit, yawRateLimit);
 
-  // Blend smoothly from low-speed kinematic bicycle model (< 2.6 m/s) to full slip-angle dynamics (> 8.8 m/s)
-  const dynBlend = clamp((speedAbs - 2.6) / 6.2, 0, 1);
+  // Apply bounded external disturbances (flat tyre wobble, steering damage pull,
+  // crosswind) without allowing them to overpower the driver's intended turn.
+  const disturbance = input.steerDisturbanceYawRadPerSec * Math.min(1, speedAbs / 6);
+  nextYawRate = clamp(nextYawRate + disturbance, -yawRateLimit, yawRateLimit);
 
-  // Dynamic yaw rate update with active rotational damping for crisp, predictable turn-in & settle
-  // A road car cannot sustain arbitrary yaw simply because the steering rack is at lock.
-  // Limit rotation by available tyre acceleration and current speed (a_y = v * yawRate).
-  const gripYawBound = (maxLatAccel / Math.max(4, speedAbs)) * 1.12;
-  const requestedYaw = Math.max(Math.abs(kinYawRate), Math.abs(state.yawRateRadPerSec) * 0.92);
-  const targetMaxYaw = Math.max(0.12, Math.min(requestedYaw * 1.12, gripYawBound));
-  let omegaDyn = state.yawRateRadPerSec + yawAccelDynamic * dt;
-  const rotDamp = input.steeringAssist ? 4.2 : 2.35;
-  if (Math.abs(clampedInput) < 0.05 && Math.abs(vLat) < 1.2) {
-    omegaDyn *= Math.exp(-rotDamp * 1.65 * dt);
-  } else {
-    omegaDyn *= Math.exp(-rotDamp * 0.28 * dt);
-  }
-  const yawRateLimit = Math.max(0.12, targetMaxYaw * 1.12);
-  omegaDyn = clamp(omegaDyn, -yawRateLimit, yawRateLimit);
-
-  // Assist gently curbs extreme runaway yaw spinout when rear steps out far
-  if (input.steeringAssist && speedAbs > 8) {
-    const assistCap = Math.min(yawRateLimit, (maxLatAccel / Math.max(5, speedAbs)) * 1.08);
-    omegaDyn = clamp(omegaDyn, -assistCap, assistCap);
-  }
-
-  // Smooth kinematic yaw follow below 9 m/s (reverse & tight parking always feel rock-solid)
-  const omegaKin = state.yawRateRadPerSec + (kinYawRate - state.yawRateRadPerSec) * (1 - Math.exp(-16 * dt));
-  let nextYawRate = omegaKin * (1 - dynBlend) + omegaDyn * dynBlend;
-
-  // Apply external disturbances (flat tyre wobble, steering damage pull, lake crosswind)
-  nextYawRate += input.steerDisturbanceYawRadPerSec * Math.min(1, speedAbs / 6);
-
-  // At very low crawl stop angular drift cleanly
-  if (speedAbs < 0.15 && Math.abs(vLat) < 0.15) {
-    nextYawRate = 0;
-  }
+  // At very low crawl stop angular drift cleanly.
+  if (speedAbs < 0.15 && Math.abs(vLat) < 0.15) nextYawRate = 0;
 
   // Update body-frame lateral speed using real tyre force + rotating-frame centrifugal term.
   // Sign check:
@@ -449,7 +438,7 @@ export function stepVehicleTurning(
   if (dynBlend > 0.02) {
     const dynLat = vLat + correctedLatAccel * dt;
     // Also retain light lateral scrub damping so keyboard players never skate endlessly
-    const slipDamp = input.surface === 'gravel' ? 0.55 : input.steeringAssist ? 1.85 : 0.95;
+    const slipDamp = input.surface === 'gravel' ? 0.65 : input.steeringAssist ? 2.8 : 2.1;
     nextVLat = vLat * (1 - dynBlend) * Math.exp(-9 * dt) + dynLat * dynBlend * Math.exp(-slipDamp * dt);
   } else {
     // Low-speed kinematic grip locks rear tyres cleanly to the road
@@ -458,7 +447,7 @@ export function stepVehicleTurning(
   // Keep lateral velocity physically bounded so extreme hits never blow up math
   // Keep ordinary road-car slip proportional to speed. Gravel and deliberate brake-turns
   // retain a wider envelope so rally slides remain possible without sideways skating.
-  const lateralSlipRatio = input.steeringAssist ? 0.15 : (input.surface === 'gravel' || brakeTurn ? 0.28 : 0.20);
+  const lateralSlipRatio = input.steeringAssist ? 0.10 : (input.surface === 'gravel' || brakeTurn ? 0.28 : 0.12);
   const maxLateralSpeed = Math.max(0.45, speedAbs * lateralSlipRatio);
   nextVLat = clamp(nextVLat, -maxLateralSpeed, maxLateralSpeed);
   if (speedAbs < 0.25 && Math.abs(nextVLat) < 0.08) nextVLat = 0;
