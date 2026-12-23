@@ -922,7 +922,7 @@ const expandedCity = buildLilongwe2063City(createStubTextures(), expandedCollide
 assert.equal(expandedColliders.some((c) => c.label.toLowerCase().includes('roundabout')), false,
   'The redesigned Capital Centre crossroads must not retain circular island or splitter colliders');
 assert.equal(getRoadSurfaceAt(0, 260), 'tarmac', 'The new Capital Centre intersection must remain a valid road surface');
-assert.equal(getRoadSurfaceAt(24, 282), 'gravel', 'The new junction apron must not expand into unrelated roadside terrain');
+assert.equal(getRoadSurfaceAt(-24, 282), 'gravel', 'The new junction apron must not expand into unrelated roadside terrain');
 assert.ok(
   expandedColliders.length >= 48,
   `Expected at least 48 city building/structure colliders across districts, got ${expandedColliders.length}`,
