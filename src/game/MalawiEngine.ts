@@ -1589,7 +1589,8 @@ export class MalawiEngine {
     rim.position.set(-100, 70, -140);
     this.scene.add(rim);
 
-    this.textures = createProceduralTextures(this.renderer);
+    // High preset doubles road colour, bump and roughness texture resolution for sharper close-up CGI.
+    this.textures = createProceduralTextures(this.renderer, this.preset === 'high' ? 2 : 1);
   }
 
   private buildRoadStrip(
