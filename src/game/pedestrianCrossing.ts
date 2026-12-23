@@ -26,7 +26,7 @@ export function stepSignalisedCrossing(
   state: SignalisedCrossingState,
   aspect: VehicleSignalAspect,
   dt: number,
-  halfSpan = 8.5,
+  halfSpan = 11.4,
   crossingSpeed = 2.2,
   vehicleClear = true,
 ): SignalisedCrossingStep {
