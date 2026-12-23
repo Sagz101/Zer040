@@ -25,12 +25,12 @@ This audit examines the merged changes in PRs #1–#19 on `main`, the existing v
 - PR #16 updates aircraft/helicopter GLB asset generation and rig integration.
 - PR #17 updates onboarding, controls and the world map.
 - PR #18 adds facade detail and seeded district greenery.
-- PR #19 adds road-scale visual geometry, roundabouts, bridge details, lane guidance, signs and a civic landmark.
+- PR #19 added road-scale visual geometry, bridge details, lane guidance, signs and a civic landmark. PR #164 subsequently replaces the Capital Roundabout with a signal-controlled four-arm intersection.
 
 ### Important limitations and risks
 
 1. **The previous browser test did not enter the game.** It only checked that the React shell/title screen mounted, plus the multiplayer health endpoint. It could not catch a broken game-start path, a missing WebGL canvas or runtime errors after deployment.
-2. **PR #19 road details are explicitly decorative.** The road-detail module documents that it does not change driving physics or navigation. Roundabout appearance therefore does not establish that traffic follows circulating priority or that the navigation graph routes through each new junction.
+2. **PR #19 road details were explicitly decorative.** The road-detail module did not change driving physics or navigation. PR #164 addresses that earlier gap by updating the central junction geometry, road graph, AI navigation, signal control and player red-light enforcement together.
 3. **The visual workflow is not a visual-quality benchmark.** It builds assets, type-checks, runs regression tests and captures a title-screen screenshot. It does not compare in-world image quality, inspect building silhouettes, test material realism, or measure frame rate.
 4. **Traffic and collision tests are primarily unit/simulation tests.** They do not establish realistic signal phases, yielding, intersection conflict resolution, congestion or traffic behaviour under sustained gameplay.
 5. **The aircraft test coverage is narrower than the asset list.** The determinism suite exercises fixed-wing flight physics; a successful asset build does not prove that every aircraft and helicopter model loads and behaves correctly in the browser.
