@@ -402,7 +402,7 @@ export function stepVehicleTurning(
   // determine lateral slip below; yaw itself is now a damped, grip-limited
   // response to the driver's steering angle.
   const axleGripAuthority = frontGripScale * frontLoadFrac + rearGripScale * rearLoadFrac;
-  const liftOffYawAuthority = liftedOffMidCorner ? 1.12 : 1.0;
+  const liftOffYawAuthority = brakeTurn ? 1.42 : liftedOffMidCorner ? 1.12 : 1.0;
   const gripYawBound = (maxLatAccel / Math.max(4, speedAbs)) *
     clamp(axleGripAuthority * liftOffYawAuthority, 0.72, 1.12);
   const turnOversteer = brakeTurn
