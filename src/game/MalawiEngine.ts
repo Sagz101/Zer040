@@ -1081,6 +1081,10 @@ export class MalawiEngine {
 
   private trafficLightRig!: TrafficLightRig;
   private crossTrafficLightRig!: TrafficLightRig;
+  private capitalTrafficLightRig!: TrafficLightRig;
+  private capitalCrossTrafficLightRig!: TrafficLightRig;
+  private capitalLightState: 'green' | 'amber' | 'red' = 'green';
+  private capitalCrossLightState: 'green' | 'amber' | 'red' = 'red';
   private lightState: 'green' | 'amber' | 'red' = 'green';
   private crossLightState: 'green' | 'amber' | 'red' = 'red';
   private landingWarningActive = false;
@@ -1870,6 +1874,37 @@ export class MalawiEngine {
     const airstripSec = this.cityWorld.getSector('airstripConnector');
 
 
+    // Four-arm, signal-controlled Capital Centre junction replaces the former circular layout.
+    // The apron joins the north-south boulevard to the east-west civic arterial.
+    const capitalJunctionApron = makeAsphaltRect(46, 46, 0, 0.029, 260, tarmacRectMat);
+    capitalSec.add(capitalJunctionApron);
+    const capitalJunctionMarkMat = new THREE.MeshBasicMaterial({ color: 0xf3f0e5 });
+    const capitalJunctionYellowMat = new THREE.MeshBasicMaterial({ color: 0xe7b94f });
+    const addCapitalMark = (width: number, depth: number, x: number, z: number, material: THREE.Material): void => {
+      const mark = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+      mark.rotation.x = -Math.PI / 2;
+      mark.position.set(x, 0.055, z);
+      mark.userData.zero40NoReceiveShadow = true;
+      capitalSec.add(mark);
+    };
+    // Zebra crossings on all four approaches.
+    for (let i = 0; i < 6; i++) {
+      const offset = -6.0 + i * 2.4;
+      addCapitalMark(1.05, 3.2, offset, 20.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, -20.0, capitalJunctionMarkMat);
+      addCapitalMark(3.2, 1.05, 20.0, offset, capitalJunctionMarkMat);
+      addCapitalMark(3.2, 1.05, -20.0, offset, capitalJunctionMarkMat);
+    }
+    // Stop bars and a yellow keep-clear box make the signal priority legible to drivers.
+    addCapitalMark(15.5, 0.48, 0, 23.0, capitalJunctionMarkMat);
+    addCapitalMark(15.5, 0.48, 0, -23.0, capitalJunctionMarkMat);
+    addCapitalMark(0.48, 15.5, 23.0, 0, capitalJunctionMarkMat);
+    addCapitalMark(0.48, 15.5, -23.0, 0, capitalJunctionMarkMat);
+    for (const sign of [-1, 1]) {
+      addCapitalMark(0.22, 16.0, sign * 8.0, 0, capitalJunctionYellowMat);
+      addCapitalMark(16.0, 0.22, 0, sign * 8.0, capitalJunctionYellowMat);
+    }
+
     // Old Town Crossroads East (x = -6..106) & Far-West tie (x = -108..-58), Market Street Alley & Capital Garage Spur
     const marketCrossEast = makeAsphaltRect(112, 11.6, 50, 0.024, LANDMARKS.townCrossroadsZ, tarmacRectMat);
     const marketCrossWest = makeAsphaltRect(50, 11.6, -83, 0.024, LANDMARKS.townCrossroadsZ, tarmacRectMat);
@@ -2025,6 +2060,19 @@ export class MalawiEngine {
     oldTownSec.add(this.crossTrafficLightRig.root);
     addPoleCollider(-16.5, LANDMARKS.townCrossroadsZ - 15.8, 0.35, 6.2, 'traffic-signal-pole');
     addPoleCollider(-16.5, LANDMARKS.townCrossroadsZ + 15.8, 0.35, 6.2, 'traffic-signal-pole');
+
+    // Capital Centre crossroads has its own coordinated north-south / east-west signal heads.
+    this.capitalTrafficLightRig = createTrafficLight();
+    this.capitalTrafficLightRig.root.position.set(0, 0, 267);
+    capitalSec.add(this.capitalTrafficLightRig.root);
+    addPoleCollider(-15.8, 267, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(15.8, 267, 0.35, 6.2, 'capital-signal-pole');
+    this.capitalCrossTrafficLightRig = createTrafficLight();
+    this.capitalCrossTrafficLightRig.root.position.set(-16.5, 0, 260);
+    this.capitalCrossTrafficLightRig.root.rotation.y = Math.PI / 2;
+    capitalSec.add(this.capitalCrossTrafficLightRig.root);
+    addPoleCollider(-16.5, 244.2, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(-16.5, 275.8, 0.35, 6.2, 'capital-signal-pole');
 
     const sign50 = createSpeedSign(this.textures.sign50);
     sign50.position.set(-16, 0, 355); // Left-hand roadside!
@@ -11412,6 +11460,11 @@ export class MalawiEngine {
     };
     applyAspect(this.trafficLightRig, this.lightState);
     applyAspect(this.crossTrafficLightRig, this.crossLightState);
+    const capitalOffset = this.cityTrafficControl.getCoordinatedSignalOffset('sig_capital_centre');
+    this.capitalLightState = this.cityTrafficControl.getSignalAspect('sig_capital_centre', 'northSouth', capitalOffset);
+    this.capitalCrossLightState = this.cityTrafficControl.getSignalAspect('sig_capital_centre', 'eastWest', capitalOffset);
+    applyAspect(this.capitalTrafficLightRig, this.capitalLightState);
+    applyAspect(this.capitalCrossTrafficLightRig, this.capitalCrossLightState);
   }
 
   private stepGroundPhysics(dt: number): void {
