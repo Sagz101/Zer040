@@ -222,9 +222,9 @@ import { planTrafficLaneAndOvertake, type SolidObbBody } from '../src/game/traff
 
 // 4. District road graph pathing & sightline cover modifiers
 {
-  const path = findDistrictPath('capitalRoundabout', 'courierYard');
-  assert.ok(path.length >= 3, 'District road graph must find a multi-node path from Capital Roundabout to Courier Yard');
-  assert.equal(path[0].id, 'capitalRoundabout');
+  const path = findDistrictPath('capitalJunction', 'courierYard');
+  assert.ok(path.length >= 3, 'District road graph must find a multi-node path from Capital Centre signal junction to Courier Yard');
+  assert.equal(path[0].id, 'capitalJunction');
   assert.equal(path[path.length - 1].id, 'courierYard');
 
   assert.equal(classifyOpeningRoute(-92, 215), 'service');
@@ -509,7 +509,7 @@ import { planTrafficLaneAndOvertake, type SolidObbBody } from '../src/game/traff
   });
   assert.equal(safePlan, undefined, 'Driver outside pursuit/alert and >140m from threats should not receive escape guidance');
 
-  // Police 990 and Directorate 040 blocking north M1 ahead of driver at Capital Roundabout (0, 260)
+  // Police 990 and Directorate 040 blocking north M1 ahead of driver at Capital Centre signal junction (0, 260)
   const evasionInput = {
     playerX: 0,
     playerZ: 260,
