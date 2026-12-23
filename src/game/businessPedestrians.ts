@@ -265,9 +265,7 @@ export function isSafeSidewalkPoint(
     z >= 224 &&
     z <= 406 &&
     absX >= 9.3 &&
-    absX <= 13.4 &&
-    // Keep the raised sidewalk strips clear of the central junction apron.
-    Math.abs(z - 260) > 21.5;
+    absX <= 13.4;
   const onCapitalSignalCrosswalk =
     allowCoreMarketPavement && Math.abs(z - 260) < 2.8 && absX < 14;
 
