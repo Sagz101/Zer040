@@ -1581,16 +1581,34 @@ function makeGlassCurtainTextures(anisotropy: number): {
   };
 }
 
-export function createProceduralTextures(renderer: THREE.WebGLRenderer, roadTextureScale = 1): ProceduralTextureSet {
+export type RoadMaterialTextureSet = Pick<
+  ProceduralTextureSet,
+  'asphalt' | 'asphaltBump' | 'marketRoad' | 'gravel' | 'roadRoughness'
+>;
+
+/** Builds replaceable road-material maps when the player changes graphics quality. */
+export function createRoadMaterialTextures(
+  renderer: THREE.WebGLRenderer,
+  roadTextureScale = 1,
+): RoadMaterialTextureSet {
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
   const roadScale = Math.max(1, Math.min(2, Math.floor(roadTextureScale)));
-  const brick = makeBrickFacadeTextures(anisotropy);
-  const glassCurtain = makeGlassCurtainTextures(anisotropy);
   return {
     asphalt: makeAsphaltTexture(anisotropy, false, roadScale),
     asphaltBump: makeAsphaltBumpTexture(anisotropy, roadScale),
     marketRoad: makeAsphaltTexture(anisotropy, true, roadScale),
     gravel: makeGravelTexture(anisotropy, roadScale),
+    roadRoughness: makeRoadRoughnessTexture(anisotropy, roadScale),
+  };
+}
+
+export function createProceduralTextures(renderer: THREE.WebGLRenderer, roadTextureScale = 1): ProceduralTextureSet {
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+  const roadTextures = createRoadMaterialTextures(renderer, roadTextureScale);
+  const brick = makeBrickFacadeTextures(anisotropy);
+  const glassCurtain = makeGlassCurtainTextures(anisotropy);
+  return {
+    ...roadTextures,
     runway: makeRunwayTexture(anisotropy),
     runwayChisamba: makeIcaoRunwayTexture('18', '36', 6124, anisotropy),
     runwayLakeshore: makeIcaoRunwayTexture('05', '23', 6125, anisotropy),
@@ -1635,7 +1653,6 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, roadText
     pavementConcrete: makePavementConcreteTexture(anisotropy),
     redEarthShoulder: makeRedEarthShoulderTexture(anisotropy),
     loadingBayMarking: makeLoadingBayTexture(anisotropy),
-    roadRoughness: makeRoadRoughnessTexture(anisotropy, roadScale),
     vehicleRoughness: makeVehicleRoughnessTexture(anisotropy),
     corrugatedRoughness: makeCorrugatedRoughnessTexture(anisotropy),
     shopSigns: [
