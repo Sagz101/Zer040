@@ -1889,25 +1889,65 @@ export class MalawiEngine {
       mark.userData.zero40NoReceiveShadow = true;
       capitalSec.add(mark);
     };
-    // Zebra crossings on all four approaches.
+    // Zebra crossings are placed in world coordinates around the junction centre (0, 260).
+    // The previous revision accidentally mixed local offsets with world Z, placing some
+    // crossings near the map origin rather than on the four approaches.
     for (let i = 0; i < 6; i++) {
       const offset = -6.0 + i * 2.4;
-      addCapitalMark(1.05, 3.2, offset, 20.0, capitalJunctionMarkMat);
-      addCapitalMark(1.05, 3.2, offset, 260.0, capitalJunctionMarkMat);
-      addCapitalMark(1.05, 3.2, offset, 249.0, capitalJunctionMarkMat);
-      addCapitalMark(1.05, 3.2, offset, 271.0, capitalJunctionMarkMat);
-      addCapitalMark(1.05, 3.2, offset, -20.0, capitalJunctionMarkMat);
-      addCapitalMark(3.2, 1.05, 20.0, offset, capitalJunctionMarkMat);
-      addCapitalMark(3.2, 1.05, -20.0, offset, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, 239.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, 281.0, capitalJunctionMarkMat);
+      addCapitalMark(3.2, 1.05, -23.0, 260.0 + offset, capitalJunctionMarkMat);
+      addCapitalMark(3.2, 1.05, 23.0, 260.0 + offset, capitalJunctionMarkMat);
     }
-    // Stop bars and a yellow keep-clear box make the signal priority legible to drivers.
-    addCapitalMark(15.5, 0.48, 0, 23.0, capitalJunctionMarkMat);
-    addCapitalMark(15.5, 0.48, 0, -23.0, capitalJunctionMarkMat);
-    addCapitalMark(0.48, 15.5, 23.0, 0, capitalJunctionMarkMat);
-    addCapitalMark(0.48, 15.5, -23.0, 0, capitalJunctionMarkMat);
+    // Stop bars sit before each crossing; the yellow box reserves the centre for clear passage.
+    addCapitalMark(15.5, 0.48, 0, 233.0, capitalJunctionMarkMat);
+    addCapitalMark(15.5, 0.48, 0, 287.0, capitalJunctionMarkMat);
+    addCapitalMark(0.48, 15.5, -29.0, 260.0, capitalJunctionMarkMat);
+    addCapitalMark(0.48, 15.5, 29.0, 260.0, capitalJunctionMarkMat);
     for (const sign of [-1, 1]) {
-      addCapitalMark(0.22, 16.0, sign * 8.0, 0, capitalJunctionYellowMat);
-      addCapitalMark(16.0, 0.22, 0, sign * 8.0, capitalJunctionYellowMat);
+      addCapitalMark(0.22, 15.0, sign * 8.0, 260.0, capitalJunctionYellowMat);
+      addCapitalMark(15.0, 0.22, 0, 260.0 + sign * 8.0, capitalJunctionYellowMat);
+    }
+
+    // Direction arrows identify through lanes on all four approaches.
+    const capitalArrowShape = new THREE.Shape();
+    capitalArrowShape.moveTo(-0.34, -0.82);
+    capitalArrowShape.lineTo(0.34, -0.82);
+    capitalArrowShape.lineTo(0.34, 0.12);
+    capitalArrowShape.lineTo(0.78, 0.12);
+    capitalArrowShape.lineTo(0, 1.0);
+    capitalArrowShape.lineTo(-0.78, 0.12);
+    capitalArrowShape.lineTo(-0.34, 0.12);
+    capitalArrowShape.closePath();
+    const capitalArrowGeometry = new THREE.ShapeGeometry(capitalArrowShape);
+    capitalArrowGeometry.rotateX(-Math.PI / 2);
+    const addCapitalArrow = (x: number, z: number, yaw: number): void => {
+      const arrow = new THREE.Mesh(capitalArrowGeometry, capitalJunctionMarkMat);
+      arrow.position.set(x, 0.061, z);
+      arrow.rotation.y = yaw;
+      arrow.userData.zero40NoReceiveShadow = true;
+      capitalSec.add(arrow);
+    };
+    for (const x of [-5.2, 0, 5.2]) {
+      addCapitalArrow(x, 226.0, Math.PI);
+      addCapitalArrow(x, 294.0, 0);
+    }
+    for (const z of [255.0, 265.0]) {
+      addCapitalArrow(-31.0, z, -Math.PI / 2);
+      addCapitalArrow(31.0, z, Math.PI / 2);
+    }
+
+    // Tactile paving at each pedestrian refuge gives the crossing approaches a finished, accessible edge.
+    const tactileMat = new THREE.MeshStandardMaterial({ color: 0xc8ad78, roughness: 0.94, metalness: 0.0 });
+    const tactilePads: Array<[number, number, number, number]> = [
+      [0, 234.0, 12.5, 1.15], [0, 286.0, 12.5, 1.15],
+      [-28.0, 260.0, 1.15, 12.5], [28.0, 260.0, 1.15, 12.5],
+    ];
+    for (const [x, z, width, depth] of tactilePads) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(width, 0.035, depth), tactileMat);
+      pad.position.set(x, 0.055, z);
+      pad.userData.zero40NoReceiveShadow = true;
+      capitalSec.add(pad);
     }
 
     // Old Town Crossroads East (x = -6..106) & Far-West tie (x = -108..-58), Market Street Alley & Capital Garage Spur
