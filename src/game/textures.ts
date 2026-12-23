@@ -108,12 +108,14 @@ function seededRand(seed: number): () => number {
   };
 }
 
-function makeAsphaltTexture(anisotropy: number, withCrossPatches: boolean): THREE.CanvasTexture {
+function makeAsphaltTexture(anisotropy: number, withCrossPatches: boolean, resolutionScale = 1): THREE.CanvasTexture {
   const rand = seededRand(withCrossPatches ? 4019 : 1337);
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  const scale = Math.max(1, Math.min(2, Math.floor(resolutionScale)));
+  c.width = 512 * scale;
+  c.height = 512 * scale;
   const ctx = c.getContext('2d')!;
+  ctx.scale(scale, scale);
 
   ctx.fillStyle = '#31353a';
   ctx.fillRect(0, 0, 512, 512);
@@ -199,12 +201,14 @@ function makeAsphaltTexture(anisotropy: number, withCrossPatches: boolean): THRE
   return finalizeColorTexture(c, anisotropy, 1, 1);
 }
 
-function makeAsphaltBumpTexture(anisotropy: number): THREE.CanvasTexture {
+function makeAsphaltBumpTexture(anisotropy: number, resolutionScale = 1): THREE.CanvasTexture {
   const rand = seededRand(8821);
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  const scale = Math.max(1, Math.min(2, Math.floor(resolutionScale)));
+  c.width = 256 * scale;
+  c.height = 256 * scale;
   const ctx = c.getContext('2d')!;
+  ctx.scale(scale, scale);
   ctx.fillStyle = '#808080';
   ctx.fillRect(0, 0, 256, 256);
 
@@ -230,12 +234,14 @@ function makeAsphaltBumpTexture(anisotropy: number): THREE.CanvasTexture {
   return finalizeDataTexture(c, anisotropy, 1, 1);
 }
 
-function makeRoadRoughnessTexture(anisotropy: number): THREE.CanvasTexture {
+function makeRoadRoughnessTexture(anisotropy: number, resolutionScale = 1): THREE.CanvasTexture {
   const rand = seededRand(4117);
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  const scale = Math.max(1, Math.min(2, Math.floor(resolutionScale)));
+  c.width = 256 * scale;
+  c.height = 256 * scale;
   const ctx = c.getContext('2d')!;
+  ctx.scale(scale, scale);
   // Base mid-high asphalt roughness (~0.82 -> 210)
   ctx.fillStyle = 'rgb(210,210,210)';
   ctx.fillRect(0, 0, 256, 256);
@@ -293,12 +299,14 @@ function makeCorrugatedRoughnessTexture(anisotropy: number): THREE.CanvasTexture
   return finalizeDataTexture(c, anisotropy, 2, 2);
 }
 
-function makeGravelTexture(anisotropy: number): THREE.CanvasTexture {
+function makeGravelTexture(anisotropy: number, resolutionScale = 1): THREE.CanvasTexture {
   const rand = seededRand(5051);
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  const scale = Math.max(1, Math.min(2, Math.floor(resolutionScale)));
+  c.width = 512 * scale;
+  c.height = 512 * scale;
   const ctx = c.getContext('2d')!;
+  ctx.scale(scale, scale);
 
   ctx.fillStyle = '#a4643f';
   ctx.fillRect(0, 0, 512, 512);
@@ -1573,15 +1581,16 @@ function makeGlassCurtainTextures(anisotropy: number): {
   };
 }
 
-export function createProceduralTextures(renderer: THREE.WebGLRenderer): ProceduralTextureSet {
+export function createProceduralTextures(renderer: THREE.WebGLRenderer, roadTextureScale = 1): ProceduralTextureSet {
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+  const roadScale = Math.max(1, Math.min(2, Math.floor(roadTextureScale)));
   const brick = makeBrickFacadeTextures(anisotropy);
   const glassCurtain = makeGlassCurtainTextures(anisotropy);
   return {
-    asphalt: makeAsphaltTexture(anisotropy, false),
-    asphaltBump: makeAsphaltBumpTexture(anisotropy),
-    marketRoad: makeAsphaltTexture(anisotropy, true),
-    gravel: makeGravelTexture(anisotropy),
+    asphalt: makeAsphaltTexture(anisotropy, false, roadScale),
+    asphaltBump: makeAsphaltBumpTexture(anisotropy, roadScale),
+    marketRoad: makeAsphaltTexture(anisotropy, true, roadScale),
+    gravel: makeGravelTexture(anisotropy, roadScale),
     runway: makeRunwayTexture(anisotropy),
     runwayChisamba: makeIcaoRunwayTexture('18', '36', 6124, anisotropy),
     runwayLakeshore: makeIcaoRunwayTexture('05', '23', 6125, anisotropy),
@@ -1626,7 +1635,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     pavementConcrete: makePavementConcreteTexture(anisotropy),
     redEarthShoulder: makeRedEarthShoulderTexture(anisotropy),
     loadingBayMarking: makeLoadingBayTexture(anisotropy),
-    roadRoughness: makeRoadRoughnessTexture(anisotropy),
+    roadRoughness: makeRoadRoughnessTexture(anisotropy, roadScale),
     vehicleRoughness: makeVehicleRoughnessTexture(anisotropy),
     corrugatedRoughness: makeCorrugatedRoughnessTexture(anisotropy),
     shopSigns: [
