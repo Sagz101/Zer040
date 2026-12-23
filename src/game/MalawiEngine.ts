@@ -1894,6 +1894,8 @@ export class MalawiEngine {
       const offset = -6.0 + i * 2.4;
       addCapitalMark(1.05, 3.2, offset, 20.0, capitalJunctionMarkMat);
       addCapitalMark(1.05, 3.2, offset, 260.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, 249.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, 271.0, capitalJunctionMarkMat);
       addCapitalMark(1.05, 3.2, offset, -20.0, capitalJunctionMarkMat);
       addCapitalMark(3.2, 1.05, 20.0, offset, capitalJunctionMarkMat);
       addCapitalMark(3.2, 1.05, -20.0, offset, capitalJunctionMarkMat);
