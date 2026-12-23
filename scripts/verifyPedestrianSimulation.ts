@@ -115,9 +115,6 @@ for (const ag of pool) {
   if (!ag.transferCrossingStarted) {
     const surface = getRoadSurfaceAt(ag.x, ag.z);
     const onMarket = Math.abs(ag.x) >= 9.3 && Math.abs(ag.x) <= 15.2 && ag.z >= 224 && ag.z <= 406;
-    if (!onMarket && surface !== 'gravel') {
-      console.log('Unexpected non-crossing pedestrian on road', JSON.stringify({ id: ag.id, x: ag.x, z: ag.z, surface, transferCrossingStarted: ag.transferCrossingStarted }));
-    }
     if (!onMarket) {
       assert.equal(surface, 'gravel', `Non-crossing pedestrian ${ag.id} must stay off tarmac roadbed`);
     }
