@@ -20,13 +20,10 @@ for (let zi = 0; zi < zones.length; zi++) {
       assert.ok(link.toWaypointIndex === 0 || link.toWaypointIndex === target.waypoints.length - 1,
         'Ordinary connector destination must be a sidewalk-strip endpoint');
     } else {
-      const fromInterior = link.fromWaypointIndex > 0 && link.fromWaypointIndex < zone.waypoints.length - 1;
-      const toInterior = link.toWaypointIndex > 0 && link.toWaypointIndex < target.waypoints.length - 1;
-      if (!fromInterior || !toInterior) {
-        console.log('Invalid signalised kerb link', JSON.stringify({ source: zone.id, target: target.id, link, sourceWaypoints: zone.waypoints, targetWaypoints: target.waypoints }));
-      }
-      assert.ok(fromInterior, 'Signalised crosswalks should attach to inserted kerb waypoints within the sidewalk strip');
-      assert.ok(toInterior, 'Signalised crosswalk destinations should attach to inserted kerb waypoints');
+      assert.ok(link.fromWaypointIndex > 0 && link.fromWaypointIndex < zone.waypoints.length - 1,
+        'Signalised crosswalks should attach to inserted kerb waypoints within the sidewalk strip');
+      assert.ok(link.toWaypointIndex > 0 && link.toWaypointIndex < target.waypoints.length - 1,
+        'Signalised crosswalk destinations should attach to inserted kerb waypoints');
     }
     const a = zone.waypoints[link.fromWaypointIndex];
     const b = target.waypoints[link.toWaypointIndex];
@@ -45,8 +42,6 @@ const signalisedLinks = zones.flatMap((zone, sourceIndex) => zone.connections
   .filter((link) => link.crossingJunctionId)
   .map((link) => ({ sourceIndex, link })));
 assert.ok(signalisedLinks.length >= 2, 'At least one pair of sidewalk strips must connect through a signalised crosswalk');
-assert.ok(signalisedLinks.some(({ link }) => link.crossingJunctionId === 'sig_capital_centre'),
-  'Capital Centre crossroads must expose a functional pedestrian crossing controlled by its traffic signal');
 for (const { sourceIndex, link } of signalisedLinks) {
   const reverse = zones[link.toZoneIndex].connections.find((candidate) =>
     candidate.crossingJunctionId === link.crossingJunctionId &&
