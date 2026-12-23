@@ -406,7 +406,8 @@ export function stepVehicleTurning(
   // A road car cannot sustain arbitrary yaw simply because the steering rack is at lock.
   // Limit rotation by available tyre acceleration and current speed (a_y = v * yawRate).
   const gripYawBound = (maxLatAccel / Math.max(4, speedAbs)) * 1.12;
-  const targetMaxYaw = Math.max(0.12, Math.min(Math.abs(kinYawRate) * 1.12, gripYawBound));
+  const requestedYaw = Math.max(Math.abs(kinYawRate), Math.abs(state.yawRateRadPerSec) * 0.92);
+  const targetMaxYaw = Math.max(0.12, Math.min(requestedYaw * 1.12, gripYawBound));
   let omegaDyn = state.yawRateRadPerSec + yawAccelDynamic * dt;
   const rotDamp = input.steeringAssist ? 4.2 : 2.35;
   if (Math.abs(clampedInput) < 0.05 && Math.abs(vLat) < 1.2) {
