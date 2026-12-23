@@ -438,6 +438,7 @@ function buildAntelopeMesh(
   legSockets.forEach(([lx, lz]) => {
     const pivot = new THREE.Group();
     pivot.position.set(lx, legHeight, lz);
+    pivot.userData.baseY = legHeight;
     const leg = new THREE.Mesh(legGeo, coatMat);
     leg.position.set(0, -legHeight * 0.5 + 0.05, 0);
     leg.castShadow = castShadow;
@@ -528,6 +529,7 @@ function buildGuineafowlMesh(
 
     const legPivot = new THREE.Group();
     legPivot.position.set(side * 0.055, 0.2, 0.02);
+    legPivot.userData.baseY = 0.2;
     const leg = new THREE.Mesh(bank.birdLeg, bank.darkAccentMat);
     leg.position.y = -0.11;
     legPivot.add(leg);
@@ -697,8 +699,12 @@ export class WildlifeSystem {
       a.root.position.set(a.x, a.y + gaitPose.bodyBob, a.z);
       a.root.rotation.y = a.baseHeading;
       for (let legIndex = 0; legIndex < a.legPivots.length; legIndex++) {
-        const diagonalPhase = legIndex === 0 || legIndex === 3 ? 0 : Math.PI;
-        a.legPivots[legIndex].rotation.x = gaitPose.legSwing * (diagonalPhase === 0 ? 1 : -1);
+        const legPose = getWildlifeLegPose(
+          a.species, locomotionSpeed, elapsed, a.phase, legIndex,
+        );
+        const pivot = a.legPivots[legIndex];
+        pivot.rotation.x = legPose.swing;
+        pivot.position.y = Number(pivot.userData.baseY ?? pivot.position.y) + legPose.footLift;
       }
 
       if (a.species === 'guineafowl') {
