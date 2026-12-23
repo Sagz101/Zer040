@@ -942,8 +942,6 @@ for (const c of expandedColliders) {
   if (
     c.label === 'rail-overpass-pier' ||
     c.label === 'weighbridge-booth' ||
-    c.label === 'capital-roundabout-island' ||
-    c.label === 'capital-roundabout-splitter' ||
     c.label === 'capital-boulevard-median' ||
     c.label === 'bridge-guardrail' ||
     c.label.endsWith('-flyover-guardrail') ||
