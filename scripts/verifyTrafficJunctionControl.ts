@@ -5,7 +5,7 @@ import type { CityTrafficRoute } from '../src/game/cityTrafficControl';
 
 const route: CityTrafficRoute = {
   origin:'oldTownMarket', destination:'eastbankBridge',
-  nodeIds:['oldTownCross','capitalRoundabout','anprGantry','courierCrossEast','boulevardNorth','m1Merge'],
+  nodeIds:['oldTownCross','capitalJunction','anprGantry','courierCrossEast','boulevardNorth','m1Merge'],
   distance:180, estimatedSeconds:18, revision:2,
 };
 const turn = getNextJunctionMovement(route,3,0,150,1);
@@ -16,8 +16,8 @@ assert.ok(turn!.targetLaneOffset > 0, 'keeps through traffic on its carriageway'
 
 
 const leftRoute: CityTrafficRoute = {
-  origin:'capitalRoundabout', destination:'oldTownMarket',
-  nodeIds:['capitalRoundabout','oldTownCross','oldTownMarket'],
+  origin:'capitalJunction', destination:'oldTownMarket',
+  nodeIds:['capitalJunction','oldTownCross','oldTownMarket'],
   distance:95, estimatedSeconds:10, revision:3,
 };
 const leftTurn = getNextJunctionMovement(leftRoute,0,0,300,-1);
@@ -32,7 +32,7 @@ const exitBlocked = isJunctionExitBlocked(leftRoute, leftTurn!, [
 assert.equal(exitBlocked, true, 'green movement must wait when its downstream exit lane is occupied');
 const chainedRoute: CityTrafficRoute = {
   origin:'oldTownMarket', destination:'boulevardNorth',
-  nodeIds:['capitalGarage','oldTownCross','capitalRoundabout','anprGantry','boulevardNorth'],
+  nodeIds:['capitalGarage','oldTownCross','capitalJunction','anprGantry','boulevardNorth'],
   distance:260, estimatedSeconds:26, revision:4,
 };
 const chainedMovement = getNextJunctionMovement(chainedRoute,0,0,350,1);
