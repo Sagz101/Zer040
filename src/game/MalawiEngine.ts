@@ -11726,11 +11726,21 @@ export class MalawiEngine {
       this.playerSpeed > 12 &&
       accelInput <= 0.2
     ) {
-      const redAhead =
+      const oldTownRedAhead =
         this.lightState === 'red' &&
         Math.abs(this.playerX) < 12 &&
         this.playerZ > LANDMARKS.townCrossroadsZ &&
         this.playerZ - LANDMARKS.townCrossroadsZ < 24;
+      const playerForwardX = -Math.sin(this.playerHeading);
+      const playerForwardZ = -Math.cos(this.playerHeading);
+      const capitalDistanceAhead = -this.playerX * playerForwardX + (260 - this.playerZ) * playerForwardZ;
+      const capitalNorthSouthRedAhead = this.capitalLightState === 'red' &&
+        Math.abs(playerForwardZ) > 0.5 && Math.abs(this.playerX) < 12 &&
+        capitalDistanceAhead > 0 && capitalDistanceAhead < 24;
+      const capitalEastWestRedAhead = this.capitalCrossLightState === 'red' &&
+        Math.abs(playerForwardX) > 0.5 && Math.abs(this.playerZ - 260) < 12 &&
+        capitalDistanceAhead > 0 && capitalDistanceAhead < 24;
+      const redAhead = oldTownRedAhead || capitalNorthSouthRedAhead || capitalEastWestRedAhead;
       const roadblockNear =
         this.roadblockActive &&
         !this.roadblockBreached &&
@@ -13993,12 +14003,15 @@ export class MalawiEngine {
       }
     }
 
+    const ranOldTownRed = this.lightState === 'red' &&
+      Math.abs(this.playerZ - LANDMARKS.townCrossroadsZ) < 4.5 && Math.abs(this.playerX) < 12;
+    const ranCapitalNorthSouthRed = this.capitalLightState === 'red' &&
+      Math.abs(this.playerZ - 260) < 4.5 && Math.abs(this.playerX) < 12;
+    const ranCapitalEastWestRed = this.capitalCrossLightState === 'red' &&
+      Math.abs(this.playerX) < 4.5 && Math.abs(this.playerZ - 260) < 12;
     if (
-      this.lightState === 'red' &&
-      this.redLightCrossCooldown <= 0 &&
-      Math.abs(this.playerZ - LANDMARKS.townCrossroadsZ) < 4.5 &&
-      Math.abs(this.playerX) < 12 &&
-      speedKmh > 16
+      (ranOldTownRed || ranCapitalNorthSouthRed || ranCapitalEastWestRed) &&
+      this.redLightCrossCooldown <= 0 && speedKmh > 16
     ) {
       this.redLightCrossCooldown = 9;
       this.recordOffence('redLight', OFFENCE_FINES.redLight, 'Capital Crossroads');
