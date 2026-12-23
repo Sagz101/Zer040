@@ -66,6 +66,39 @@ export function getWildlifeGaitPose(
   return { legSwing, bodyBob, headCounterPitch, wingFlap };
 }
 
+export interface WildlifeLegPose {
+  swing: number;
+  footLift: number;
+}
+
+/** Alternating stance/swing cycle keeps each articulated foot from hovering continuously. */
+export function getWildlifeLegPose(
+  species: WildlifeMotionSpecies,
+  speed: number,
+  elapsed: number,
+  phase: number,
+  legIndex: number,
+): WildlifeLegPose {
+  const safeSpeed = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+  const safeElapsed = Number.isFinite(elapsed) ? elapsed : 0;
+  const safePhase = Number.isFinite(phase) ? phase : 0;
+  const bird = species === 'guineafowl';
+  const speedBlend = Math.min(1, safeSpeed / (bird ? 3.2 : 7));
+  const frequency = bird ? 5.2 + speedBlend * 2.6 : 3.2 + speedBlend * 3.8;
+  const amplitude = bird ? 0.16 + speedBlend * 0.22 : 0.12 + speedBlend * 0.48;
+  const moving = safeSpeed > (bird ? 0.2 : 0.35);
+  const diagonalOffset = bird
+    ? (legIndex % 2 === 0 ? 0 : Math.PI)
+    : ([0, 3].includes(legIndex) ? 0 : Math.PI);
+  const stride = safeElapsed * frequency + safePhase + diagonalOffset;
+  const swingWave = Math.sin(stride);
+  const liftScale = bird ? 0.055 + speedBlend * 0.075 : 0.07 + speedBlend * 0.16;
+  return {
+    swing: moving ? swingWave * amplitude : 0,
+    footLift: moving ? Math.max(0, swingWave) * liftScale : 0,
+  };
+}
+
 /** Species-scaled escape impulse; higher-speed impacts produce a stronger displacement. */
 export function getWildlifeImpactImpulse(
   species: WildlifeMotionSpecies,

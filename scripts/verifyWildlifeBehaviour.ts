@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getWildlifeGaitPose, getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
+import { getWildlifeGaitPose, getWildlifeImpactImpulse, getWildlifeLegPose, resolveWildlifeHabitatMovement, stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
 
 const base: WildlifeMotionState = {
   x: 18, z: 0, heading: Math.PI / 2,
@@ -97,6 +97,20 @@ assert.ok(Math.abs(birdFlightGait.wingFlap) > 0,
 assert.equal(idleGait.wingFlap, 0, 'antelope gait must not generate bird wing motion');
 assert.ok(Number.isFinite(birdGroundGait.bodyBob) && Number.isFinite(birdFlightGait.legSwing),
   'bird gait and body motion must remain numerically stable');
+
+const idleFrontLeg = getWildlifeLegPose('impala', 0, 0.4, 0.2, 0);
+const movingFrontLeg = getWildlifeLegPose('impala', 6, 0.4, 0.2, 0);
+const movingOppositeLeg = getWildlifeLegPose('impala', 6, 0.4, 0.2, 1);
+assert.equal(idleFrontLeg.footLift, 0, 'stationary wildlife feet must remain planted');
+assert.ok(movingFrontLeg.footLift >= 0 && movingFrontLeg.footLift <= 0.23,
+  'antelope foot lift must remain bounded during the swing phase');
+assert.notEqual(movingFrontLeg.swing, movingOppositeLeg.swing,
+  'opposing legs must use alternating gait phases');
+const birdLegA = getWildlifeLegPose('guineafowl', 2.8, 0.4, 0.2, 0);
+const birdLegB = getWildlifeLegPose('guineafowl', 2.8, 0.4, 0.2, 1);
+assert.notEqual(birdLegA.swing, birdLegB.swing,
+  'guineafowl legs must alternate rather than move in unison');
+assert.ok(Number.isFinite(birdLegA.footLift), 'bird foot contact pose must remain finite');
 
 const stationary = stepWildlifeMotion(base, {
   species: 'bushbuck', homeX: 18, homeZ: 0,
