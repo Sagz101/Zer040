@@ -443,8 +443,8 @@ export function stepVehicleTurning(
   let nextVLat = vLat;
   if (dynBlend > 0.02) {
     const dynLat = vLat + correctedLatAccel * dt;
-    // Also retain light lateral scrub damping so keyboard players never skate endlessly
-    const slipDamp = input.surface === 'gravel' ? 0.65 : input.steeringAssist ? 2.8 : 2.1;
+    // Firm lateral tyre scrub damping on dry tarmac so road cars track crisply without drifting sideways
+    const slipDamp = input.surface === 'gravel' ? 0.65 : input.steeringAssist ? 4.4 : 3.4;
     nextVLat = vLat * (1 - dynBlend) * Math.exp(-9 * dt) + dynLat * dynBlend * Math.exp(-slipDamp * dt);
   } else {
     // Low-speed kinematic grip locks rear tyres cleanly to the road
@@ -453,7 +453,7 @@ export function stepVehicleTurning(
   // Keep lateral velocity physically bounded so extreme hits never blow up math
   // Keep ordinary road-car slip proportional to speed. Gravel and deliberate brake-turns
   // retain a wider envelope so rally slides remain possible without sideways skating.
-  const lateralSlipRatio = input.steeringAssist ? 0.10 : (input.surface === 'gravel' || brakeTurn ? 0.28 : 0.12);
+  const lateralSlipRatio = input.steeringAssist ? 0.065 : (input.surface === 'gravel' || brakeTurn ? 0.28 : 0.085);
   const maxLateralSpeed = Math.max(0.45, speedAbs * lateralSlipRatio);
   nextVLat = clamp(nextVLat, -maxLateralSpeed, maxLateralSpeed);
   if (speedAbs < 0.25 && Math.abs(nextVLat) < 0.08) nextVLat = 0;

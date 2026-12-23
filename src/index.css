@@ -985,7 +985,7 @@ canvas {
   border-radius: 2px !important;
   background: linear-gradient(180deg, rgba(8, 12, 16, 0.94), rgba(4, 7, 10, 0.88)) !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
 }
 
 @media (max-width: 640px) {
@@ -1005,3 +1005,258 @@ canvas {
   }
 }
 
+/* ============================================================================
+   HUD Speed Dial & Pursuit Status Bar — Smooth Entry & Pulse Effects
+   Uses standalone translate/scale properties so custom HUD anchor transforms
+   (--hud-offset-x/y, --hud-scale) remain completely untouched.
+   ============================================================================ */
+@keyframes z40-dial-enter {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+    scale: 0.95;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes z40-pursuit-enter {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+    scale: 0.95;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes z40-hijack-enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes z40-speed-redline-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(239, 68, 68, 0.42), inset 0 0 0 1px rgba(239, 68, 68, 0.35);
+  }
+  50% {
+    box-shadow: 0 4px 22px rgba(0, 0, 0, 0.62), 0 0 18px 2px rgba(239, 68, 68, 0.48), inset 0 0 10px rgba(239, 68, 68, 0.22);
+  }
+}
+
+@keyframes z40-speed-limit-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(245, 158, 11, 0.36);
+  }
+  50% {
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 14px 2px rgba(245, 158, 11, 0.34);
+  }
+}
+
+@keyframes z40-speed-boost-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 0 10px 0 rgba(34, 211, 238, 0.35), inset 0 0 8px rgba(217, 70, 239, 0.14);
+  }
+  50% {
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.62), 0 0 22px 3px rgba(34, 211, 238, 0.52), inset 0 0 12px rgba(217, 70, 239, 0.24);
+  }
+}
+
+@keyframes z40-limit-sign-pulse {
+  0%, 100% {
+    scale: 1;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.5);
+  }
+  50% {
+    scale: 1.07;
+    box-shadow: 0 0 10px 2px rgba(220, 38, 38, 0.45);
+  }
+}
+
+@keyframes z40-hijack-pulse {
+  0%, 100% {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(239, 68, 68, 0.48);
+  }
+  50% {
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 18px 2px rgba(239, 68, 68, 0.58);
+  }
+}
+
+@keyframes z40-pursuit-hunted-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(239, 68, 68, 0.45), inset 0 0 0 1px rgba(239, 68, 68, 0.35);
+  }
+  50% {
+    box-shadow: 0 4px 22px rgba(0, 0, 0, 0.64), 0 0 18px 2px rgba(239, 68, 68, 0.52), inset 0 0 12px rgba(239, 68, 68, 0.2);
+  }
+}
+
+@keyframes z40-pursuit-lost-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(245, 181, 27, 0.3);
+  }
+  50% {
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 14px 1px rgba(245, 181, 27, 0.42);
+  }
+}
+
+@keyframes z40-beacon-dot-pulse {
+  0%, 100% {
+    opacity: 1;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.42;
+    scale: 0.78;
+  }
+}
+
+@keyframes z40-star-pop {
+  0% {
+    scale: 0.65;
+    opacity: 0.4;
+  }
+  60% {
+    scale: 1.28;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes z40-spotlight-pulse {
+  0%, 100% {
+    opacity: 1;
+    text-shadow: 0 0 6px rgba(56, 189, 248, 0.45);
+  }
+  50% {
+    opacity: 0.68;
+    text-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
+  }
+}
+
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] {
+  animation: z40-dial-enter 320ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+  will-change: translate, scale, opacity;
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"][data-boosting="true"] {
+  border-color: rgba(34, 211, 238, 0.72) !important;
+  animation:
+    z40-dial-enter 320ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    z40-speed-boost-pulse 650ms ease-in-out infinite;
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"][data-rpm-redline="true"]:not([data-boosting="true"]),
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"][data-speeding="true"]:not([data-boosting="true"]) {
+  border-color: rgba(239, 68, 68, 0.68) !important;
+  animation:
+    z40-dial-enter 320ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    z40-speed-redline-pulse 600ms ease-in-out infinite;
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"][data-over-limit="true"]:not([data-speeding="true"]):not([data-rpm-redline="true"]):not([data-boosting="true"]) {
+  border-color: rgba(245, 158, 11, 0.58) !important;
+  animation:
+    z40-dial-enter 320ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    z40-speed-limit-pulse 950ms ease-in-out infinite;
+}
+[data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] .z40-speed-limit-sign.is-alert {
+  animation: z40-limit-sign-pulse 800ms ease-in-out infinite;
+}
+[data-ui-screen="game-hud"] [data-testid="hijack-priority-meter"] {
+  animation:
+    z40-hijack-enter 220ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    z40-hijack-pulse 720ms ease-in-out infinite;
+}
+
+[data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"] {
+  animation: z40-pursuit-enter 280ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+  will-change: translate, scale, opacity;
+}
+[data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"][data-pursuit-state="hunted"] {
+  border-color: rgba(248, 113, 113, 0.72) !important;
+  animation:
+    z40-pursuit-enter 280ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    z40-pursuit-hunted-pulse 1050ms ease-in-out infinite;
+}
+[data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"][data-pursuit-state="lost"] {
+  border-color: rgba(251, 191, 36, 0.65) !important;
+  animation:
+    z40-pursuit-enter 280ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    z40-pursuit-lost-pulse 1650ms ease-in-out infinite;
+}
+.z40-pursuit-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background-color: #2dd4bf;
+}
+[data-pursuit-state="hunted"] .z40-pursuit-dot {
+  background-color: #f87171;
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.85);
+  animation: z40-beacon-dot-pulse 700ms ease-in-out infinite;
+}
+[data-pursuit-state="lost"] .z40-pursuit-dot {
+  background-color: #fbbf24;
+  box-shadow: 0 0 7px rgba(251, 191, 36, 0.75);
+  animation: z40-beacon-dot-pulse 1250ms ease-in-out infinite;
+}
+.z40-spotlight-lock-tag {
+  animation: z40-spotlight-pulse 850ms ease-in-out infinite;
+}
+.z40-star-slot.is-filled {
+  animation: z40-star-pop 240ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+.z40-wanted-strip.is-flashing .z40-star-slot.is-filled {
+  animation: z40-star-pop 240ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards, z40-wanted-flash 0.7s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"],
+  [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] .z40-speed-limit-sign.is-alert,
+  [data-ui-screen="game-hud"] [data-testid="hijack-priority-meter"],
+  [data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"],
+  .z40-pursuit-dot,
+  .z40-spotlight-lock-tag,
+  .z40-star-slot.is-filled,
+  .z40-wanted-strip.is-flashing .z40-star-slot.is-filled {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+[data-reduce-motion="true"] [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"],
+[data-reduce-motion="true"] [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] .z40-speed-limit-sign.is-alert,
+[data-reduce-motion="true"] [data-ui-screen="game-hud"] [data-testid="hijack-priority-meter"],
+[data-reduce-motion="true"] [data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"],
+[data-reduce-motion="true"] .z40-pursuit-dot,
+[data-reduce-motion="true"] .z40-spotlight-lock-tag,
+[data-reduce-motion="true"] .z40-star-slot.is-filled,
+[data-reduce-motion="true"] .z40-wanted-strip.is-flashing .z40-star-slot.is-filled,
+[data-reduce-flashing="true"] [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"],
+[data-reduce-flashing="true"] [data-ui-screen="game-hud"] [data-testid="driving-speed-dial"] .z40-speed-limit-sign.is-alert,
+[data-reduce-flashing="true"] [data-ui-screen="game-hud"] [data-testid="hijack-priority-meter"],
+[data-reduce-flashing="true"] [data-ui-screen="game-hud"] [data-testid="pursuit-state-bar"],
+[data-reduce-flashing="true"] .z40-pursuit-dot,
+[data-reduce-flashing="true"] .z40-spotlight-lock-tag,
+[data-reduce-flashing="true"] .z40-wanted-strip.is-flashing .z40-star-slot.is-filled {
+  animation: none !important;
+}

@@ -10313,7 +10313,7 @@ export class MalawiEngine {
       for (const w of this.legacyPlayerCar.wheels) {
         w.rotation.x -= ws * ((w.userData.wheelSpinSign as number) ?? 1);
       }
-      this.legacyPlayerCar.steeringWheel.rotation.z = -this.steerSmoothed * 0.6;
+      this.legacyPlayerCar.steeringWheel.rotation.z = this.steerSmoothed * 0.6;
     }
 
     if (!this.showcaseActive && this.playerRole === 'driver') {
@@ -11600,7 +11600,7 @@ export class MalawiEngine {
     if (this.coopModeKind === 'coopEscape' && !this.isCoopControlOwner()) {
       rig.root.position.set(this.playerX, this.playerY, this.playerZ);
       rig.root.rotation.set(0, this.playerHeading, this.playerRoll);
-      rig.steeringWheel.rotation.z = -this.steerSmoothed * 0.6;
+      rig.steeringWheel.rotation.z = this.steerSmoothed * 0.6;
       if ('boostFlames' in rig) {
         for (const f of rig.boostFlames) f.visible = this.boosting;
       }
@@ -11854,11 +11854,11 @@ export class MalawiEngine {
     }
 
     let steerInput = rawSteerInput;
-    if (this.assistSettings.steeringAssist && Math.abs(rawSteerInput) < 0.08 && Math.abs(this.playerSpeed) > 6) {
+    if (this.assistSettings.steeringAssist && Math.abs(rawSteerInput) < 0.04 && Math.abs(this.playerSpeed) > 8) {
       const desiredAngle = roadTangentAngle(this.playerZ);
       const angleDiff = Math.atan2(Math.sin(desiredAngle - this.playerHeading), Math.cos(desiredAngle - this.playerHeading));
-      if (Math.abs(this.playerX - roadCenterX(this.playerZ)) < 11 && Math.abs(angleDiff) < 0.45) {
-        steerInput = THREE.MathUtils.clamp(angleDiff * 0.85, -0.35, 0.35);
+      if (Math.abs(this.playerX - roadCenterX(this.playerZ)) < 9 && Math.abs(angleDiff) < 0.16) {
+        steerInput = THREE.MathUtils.clamp(angleDiff * 0.25, -0.1, 0.1);
       }
     }
 
@@ -12313,9 +12313,11 @@ export class MalawiEngine {
         isTruck,
       });
       this.playerPitch = suspRes.pitchRad;
-      const cornerRoll =
+      const rawCornerRoll =
         stabilityResult?.rollAngleRad ??
-        THREE.MathUtils.clamp(Math.sign(turnResult.yawRateRadPerSec) * turnResult.lateralG * 0.09, -0.14, 0.14);
+        THREE.MathUtils.clamp(Math.sign(turnResult.yawRateRadPerSec) * turnResult.lateralG * 0.075, -0.11, 0.11);
+      // Negate visual roll so a left turn (+yawRate) leans the chassis subtly OUTWARD (right, -rotation.z) like a real 4-wheel car
+      const cornerRoll = THREE.MathUtils.clamp(-rawCornerRoll * (isTruck ? 0.82 : 0.62), -0.095, 0.095);
       this.playerRoll = THREE.MathUtils.damp(
         this.playerRoll,
         airborne ? wobbleRoll : slopeRoll + cornerRoll + wobbleRoll,
@@ -12405,7 +12407,7 @@ export class MalawiEngine {
       rig.root.rotation.set(this.playerPitch, this.playerHeading, this.playerRoll);
 
       // Animated steering wheel, true Ackermann front steer pivots, spinning wheels & seated character pose
-      rig.steeringWheel.rotation.z = -this.steerSmoothed * 0.6;
+      rig.steeringWheel.rotation.z = this.steerSmoothed * 0.6;
       posePlayerCharacter(charRig, 'sit', this.elapsed, this.steerSmoothed, false);
       if ('frontSteerPivots' in rig) {
         for (const p of rig.frontSteerPivots) {
@@ -18581,18 +18583,18 @@ export class MalawiEngine {
       this.smoothedCamHeading = overrideHeading;
     } else {
       const hDelta = shortestAngleDelta(this.playerHeading, this.smoothedCamHeading);
-      this.smoothedCamHeading += hDelta * (1 - Math.exp(-(isAir ? 6 : 9.5) * dt));
+      this.smoothedCamHeading += hDelta * (1 - Math.exp(-(isAir ? 6 : 11.5) * dt));
     }
     const camSteerLookAhead =
-      !this.assistSettings.reducedMotion && !isFoot && !storyCloseup && !lookBack
-        ? this.steerSmoothed * speedNorm * (isAir ? 0.14 : 0.22)
+      !this.assistSettings.reducedMotion && isAir && !storyCloseup && !lookBack
+        ? this.steerSmoothed * speedNorm * 0.12
         : 0;
     const cinematicSweep = isCinematic && !lookBack ? Math.sin(this.elapsed * 0.48) * 0.42 : 0;
     const camHeading =
       this.smoothedCamHeading +
       (lookBack ? Math.PI : 0) +
       (storyCloseup ? 0.28 : 0) +
-      camSteerLookAhead * 0.45 +
+      camSteerLookAhead +
       cinematicSweep;
 
     const backX = Math.sin(camHeading) * followDist;
@@ -18639,19 +18641,14 @@ export class MalawiEngine {
     this.currentTelemetryCameraLook.z = THREE.MathUtils.damp(this.currentTelemetryCameraLook.z, _lookGoal.z, lookBack ? 32 : 12, dt);
     this.camera.lookAt(this.currentTelemetryCameraLook);
 
-    // Visceral horizon bank roll into turns, slides and aerial dives
+    // Smooth horizon bank roll (gentle for road cars with no discontinuous lateral-sign snap)
     const desiredCamRoll =
       this.assistSettings.reducedMotion || horizonLock || isFoot || storyCloseup
         ? 0
         : isAir
           ? THREE.MathUtils.clamp(-this.playerRoll * 0.34, -0.22, 0.22)
-          : THREE.MathUtils.clamp(
-              -this.steerSmoothed * speedNorm * 0.068 -
-                this.lastSlideIntensity * Math.sign(this.playerLateralSpeed || 1) * 0.025,
-              -0.09,
-              0.09,
-            );
-    this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, desiredCamRoll, 6.5, dt);
+          : THREE.MathUtils.clamp(-this.steerSmoothed * speedNorm * 0.016, -0.022, 0.022);
+    this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, desiredCamRoll, 7.5, dt);
     this.camera.rotation.z += this.camBankRoll;
   }
 

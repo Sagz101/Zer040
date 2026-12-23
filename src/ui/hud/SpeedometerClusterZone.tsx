@@ -150,8 +150,12 @@ export function SpeedometerClusterZone({
         data-testid="driving-speed-dial"
         data-hud-anchor={layoutCfg.position}
         data-hud-customized={customized ? 'true' : undefined}
+        data-rpm-redline={rpmRedline ? 'true' : undefined}
+        data-speeding={speeding ? 'true' : undefined}
+        data-over-limit={overSpeedLimit ? 'true' : undefined}
+        data-boosting={telemetry.boosting ? 'true' : undefined}
         style={styleVars}
-        className="z40-driving-instrument flex items-center gap-2.5 rounded-[var(--ds-radius-sm)] border border-[var(--ds-border-subtle)] bg-gradient-to-b from-[#0f181f]/94 to-[#080d11]/95 px-2.5 py-1.5 shadow-2xl"
+        className="z40-driving-instrument ds-animate flex items-center gap-2.5 rounded-[var(--ds-radius-sm)] border border-[var(--ds-border-subtle)] bg-gradient-to-b from-[#0f181f]/94 to-[#080d11]/95 px-2.5 py-1.5 shadow-2xl"
       >
         <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center shrink-0">
           <svg viewBox="0 0 80 80" className="w-full h-full rotate-[140deg]" aria-label="Tachometer and Boost">
@@ -263,7 +267,9 @@ export function SpeedometerClusterZone({
         </div>
 
         <div
-          className="flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full border-[3px] border-red-600 bg-stone-100 text-[#111518] shrink-0"
+          className={`z40-speed-limit-sign flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full border-[3px] border-red-600 bg-stone-100 text-[#111518] shrink-0${
+            speeding || overSpeedLimit ? ' is-alert' : ''
+          }`}
           title={speedLimitTitle}
         >
           <span className="font-display text-[11px] sm:text-xs font-bold tabular-nums">

@@ -3,6 +3,11 @@ import { groundHeightAt } from './worldData';
 import { REGIONAL_ROAD_SEGMENTS } from './regionalRoadNetwork';
 import { stepRuralAmbientActor, type RuralAmbientActorState, type RuralAmbientActorStep, type RuralVehicleThreat } from './regionalPedestrianLife';
 import type { RegionalSettlementSpec } from './regionalWorld';
+import {
+  buildSculptedQuadrupedTorso,
+  buildTaperedHornGeometry,
+  getOrganicCoatTexture,
+} from './organicCoatTextures';
 
 export interface RegionalAmbientRoute {
   from: { x: number; z: number };
@@ -252,7 +257,7 @@ export function findRegionalAmbientRoute(spec: RegionalSettlementSpec): Regional
 }
 
 function attachAmbientMotion(
-  _mesh: THREE.Mesh,
+  _mesh: THREE.Object3D,
   actor: RuralAmbientActorState,
   actors: RuralAmbientActorState[],
   place: (result: RuralAmbientActorStep) => void,
@@ -286,55 +291,199 @@ function addWalkingTrader(
   actors: RuralAmbientActorState[],
 ): void {
   const actor = new THREE.Group();
-  const shirt = new THREE.MeshStandardMaterial({ color: shirtColour, roughness: 0.9 });
-  const trousers = new THREE.MeshStandardMaterial({ color: 0x353c3d, roughness: 1 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0x70452f, roughness: 0.95 });
-  const boots = new THREE.MeshStandardMaterial({ color: 0x242321, roughness: 1 });
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.92, 7), shirt);
-  torso.position.y = 1.12;
+  const isWoman = Math.round(phase * 10) % 2 === 1;
+  const fabricTex = getOrganicCoatTexture('fabricWeave');
+  const chitenjeTex = getOrganicCoatTexture('chitenje');
+  const shirt = new THREE.MeshStandardMaterial({
+    color: shirtColour,
+    map: isWoman ? chitenjeTex ?? fabricTex : fabricTex,
+    roughness: 0.84,
+    metalness: 0.02,
+  });
+  const trousers = new THREE.MeshStandardMaterial({
+    color: isWoman ? 0x223836 : 0x31373a,
+    map: isWoman ? chitenjeTex ?? fabricTex : fabricTex,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const skinTones = [0x4a2c1d, 0x5d3926, 0x6e432c, 0x774a32];
+  const skinHex = skinTones[Math.abs(Math.round(phase * 7 + x)) % skinTones.length];
+  const skin = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.62, metalness: 0.01 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x17120e, roughness: 0.92, metalness: 0.0 });
+  const wrapMat = new THREE.MeshStandardMaterial({
+    color: shirtColour,
+    map: chitenjeTex,
+    roughness: 0.8,
+  });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x261a12, roughness: 0.42, metalness: 0.08 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xc29b48, roughness: 0.3, metalness: 0.82 });
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xebe6dd, roughness: 0.18 });
+  const eyeDarkMat = new THREE.MeshStandardMaterial({ color: 0x120d0a, roughness: 0.1 });
+  const lipMat = new THREE.MeshStandardMaterial({ color: 0x6b3b31, roughness: 0.58 });
+  const shoesMat = new THREE.MeshStandardMaterial({ color: 0x211b17, roughness: 0.38, metalness: 0.08 });
+
+  // Sculpted anatomical torso (pelvis -> waist -> ribcage -> shoulders)
+  const torso = new THREE.Group();
+  torso.position.y = 1.08;
+  const torsoProfile = [
+    new THREE.Vector2(0.001, -0.34),
+    new THREE.Vector2(isWoman ? 0.175 : 0.155, -0.31),
+    new THREE.Vector2(isWoman ? 0.188 : 0.165, -0.22),
+    new THREE.Vector2(isWoman ? 0.145 : 0.152, -0.05),
+    new THREE.Vector2(isWoman ? 0.172 : 0.196, 0.16),
+    new THREE.Vector2(isWoman ? 0.185 : 0.215, 0.28),
+    new THREE.Vector2(0.115, 0.35),
+    new THREE.Vector2(0.001, 0.36),
+  ];
+  const torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 16), shirt);
+  torsoMesh.scale.set(1.06, 1.0, 0.72);
+  torsoMesh.castShadow = true;
+  torso.add(torsoMesh);
+
+  // Shirt collar / neckline & shoulder yoke
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.105, 0.065, 14), shirt);
+  collar.position.set(0, 0.35, 0);
+  torso.add(collar);
+  const shoulderCap = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, isWoman ? 0.24 : 0.29, 5, 10), shirt);
+  shoulderCap.rotation.z = Math.PI / 2;
+  shoulderCap.scale.set(1, 1, 0.84);
+  shoulderCap.position.set(0, 0.28, 0);
+  torso.add(shoulderCap);
+
+  // Belt & brass buckle (or chitenje waist sash for women)
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(isWoman ? 0.172 : 0.168, isWoman ? 0.182 : 0.168, isWoman ? 0.095 : 0.045, 16), isWoman ? wrapMat : beltMat);
+  belt.scale.set(1.04, 1, 0.75);
+  belt.position.set(0, -0.19, 0);
+  torso.add(belt);
+  if (!isWoman) {
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.04, 0.022), buckleMat);
+    buckle.position.set(0, -0.19, -0.128);
+    torso.add(buckle);
+  } else {
+    const skirt = new THREE.Mesh(new THREE.LatheGeometry([
+      new THREE.Vector2(0.001, -0.26),
+      new THREE.Vector2(0.225, -0.24),
+      new THREE.Vector2(0.205, 0.0),
+      new THREE.Vector2(0.18, 0.2),
+      new THREE.Vector2(0.001, 0.22),
+    ], 16), trousers);
+    skirt.scale.set(1.04, 1, 0.82);
+    skirt.position.set(0, -0.37, 0);
+    skirt.castShadow = true;
+    torso.add(skirt);
+  }
   actor.add(torso);
+
+  // Sculpted neck + adult-proportioned head with facial anatomy & hair/headwrap
   const head = new THREE.Group();
-  head.position.set(0, 1.68, -0.015);
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 7), skin);
-  headMesh.position.y = 0.1;
-  head.add(headMesh);
+  head.position.set(0, 1.46, -0.01);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.12, 12), skin);
+  neck.position.y = 0.02;
+  head.add(neck);
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 12), skin);
+  cranium.scale.set(0.88, 1.06, 0.96);
+  cranium.position.y = 0.155;
+  cranium.castShadow = true;
+  head.add(cranium);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), skin);
+  jaw.scale.set(0.86, 0.72, 0.9);
+  jaw.position.set(0, 0.095, -0.022);
+  head.add(jaw);
+  const nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.028, 4, 6), skin);
+  nose.position.set(0, 0.145, -0.112);
+  nose.rotation.x = -0.22;
+  head.add(nose);
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.032, 3, 6), lipMat);
+  mouth.rotation.z = Math.PI / 2;
+  mouth.position.set(0, 0.096, -0.098);
+  head.add(mouth);
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), skin);
+    ear.scale.set(0.48, 0.96, 0.75);
+    ear.position.set(side * 0.102, 0.15, 0.006);
+    head.add(ear);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.026, 3, 6), hairMat);
+    brow.rotation.z = Math.PI / 2;
+    brow.position.set(side * 0.038, 0.184, -0.099);
+    head.add(brow);
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 8), eyeWhiteMat);
+    sclera.scale.set(1.1, 0.65, 0.45);
+    sclera.position.set(side * 0.038, 0.165, -0.098);
+    head.add(sclera);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), eyeDarkMat);
+    pupil.scale.set(0.95, 0.9, 0.5);
+    pupil.position.set(side * 0.038, 0.165, -0.104);
+    head.add(pupil);
+  }
+  if (isWoman) {
+    const wrapCrown = new THREE.Mesh(new THREE.SphereGeometry(0.124, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.64), wrapMat);
+    wrapCrown.scale.set(0.92, 1.04, 1.0);
+    wrapCrown.position.set(0, 0.17, 0.008);
+    head.add(wrapCrown);
+    const wrapKnot = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), wrapMat);
+    wrapKnot.scale.set(1.1, 0.75, 0.9);
+    wrapKnot.position.set(0.045, 0.285, -0.035);
+    head.add(wrapKnot);
+  } else {
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.121, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    hairCap.scale.set(0.9, 1.03, 0.98);
+    hairCap.position.set(0, 0.165, 0.008);
+    head.add(hairCap);
+  }
   actor.add(head);
 
+  // Articulated sculpted legs & arms
   const legs: THREE.Group[] = [];
   const knees: THREE.Group[] = [];
   const arms: THREE.Group[] = [];
   const elbows: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.13, 0.76, 0);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.38, 6), trousers);
-    thigh.position.y = -0.19;
+    hip.position.set(side * 0.105, 0.76, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.36, 10), trousers);
+    thigh.position.y = -0.18;
+    thigh.castShadow = true;
     hip.add(thigh);
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), trousers);
+    kneeCap.position.y = -0.37;
+    hip.add(kneeCap);
     const knee = new THREE.Group();
     knee.position.y = -0.38;
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.34, 6), trousers);
-    shin.position.y = -0.17;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.07, 0.32, 10), isWoman ? skin : trousers);
+    shin.position.y = -0.16;
+    shin.castShadow = true;
     knee.add(shin);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.34), trousers);
-    shoe.position.set(0, -0.37, -0.105);
-    knee.add(shoe);
+    const shoeUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.13, 5, 8), shoesMat);
+    shoeUpper.rotation.x = Math.PI / 2;
+    shoeUpper.scale.set(1.0, 1.0, 0.72);
+    shoeUpper.position.set(0, -0.34, -0.055);
+    knee.add(shoeUpper);
     hip.add(knee);
     actor.add(hip);
     legs.push(hip);
     knees.push(knee);
 
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.34, 1.48, 0);
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.31, 6), skin);
-    upperArm.position.y = -0.155;
+    shoulder.position.set(side * (isWoman ? 0.215 : 0.245), 1.36, 0);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.17, 10), shirt);
+    sleeve.position.y = -0.08;
+    shoulder.add(sleeve);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.24, 10), skin);
+    upperArm.position.y = -0.18;
+    upperArm.castShadow = true;
     shoulder.add(upperArm);
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), skin);
+    elbowJoint.position.y = -0.29;
+    shoulder.add(elbowJoint);
     const elbow = new THREE.Group();
-    elbow.position.y = -0.31;
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.29, 6), skin);
-    forearm.position.y = -0.145;
+    elbow.position.y = -0.30;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.047, 0.26, 10), skin);
+    forearm.position.y = -0.13;
+    forearm.castShadow = true;
     elbow.add(forearm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 5), skin);
-    hand.position.y = -0.3;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), skin);
+    hand.scale.set(0.75, 1.15, 0.6);
+    hand.position.set(0, -0.28, -0.006);
     elbow.add(hand);
     shoulder.add(elbow);
     actor.add(shoulder);
@@ -363,8 +512,8 @@ function addWalkingTrader(
     legs[1].rotation.x = pose.oppositeGait - pose.impactBrace * 0.12;
     legs[0].position.y = 0.76 + pose.footLift;
     legs[1].position.y = 0.76 + pose.oppositeFootLift;
-    legs[0].position.x = -0.13 - pose.weightShift * 0.18;
-    legs[1].position.x = 0.13 + pose.weightShift * 0.18;
+    legs[0].position.x = -0.105 - pose.weightShift * 0.18;
+    legs[1].position.x = 0.105 + pose.weightShift * 0.18;
     knees[0].rotation.x = pose.kneeFlex;
     knees[1].rotation.x = pose.oppositeKneeFlex;
     arms[0].rotation.x = pose.armSwing;
@@ -385,46 +534,108 @@ function addGoat(
   actors: RuralAmbientActorState[],
 ): void {
   const goat = new THREE.Group();
-  const coat = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0xe0d5bd : 0x8c8170, roughness: 1 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x40382f, roughness: 1 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 9, 7), coat);
-  body.scale.set(1.35, 0.78, 0.78);
+  const isLight = Math.round(phase) % 2 === 1;
+  const furRough = getOrganicCoatTexture('furRoughness');
+  const coat = new THREE.MeshStandardMaterial({
+    color: isLight ? 0xe6dcc8 : 0x9b8e7b,
+    map: getOrganicCoatTexture(isLight ? 'goatCream' : 'goatBrown'),
+    roughnessMap: furRough,
+    roughness: 0.9,
+    metalness: 0.01,
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3b3229, roughness: 0.65, metalness: 0.04 });
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0x382f25, roughness: 0.36, metalness: 0.1 });
+  const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1d1916, roughness: 0.42, metalness: 0.08 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x17120c, roughness: 0.08, metalness: 0.15 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x261f1b, roughness: 0.32, metalness: 0.05 });
+
+  // Sculpted goat torso (chest -> barrel belly -> arched croup/rump)
+  const bodyGeo = buildSculptedQuadrupedTorso([
+    { z: -0.58, rx: 0.02, ryTop: 0.02, ryBottom: 0.02, yOffset: 0.02 },
+    { z: -0.44, rx: 0.21, ryTop: 0.24, ryBottom: 0.24, yOffset: 0.02 },
+    { z: -0.22, rx: 0.25, ryTop: 0.27, ryBottom: 0.30, yOffset: 0.0 },
+    { z: 0.08, rx: 0.26, ryTop: 0.25, ryBottom: 0.31, yOffset: 0.0 },
+    { z: 0.38, rx: 0.23, ryTop: 0.26, ryBottom: 0.22, yOffset: 0.02 },
+    { z: 0.56, rx: 0.14, ryTop: 0.18, ryBottom: 0.14, yOffset: 0.04 },
+    { z: 0.62, rx: 0.02, ryTop: 0.02, ryBottom: 0.02, yOffset: 0.04 },
+  ], 14);
+  const body = new THREE.Mesh(bodyGeo, coat);
   body.position.y = 0.72;
+  body.castShadow = true;
   goat.add(body);
+
+  // Articulated neck + sculpted skull + muzzle + beard + curved swept horns
   const neck = new THREE.Group();
-  neck.position.set(0, 0.91, -0.55);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 7), coat);
-  head.position.set(0, 0.08, -0.22);
+  neck.position.set(0, 0.84, -0.44);
+  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.165, 0.42, 10), coat);
+  neckMesh.position.set(0, 0.1, -0.1);
+  neckMesh.rotation.x = 0.52;
+  neckMesh.castShadow = true;
+  neck.add(neckMesh);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 12, 10), coat);
+  head.scale.set(0.84, 0.88, 1.18);
+  head.position.set(0, 0.24, -0.25);
+  head.castShadow = true;
   neck.add(head);
-  for (const side of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.38, 5), dark);
-    horn.position.set(side * 0.17, 0.42, -0.2);
-    horn.rotation.z = side * -0.25;
-    neck.add(horn);
-  }
+
+  const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.095, 0.22, 10), coat);
+  snout.rotation.x = Math.PI / 2 + 0.16;
+  snout.position.set(0, 0.19, -0.4);
+  neck.add(snout);
+
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), noseMat);
+  noseTip.scale.set(1.15, 0.78, 0.72);
+  noseTip.position.set(0, 0.175, -0.50);
+  neck.add(noseTip);
+
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.14, 7), dark);
+  beard.rotation.x = Math.PI - 0.18;
+  beard.position.set(0, 0.09, -0.41);
+  neck.add(beard);
+
+  const hornBaseGeo = buildTaperedHornGeometry([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.025, 0.12, 0.06),
+    new THREE.Vector3(0.075, 0.22, 0.16),
+    new THREE.Vector3(0.11, 0.26, 0.26),
+  ], 10, 6, 0.036, 0.008);
   const ears: THREE.Group[] = [];
   for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), eyeMat);
+    eye.position.set(side * 0.112, 0.26, -0.32);
+    neck.add(eye);
+
+    const horn = new THREE.Mesh(hornBaseGeo, hornMat);
+    horn.position.set(side * 0.055, 0.34, -0.2);
+    if (side < 0) horn.scale.x = -1;
+    neck.add(horn);
+
     const ear = new THREE.Group();
-    ear.position.set(side * 0.22, 0.18, -0.12);
-    const earMesh = new THREE.Mesh(new THREE.SphereGeometry(0.105, 6, 5), coat);
-    earMesh.scale.set(0.55, 0.48, 1.65);
-    earMesh.rotation.x = -0.22;
+    ear.position.set(side * 0.115, 0.28, -0.17);
+    const earMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.14, 4, 8), coat);
+    earMesh.scale.set(0.48, 1.0, 0.85);
+    earMesh.rotation.set(0.25, 0, side * 0.65);
+    earMesh.position.set(side * 0.06, -0.05, 0.02);
     ear.add(earMesh);
     neck.add(ear);
     ears.push(ear);
   }
   goat.add(neck);
+
   const jaw = new THREE.Group();
-  jaw.position.set(0, -0.12, -0.36);
-  const jawMesh = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 5), coat);
-  jawMesh.scale.set(1, 0.55, 1.25);
+  jaw.position.set(0, 0.135, -0.35);
+  const jawMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.11, 4, 6), coat);
+  jawMesh.rotation.x = Math.PI / 2;
+  jawMesh.scale.set(1.0, 1.0, 0.65);
   jaw.add(jawMesh);
   neck.add(jaw);
+
   const tail = new THREE.Group();
-  tail.position.set(0, 0.82, 0.72);
-  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.34, 5), coat);
-  tailMesh.position.y = 0.15;
-  tailMesh.rotation.x = -0.35;
+  tail.position.set(0, 0.82, 0.56);
+  const tailMesh = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.24, 7), coat);
+  tailMesh.position.set(0, 0.09, 0.06);
+  tailMesh.rotation.x = 0.52;
   tail.add(tailMesh);
   goat.add(tail);
 
@@ -433,19 +644,24 @@ function addGoat(
   const hoofs: THREE.Group[] = [];
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.34, 0.48, fore * 0.34);
-    const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.28, 5), dark);
+    hip.position.set(side * 0.17, 0.52, fore * 0.34);
+    const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, fore > 0 ? 0.092 : 0.072, 0.29, 9), coat);
     upperLeg.position.y = -0.14;
+    upperLeg.castShadow = true;
     hip.add(upperLeg);
+    const hockJoint = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 6), dark);
+    hockJoint.position.y = -0.28;
+    hip.add(hockJoint);
     const hock = new THREE.Group();
     hock.position.y = -0.28;
-    const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.23, 5), dark);
+    const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.043, 0.24, 8), dark);
     lowerLeg.position.y = -0.115;
+    lowerLeg.castShadow = true;
     hock.add(lowerLeg);
     const hoofJoint = new THREE.Group();
     hoofJoint.position.y = -0.23;
-    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.12, 5), dark);
-    hoof.position.set(0, -0.06, -0.035);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.048, 0.075, 8), hoofMat);
+    hoof.position.set(0, -0.03, -0.02);
     hoofJoint.add(hoof);
     hock.add(hoofJoint);
     hip.add(hock);
@@ -499,10 +715,10 @@ function addGoat(
       hoofs[i].rotation.x = leadingPair ? hoofPose.leadingFlex : hoofPose.trailingFlex;
       hoofs[i].position.y = -0.23 + (leadingPair ? hoofPose.leadingLift : hoofPose.trailingLift);
     }
-    legs[0].position.y = 0.48 + pose.footLift * 0.45;
-    legs[3].position.y = 0.48 + pose.footLift * 0.45;
-    legs[1].position.y = 0.48 + pose.oppositeFootLift * 0.45;
-    legs[2].position.y = 0.48 + pose.oppositeFootLift * 0.45;
+    legs[0].position.y = 0.52 + pose.footLift * 0.45;
+    legs[3].position.y = 0.52 + pose.footLift * 0.45;
+    legs[1].position.y = 0.52 + pose.oppositeFootLift * 0.45;
+    legs[2].position.y = 0.52 + pose.oppositeFootLift * 0.45;
     if (result.behaviour === 'startled') {
       for (let i = 0; i < legs.length; i++) {
         legs[i].rotation.z = (i % 2 === 0 ? -1 : 1) * 0.08 * pose.impactBrace;
@@ -517,43 +733,151 @@ function addGoat(
  
 function addCattle(parent: THREE.Group, x: number, z: number, phase: number, actors: RuralAmbientActorState[]): void {
   const animal = new THREE.Group();
-  const coat = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0x9a7654 : 0xd0b995, roughness: 1 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x40372d, roughness: 1 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), coat);
-  body.scale.set(1.55, 0.92, 0.88); body.position.set(0, 1.12, 0); animal.add(body);
-  const neck = new THREE.Group(); neck.position.set(0, 1.22, -0.62);
-  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.82, 8), coat);
-  neckMesh.position.set(0, -0.04, -0.18); neckMesh.rotation.x = -0.42; neck.add(neckMesh);
-  const head = new THREE.Group(); head.position.set(0, 0.12, -0.48);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.31, 8, 7), coat); skull.scale.set(0.9, 0.9, 1.15); head.add(skull);
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 7, 6), dark); muzzle.position.set(0, -0.12, -0.27); head.add(muzzle);
-  const jaw = new THREE.Group(); jaw.position.set(0, -0.2, -0.31);
-  const jawMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 5), dark); jawMesh.scale.set(1.15, 0.48, 1.25); jaw.add(jawMesh); head.add(jaw);
-  for (const side of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.36, 6), dark);
-    horn.position.set(side * 0.23, 0.28, -0.03); horn.rotation.z = side * -0.8; head.add(horn);
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), coat);
-    ear.scale.set(1.7, 0.45, 0.65); ear.position.set(side * 0.32, 0.02, 0.02); head.add(ear);
-  }
-  neck.add(head); animal.add(neck);
+  const isTan = Math.round(phase) % 2 === 0;
+  const furRough = getOrganicCoatTexture('furRoughness');
+  const coat = new THREE.MeshStandardMaterial({
+    color: isTan ? 0xd9c2a2 : 0x9b7049,
+    map: getOrganicCoatTexture(isTan ? 'cattleTan' : 'cattleBrown'),
+    roughnessMap: furRough,
+    roughness: 0.88,
+    metalness: 0.01,
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3b3127, roughness: 0.62, metalness: 0.04 });
+  const muzzleMat = new THREE.MeshStandardMaterial({ color: 0x4b3b36, roughness: 0.34, metalness: 0.05 });
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xcabca4, roughness: 0.36, metalness: 0.08 });
+  const hoofMat = new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 0.4, metalness: 0.08 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x110e0b, roughness: 0.08, metalness: 0.16 });
+
+  // Sculpted Malawian Zebu torso with authentic shoulder hump, deep brisket & broad rump
+  const bodyGeo = buildSculptedQuadrupedTorso([
+    { z: -0.96, rx: 0.03, ryTop: 0.03, ryBottom: 0.03, yOffset: 0.06 },
+    { z: -0.82, rx: 0.36, ryTop: 0.42, ryBottom: 0.40, yOffset: 0.02 },
+    { z: -0.52, rx: 0.46, ryTop: 0.56, ryBottom: 0.48, yOffset: 0.04 }, // Zebu shoulder hump peak
+    { z: -0.18, rx: 0.48, ryTop: 0.42, ryBottom: 0.50, yOffset: 0.0 },
+    { z: 0.28, rx: 0.50, ryTop: 0.40, ryBottom: 0.48, yOffset: 0.0 },
+    { z: 0.68, rx: 0.44, ryTop: 0.42, ryBottom: 0.38, yOffset: 0.02 },
+    { z: 0.94, rx: 0.28, ryTop: 0.30, ryBottom: 0.24, yOffset: 0.04 },
+    { z: 1.02, rx: 0.03, ryTop: 0.03, ryBottom: 0.03, yOffset: 0.04 },
+  ], 16);
+  const body = new THREE.Mesh(bodyGeo, coat);
+  body.position.set(0, 1.12, 0);
+  body.castShadow = true;
+  animal.add(body);
+
+  // Subtle pendulous Zebu brisket dewlap
+  const dewlap = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 5, 8), coat);
+  dewlap.scale.set(0.45, 1.0, 1.1);
+  dewlap.rotation.x = 0.48;
+  dewlap.position.set(0, -0.26, -0.78);
+  body.add(dewlap);
+
+  const neck = new THREE.Group();
+  neck.position.set(0, 1.18, -0.74);
+  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.32, 0.68, 12), coat);
+  neckMesh.position.set(0, 0.02, -0.24);
+  neckMesh.rotation.x = 1.15;
+  neckMesh.castShadow = true;
+  neck.add(neckMesh);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.14, -0.56);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), coat);
+  skull.scale.set(0.88, 0.92, 1.18);
+  skull.castShadow = true;
+  head.add(skull);
+
+  const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.32, 12), coat);
+  snout.rotation.x = Math.PI / 2 + 0.14;
+  snout.position.set(0, -0.09, -0.22);
+  head.add(snout);
+
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), muzzleMat);
+  muzzle.scale.set(1.12, 0.78, 0.76);
+  muzzle.position.set(0, -0.13, -0.37);
+  head.add(muzzle);
+
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.2, -0.28);
+  const jawMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.14, 4, 8), dark);
+  jawMesh.rotation.x = Math.PI / 2;
+  jawMesh.scale.set(1.05, 1.0, 0.55);
+  jaw.add(jawMesh);
+  head.add(jaw);
+
+  const cattleHornGeo = buildTaperedHornGeometry([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.14, 0.05, 0.02),
+    new THREE.Vector3(0.28, 0.16, -0.03),
+    new THREE.Vector3(0.32, 0.32, -0.08),
+  ], 12, 7, 0.058, 0.012);
+
+  // Single pair of curved horns, eyes, nostrils & animated drooping ears (fixes duplicate ears bug!)
   const ears: THREE.Group[] = [];
   for (const side of [-1, 1]) {
-    const ear = new THREE.Group(); ear.position.set(side * 0.31, 0.08, -0.02);
-    const earMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), coat);
-    earMesh.scale.set(1.7, 0.45, 0.65); earMesh.position.x = side * 0.04; ear.add(earMesh);
-    head.add(ear); ears.push(ear);
+    const horn = new THREE.Mesh(cattleHornGeo, hornMat);
+    horn.position.set(side * 0.14, 0.16, -0.02);
+    if (side < 0) horn.scale.x = -1;
+    head.add(horn);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+    eye.position.set(side * 0.19, 0.04, -0.13);
+    head.add(eye);
+
+    const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), hoofMat);
+    nostril.position.set(side * 0.06, -0.115, -0.445);
+    head.add(nostril);
+
+    const ear = new THREE.Group();
+    ear.position.set(side * 0.21, 0.06, 0.02);
+    const earMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.22, 4, 8), coat);
+    earMesh.rotation.z = side * -1.18;
+    earMesh.scale.set(0.55, 1.0, 0.85);
+    earMesh.position.set(side * 0.12, -0.04, 0.02);
+    ear.add(earMesh);
+    head.add(ear);
+    ears.push(ear);
   }
-  const tail = new THREE.Group(); tail.position.set(0, 1.38, 0.92);
-  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.62, 5), coat);
-  tailMesh.position.y = -0.27; tailMesh.rotation.x = -0.45; tail.add(tailMesh); animal.add(tail);
-  const legs: THREE.Group[] = [], hocks: THREE.Group[] = [];
+  neck.add(head);
+  animal.add(neck);
+
+  // Long hanging tail with dark switch brush
+  const tail = new THREE.Group();
+  tail.position.set(0, 1.32, 0.9);
+  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.048, 0.64, 7), coat);
+  tailMesh.position.set(0, -0.32, 0.06);
+  tailMesh.rotation.x = -0.18;
+  tail.add(tailMesh);
+  const tailTuft = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.24, 8), dark);
+  tailTuft.rotation.x = Math.PI;
+  tailTuft.position.set(0, -0.68, 0.12);
+  tail.add(tailTuft);
+  animal.add(tail);
+
+  const legs: THREE.Group[] = [];
+  const hocks: THREE.Group[] = [];
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
-    const hip = new THREE.Group(); hip.position.set(side * 0.48, 0.82, fore * 0.48);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.48, 6), coat); upper.position.y = -0.22; hip.add(upper);
-    const knee = new THREE.Group(); knee.position.y = -0.45;
-    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.4, 6), dark); lower.position.y = -0.19; knee.add(lower);
-    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.12, 0.2), dark); hoof.position.set(0, -0.42, -0.035); knee.add(hoof);
-    hip.add(knee); animal.add(hip); legs.push(hip); hocks.push(knee);
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.30, 0.84, fore * 0.56);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.088, fore > 0 ? 0.15 : 0.125, 0.44, 10), coat);
+    upper.position.y = -0.2;
+    upper.castShadow = true;
+    hip.add(upper);
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 6), coat);
+    kneeCap.position.y = -0.43;
+    hip.add(kneeCap);
+    const knee = new THREE.Group();
+    knee.position.y = -0.44;
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.074, 0.38, 9), dark);
+    lower.position.y = -0.18;
+    lower.castShadow = true;
+    knee.add(lower);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.084, 0.095, 9), hoofMat);
+    hoof.position.set(0, -0.39, -0.025);
+    knee.add(hoof);
+    hip.add(knee);
+    animal.add(hip);
+    legs.push(hip);
+    hocks.push(knee);
   }
   const state: RuralAmbientActorState = { kind: 'livestock', animalSpecies: 'cattle', x, z, anchorX: x, anchorZ: z, radiusX: 5.2, radiusZ: 4.2, heading: 0, phase, speed: 0.3, turnRate: 1.25 };
   actors.push(state);
@@ -584,28 +908,120 @@ function addCattle(parent: THREE.Group, x: number, z: number, phase: number, act
 
 function addVillageDog(parent: THREE.Group, x: number, z: number, phase: number, actors: RuralAmbientActorState[]): void {
   const dog = new THREE.Group();
-  const fur = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0x76543b : 0x4b4035, roughness: 1 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x28231f, roughness: 1 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 9, 7), fur); body.scale.set(1.45, 0.82, 0.82); body.position.y = 0.62; dog.add(body);
-  const head = new THREE.Group(); head.position.set(0, 0.82, -0.48);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 7), fur); skull.scale.set(0.9, 0.92, 1.1); head.add(skull);
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 6), dark); muzzle.position.set(0, -0.1, -0.23); head.add(muzzle);
-  const jaw = new THREE.Group(); jaw.position.set(0, -0.16, -0.23);
-  const jawMesh = new THREE.Mesh(new THREE.SphereGeometry(0.105, 7, 5), fur); jawMesh.scale.set(1, 0.48, 1.2); jaw.add(jawMesh); head.add(jaw);
+  const isBrown = Math.round(phase) % 2 === 1;
+  const furRough = getOrganicCoatTexture('furRoughness');
+  const fur = new THREE.MeshStandardMaterial({
+    color: isBrown ? 0x8e623f : 0x56473a,
+    map: getOrganicCoatTexture(isBrown ? 'dogBrown' : 'dogDark'),
+    roughnessMap: furRough,
+    roughness: 0.89,
+    metalness: 0.01,
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x221c18, roughness: 0.35, metalness: 0.05 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x110d0a, roughness: 0.08, metalness: 0.18 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x9b2c24, roughness: 0.55 });
+
+  // Sculpted canine torso: deep chest curving into a sleek tucked waist
+  const bodyGeo = buildSculptedQuadrupedTorso([
+    { z: -0.50, rx: 0.02, ryTop: 0.02, ryBottom: 0.02, yOffset: 0.03 },
+    { z: -0.36, rx: 0.18, ryTop: 0.18, ryBottom: 0.22, yOffset: 0.01 },
+    { z: -0.14, rx: 0.19, ryTop: 0.18, ryBottom: 0.24, yOffset: 0.0 },
+    { z: 0.12, rx: 0.14, ryTop: 0.16, ryBottom: 0.14, yOffset: 0.02 },
+    { z: 0.34, rx: 0.16, ryTop: 0.17, ryBottom: 0.15, yOffset: 0.02 },
+    { z: 0.48, rx: 0.08, ryTop: 0.10, ryBottom: 0.09, yOffset: 0.03 },
+    { z: 0.53, rx: 0.02, ryTop: 0.02, ryBottom: 0.02, yOffset: 0.03 },
+  ], 14);
+  const body = new THREE.Mesh(bodyGeo, fur);
+  body.position.y = 0.60;
+  body.castShadow = true;
+  dog.add(body);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.72, -0.40);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.145, 0.26, 10), fur);
+  neck.rotation.x = 0.65;
+  neck.position.set(0, 0.02, 0.04);
+  head.add(neck);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.018, 6, 14), collarMat);
+  collar.rotation.x = Math.PI / 2 - 0.55;
+  collar.position.set(0, 0.01, 0.05);
+  head.add(collar);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), fur);
+  skull.scale.set(0.86, 0.88, 1.08);
+  skull.position.set(0, 0.12, -0.10);
+  skull.castShadow = true;
+  head.add(skull);
+
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.086, 0.21, 9), fur);
+  muzzle.rotation.x = Math.PI / 2;
+  muzzle.position.set(0, 0.085, -0.25);
+  head.add(muzzle);
+
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), dark);
+  noseTip.scale.set(1.1, 0.82, 0.72);
+  noseTip.position.set(0, 0.098, -0.35);
+  head.add(noseTip);
+
+  const jaw = new THREE.Group();
+  jaw.position.set(0, 0.04, -0.21);
+  const jawMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.10, 4, 6), fur);
+  jawMesh.rotation.x = Math.PI / 2;
+  jawMesh.scale.set(1, 1, 0.55);
+  jaw.add(jawMesh);
+  head.add(jaw);
+
   const ears: THREE.Group[] = [];
   for (const side of [-1, 1]) {
-    const ear = new THREE.Group(); ear.position.set(side * 0.18, 0.2, -0.02);
-    const earMesh = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 5), fur); earMesh.position.y = 0.1; ear.add(earMesh); head.add(ear); ears.push(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), eyeMat);
+    eye.position.set(side * 0.088, 0.155, -0.195);
+    head.add(eye);
+
+    const ear = new THREE.Group();
+    ear.position.set(side * 0.105, 0.21, -0.05);
+    const earMesh = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.18, 6), fur);
+    earMesh.position.set(side * 0.02, 0.05, -0.01);
+    earMesh.rotation.set(0.28, 0, side * -0.24);
+    ear.add(earMesh);
+    head.add(ear);
+    ears.push(ear);
   }
   dog.add(head);
-  const tail = new THREE.Group(); tail.position.set(0, 0.82, 0.58);
-  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.48, 5), fur); tailMesh.position.y = 0.2; tailMesh.rotation.x = -0.65; tail.add(tailMesh); dog.add(tail);
+
+  // Curved tapered wagging tail
+  const tailGeo = buildTaperedHornGeometry([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0.12, 0.12),
+    new THREE.Vector3(0, 0.28, 0.18),
+    new THREE.Vector3(0, 0.40, 0.13),
+  ], 10, 6, 0.044, 0.016);
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.68, 0.44);
+  const tailMesh = new THREE.Mesh(tailGeo, fur);
+  tail.add(tailMesh);
+  dog.add(tail);
+
   const legs: THREE.Group[] = [];
   for (const side of [-1, 1]) for (const fore of [-1, 1]) {
-    const leg = new THREE.Group(); leg.position.set(side * 0.24, 0.48, fore * 0.28);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.29, 6), fur); upper.position.y = -0.14; leg.add(upper);
-    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 5), dark); paw.position.set(0, -0.3, -0.025); leg.add(paw);
-    dog.add(leg); legs.push(leg);
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.145, 0.48, fore * 0.29);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.048, fore > 0 ? 0.082 : 0.068, 0.24, 9), fur);
+    upper.position.y = -0.11;
+    upper.rotation.x = fore > 0 ? -0.18 : 0.08;
+    upper.castShadow = true;
+    leg.add(upper);
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.044, 0.24, 8), fur);
+    lower.position.set(0, -0.32, fore > 0 ? 0.04 : -0.01);
+    lower.rotation.x = fore > 0 ? 0.22 : -0.04;
+    lower.castShadow = true;
+    leg.add(lower);
+    const paw = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.055, 4, 6), dark);
+    paw.rotation.x = Math.PI / 2;
+    paw.scale.set(1.05, 1.0, 0.62);
+    paw.position.set(0, -0.44, -0.025);
+    leg.add(paw);
+    dog.add(leg);
+    legs.push(leg);
   }
   const state: RuralAmbientActorState = { kind: 'livestock', animalSpecies: 'dog', x, z, anchorX: x, anchorZ: z, radiusX: 6.5, radiusZ: 5.5, heading: phase * 0.3, phase, speed: 0.58, turnRate: 2.2 };
   actors.push(state);
@@ -632,22 +1048,85 @@ function addVillageDog(parent: THREE.Group, x: number, z: number, phase: number,
 
 function addChicken(parent: THREE.Group, x: number, z: number, phase: number, actors: RuralAmbientActorState[]): void {
   const bird = new THREE.Group();
-  const feathers = new THREE.MeshStandardMaterial({ color: phase % 2 ? 0xb58a55 : 0xe0d7c4, roughness: 1 });
-  const red = new THREE.MeshStandardMaterial({ color: 0x9e3027, roughness: 1 });
-  const beakMat = new THREE.MeshStandardMaterial({ color: 0xd5a23d, roughness: 0.9 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 7), feathers); body.scale.set(1.35, 0.95, 1.65); body.position.y = 0.34; bird.add(body);
+  const isGold = Math.round(phase) % 2 === 1;
+  const feathers = new THREE.MeshStandardMaterial({
+    color: isGold ? 0xc08245 : 0xe4dac6,
+    map: getOrganicCoatTexture(isGold ? 'chickenGold' : 'chickenCream'),
+    roughnessMap: getOrganicCoatTexture('furRoughness'),
+    roughness: 0.9,
+    metalness: 0.01,
+  });
+  const red = new THREE.MeshStandardMaterial({ color: 0xb12922, roughness: 0.48, metalness: 0.02 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xd9a137, roughness: 0.55, metalness: 0.05 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f0c09, roughness: 0.08, metalness: 0.2 });
+
+  const bodyGeo = buildSculptedQuadrupedTorso([
+    { z: -0.26, rx: 0.02, ryTop: 0.02, ryBottom: 0.02, yOffset: 0.04 },
+    { z: -0.18, rx: 0.14, ryTop: 0.13, ryBottom: 0.17, yOffset: 0.02 },
+    { z: 0.0, rx: 0.18, ryTop: 0.15, ryBottom: 0.20, yOffset: 0.0 },
+    { z: 0.20, rx: 0.14, ryTop: 0.14, ryBottom: 0.14, yOffset: 0.03 },
+    { z: 0.28, rx: 0.04, ryTop: 0.05, ryBottom: 0.04, yOffset: 0.06 },
+  ], 12);
+  const body = new THREE.Mesh(bodyGeo, feathers);
+  body.position.y = 0.34;
+  body.castShadow = true;
+  // Layered fanned upright tail feathers
+  for (let i = -1; i <= 1; i++) {
+    const tailFeather = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.16, 4, 6), feathers);
+    tailFeather.scale.set(0.32, 1.0, 1.25);
+    tailFeather.position.set(i * 0.036, 0.12, 0.26);
+    tailFeather.rotation.set(-0.55 + Math.abs(i) * 0.12, i * 0.22, i * -0.18);
+    body.add(tailFeather);
+  }
+  bird.add(body);
+
   const wingGroups: THREE.Group[] = [];
   for (const side of [-1, 1]) {
-    const wing = new THREE.Group(); wing.position.set(side * 0.2, 0.42, 0.02);
-    const feather = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 6), feathers); feather.scale.set(0.42, 0.72, 1.15); wing.add(feather); bird.add(wing); wingGroups.push(wing);
+    const wing = new THREE.Group();
+    wing.position.set(side * 0.155, 0.38, 0.0);
+    const wingMain = new THREE.Mesh(new THREE.SphereGeometry(0.14, 9, 8), feathers);
+    wingMain.scale.set(0.34, 0.72, 1.28);
+    wingMain.position.set(side * 0.02, -0.02, 0.02);
+    wingMain.castShadow = true;
+    wing.add(wingMain);
+    bird.add(wing);
+    wingGroups.push(wing);
   }
-  const neck = new THREE.Group(); neck.position.set(0, 0.42, -0.22);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 6), feathers); head.position.set(0, 0.12, -0.12); neck.add(head);
-  const comb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 5), red); comb.scale.set(0.65, 1.4, 0.6); comb.position.set(0, 0.24, -0.12); neck.add(comb);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 5), beakMat); beak.rotation.x = -Math.PI / 2; beak.position.set(0, 0.08, -0.25); neck.add(beak);
+
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.42, -0.18);
+  const neckTube = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.095, 0.16, 9), feathers);
+  neckTube.position.set(0, 0.06, -0.04);
+  neckTube.rotation.x = 0.32;
+  neck.add(neckTube);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), feathers);
+  head.scale.set(0.88, 0.96, 1.12);
+  head.position.set(0, 0.16, -0.08);
+  head.castShadow = true;
+  neck.add(head);
+  // Serrated comb + twin wattles
+  for (let c = -1; c <= 1; c++) {
+    const combLobe = new THREE.Mesh(new THREE.SphereGeometry(0.028, 7, 6), red);
+    combLobe.scale.set(0.55, 1.25 + (c === 0 ? 0.3 : 0), 0.95);
+    combLobe.position.set(0, 0.23 + (c === 0 ? 0.01 : 0), -0.075 + c * 0.032);
+    neck.add(combLobe);
+  }
+  for (const side of [-1, 1]) {
+    const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), red);
+    wattle.scale.set(0.65, 1.45, 0.8);
+    wattle.position.set(side * 0.016, 0.11, -0.135);
+    neck.add(wattle);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 7, 6), eyeMat);
+    eye.position.set(side * 0.056, 0.175, -0.112);
+    neck.add(eye);
+  }
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.085, 6), beakMat);
+  beak.rotation.x = -Math.PI / 2 - 0.14;
+  beak.position.set(0, 0.15, -0.175);
+  neck.add(beak);
   bird.add(neck);
-  // A few faint, low dust puffs make the dust-bathing action legible without
-  // creating a persistent particle system or obscuring the chicken silhouette.
+
+  // Subtle dust-bathing puffs
   const dustPuffs: THREE.Mesh[] = [];
   const dustMaterial = new THREE.MeshStandardMaterial({
     color: 0xc2a47d, roughness: 1, transparent: true, opacity: 0,
@@ -660,11 +1139,23 @@ function addChicken(parent: THREE.Group, x: number, z: number, phase: number, ac
     bird.add(puff);
     dustPuffs.push(puff);
   }
+
   const legs: THREE.Group[] = [];
   for (const side of [-1, 1]) {
-    const leg = new THREE.Group(); leg.position.set(side * 0.1, 0.22, 0.02);
-    const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.2, 5), beakMat); shank.position.y = -0.1; leg.add(shank);
-    const toes = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.08), beakMat); toes.position.set(0, -0.2, -0.035); leg.add(toes); bird.add(leg); legs.push(leg);
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.085, 0.22, 0.02);
+    const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.018, 0.21, 7), beakMat);
+    shank.position.y = -0.105;
+    leg.add(shank);
+    for (const toeAngle of [-0.42, 0, 0.42]) {
+      const toe = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.068, 3, 5), beakMat);
+      toe.rotation.x = Math.PI / 2;
+      toe.rotation.z = toeAngle;
+      toe.position.set(Math.sin(toeAngle) * 0.028, -0.21, -0.038);
+      leg.add(toe);
+    }
+    bird.add(leg);
+    legs.push(leg);
   }
   const state: RuralAmbientActorState = { kind: 'livestock', animalSpecies: 'chicken', x, z, anchorX: x, anchorZ: z, radiusX: 2.6, radiusZ: 2.2, heading: phase, phase, speed: 0.2, turnRate: 3.4 };
   actors.push(state);

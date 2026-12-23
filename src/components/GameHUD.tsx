@@ -1675,14 +1675,17 @@ export function GameHUD({
         : null;
     return (
       <div
+        key={pState}
         data-testid="pursuit-state-bar"
         data-hud-anchor={pursuitCfg.position}
+        data-pursuit-state={pState}
         data-hud-customized={pursuitCustom ? 'true' : undefined}
         style={hudStyleVars(pursuitCfg)}
         className={`${
           pursuitMoved ? 'z40-pursuit-bar-floating ' : 'z40-pursuit-bar-inline '
-        }flex items-center justify-center gap-1.5 rounded-lg border backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-display font-bold tracking-wider shadow ${toneClass}`}
+        }ds-animate flex items-center justify-center gap-1.5 rounded-lg border backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-display font-bold tracking-wider shadow ${toneClass}`}
       >
+        <span className="z40-pursuit-dot" aria-hidden="true" />
         <span>{label}</span>
         {lostSec !== null && (
           <span className="font-mono-tabular text-amber-100">
@@ -1690,7 +1693,7 @@ export function GameHUD({
           </span>
         )}
         {telemetry.spotlightLocked && (
-          <span className="font-mono-tabular text-sky-200">· SPOTLIGHT LOCK</span>
+          <span className="z40-spotlight-lock-tag font-mono-tabular text-sky-200">· SPOTLIGHT LOCK</span>
         )}
         {(telemetry.takedownCount ?? 0) > 0 && (
           <span className="font-mono-tabular text-emerald-200">
