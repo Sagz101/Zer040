@@ -1570,7 +1570,7 @@ export function buildLilongwe2063City(
   // Permanent landmark architecture is built once and participates in static collision.
   addDistrictWorldLandmarks(infrastructureGroup, staticColliders);
   addCapitalCivicArchitecture(infrastructureGroup, staticColliders);
-  for (const wx of [-38, -22, 22, 36]) {
+  for (const wx of [-38, -28, 28, 36]) {
     staticColliders.push({
       minX: wx - 2.2,
       maxX: wx + 2.2,
