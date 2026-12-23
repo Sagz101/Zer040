@@ -20,10 +20,13 @@ for (let zi = 0; zi < zones.length; zi++) {
       assert.ok(link.toWaypointIndex === 0 || link.toWaypointIndex === target.waypoints.length - 1,
         'Ordinary connector destination must be a sidewalk-strip endpoint');
     } else {
-      assert.ok(link.fromWaypointIndex > 0 && link.fromWaypointIndex < zone.waypoints.length - 1,
-        'Signalised crosswalks should attach to inserted kerb waypoints within the sidewalk strip');
-      assert.ok(link.toWaypointIndex > 0 && link.toWaypointIndex < target.waypoints.length - 1,
-        'Signalised crosswalk destinations should attach to inserted kerb waypoints');
+      const fromInterior = link.fromWaypointIndex > 0 && link.fromWaypointIndex < zone.waypoints.length - 1;
+      const toInterior = link.toWaypointIndex > 0 && link.toWaypointIndex < target.waypoints.length - 1;
+      if (!fromInterior || !toInterior) {
+        console.log('Invalid signalised kerb link', JSON.stringify({ source: zone.id, target: target.id, link, sourceWaypoints: zone.waypoints, targetWaypoints: target.waypoints }));
+      }
+      assert.ok(fromInterior, 'Signalised crosswalks should attach to inserted kerb waypoints within the sidewalk strip');
+      assert.ok(toInterior, 'Signalised crosswalk destinations should attach to inserted kerb waypoints');
     }
     const a = zone.waypoints[link.fromWaypointIndex];
     const b = target.waypoints[link.toWaypointIndex];
