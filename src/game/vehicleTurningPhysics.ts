@@ -425,6 +425,9 @@ export function stepVehicleTurning(
   // At very low crawl stop angular drift cleanly.
   if (speedAbs < 0.15 && Math.abs(vLat) < 0.15) nextYawRate = 0;
 
+  // Blend the kinematic low-speed grip response into the tyre-force lateral model.
+  const dynBlend = clamp((speedAbs - 2.6) / 6.2, 0, 1);
+
   // Update body-frame lateral speed using real tyre force + rotating-frame centrifugal term.
   // Sign check:
   //   If vLat = +5 (sliding RIGHT), omega = 0, steer = 0:
