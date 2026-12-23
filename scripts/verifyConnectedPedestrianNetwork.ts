@@ -42,6 +42,8 @@ const signalisedLinks = zones.flatMap((zone, sourceIndex) => zone.connections
   .filter((link) => link.crossingJunctionId)
   .map((link) => ({ sourceIndex, link })));
 assert.ok(signalisedLinks.length >= 2, 'At least one pair of sidewalk strips must connect through a signalised crosswalk');
+assert.ok(signalisedLinks.some(({ link }) => link.crossingJunctionId === 'sig_capital_centre'),
+  'Capital Centre crossroads must expose a functional pedestrian crossing controlled by its traffic signal');
 for (const { sourceIndex, link } of signalisedLinks) {
   const reverse = zones[link.toZoneIndex].connections.find((candidate) =>
     candidate.crossingJunctionId === link.crossingJunctionId &&
