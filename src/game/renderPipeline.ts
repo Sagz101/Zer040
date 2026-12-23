@@ -47,6 +47,9 @@ export interface RenderQualityProfile {
   ssaoRadius: number;
   bloomStrength: number;
   exposure: number;
+  saturation: number;
+  contrast: number;
+  highlightCompression: number;
 }
 
 export function getRenderQualityProfile(
@@ -62,10 +65,13 @@ export function getRenderQualityProfile(
   return {
     skyResolutionScale: high ? 2 : 1,
     shadowMapSize: high ? 4096 : medium ? 2048 : 0,
-    ssaoSamples: high ? 16 : medium ? 8 : 0,
-    ssaoRadius: high ? 5.8 : medium ? 3.8 : 0,
-    bloomStrength: beforeVariant ? 0.12 : timeOfDay === 'night' ? 0.32 : high ? 0.23 : medium ? 0.18 : 0.12,
+    ssaoSamples: high ? 20 : medium ? 8 : 0,
+    ssaoRadius: high ? 6.2 : medium ? 3.8 : 0,
+    bloomStrength: beforeVariant ? 0.12 : timeOfDay === 'night' ? 0.30 : high ? 0.21 : medium ? 0.16 : 0.11,
     exposure: beforeVariant ? 1.0 : THREE.MathUtils.clamp(timeExposure * weatherExposure, 0.88, 1.18),
+    saturation: high ? 1.10 : medium ? 1.055 : 1.02,
+    contrast: high ? 1.055 : medium ? 1.03 : 1.015,
+    highlightCompression: high ? 0.24 : medium ? 0.18 : 0.12,
   };
 }
 
@@ -209,6 +215,9 @@ const MalawiGradeSharpenShader = {
     uSharpen: { value: 0.2 },
     uVignette: { value: 0.14 },
     uWarmth: { value: 0.04 },
+    uSaturation: { value: 1.055 },
+    uContrast: { value: 1.03 },
+    uHighlightCompression: { value: 0.18 },
     uNightLift: { value: 0.0 },
     uTime: { value: 0.0 },
     uHeatHaze: { value: 0.0 },
@@ -228,6 +237,9 @@ const MalawiGradeSharpenShader = {
     uniform float uSharpen;
     uniform float uVignette;
     uniform float uWarmth;
+    uniform float uSaturation;
+    uniform float uContrast;
+    uniform float uHighlightCompression;
     uniform float uNightLift;
     uniform float uTime;
     uniform float uHeatHaze;
@@ -285,6 +297,14 @@ const MalawiGradeSharpenShader = {
       vec3 warmTint = vec3(1.0 + uWarmth, 1.0 + uWarmth * 0.25, 1.0 - uWarmth * 0.85);
       vec3 nightTint = vec3(0.95, 0.99, 1.08);
       col *= mix(warmTint, nightTint, uNightLift);
+
+      // Cinematic display-space finishing: richer but restrained colour separation,
+      // controlled midtone contrast and soft highlight roll-off on bright paint/glass.
+      float gradeLuma = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(gradeLuma), col, uSaturation);
+      col = (col - vec3(0.5)) * uContrast + vec3(0.5);
+      vec3 highlightExcess = max(col - vec3(0.76), vec3(0.0));
+      col -= highlightExcess * uHighlightCompression;
 
       // Warm horizon mirage glare during heat haze
       col += vec3(0.026, 0.016, -0.006) * uHeatHaze * hazeMask;
@@ -795,6 +815,9 @@ export class RenderPipeline {
       this.gradePass.uniforms.uWarmth.value = beforeVariant ? 0.0 : timeOfDay === 'dawn' ? 0.075 : 0.04;
       this.gradePass.uniforms.uNightLift.value = timeOfDay === 'night' ? 1.0 : 0.0;
       this.gradePass.uniforms.uVignette.value = beforeVariant ? 0.04 : 0.14;
+      this.gradePass.uniforms.uSaturation.value = beforeVariant ? 1.0 : profile.saturation;
+      this.gradePass.uniforms.uContrast.value = beforeVariant ? 1.0 : profile.contrast;
+      this.gradePass.uniforms.uHighlightCompression.value = profile.highlightCompression;
     }
   }
 
@@ -939,6 +962,9 @@ export class RenderPipeline {
       this.resolutionSpec.renderHeight,
     );
     grade.uniforms.uSharpen.value = this.preset === 'high' ? 0.26 : this.preset === 'medium' ? 0.18 : 0.12;
+    grade.uniforms.uSaturation.value = quality.saturation;
+    grade.uniforms.uContrast.value = quality.contrast;
+    grade.uniforms.uHighlightCompression.value = quality.highlightCompression;
     composer.addPass(grade);
     this.gradePass = grade;
 
