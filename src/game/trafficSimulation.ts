@@ -588,6 +588,7 @@ export function planTrafficLaneAndOvertake(input: LanePlanInput): LanePlanResult
   // box retain priority, while approaching cross-traffic is evaluated by ETA.
   const controlledJunctions: Array<{ x: number; z: number; radius: number }> = [
     { x: 0, z: 330, radius: 17 },
+    { x: 0, z: 260, radius: 17 },
     { x: 0, z: 210, radius: 17 },
     { x: 0, z: 125, radius: 17 },
     { x: -96, z: 145, radius: 18 },
