@@ -280,6 +280,7 @@ import {
 } from './policeBeliefSystem';
 import {
   createProceduralTextures,
+  createRoadMaterialTextures,
   disposeProceduralTextures,
   ProceduralTextureSet,
 } from './textures';
@@ -1057,6 +1058,7 @@ export class MalawiEngine {
 
   // Graphics preset & frame pacing + virtual touch inputs
   private graphicsPreset: GraphicsPreset = 'medium';
+  private roadTextureScale = 1;
   private targetFps: TargetFps = 60;
   private lastRenderMs = 0;
   private virtualKeys = new Set<string>();
@@ -1589,8 +1591,7 @@ export class MalawiEngine {
     rim.position.set(-100, 70, -140);
     this.scene.add(rim);
 
-    // High preset doubles road colour, bump and roughness texture resolution for sharper close-up CGI.
-    this.textures = createProceduralTextures(this.renderer, this.graphicsPreset === 'high' ? 2 : 1);
+    this.textures = createProceduralTextures(this.renderer);
   }
 
   private buildRoadStrip(
@@ -4449,8 +4450,55 @@ export class MalawiEngine {
     applySceneVisualQuality(this.scene, this.renderer, this.graphicsPreset);
   }
 
+  private updateRoadTextureResolution(scale: number): void {
+    const nextScale = Math.max(1, Math.min(2, Math.floor(scale)));
+    if (nextScale === this.roadTextureScale || !this.textures) return;
+
+    const next = createRoadMaterialTextures(this.renderer, nextScale);
+    const previous = new Map<THREE.Texture, THREE.Texture>([
+      [this.textures.asphalt, next.asphalt],
+      [this.textures.asphaltBump, next.asphaltBump],
+      [this.textures.marketRoad, next.marketRoad],
+      [this.textures.gravel, next.gravel],
+      [this.textures.roadRoughness, next.roadRoughness],
+    ]);
+    const textureSlots = [
+      'map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap',
+    ] as const;
+    this.scene.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        let changed = false;
+        const record = material as unknown as Record<string, unknown>;
+        for (const slot of textureSlots) {
+          const current = record[slot];
+          if (current instanceof THREE.Texture && previous.has(current)) {
+            record[slot] = previous.get(current)!;
+            changed = true;
+          }
+        }
+        if (changed) material.needsUpdate = true;
+      }
+    });
+
+    const oldTextures = [
+      this.textures.asphalt, this.textures.asphaltBump, this.textures.marketRoad,
+      this.textures.gravel, this.textures.roadRoughness,
+    ];
+    this.textures.asphalt = next.asphalt;
+    this.textures.asphaltBump = next.asphaltBump;
+    this.textures.marketRoad = next.marketRoad;
+    this.textures.gravel = next.gravel;
+    this.textures.roadRoughness = next.roadRoughness;
+    this.roadTextureScale = nextScale;
+    oldTextures.forEach((texture) => texture.dispose());
+  }
+
   public setGraphicsPreset(preset: GraphicsPreset): void {
     this.graphicsPreset = preset;
+    this.updateRoadTextureResolution(preset === 'high' ? 2 : 1);
     if (this.playerCar) {
       setHeroCarClearcoat(this.playerCar, preset === 'high');
     }
