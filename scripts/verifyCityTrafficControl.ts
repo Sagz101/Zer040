@@ -88,8 +88,21 @@ for (let i = 0; i < 60; i++) noDemandSignals.step(0.25);
 assert.equal(noDemandSignals.getSignalAspect('sig_old_town', 'northSouth'), 'red',
   'without measured demand, the standard phase timing remains unchanged');
 
-const circulating = [{ x: 15, z: 260, heading: 0, speed: 8 }];
-assert.equal(traffic.shouldYieldAtRoundabout(0, 285, 0, circulating), true, 'entering traffic must yield to circulating traffic');
+const capitalNorthSouth = traffic.getSignalAspect(
+  'sig_capital_centre', 'northSouth', traffic.getCoordinatedSignalOffset('sig_capital_centre'),
+);
+const capitalEastWest = traffic.getSignalAspect(
+  'sig_capital_centre', 'eastWest', traffic.getCoordinatedSignalOffset('sig_capital_centre'),
+);
+assert.notEqual(capitalNorthSouth, capitalEastWest,
+  'Capital Centre crossroads must give conflicting approaches complementary signal aspects');
+const capitalEmergency = new CityTrafficControl();
+capitalEmergency.requestEmergencyPriority('sig_capital_centre', 'northSouth', 8);
+assert.equal(capitalEmergency.getSignalAspect('sig_capital_centre', 'northSouth'), 'red',
+  'Capital Centre emergency pre-emption begins with an all-red clearance');
+for (let i = 0; i < 7; i++) capitalEmergency.step(0.25);
+assert.equal(capitalEmergency.getSignalAspect('sig_capital_centre', 'northSouth'), 'green',
+  'Capital Centre gives the emergency approach priority after clearance');
 assert.ok(
   traffic.getDistrictDemandMultiplier('capitalCentre', 'morningRush') >
   traffic.getDistrictDemandMultiplier('chisamba', 'nightQuiet'),

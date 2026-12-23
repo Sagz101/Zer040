@@ -919,6 +919,10 @@ assert.equal(getRoadSurfaceAt(104, 340), 'tarmac', 'Outer East Urban Ring arm mu
 
 const expandedColliders: StaticCollider[] = [];
 const expandedCity = buildLilongwe2063City(createStubTextures(), expandedColliders);
+assert.equal(expandedColliders.some((c) => c.label.toLowerCase().includes('roundabout')), false,
+  'The redesigned Capital Centre crossroads must not retain circular island or splitter colliders');
+assert.equal(getRoadSurfaceAt(0, 260), 'tarmac', 'The new Capital Centre intersection must remain a valid road surface');
+assert.equal(getRoadSurfaceAt(-24, 282), 'gravel', 'The new junction apron must not expand into unrelated roadside terrain');
 assert.ok(
   expandedColliders.length >= 48,
   `Expected at least 48 city building/structure colliders across districts, got ${expandedColliders.length}`,
@@ -942,8 +946,6 @@ for (const c of expandedColliders) {
   if (
     c.label === 'rail-overpass-pier' ||
     c.label === 'weighbridge-booth' ||
-    c.label === 'capital-roundabout-island' ||
-    c.label === 'capital-roundabout-splitter' ||
     c.label === 'capital-boulevard-median' ||
     c.label === 'bridge-guardrail' ||
     c.label.endsWith('-flyover-guardrail') ||

@@ -219,7 +219,7 @@ import {
 import { resolvePlayerTrafficCollision } from './dynamicVehicleCollision';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
-import { stepTrafficWaypointNavigation, TrafficWaypointState, isRoundaboutExitBlocked } from './trafficWaypointNavigation';
+import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
 import { advanceTrafficReverse, stepTrafficRecovery, TrafficRecoveryState } from './trafficRecovery';
 import { getNextJunctionMovement, getJunctionSignalDirective, isJunctionExitBlocked } from './trafficJunctionControl';
@@ -334,7 +334,6 @@ import {
   createRandomCheckProp,
   createRoadblockProp,
   createRoadObstacleMesh,
-  createRoundabout,
   createSamDangerZoneMesh,
   createSkyRing,
   createSpareCarRing,
@@ -1082,6 +1081,12 @@ export class MalawiEngine {
 
   private trafficLightRig!: TrafficLightRig;
   private crossTrafficLightRig!: TrafficLightRig;
+  private capitalTrafficLightRig!: TrafficLightRig;
+  private capitalSouthTrafficLightRig!: TrafficLightRig;
+  private capitalCrossTrafficLightRig!: TrafficLightRig;
+  private capitalEastTrafficLightRig!: TrafficLightRig;
+  private capitalLightState: 'green' | 'amber' | 'red' = 'green';
+  private capitalCrossLightState: 'green' | 'amber' | 'red' = 'red';
   private lightState: 'green' | 'amber' | 'red' = 'green';
   private crossLightState: 'green' | 'amber' | 'red' = 'red';
   private landingWarningActive = false;
@@ -1856,7 +1861,7 @@ export class MalawiEngine {
 
     const tarmacRectMat = makeTexturedAsphaltMat();
 
-    // 4. Capital Roundabout & Administrative Boulevard (z = 260)
+    // 4. Capital Centre signalised crossroads & Administrative Boulevard (z = 260)
     const boulevard = makeAsphaltRect(180, 15, 0, 0.024, 260, tarmacRectMat);
     this.scene.add(boulevard);
 
@@ -1870,9 +1875,40 @@ export class MalawiEngine {
     const northGatewaySec = this.cityWorld.getSector('northernGateway');
     const airstripSec = this.cityWorld.getSector('airstripConnector');
 
-    const roundabout = createRoundabout();
-    roundabout.position.set(LANDMARKS.roundaboutCenter.x, 0, LANDMARKS.roundaboutCenter.z);
-    capitalSec.add(roundabout);
+
+    // Four-arm, signal-controlled Capital Centre junction replaces the former circular layout.
+    // The apron joins the north-south boulevard to the east-west civic arterial.
+    const capitalJunctionApron = makeAsphaltRect(46, 46, 0, 0.029, 260, tarmacRectMat);
+    capitalSec.add(capitalJunctionApron);
+    const capitalJunctionMarkMat = new THREE.MeshBasicMaterial({ color: 0xf3f0e5 });
+    const capitalJunctionYellowMat = new THREE.MeshBasicMaterial({ color: 0xe7b94f });
+    const addCapitalMark = (width: number, depth: number, x: number, z: number, material: THREE.Material): void => {
+      const mark = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+      mark.rotation.x = -Math.PI / 2;
+      mark.position.set(x, 0.055, z);
+      mark.userData.zero40NoReceiveShadow = true;
+      capitalSec.add(mark);
+    };
+    // Zebra crossings on all four approaches.
+    for (let i = 0; i < 6; i++) {
+      const offset = -6.0 + i * 2.4;
+      addCapitalMark(1.05, 3.2, offset, 20.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, 260.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, 249.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, 271.0, capitalJunctionMarkMat);
+      addCapitalMark(1.05, 3.2, offset, -20.0, capitalJunctionMarkMat);
+      addCapitalMark(3.2, 1.05, 20.0, offset, capitalJunctionMarkMat);
+      addCapitalMark(3.2, 1.05, -20.0, offset, capitalJunctionMarkMat);
+    }
+    // Stop bars and a yellow keep-clear box make the signal priority legible to drivers.
+    addCapitalMark(15.5, 0.48, 0, 23.0, capitalJunctionMarkMat);
+    addCapitalMark(15.5, 0.48, 0, -23.0, capitalJunctionMarkMat);
+    addCapitalMark(0.48, 15.5, 23.0, 0, capitalJunctionMarkMat);
+    addCapitalMark(0.48, 15.5, -23.0, 0, capitalJunctionMarkMat);
+    for (const sign of [-1, 1]) {
+      addCapitalMark(0.22, 16.0, sign * 8.0, 0, capitalJunctionYellowMat);
+      addCapitalMark(16.0, 0.22, 0, sign * 8.0, capitalJunctionYellowMat);
+    }
 
     // Old Town Crossroads East (x = -6..106) & Far-West tie (x = -108..-58), Market Street Alley & Capital Garage Spur
     const marketCrossEast = makeAsphaltRect(112, 11.6, 50, 0.024, LANDMARKS.townCrossroadsZ, tarmacRectMat);
@@ -2029,6 +2065,31 @@ export class MalawiEngine {
     oldTownSec.add(this.crossTrafficLightRig.root);
     addPoleCollider(-16.5, LANDMARKS.townCrossroadsZ - 15.8, 0.35, 6.2, 'traffic-signal-pole');
     addPoleCollider(-16.5, LANDMARKS.townCrossroadsZ + 15.8, 0.35, 6.2, 'traffic-signal-pole');
+
+    // Capital Centre crossroads has its own coordinated north-south / east-west signal heads.
+    this.capitalTrafficLightRig = createTrafficLight();
+    this.capitalTrafficLightRig.root.position.set(0, 0, 269);
+    capitalSec.add(this.capitalTrafficLightRig.root);
+    addPoleCollider(-15.8, 269, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(15.8, 269, 0.35, 6.2, 'capital-signal-pole');
+    this.capitalSouthTrafficLightRig = createTrafficLight();
+    this.capitalSouthTrafficLightRig.root.position.set(0, 0, 251);
+    this.capitalSouthTrafficLightRig.root.rotation.y = Math.PI;
+    capitalSec.add(this.capitalSouthTrafficLightRig.root);
+    addPoleCollider(-15.8, 251, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(15.8, 251, 0.35, 6.2, 'capital-signal-pole');
+    this.capitalCrossTrafficLightRig = createTrafficLight();
+    this.capitalCrossTrafficLightRig.root.position.set(-25, 0, 260);
+    this.capitalCrossTrafficLightRig.root.rotation.y = Math.PI / 2;
+    capitalSec.add(this.capitalCrossTrafficLightRig.root);
+    addPoleCollider(-25, 244.2, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(-25, 275.8, 0.35, 6.2, 'capital-signal-pole');
+    this.capitalEastTrafficLightRig = createTrafficLight();
+    this.capitalEastTrafficLightRig.root.position.set(25, 0, 260);
+    this.capitalEastTrafficLightRig.root.rotation.y = -Math.PI / 2;
+    capitalSec.add(this.capitalEastTrafficLightRig.root);
+    addPoleCollider(25, 244.2, 0.35, 6.2, 'capital-signal-pole');
+    addPoleCollider(25, 275.8, 0.35, 6.2, 'capital-signal-pole');
 
     const sign50 = createSpeedSign(this.textures.sign50);
     sign50.position.set(-16, 0, 355); // Left-hand roadside!
@@ -7147,7 +7208,7 @@ export class MalawiEngine {
       );
     } else if (mode === 'pursuitChallenge' || mode === 'onlinePursuit') {
       this.assignJob(SIGNATURE_MISSIONS[0]);
-      this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Capital Roundabout', false);
+      this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Capital Centre crossroads', false);
       this.pursuitLevel = mode === 'onlinePursuit' ? 1 : 2;
       this.plateRecorded = true;
       if (mode === 'pursuitChallenge') this.spawnRoadblockAhead();
@@ -11416,6 +11477,13 @@ export class MalawiEngine {
     };
     applyAspect(this.trafficLightRig, this.lightState);
     applyAspect(this.crossTrafficLightRig, this.crossLightState);
+    const capitalOffset = this.cityTrafficControl.getCoordinatedSignalOffset('sig_capital_centre');
+    this.capitalLightState = this.cityTrafficControl.getSignalAspect('sig_capital_centre', 'northSouth', capitalOffset);
+    this.capitalCrossLightState = this.cityTrafficControl.getSignalAspect('sig_capital_centre', 'eastWest', capitalOffset);
+    applyAspect(this.capitalTrafficLightRig, this.capitalLightState);
+    applyAspect(this.capitalSouthTrafficLightRig, this.capitalLightState);
+    applyAspect(this.capitalCrossTrafficLightRig, this.capitalCrossLightState);
+    applyAspect(this.capitalEastTrafficLightRig, this.capitalCrossLightState);
   }
 
   private stepGroundPhysics(dt: number): void {
@@ -11677,11 +11745,21 @@ export class MalawiEngine {
       this.playerSpeed > 12 &&
       accelInput <= 0.2
     ) {
-      const redAhead =
+      const oldTownRedAhead =
         this.lightState === 'red' &&
         Math.abs(this.playerX) < 12 &&
         this.playerZ > LANDMARKS.townCrossroadsZ &&
         this.playerZ - LANDMARKS.townCrossroadsZ < 24;
+      const playerForwardX = -Math.sin(this.playerHeading);
+      const playerForwardZ = -Math.cos(this.playerHeading);
+      const capitalDistanceAhead = -this.playerX * playerForwardX + (260 - this.playerZ) * playerForwardZ;
+      const capitalNorthSouthRedAhead = this.capitalLightState === 'red' &&
+        Math.abs(playerForwardZ) > 0.5 && Math.abs(this.playerX) < 12 &&
+        capitalDistanceAhead > 0 && capitalDistanceAhead < 24;
+      const capitalEastWestRedAhead = this.capitalCrossLightState === 'red' &&
+        Math.abs(playerForwardX) > 0.5 && Math.abs(this.playerZ - 260) < 12 &&
+        capitalDistanceAhead > 0 && capitalDistanceAhead < 24;
+      const redAhead = oldTownRedAhead || capitalNorthSouthRedAhead || capitalEastWestRedAhead;
       const roadblockNear =
         this.roadblockActive &&
         !this.roadblockBreached &&
@@ -13944,12 +14022,15 @@ export class MalawiEngine {
       }
     }
 
+    const ranOldTownRed = this.lightState === 'red' &&
+      Math.abs(this.playerZ - LANDMARKS.townCrossroadsZ) < 4.5 && Math.abs(this.playerX) < 12;
+    const ranCapitalNorthSouthRed = this.capitalLightState === 'red' &&
+      Math.abs(this.playerZ - 260) < 4.5 && Math.abs(this.playerX) < 12;
+    const ranCapitalEastWestRed = this.capitalCrossLightState === 'red' &&
+      Math.abs(this.playerX) < 4.5 && Math.abs(this.playerZ - 260) < 12;
     if (
-      this.lightState === 'red' &&
-      this.redLightCrossCooldown <= 0 &&
-      Math.abs(this.playerZ - LANDMARKS.townCrossroadsZ) < 4.5 &&
-      Math.abs(this.playerX) < 12 &&
-      speedKmh > 16
+      (ranOldTownRed || ranCapitalNorthSouthRed || ranCapitalEastWestRed) &&
+      this.redLightCrossCooldown <= 0 && speedKmh > 16
     ) {
       this.redLightCrossCooldown = 9;
       this.recordOffence('redLight', OFFENCE_FINES.redLight, 'Capital Crossroads');
@@ -16942,13 +17023,6 @@ export class MalawiEngine {
           break;
         }
       }
-      const roundaboutYield = this.cityTrafficControl.shouldYieldAtRoundabout(
-        t.x, t.z, t.heading, this.solidObbScratch, this.trafficObbIdx[idx],
-      );
-      const roundaboutExitBlocked = !t.cityWaypointState?.roundaboutActive &&
-        Math.hypot(t.x, t.z - 260) < 31 &&
-        isRoundaboutExitBlocked(t.cityRoute, t.cityWaypointState, this.solidObbScratch, this.trafficObbIdx[idx]);
-
       // Autonomous Shuttles yield cleanly at shuttle stops
       let shuttleStopYield = (t.stopPauseTimer ?? 0) > 0;
       if (t.kind === 'shuttle') {
@@ -17078,7 +17152,7 @@ export class MalawiEngine {
         plan.targetSpeed,
       );
       const targetSpeed =
-        roundaboutYield || roundaboutExitBlocked || roadblockStop || shuttleStopYield || t.stunTimer > 0
+        roadblockStop || shuttleStopYield || t.stunTimer > 0
           ? 0
           : Math.min(
               approachingRed ? signalSpeedLimit : Infinity,

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { stepTrafficWaypointNavigation, isRoundaboutExitBlocked } from '../src/game/trafficWaypointNavigation';
+import { stepTrafficWaypointNavigation } from '../src/game/trafficWaypointNavigation';
 import type { CityTrafficRoute } from '../src/game/cityTrafficControl';
 
 const route: CityTrafficRoute = {
-  origin: 'capitalRoundabout',
+  origin: 'capitalJunction',
   destination: 'eastMarketExit',
-  nodeIds: ['capitalRoundabout', 'eastMarketExit', 'eastbankBridge'],
+  nodeIds: ['capitalJunction', 'eastMarketExit', 'eastbankBridge'],
   distance: 80,
   estimatedSeconds: 8,
   revision: 4,
@@ -38,55 +38,33 @@ assert.ok(revised);
 assert.equal(revised!.nodeIndex, 0, 'a route revision safely resets waypoint progress');
 
 
-const roundaboutRoute: CityTrafficRoute = {
+const intersectionRoute: CityTrafficRoute = {
   origin: 'oldTownCross',
   destination: 'eastMarketExit',
-  nodeIds: ['oldTownCross', 'capitalRoundabout', 'eastMarketExit'],
-  distance: 110,
-  estimatedSeconds: 11,
+  nodeIds: ['oldTownCross', 'capitalJunction', 'eastMarketExit', 'eastbankBridge'],
+  distance: 118,
+  estimatedSeconds: 14,
   revision: 9,
 };
-const approachState = { revision: 9, nodeIndex: 1, active: true };
-const blockedExit = isRoundaboutExitBlocked(roundaboutRoute, approachState, [
-  { x: 0, z: 283, speed: 5 },
-  { x: 20, z: 260, speed: 0 },
-], 0);
-assert.equal(blockedExit, true, 'approaching traffic waits when its selected roundabout exit is occupied');
-const clearExit = isRoundaboutExitBlocked(roundaboutRoute, approachState, [
-  { x: 0, z: 283, speed: 5 },
-  { x: -20, z: 260, speed: 0 },
-], 0);
-assert.equal(clearExit, false, 'traffic on a different exit does not block the selected roundabout exit');
-const elevatedExit = isRoundaboutExitBlocked(roundaboutRoute, approachState, [
-  { x: 0, z: 283, speed: 5, elevation: 0 },
-  { x: 8, z: 260, speed: 0, elevation: 7 },
-], 0);
-assert.equal(elevatedExit, false, 'grade-separated traffic does not block the roundabout exit');
-const circulatingState = { ...approachState, roundaboutActive: true };
-assert.equal(isRoundaboutExitBlocked(roundaboutRoute, circulatingState, [
-  { x: 0, z: 283, speed: 5 },
-  { x: 8, z: 260, speed: 0 },
-], 0), false, 'exit clearance is applied before entry, not by stopping vehicles mid-circle');
-
-let roundabout = stepTrafficWaypointNavigation(
-  roundaboutRoute, 0, 283, 0, 6, 8, 1 / 30,
-  { revision: 9, nodeIndex: 1, active: true },
-);
-assert.ok(roundabout);
-assert.ok(roundabout!.x > 0 && roundabout!.z < 283, 'roundabout traffic circulates clockwise from the southern entry');
-let roundaboutFrames = 0;
-while (!roundabout!.state.roundaboutExited && roundaboutFrames < 240) {
-  roundabout = stepTrafficWaypointNavigation(
-    roundaboutRoute, roundabout!.x, roundabout!.z, roundabout!.heading, 6, 8, 1 / 30, roundabout!.state,
+let intersection = stepTrafficWaypointNavigation(intersectionRoute, -3.1, 330, 0, 8, 12, 1 / 30);
+assert.ok(intersection, 'traffic activates on the north-south approach to the signalised junction');
+let intersectionFrames = 0;
+while (intersection!.nodeIndex === 0 && intersectionFrames < 360) {
+  intersection = stepTrafficWaypointNavigation(
+    intersectionRoute, intersection!.x, intersection!.z, intersection!.heading, 8, 12, 1 / 30, intersection!.state,
   );
-  assert.ok(roundabout, 'roundabout circulation remains active until the selected exit');
-  roundaboutFrames++;
+  assert.ok(intersection, 'approaching traffic follows the north-south junction leg');
+  intersectionFrames++;
 }
-assert.ok(roundabout!.state.roundaboutExited, 'vehicle reaches the route-selected roundabout exit');
-const roundaboutExit = stepTrafficWaypointNavigation(
-  roundaboutRoute, roundabout!.x, roundabout!.z, roundabout!.heading, 6, 8, 1 / 30, roundabout!.state,
-);
-assert.ok(roundaboutExit);
-assert.equal(roundaboutExit!.state.roundaboutActive, false, 'vehicle leaves the circulating path after its exit');
+assert.equal(intersection!.nodeIndex, 1, 'traffic reaches the Capital Centre junction node');
+const junctionEntryX = intersection!.x;
+for (let i = 0; i < 24; i++) {
+  intersection = stepTrafficWaypointNavigation(
+    intersectionRoute, intersection!.x, intersection!.z, intersection!.heading, 8, 12, 1 / 30, intersection!.state,
+  );
+  assert.ok(intersection, 'traffic continues through the junction onto its selected exit');
+}
+assert.ok(intersection!.x > junctionEntryX + 1.0, 'traffic makes a controlled turn onto the eastbound road');
+assert.ok(intersection!.heading < -0.1, 'junction turn changes vehicle heading progressively rather than forcing a circular path');
 
 console.log('ZERO40 traffic waypoint navigation checks passed.');

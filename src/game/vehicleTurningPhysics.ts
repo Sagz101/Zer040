@@ -403,8 +403,11 @@ export function stepVehicleTurning(
   const dynBlend = clamp((speedAbs - 2.6) / 6.2, 0, 1);
 
   // Dynamic yaw rate update with active rotational damping for crisp, predictable turn-in & settle
-  const gripYawBound = (maxLatAccel / Math.max(4, speedAbs)) * 1.48;
-  const targetMaxYaw = Math.max(Math.abs(kinYawRate), gripYawBound);
+  // A road car cannot sustain arbitrary yaw simply because the steering rack is at lock.
+  // Limit rotation by available tyre acceleration and current speed (a_y = v * yawRate).
+  const gripYawBound = (maxLatAccel / Math.max(4, speedAbs)) * 1.12;
+  const requestedYaw = Math.max(Math.abs(kinYawRate), Math.abs(state.yawRateRadPerSec) * 0.92);
+  const targetMaxYaw = Math.max(0.12, Math.min(requestedYaw * 1.12, gripYawBound));
   let omegaDyn = state.yawRateRadPerSec + yawAccelDynamic * dt;
   const rotDamp = input.steeringAssist ? 4.2 : 2.35;
   if (Math.abs(clampedInput) < 0.05 && Math.abs(vLat) < 1.2) {
@@ -412,11 +415,12 @@ export function stepVehicleTurning(
   } else {
     omegaDyn *= Math.exp(-rotDamp * 0.28 * dt);
   }
-  omegaDyn = clamp(omegaDyn, -Math.max(2.35, targetMaxYaw * 1.28), Math.max(2.35, targetMaxYaw * 1.28));
+  const yawRateLimit = Math.max(0.12, targetMaxYaw * 1.12);
+  omegaDyn = clamp(omegaDyn, -yawRateLimit, yawRateLimit);
 
   // Assist gently curbs extreme runaway yaw spinout when rear steps out far
   if (input.steeringAssist && speedAbs > 8) {
-    const assistCap = Math.min(2.2, (maxLatAccel / Math.max(5, speedAbs)) * 1.22 + 0.2);
+    const assistCap = Math.min(yawRateLimit, (maxLatAccel / Math.max(5, speedAbs)) * 1.08);
     omegaDyn = clamp(omegaDyn, -assistCap, assistCap);
   }
 
@@ -452,7 +456,11 @@ export function stepVehicleTurning(
     nextVLat = vLat * Math.exp(-11 * dt);
   }
   // Keep lateral velocity physically bounded so extreme hits never blow up math
-  nextVLat = clamp(nextVLat, -24, 24);
+  // Keep ordinary road-car slip proportional to speed. Gravel and deliberate brake-turns
+  // retain a wider envelope so rally slides remain possible without sideways skating.
+  const lateralSlipRatio = input.steeringAssist ? 0.15 : (input.surface === 'gravel' || brakeTurn ? 0.28 : 0.20);
+  const maxLateralSpeed = Math.max(0.45, speedAbs * lateralSlipRatio);
+  nextVLat = clamp(nextVLat, -maxLateralSpeed, maxLateralSpeed);
   if (speedAbs < 0.25 && Math.abs(nextVLat) < 0.08) nextVLat = 0;
 
   // Natural rotating-frame longitudinal coupling + induced tyre scrub drag while cornering hard

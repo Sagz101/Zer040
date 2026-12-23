@@ -162,10 +162,15 @@ export function stepVehicleStability(
 
   const wheelLift = Math.abs(loadTransferRatio) >= 0.82 ||
     Math.min(wheelLoads.frontLeft, wheelLoads.frontRight, wheelLoads.rearLeft, wheelLoads.rearRight) < 0.025;
+  // The geometric load-transfer angle is not the visible body roll: suspension
+  // anti-roll stiffness keeps a normal road car far flatter than that limit.
+  // Preserve the full load-transfer value above for wheel lift / rollover logic,
+  // but scale sprung-chassis roll to believable road-car and truck body movement.
+  const rollCompliance = input.isTruck ? 0.22 : 0.16;
   const targetRoll = clamp(
-    Math.atan2(lateralAcceleration * centreOfGravity, GRAVITY * halfTrack) * suspensionSensitivity,
-    -0.78,
-    0.78,
+    Math.atan2(lateralAcceleration * centreOfGravity, GRAVITY * halfTrack) * suspensionSensitivity * rollCompliance,
+    -0.30,
+    0.30,
   );
   const naturalFrequency = 8.2 - suspension * 1.1;
   const dampingRatio = 0.82 - suspension * 0.12;

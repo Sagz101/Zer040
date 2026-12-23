@@ -237,7 +237,7 @@ export function buildLilongwe2063City(
       group: new THREE.Group(),
       landmarks: [
         { x: -44, z: 210, label: 'Civic Tower' },
-        { x: 0, z: 260, label: 'Capital Roundabout' },
+        { x: 0, z: 260, label: 'Capital Centre Signal Junction' },
         { x: -83, z: 284, label: 'Administrative Ministry' },
         { x: -12, z: 168, label: 'Civic Shuttle Interchange' },
       ],
@@ -870,7 +870,7 @@ export function buildLilongwe2063City(
       offices.map(([x, z, width, height, depth]) => ({ x, z, width, height, depth })),
     );
 
-    // Capital Roundabout Directional Route Totems on kerbside gravel (Boulevard N · Market E · Rail Service W)
+    // Capital Centre Signal Junction Directional Route Totems on kerbside gravel (Boulevard N · Market E · Rail Service W)
     const totemSpecs: Array<{ x: number; z: number; mat: THREE.Material }> = [
       { x: -18, z: 236, mat: coolCyanGlowMat },
       { x: 24, z: 240, mat: warmAmberGlowMat },
@@ -1570,7 +1570,7 @@ export function buildLilongwe2063City(
   // Permanent landmark architecture is built once and participates in static collision.
   addDistrictWorldLandmarks(infrastructureGroup, staticColliders);
   addCapitalCivicArchitecture(infrastructureGroup, staticColliders);
-  for (const wx of [-38, -22, 22, 36]) {
+  for (const wx of [-38, -28, 28, 36]) {
     staticColliders.push({
       minX: wx - 2.2,
       maxX: wx + 2.2,
@@ -1589,7 +1589,7 @@ export function buildLilongwe2063City(
     ...LANDMARKS.markets.map((lm) => ({ x: lm.x, z: lm.z, radius: 22 })),
     ...LANDMARKS.busStops.map((lm) => ({ x: lm.x, z: lm.z, radius: 16 })),
     ...LANDMARKS.elzPads.map((lm) => ({ x: lm.x, z: lm.z, radius: lm.radius + 6 })),
-    { x: LANDMARKS.roundaboutCenter.x, z: LANDMARKS.roundaboutCenter.z, radius: 30 },
+    { x: 0, z: 260, radius: 30 },
     { x: LANDMARKS.townSpawn.x, z: LANDMARKS.townSpawn.z, radius: 18 },
     { x: LANDMARKS.marketDepot.x, z: LANDMARKS.marketDepot.z, radius: 20 },
     { x: LANDMARKS.fishingVillage.x, z: LANDMARKS.fishingVillage.z, radius: 24 },

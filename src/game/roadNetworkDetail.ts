@@ -20,226 +20,6 @@ function addInstances(parent: THREE.Group, geometry: THREE.BufferGeometry, mater
   parent.add(mesh);
 }
 
-function addRoundabout(
-  parent: THREE.Group,
-  x: number,
-  z: number,
-  radius: number,
-  label: string,
-  staticColliders: StaticCollider[],
-): void {
-  const group = new THREE.Group();
-  group.name = label;
-  const asphalt = new THREE.Mesh(
-    new THREE.RingGeometry(radius * 0.48, radius, 64),
-    new THREE.MeshStandardMaterial({ color: 0x343b40, roughness: 0.88, metalness: 0.02 }),
-  );
-  asphalt.rotation.x = -Math.PI / 2;
-  asphalt.position.set(x, 0.064, z);
-  asphalt.receiveShadow = true;
-  group.add(asphalt);
-
-  const island = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.47, radius * 0.5, 0.34, 48),
-    new THREE.MeshStandardMaterial({ color: 0x87917c, roughness: 0.94 }),
-  );
-  island.position.set(x, 0.19, z);
-  island.receiveShadow = true;
-  group.add(island);
-
-  const kerb = new THREE.Mesh(
-    new THREE.TorusGeometry(radius * 0.48, 0.28, 8, 64),
-    new THREE.MeshStandardMaterial({ color: 0xd5d0c2, roughness: 0.82 }),
-  );
-  kerb.rotation.x = Math.PI / 2;
-  kerb.position.set(x, 0.39, z);
-  group.add(kerb);
-
-  const planting = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.25, radius * 0.3, 0.12, 32),
-    new THREE.MeshStandardMaterial({ color: 0x456b43, roughness: 0.96 }),
-  );
-  planting.position.set(x, 0.43, z);
-  group.add(planting);
-
-  const tree = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 2.8, 8), new THREE.MeshStandardMaterial({ color: 0x69513b }));
-  trunk.position.y = 1.85;
-  const crown = new THREE.Mesh(new THREE.SphereGeometry(1.55, 12, 9), new THREE.MeshStandardMaterial({ color: 0x47744a, roughness: 0.96 }));
-  crown.position.y = 3.65;
-  tree.add(trunk, crown);
-  tree.position.set(x, 0.48, z);
-  group.add(tree);
-
-  // Solid raised central island collider so vehicles must circulate around the roundabout.
-  const islandHalf = radius * 0.44;
-  staticColliders.push({
-    minX: x - islandHalf,
-    maxX: x + islandHalf,
-    minZ: z - islandHalf,
-    maxZ: z + islandHalf,
-    minY: 0,
-    maxY: 3.5,
-    label: 'capital-roundabout-island',
-  });
-
-  // Broken white circulatory lane dashes, tangent-aligned around the ring.
-  const dashes: Mark[] = [];
-  for (let i = 0; i < 32; i++) {
-    const a = (i / 32) * Math.PI * 2;
-    const r = radius * 0.76;
-    dashes.push({
-      x: x + Math.cos(a) * r,
-      y: 0.105,
-      z: z + Math.sin(a) * r,
-      yaw: -a,
-      sx: 1.55,
-      sy: 1,
-      sz: 0.16,
-    });
-  }
-  addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), new THREE.MeshBasicMaterial({ color: 0xf4f1e8 }), dashes);
-
-  // Four compact yield bars and arrows make each entry read as a junction.
-  const yieldBars: Mark[] = [];
-  const arrows: Mark[] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2;
-    const r = radius + 5.6;
-    yieldBars.push({
-      x: x + Math.cos(a) * r,
-      y: 0.105,
-      z: z + Math.sin(a) * r,
-      yaw: -a,
-      sx: 4.1,
-      sy: 1,
-      sz: 0.18,
-    });
-    arrows.push({
-      x: x + Math.cos(a) * (radius + 9.2),
-      y: 0.11,
-      z: z + Math.sin(a) * (radius + 9.2),
-      yaw: -a,
-      sx: 1.8,
-      sy: 1,
-      sz: 0.28,
-    });
-  }
-  addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), new THREE.MeshBasicMaterial({ color: 0xf7f5ed }), yieldBars);
-  addInstances(group, new THREE.ConeGeometry(0.55, 1.7, 3), new THREE.MeshBasicMaterial({ color: 0xe8e4d8 }), arrows);
-  parent.add(group);
-}
-
-/**
- * Adds pedestrian-scale junction markings around existing roundabouts.
- */
-function addRoundaboutCrossings(parent: THREE.Group, x: number, z: number, radius: number, label: string): void {
-  const group = new THREE.Group();
-  group.name = `${label}-zebra-crossings`;
-  const white = new THREE.MeshBasicMaterial({ color: 0xf5f2e8 });
-  const stop = new THREE.MeshBasicMaterial({ color: 0xf4c75e });
-  const stripes: Mark[] = [];
-  const stopBars: Mark[] = [];
-  const tactilePads: Mark[] = [];
-  for (let arm = 0; arm < 4; arm++) {
-    const angle = arm * Math.PI / 2;
-    const yaw = -angle;
-    for (let stripe = -3; stripe <= 3; stripe++) {
-      const distance = radius + 5.2 + stripe * 0.82;
-      stripes.push({
-        x: x + Math.cos(angle) * distance,
-        y: 0.125,
-        z: z + Math.sin(angle) * distance,
-        yaw,
-        sx: 0.58,
-        sy: 1,
-        sz: 8.8,
-      });
-    }
-    const barDistance = radius + 1.65;
-    stopBars.push({
-      x: x + Math.cos(angle) * barDistance,
-      y: 0.126,
-      z: z + Math.sin(angle) * barDistance,
-      yaw,
-      sx: 0.28,
-      sy: 1,
-      sz: 8.8,
-    });
-    const padDistance = radius + 9.8;
-    tactilePads.push({
-      x: x + Math.cos(angle) * padDistance,
-      y: 0.12,
-      z: z + Math.sin(angle) * padDistance,
-      yaw,
-      sx: 1.1,
-      sy: 1,
-      sz: 8.8,
-    });
-  }
-  addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), white, stripes);
-  addInstances(group, new THREE.BoxGeometry(1, 0.025, 1), stop, stopBars);
-  addInstances(
-    group,
-    new THREE.BoxGeometry(1, 0.018, 1),
-    new THREE.MeshStandardMaterial({ color: 0xb6a994, roughness: 0.96 }),
-    tactilePads,
-  );
-  parent.add(group);
-}
-
-/** Raised radial splitter islands divide approach lanes cleanly along the arm centerlines. */
-function addSplitterIslands(
-  parent: THREE.Group,
-  x: number,
-  z: number,
-  radius: number,
-  label: string,
-  staticColliders: StaticCollider[],
-): void {
-  const group = new THREE.Group();
-  group.name = `${label}-splitter-islands`;
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x9b9a8d, roughness: 0.9 });
-  const kerb = new THREE.MeshStandardMaterial({ color: 0xe3ded0, roughness: 0.86 });
-  const planting = new THREE.MeshStandardMaterial({ color: 0x526f4a, roughness: 0.96 });
-  for (let arm = 0; arm < 4; arm++) {
-    const angle = arm * Math.PI / 2;
-    const dist = radius + 9.2;
-    const cx = x + Math.cos(angle) * dist;
-    const cz = z + Math.sin(angle) * dist;
-    const island = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 3.8, 3, 8), concrete);
-    body.rotation.x = Math.PI / 2;
-    body.position.set(0, 0.22, 0);
-    island.add(body);
-    const top = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 3.4, 3, 8), planting);
-    top.rotation.x = Math.PI / 2;
-    top.position.set(0, 0.39, 0);
-    island.add(top);
-    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.82, 10), kerb);
-    bollard.position.set(0, 0.78, 0);
-    island.add(bollard);
-    island.position.set(cx, 0, cz);
-    // Align the capsule length radially along the arm axis rather than broadside across lanes.
-    island.rotation.y = -angle + Math.PI / 2;
-    group.add(island);
-
-    const isEastWest = arm % 2 === 0;
-    const halfX = isEastWest ? 2.45 : 0.55;
-    const halfZ = isEastWest ? 0.55 : 2.45;
-    staticColliders.push({
-      minX: cx - halfX,
-      maxX: cx + halfX,
-      minZ: cz - halfZ,
-      maxZ: cz + halfZ,
-      minY: 0,
-      maxY: 1.4,
-      label: 'capital-roundabout-splitter',
-    });
-  }
-  parent.add(group);
-}
-
 function addDirectionalSign(
   parent: THREE.Group,
   x: number,
@@ -430,7 +210,7 @@ function addCivicLandmark(parent: THREE.Group, staticColliders: StaticCollider[]
   addInstances(parent, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x617b59 }), planters);
 }
 
-/** Adds road-scale geometry, Capital roundabout physics and directional signage. */
+/** Adds road-scale bridge detail, lane guidance, directional signage and civic landmarks. */
 export function addLilongweRoadNetworkDetail(
   parent: THREE.Group,
   staticColliders: StaticCollider[] = [],
@@ -438,16 +218,12 @@ export function addLilongweRoadNetworkDetail(
   const group = new THREE.Group();
   group.name = 'lilongwe-road-network-experience';
 
-  addRoundabout(group, 0, 260, 17, 'Capital-Centre-Roundabout', staticColliders);
-  addRoundaboutCrossings(group, 0, 260, 17, 'Capital-Centre-Roundabout');
-  addSplitterIslands(group, 0, 260, 17, 'Capital-Centre-Roundabout', staticColliders);
-
   addBridgeEngineering(group, staticColliders);
   addHighwayLaneGuidance(group);
 
   addDirectionalSign(group, -18, 76, Math.PI, 'M1 NORTH', 'CHISAMBA', staticColliders);
   addDirectionalSign(group, 36, 88, 0, 'CAPITAL', 'OLD TOWN', staticColliders);
-  addDirectionalSign(group, -22, 285, Math.PI / 2, 'CIVIC CENTRE', 'MARKET', staticColliders);
+  addDirectionalSign(group, -34, 285, Math.PI / 2, 'CIVIC CENTRE', 'MARKET', staticColliders);
   addDirectionalSign(group, 106, 62, Math.PI / 2, 'EASTBANK', 'RIVER ROUTE', staticColliders);
 
   addCivicLandmark(group, staticColliders);

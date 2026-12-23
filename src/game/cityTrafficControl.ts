@@ -32,7 +32,6 @@ const SIGNAL_CYCLE_SECONDS = 32;
 const SIGNAL_GREEN_SECONDS = 13;
 const SIGNAL_AMBER_SECONDS = 2;
 const SIGNAL_ALL_RED_SECONDS = 2;
-const ROUNDABOUT = { x: 0, z: 260, innerRadius: 9.5, outerRadius: 20.5, approachRadius: 29 };
 
 const edgeKey = (a: string, b: string): string => a < b ? `${a}|${b}` : `${b}|${a}`;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
@@ -318,29 +317,6 @@ export class CityTrafficControl {
       ? phase >= mainGreenDuration - 4 && phase < mainGreenDuration
       : phase >= crossGreenEnd - 4 && phase < crossGreenEnd;
     return leftWindow ? 'green' : 'red';
-  }
-
-  shouldYieldAtRoundabout(x: number, z: number, heading: number, vehicles: readonly CityTrafficBody[], selfIndex = -1): boolean {
-    const dx = x - ROUNDABOUT.x;
-    const dz = z - ROUNDABOUT.z;
-    const radius = Math.hypot(dx, dz);
-    if (radius < ROUNDABOUT.innerRadius || radius > ROUNDABOUT.approachRadius) return false;
-    // In Malawi's left-hand traffic environment, circulating traffic already
-    // on the roundabout has priority over entering traffic.
-    for (let i = 0; i < vehicles.length; i++) {
-      if (i === selfIndex) continue;
-      const vehicle = vehicles[i];
-      const ox = vehicle.x - ROUNDABOUT.x;
-      const oz = vehicle.z - ROUNDABOUT.z;
-      const otherRadius = Math.hypot(ox, oz);
-      if (otherRadius < ROUNDABOUT.innerRadius || otherRadius > ROUNDABOUT.outerRadius || vehicle.speed < 1.2) continue;
-      const tangentX = oz / Math.max(0.01, otherRadius);
-      const tangentZ = -ox / Math.max(0.01, otherRadius);
-      const forwardX = -Math.sin(vehicle.heading);
-      const forwardZ = -Math.cos(vehicle.heading);
-      if (Math.abs(forwardX * tangentX + forwardZ * tangentZ) > 0.18) return true;
-    }
-    return false;
   }
 
   getDistrictDemandMultiplier(district: CityDistrictId, period: TrafficTimePeriod): number {

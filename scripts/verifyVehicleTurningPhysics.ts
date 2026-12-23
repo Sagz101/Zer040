@@ -73,6 +73,8 @@ import {
   }
   assert.ok(firstStepDelta > 0 && laterStepDelta > firstStepDelta * 3, 'Yaw rate must build progressively (no instant snap turn)');
   assert.ok(vLat > 0.1, 'Hard left turn at speed must generate realistic rightward slip velocity');
+  assert.ok(vLat <= vFwd * 0.21, 'normal tarmac cornering must not develop excessive sideways velocity');
+  assert.ok(Math.abs(lastRes!.yawRateRadPerSec) <= 0.8, 'high-speed yaw rate must remain bounded by available tyre grip');
   assert.ok(lastRes && lastRes.lateralG > 0.25 && lastRes.lateralG < 1.7, 'Lateral G stays in realistic envelope');
 }
 
@@ -172,7 +174,22 @@ import {
   assert.ok(Math.abs(lastSteer) < 0.02, 'Caster self-centering must return front wheels smoothly to straight');
 }
 
-// 8. Brake-turning / gravel induces more slide than clean dry tarmac cruising
+// 8. Releasing the steering lets existing yaw inertia settle progressively rather than snap to zero.
+{
+  const spec = getVehicleTurningSpec({ carId: 'car_gt3' });
+  const state = createVehicleTurningState();
+  state.yawRateRadPerSec = 0.55;
+  const released = stepVehicleTurning(state, {
+    dt: 1 / 60, steerInput: 0, forwardSpeedMs: 18, lateralSpeedMs: 0.2,
+    longAccelMs2: 0, braking: false, boosting: false, accelInput: 0,
+    surface: 'tarmac', rainSlip: 1, gripMult: 1,
+    steerDisturbanceYawRadPerSec: 0, steeringAssist: false, airborne: false, spec,
+  });
+  assert.ok(released.yawRateRadPerSec < 0.55 && released.yawRateRadPerSec > 0.1,
+    'yaw inertia must decay smoothly when the steering input is released');
+}
+
+// 9. Brake-turning / gravel induces more slide than clean dry tarmac cruising
 {
   const runSlide = (surface: 'tarmac' | 'gravel', braking: boolean) => {
     const spec = getVehicleTurningSpec({ carId: 'car_gt3' });

@@ -22,7 +22,7 @@ The target is a grounded, detailed open-world police pursuit game inspired by GT
 3. **Helicopters:** Gazelle/Puma silhouettes, rotor hubs, skids, cockpit detail and pursuit lighting.
 4. **People:** varied Malawian pedestrians, believable proportions, police and Directorate uniforms, Chitenje clothing and readable movement.
 5. **Buildings:** locally grounded homes, shops, offices, government buildings, warehouses and landmarks with authored facade detail.
-6. **City:** a connected Lilongwe-inspired road network with neighbourhoods, commercial areas, roundabouts, traffic and recognisable civic landmarks.
+6. **City:** a connected Lilongwe-inspired road network with neighbourhoods, commercial areas, signal-controlled crossroads, realistic traffic and recognisable civic landmarks.
 
 ### Acceptance checks before merge
 

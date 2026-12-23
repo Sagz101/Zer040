@@ -111,9 +111,9 @@ function distToSegmentSqXZ(
 export function getRoadSurfaceAt(x: number, z: number): 'tarmac' | 'gravel' {
   const regionalRoad = getRegionalRoadAt(x, z);
   if (regionalRoad) return regionalRoad.roadClass === 'gravel' ? 'gravel' : 'tarmac';
-  // River bridges & Capital avenues / roundabout
+  // River bridges & Capital avenues / signalised crossroads
   if (isOnRiverBridge(x, z)) return 'tarmac';
-  if (z >= 210 && z <= 435 && (Math.abs(x) < 15 || Math.abs(z - 260) < 12 || Math.hypot(x, z - 260) < 28)) {
+  if (z >= 210 && z <= 435 && (Math.abs(x) < 15 || Math.abs(z - 260) < 12 || (Math.abs(x) < 23 && Math.abs(z - 260) < 23))) {
     return 'tarmac';
   }
   // Old Town Market Street alley (x = 30.3, z = 256..356) & Capital Garage open bay spur (x = 0..36, z = 344..355)
@@ -409,7 +409,6 @@ export function getZoneInfo(
 
 export const LANDMARKS = {
   townCrossroadsZ: 330, // Traffic signal intersection
-  roundaboutCenter: { x: 0, z: 260 },
   townSpawn: { x: -3.5, z: 378 }, // Left-hand lane facing north (-Z)!
   marketDepot: { x: 24, z: 325 },
   speedCameraZ: 205,

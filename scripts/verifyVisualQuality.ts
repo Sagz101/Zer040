@@ -126,6 +126,9 @@ const rain = getRenderQualityProfile('high', 'day', 'rain');
 assert.ok(high.shadowMapSize > medium.shadowMapSize, 'High must use denser shadow maps than Medium');
 assert.ok(high.skyResolutionScale > medium.skyResolutionScale, 'High must use a higher-resolution sky/environment texture');
 assert.ok(high.ssaoSamples > medium.ssaoSamples, 'High must use a denser ambient-occlusion kernel');
+assert.ok(high.saturation > medium.saturation, 'High must use richer but controlled colour separation');
+assert.ok(high.contrast > medium.contrast, 'High must use stronger cinematic midtone contrast');
+assert.ok(high.highlightCompression > medium.highlightCompression, 'High must roll off bright highlights more smoothly');
 assert.ok(night.exposure > high.exposure, 'night exposure must lift the darker environment');
 assert.ok(rain.exposure < high.exposure, 'rain exposure must avoid washing out overcast scenes');
 

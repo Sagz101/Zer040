@@ -8,6 +8,26 @@ const steady = stepVehicleStability(state, {
   suspensionHealthPct: 100, wheelIntegrity: wheels, airborne: false,
 });
 assert.equal(steady.rolloverPhase, 'stable');
+
+function settledCornerRoll(isTruck: boolean): number {
+  const cornerState = createVehicleStabilityState();
+  let corner = stepVehicleStability(cornerState, {
+    dt: 1 / 60, speedMs: 22, yawRateRadPerSec: 0.45, grip: 1.2,
+    suspensionHealthPct: 100, wheelIntegrity: wheels, airborne: false, isTruck,
+  });
+  for (let i = 0; i < 59; i++) {
+    corner = stepVehicleStability(cornerState, {
+      dt: 1 / 60, speedMs: 22, yawRateRadPerSec: 0.45, grip: 1.2,
+      suspensionHealthPct: 100, wheelIntegrity: wheels, airborne: false, isTruck,
+    });
+  }
+  return Math.abs(corner.rollAngleRad);
+}
+const sedanCornerRoll = settledCornerRoll(false);
+const truckCornerRoll = settledCornerRoll(true);
+assert.ok(sedanCornerRoll < 0.20, 'normal passenger-car cornering must not swing the body through extreme roll angles');
+assert.ok(truckCornerRoll < 0.27, 'truck body roll must remain controlled under normal cornering');
+assert.ok(truckCornerRoll > sedanCornerRoll, 'higher-centre-of-gravity trucks should retain slightly greater body roll');
 assert.ok(steady.rollAngleRad > 0);
 assert.ok(steady.wheelLoads.frontLeft + steady.wheelLoads.frontRight +
   steady.wheelLoads.rearLeft + steady.wheelLoads.rearRight > 0.999);
