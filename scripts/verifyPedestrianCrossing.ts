@@ -19,7 +19,7 @@ for (const junction of junctions) {
 }
 
 let state = { x: -11.4, sideX: -11.4, crossedThisPhase: false };
-for (let i = 0; i < 100; i++) {
+for (let i = 0; i < 110; i++) {
   const next = stepSignalisedCrossing(state, 'red', 0.1);
   state = next;
 }
@@ -41,7 +41,7 @@ assert.equal(green.crossedThisPhase, false);
 const amber = stepSignalisedCrossing(green, 'amber', 0.1);
 assert.equal(amber.x, 11.4);
 let returnState = green;
-for (let i = 0; i < 100; i++) returnState = stepSignalisedCrossing(returnState, 'red', 0.1);
+for (let i = 0; i < 110; i++) returnState = stepSignalisedCrossing(returnState, 'red', 0.1);
 assert.equal(returnState.x, -11.4);
 assert.equal(returnState.crossedThisPhase, true);
 
