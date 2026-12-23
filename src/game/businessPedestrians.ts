@@ -266,12 +266,12 @@ export function isSafeSidewalkPoint(
     z <= 406 &&
     absX >= 9.3 &&
     absX <= 13.4 &&
-    // The west/east market footpaths continue past the signalised crossroads.
-    // Keep pedestrians on the raised sidewalk strip; do not reject the whole
-    // corridor merely because it passes the junction's centreline.
+    // Keep the raised sidewalk strips clear of the central junction apron.
     Math.abs(z - 260) > 21.5;
+  const onCapitalSignalCrosswalk =
+    allowCoreMarketPavement && Math.abs(z - 260) < 2.8 && absX < 14;
 
-  if (!onOldTownPavement && !onEastbankPromenade) {
+  if (!onOldTownPavement && !onEastbankPromenade && !onCapitalSignalCrosswalk) {
     if (getRoadSurfaceAt(x, z) !== 'gravel') return false;
     if (isOnProceduralRoad(x, z, 1.35)) return false;
   }
