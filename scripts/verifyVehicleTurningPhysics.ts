@@ -174,7 +174,22 @@ import {
   assert.ok(Math.abs(lastSteer) < 0.02, 'Caster self-centering must return front wheels smoothly to straight');
 }
 
-// 8. Brake-turning / gravel induces more slide than clean dry tarmac cruising
+// 8. Releasing the steering lets existing yaw inertia settle progressively rather than snap to zero.
+{
+  const spec = getVehicleTurningSpec({ carId: 'car_gt3' });
+  const state = createVehicleTurningState();
+  state.yawRateRadPerSec = 0.55;
+  const released = stepVehicleTurning(state, {
+    dt: 1 / 60, steerInput: 0, forwardSpeedMs: 18, lateralSpeedMs: 0.2,
+    longAccelMs2: 0, braking: false, boosting: false, accelInput: 0,
+    surface: 'tarmac', rainSlip: 1, gripMult: 1,
+    steerDisturbanceYawRadPerSec: 0, steeringAssist: false, airborne: false, spec,
+  });
+  assert.ok(released.yawRateRadPerSec < 0.55 && released.yawRateRadPerSec > 0.1,
+    'yaw inertia must decay smoothly when the steering input is released');
+}
+
+// 9. Brake-turning / gravel induces more slide than clean dry tarmac cruising
 {
   const runSlide = (surface: 'tarmac' | 'gravel', braking: boolean) => {
     const spec = getVehicleTurningSpec({ carId: 'car_gt3' });
