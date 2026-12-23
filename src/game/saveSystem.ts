@@ -322,6 +322,10 @@ export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
   hudLayout: createDefaultHudLayout(),
   keyBindings: { ...DEFAULT_KEY_BINDINGS },
   gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
+  cameraMode: 'chase',
+  cockpitHorizonLock: false,
+  cockpitHeadBob: true,
+  cockpitVignette: true,
 };
 
 export const DEFAULT_PROGRESS: PersistentProgress = {

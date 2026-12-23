@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CareerLevelId,
   DirectorateFleetId,
@@ -16,6 +16,8 @@ import { isFlipSidesUnlocked } from '../game/roleProgression';
 import { Zero40SaveV2 } from '../game/saveSystem';
 import { TRANSLATIONS } from '../i18n/translations';
 import { DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
+import { UI_CONFIG } from '../ui/design/uiConfig';
+import { LoadingTipsBar, RecentActivityStrip } from '../ui/screens';
 import {
   ArrowLeft,
   BookOpen,
@@ -97,6 +99,24 @@ export function TitleScreen({
   onOpenMapFleet,
 }: TitleScreenProps) {
   const [view, setView] = useState<'home' | 'play'>('home');
+  const [attractIdle, setAttractIdle] = useState(false);
+
+  useEffect(() => {
+    if (view !== 'home' || typeof window === 'undefined') return;
+    let timer = window.setTimeout(() => setAttractIdle(true), UI_CONFIG.motion.attractIdleSec * 1000);
+    const reset = () => {
+      setAttractIdle(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setAttractIdle(true), UI_CONFIG.motion.attractIdleSec * 1000);
+    };
+    window.addEventListener('pointerdown', reset);
+    window.addEventListener('keydown', reset);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', reset);
+      window.removeEventListener('keydown', reset);
+    };
+  }, [view]);
   const t = TRANSLATIONS[language];
   const unlockedAchCount = Object.values(save.achievements).filter((a) => a.unlocked).length;
   const activeCarId: PlayerCarId = selectedCarId ?? save.cosmetics.carModel ?? 'car_gt3';
@@ -426,6 +446,22 @@ export function TitleScreen({
               <p className="text-[11px] leading-relaxed text-stone-400">{t.briefCtrlNote}</p>
             </div>
           </aside>
+        </div>
+
+        {/* Console Launcher Recent Activity Strip + Rotating Tip (desktop & tablet) */}
+        <div
+          className={`hidden sm:flex flex-col gap-2 pb-1 transition-opacity duration-500 ${
+            attractIdle ? 'opacity-25' : 'opacity-100'
+          }`}
+        >
+          <RecentActivityStrip
+            language={language}
+            progress={progress}
+            save={save}
+            onOpenGarage={onOpenGarage}
+            onOpenAchievements={onOpenAchievements}
+          />
+          <LoadingTipsBar language={language} />
         </div>
 
         {/* Mobile First Deployment Brief */}

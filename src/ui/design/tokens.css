@@ -1,0 +1,161 @@
+/* ZERO40 Design System CSS Variables & Cross-Cutting Accessibility Primitives */
+
+:root {
+  --ds-font-display: 'Chakra Petch', system-ui, -apple-system, sans-serif;
+  --ds-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --ds-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Dark translucent panel palette with solid fallback */
+  --ds-surface-base: #070e13;
+  --ds-surface-panel: #081016;
+  --ds-surface-panel-alpha: rgba(8, 16, 22, 0.86);
+  --ds-surface-elevated: #101d26;
+  --ds-surface-scrim: rgba(4, 9, 13, 0.78);
+  --ds-border-subtle: rgba(226, 236, 242, 0.14);
+  --ds-border-strong: rgba(226, 236, 242, 0.28);
+
+  --ds-text-primary: #f3f5f7;
+  --ds-text-secondary: #cbd5dc;
+  --ds-text-muted: #99a8b2;
+  --ds-text-inverse: #081016;
+
+  /* Semantic accents (1 primary, 1 warning, 1 danger, 1 success) */
+  --ds-accent: #f5b51b;
+  --ds-accent-text: #ffd25e;
+  --ds-warning: #f59e0b;
+  --ds-warning-text: #fcd34d;
+  --ds-danger: #ef4444;
+  --ds-danger-text: #fca5a5;
+  --ds-success: #22c55e;
+  --ds-success-text: #86efac;
+
+  /* Spacing scale (4px base) */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-12: 48px;
+
+  /* Radii */
+  --ds-radius-xs: 2px;
+  --ds-radius-sm: 6px;
+  --ds-radius-md: 10px;
+  --ds-radius-lg: 14px;
+  --ds-radius-xl: 20px;
+  --ds-radius-full: 9999px;
+
+  /* Motion */
+  --ds-dur-fast: 120ms;
+  --ds-dur-normal: 200ms;
+  --ds-dur-slow: 320ms;
+  --ds-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Global HUD scale & safe area */
+  --ds-hud-scale: 1;
+  --ds-safe-top: max(12px, env(safe-area-inset-top));
+  --ds-safe-right: max(12px, env(safe-area-inset-right));
+  --ds-safe-bottom: max(12px, env(safe-area-inset-bottom));
+  --ds-safe-left: max(12px, env(safe-area-inset-left));
+
+  /* Z-index layer contract */
+  --ds-z-world: 0;
+  --ds-z-crack: 5;
+  --ds-z-guidance: 8;
+  --ds-z-hud: 10;
+  --ds-z-hud-floating: 22;
+  --ds-z-ticker: 28;
+  --ds-z-story: 30;
+  --ds-z-toast: 40;
+  --ds-z-banner: 45;
+  --ds-z-modal: 60;
+  --ds-z-confirm: 70;
+  --ds-z-onboarding: 80;
+  --ds-z-orientation: 90;
+  --ds-z-debug: 100;
+}
+
+@supports ((backdrop-filter: blur(10px)) or (-webkit-backdrop-filter: blur(10px))) {
+  .ds-panel {
+    background-color: var(--ds-surface-panel-alpha);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+}
+
+.ds-panel {
+  background-color: var(--ds-surface-panel);
+  border: 1px solid var(--ds-border-subtle);
+  color: var(--ds-text-primary);
+}
+
+.ds-panel-high-contrast {
+  background-color: #020508 !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+}
+
+.ds-hud-zone {
+  contain: layout style;
+}
+
+.ds-text-shadow {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.65);
+}
+
+/* Colorblind-safe root overrides */
+[data-colorblind='deuteranopia'] {
+  --ds-accent: #fbbf24;
+  --ds-accent-text: #fde68a;
+  --ds-danger: #f97316;
+  --ds-danger-text: #fdba74;
+  --ds-success: #38bdf8;
+  --ds-success-text: #bae6fd;
+}
+
+[data-colorblind='protanopia'] {
+  --ds-accent: #facc15;
+  --ds-accent-text: #fef08a;
+  --ds-danger: #e879f9;
+  --ds-danger-text: #f5d0fe;
+  --ds-success: #22d3ee;
+  --ds-success-text: #a5f3fc;
+}
+
+[data-colorblind='tritanopia'] {
+  --ds-accent: #f87171;
+  --ds-accent-text: #fecaca;
+  --ds-warning: #fb923c;
+  --ds-warning-text: #fed7aa;
+  --ds-success: #2dd4bf;
+  --ds-success-text: #99f6e4;
+}
+
+.ds-focus-ring:focus-visible,
+[data-ds-focus='true'] {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(245, 181, 27, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-animate,
+  .ds-animate * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[data-reduce-motion='true'] .ds-animate,
+[data-reduce-motion='true'] .ds-animate * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-reduce-flashing='true'] .ds-flash {
+  animation: none !important;
+}

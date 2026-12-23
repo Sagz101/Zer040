@@ -173,6 +173,14 @@ import { CAMPAIGN_CHAPTERS, STORY_REACTION_LINES } from './storyData';
 import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from './progressionData';
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
 import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
+import {
+  CAMERA_LABELS,
+  clampCameraFov,
+  getCockpitEyeOffset,
+  getNextCameraMode,
+  isValidCameraMode,
+} from './cameraPresets';
+import { UI_CONFIG } from '../ui/design/uiConfig';
 import { REGIONAL_SETTLEMENTS } from './regionalWorld';
 import { sweptRuralActorHit, type RuralAmbientActorState } from './regionalPedestrianLife';
 import { addRegionalAmbientLife, findRegionalAmbientRoute, stepRegionalAmbientGroup } from './regionalAmbientLife';
@@ -723,7 +731,7 @@ interface DecoySedanActor {
   dismissed: boolean;
 }
 
-export type PlayerCameraMode = 'chase' | 'hood' | 'cockpit' | 'cinematic';
+export type PlayerCameraMode = 'chase' | 'farChase' | 'hood' | 'cockpit' | 'cinematic';
 
 // Reusable scratch vectors (zero GC in render loop)
 const _camGoal = new THREE.Vector3();
@@ -787,6 +795,7 @@ export class MalawiEngine {
   private readonly pursuitSpillBuffer: PursuitSpillTarget[] = [];
   private lastPlayerBraking = false;
   private playerCameraMode: PlayerCameraMode = 'chase';
+  private camTransitionBlend = 1;
   private wiperPhase = 0;
   private brakeRotorGlow = 0;
   private rimScrapeAudioCooldown = 0;
@@ -4159,7 +4168,13 @@ export class MalawiEngine {
     if (!e.repeat && e.code === PEDESTRIAN_CONFIG.debug.toggleKey) {
       this.togglePedestrianDebugOverlay();
     }
-    if (!e.repeat && e.code === 'KeyN' && this.running && !this.paused && !this.showcaseActive) {
+    if (
+      !e.repeat &&
+      (e.code === 'KeyN' || (e.code === 'KeyV' && this.playerRole !== 'directorate')) &&
+      this.running &&
+      !this.paused &&
+      !this.showcaseActive
+    ) {
       this.cycleCameraMode();
     }
     soundEngine.unlock();
@@ -4170,17 +4185,10 @@ export class MalawiEngine {
   }
 
   public cycleCameraMode(): PlayerCameraMode {
-    const order: PlayerCameraMode[] = ['chase', 'hood', 'cockpit', 'cinematic'];
-    const idx = order.indexOf(this.playerCameraMode);
-    this.playerCameraMode = order[(idx + 1) % order.length];
-    const labels: Record<PlayerCameraMode, [string, string]> = {
-      chase: ['Chase Camera', 'Kamera ya Pambuyo'],
-      hood: ['Bonnet Camera', 'Kamera ya pa Kapu'],
-      cockpit: ['RHD Cockpit View', 'Kamera ya M’kati'],
-      cinematic: ['Cinematic Action Cam', 'Kamera ya Masewero'],
-    };
-    const [en, ny] = labels[this.playerCameraMode];
-    this.showPickupToast('swap', en, ny, '[N]');
+    this.playerCameraMode = getNextCameraMode(this.playerCameraMode);
+    this.camTransitionBlend = this.assistSettings.reducedMotion ? 1 : 0;
+    const [en, ny] = CAMERA_LABELS[this.playerCameraMode];
+    this.showPickupToast('swap', en, ny, this.playerRole === 'directorate' ? '[N]' : '[V / N]');
     this.emitTelemetry();
     return this.playerCameraMode;
   }
@@ -5561,6 +5569,10 @@ export class MalawiEngine {
       keyBindings: { ...DEFAULT_KEY_BINDINGS, ...(settings.keyBindings || {}) },
       gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS, ...(settings.gamepadBindings || {}) },
     };
+    if (isValidCameraMode(settings.cameraMode) && settings.cameraMode !== this.playerCameraMode) {
+      this.playerCameraMode = settings.cameraMode;
+      this.camTransitionBlend = 1;
+    }
   }
 
   public setShownHints(ids: string[]): void {
@@ -18474,25 +18486,29 @@ export class MalawiEngine {
       ? 0
       : Math.min(14, Math.abs(this.playerSpeed) * 0.28 + this.proximityRushIntensity * 4.8);
 
-    const activeFirstPersonGround = !isAir && !isFoot && !storyCloseup && (this.playerCameraMode === 'cockpit' || this.playerCameraMode === 'hood');
+    const lookBack = this.playerRole !== 'directorate' && this.keys.has('KeyB') && !isAir && !isFoot && !storyCloseup;
+    const horizonLock = Boolean(this.accessibility.cockpitHorizonLock);
+    const headBobEnabled = this.accessibility.cockpitHeadBob !== false;
+    const blendStep = this.assistSettings.reducedMotion
+      ? 1
+      : Math.min(1, dt / Math.max(0.05, UI_CONFIG.motion.cameraBlendMs / 1000));
+    this.camTransitionBlend = Math.min(1, this.camTransitionBlend + blendStep);
+    const blendLambdaBoost = this.camTransitionBlend < 1 ? 1 + (1 - this.camTransitionBlend) * 1.4 : 1;
+
+    const activeFirstPersonGround =
+      !isAir && !isFoot && !storyCloseup && !lookBack && (this.playerCameraMode === 'cockpit' || this.playerCameraMode === 'hood');
     if (activeFirstPersonGround) {
       const hover = Boolean(this.getActiveHoverBikeRig());
       const isTruck = this.vehicleMode === 'truck' && this.playerRole === 'driver';
       _camEuler.set(pitch, heading, roll, 'YXZ');
       _camQuat.setFromEuler(_camEuler);
 
+      let eyeBaseFov = 68;
       if (this.playerCameraMode === 'cockpit') {
-        if (hover) {
-          _camLocalOffset.set(0, 1.48, -0.05);
-          _camLocalLook.set(this.steerSmoothed * 1.4, 1.25, -18);
-        } else if (isTruck) {
-          _camLocalOffset.set(0.54, 1.72, -0.45);
-          _camLocalLook.set(0.54 + this.steerSmoothed * 1.6, 1.48, -18);
-        } else {
-          // RHD interior driver eye height: sees steering wheel, digital cluster, hood & rain wipers
-          _camLocalOffset.set(0.44, 1.28, 0.04);
-          _camLocalLook.set(0.44 + this.steerSmoothed * 1.4, 1.06, -18);
-        }
+        const eyeSpec = getCockpitEyeOffset(this.cosmetics.carModel, isTruck, hover);
+        _camLocalOffset.set(eyeSpec.offset[0], eyeSpec.offset[1], eyeSpec.offset[2]);
+        _camLocalLook.set(eyeSpec.look[0] + this.steerSmoothed * (isTruck ? 1.6 : 1.4), eyeSpec.look[1], eyeSpec.look[2]);
+        eyeBaseFov = eyeSpec.baseFov;
       } else {
         // Bonnet / Hood cam
         if (hover) {
@@ -18508,7 +18524,7 @@ export class MalawiEngine {
       }
 
       _camGoal.copy(_camLocalOffset).applyQuaternion(_camQuat).add(_lookGoal.set(targetX, targetY, targetZ));
-      if (shakeMult > 0 && (speedNorm > 0.45 || this.shakeIntensity > 0.01)) {
+      if (headBobEnabled && shakeMult > 0 && (speedNorm > 0.45 || this.shakeIntensity > 0.01)) {
         const microShake = (this.shakeIntensity * 0.4 + speedNorm * 0.012) * shakeMult;
         _camGoal.x += Math.sin(this.elapsed * 43) * microShake;
         _camGoal.y += Math.cos(this.elapsed * 37) * microShake * 0.7;
@@ -18517,14 +18533,21 @@ export class MalawiEngine {
         this.shakeIntensity = 0;
       }
 
-      this.camera.position.copy(_camGoal);
+      if (this.camTransitionBlend < 1) {
+        const fpvLambda = 16 * blendLambdaBoost;
+        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camGoal.x, fpvLambda, dt);
+        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camGoal.y, fpvLambda, dt);
+        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camGoal.z, fpvLambda, dt);
+      } else {
+        this.camera.position.copy(_camGoal);
+      }
       _camLocalLook.applyQuaternion(_camQuat);
       this.currentTelemetryCameraLook.set(targetX + _camLocalLook.x, targetY + _camLocalLook.y, targetZ + _camLocalLook.z);
       this.camera.lookAt(this.currentTelemetryCameraLook);
-      this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, roll * 0.72, 10, dt);
+      this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, horizonLock ? 0 : roll * 0.72, 10, dt);
       this.camera.rotation.z += this.camBankRoll;
 
-      const fpvBase = this.playerCameraMode === 'cockpit' ? 75 : 68;
+      const fpvBase = clampCameraFov(this.accessibility.cameraFovDeg, eyeBaseFov);
       const targetFov = fpvBase + boostFov * 0.8 + nearMissFov + speedFov * 0.65;
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6.5, dt);
       this.camera.updateProjectionMatrix();
@@ -18539,8 +18562,9 @@ export class MalawiEngine {
           : 20.5;
     const proxHug = !this.assistSettings.reducedMotion && !storyCloseup ? this.proximityRushIntensity * 0.45 + speedNorm * 0.28 : 0;
     const isCinematic = !isFoot && !storyCloseup && this.playerCameraMode === 'cinematic';
+    const isFarChase = !isAir && !isFoot && !storyCloseup && this.playerCameraMode === 'farChase';
     const followDist =
-      (isAir ? airFollowDist : isFoot ? 5.6 : isCinematic ? 7.4 : 10.2) *
+      (isAir ? airFollowDist : isFoot ? 5.6 : isCinematic ? 7.4 : isFarChase ? 13.8 : 10.2) *
       (storyCloseup ? 0.64 : 1.0 - (isAir ? 0.08 * this.proximityRushIntensity : 0));
     const pursuitDrop = !isAir && !isFoot && !storyCloseup
       ? this.boosting
@@ -18550,7 +18574,7 @@ export class MalawiEngine {
           : 0
       : 0;
     const followHeight =
-      (isAir ? 9.5 : isFoot ? 2.5 : isCinematic ? 1.72 : 4.1) *
+      (isAir ? 9.5 : isFoot ? 2.5 : isCinematic ? 1.72 : isFarChase ? 5.4 : 4.1) *
       (storyCloseup ? 0.72 : 1.0 - proxHug * 0.14 - pursuitDrop);
 
     if (overrideHeading !== undefined) {
@@ -18560,11 +18584,16 @@ export class MalawiEngine {
       this.smoothedCamHeading += hDelta * (1 - Math.exp(-(isAir ? 6 : 9.5) * dt));
     }
     const camSteerLookAhead =
-      !this.assistSettings.reducedMotion && !isFoot && !storyCloseup
+      !this.assistSettings.reducedMotion && !isFoot && !storyCloseup && !lookBack
         ? this.steerSmoothed * speedNorm * (isAir ? 0.14 : 0.22)
         : 0;
-    const cinematicSweep = isCinematic ? Math.sin(this.elapsed * 0.48) * 0.42 : 0;
-    const camHeading = this.smoothedCamHeading + (storyCloseup ? 0.28 : 0) + camSteerLookAhead * 0.45 + cinematicSweep;
+    const cinematicSweep = isCinematic && !lookBack ? Math.sin(this.elapsed * 0.48) * 0.42 : 0;
+    const camHeading =
+      this.smoothedCamHeading +
+      (lookBack ? Math.PI : 0) +
+      (storyCloseup ? 0.28 : 0) +
+      camSteerLookAhead * 0.45 +
+      cinematicSweep;
 
     const backX = Math.sin(camHeading) * followDist;
     const backZ = Math.cos(camHeading) * followDist;
@@ -18575,7 +18604,8 @@ export class MalawiEngine {
       targetZ + backZ,
     );
 
-    const baseFov = (isAir ? 68 : isFoot ? 58 : isCinematic ? 54 : 60) - (storyCloseup ? 8 : 0);
+    const rawBaseFov = (isAir ? 68 : isFoot ? 58 : isCinematic ? 54 : isFarChase ? 64 : 60) - (storyCloseup ? 8 : 0);
+    const baseFov = !isAir && !isFoot && !storyCloseup ? clampCameraFov(this.accessibility.cameraFovDeg, rawBaseFov) : rawBaseFov;
     const targetFov = baseFov + boostFov + nearMissFov + speedFov;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
     this.camera.updateProjectionMatrix();
@@ -18589,29 +18619,29 @@ export class MalawiEngine {
     }
 
     // Subtle high-speed / proximity air buffet micro-motion
-    if (shakeMult > 0 && !isFoot && (speedNorm > 0.65 || this.proximityRushIntensity > 0.35)) {
+    if (headBobEnabled && shakeMult > 0 && !isFoot && (speedNorm > 0.65 || this.proximityRushIntensity > 0.35)) {
       const buffetAmp = (speedNorm * 0.035 + this.proximityRushIntensity * 0.055) * shakeMult;
       _camGoal.x += Math.sin(this.elapsed * 37) * buffetAmp;
       _camGoal.y += Math.cos(this.elapsed * 29) * buffetAmp * 0.65;
     }
 
-    const posLambda = isAir ? 5.5 : isFoot ? 7.5 : isCinematic ? 7.2 : 9;
-    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camGoal.x, posLambda, dt);
-    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camGoal.y, posLambda, dt);
-    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camGoal.z, posLambda, dt);
+    const posLambda = (isAir ? 5.5 : isFoot ? 7.5 : isCinematic ? 7.2 : 9) * blendLambdaBoost;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camGoal.x, lookBack ? 28 : posLambda, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camGoal.y, lookBack ? 28 : posLambda, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camGoal.z, lookBack ? 28 : posLambda, dt);
 
     const aheadDist = isAir ? 16 : isFoot ? 3.5 : isCinematic ? 6.5 : 8;
     const aheadX = -Math.sin(camHeading) * aheadDist;
     const aheadZ = -Math.cos(camHeading) * aheadDist;
     _lookGoal.set(targetX + aheadX, targetY + (isAir ? 1.5 : isCinematic ? 1.05 : 1.3), targetZ + aheadZ);
-    this.currentTelemetryCameraLook.x = THREE.MathUtils.damp(this.currentTelemetryCameraLook.x, _lookGoal.x, 12, dt);
-    this.currentTelemetryCameraLook.y = THREE.MathUtils.damp(this.currentTelemetryCameraLook.y, _lookGoal.y, 12, dt);
-    this.currentTelemetryCameraLook.z = THREE.MathUtils.damp(this.currentTelemetryCameraLook.z, _lookGoal.z, 12, dt);
+    this.currentTelemetryCameraLook.x = THREE.MathUtils.damp(this.currentTelemetryCameraLook.x, _lookGoal.x, lookBack ? 32 : 12, dt);
+    this.currentTelemetryCameraLook.y = THREE.MathUtils.damp(this.currentTelemetryCameraLook.y, _lookGoal.y, lookBack ? 32 : 12, dt);
+    this.currentTelemetryCameraLook.z = THREE.MathUtils.damp(this.currentTelemetryCameraLook.z, _lookGoal.z, lookBack ? 32 : 12, dt);
     this.camera.lookAt(this.currentTelemetryCameraLook);
 
     // Visceral horizon bank roll into turns, slides and aerial dives
     const desiredCamRoll =
-      this.assistSettings.reducedMotion || isFoot || storyCloseup
+      this.assistSettings.reducedMotion || horizonLock || isFoot || storyCloseup
         ? 0
         : isAir
           ? THREE.MathUtils.clamp(-this.playerRoll * 0.34, -0.22, 0.22)
@@ -19363,6 +19393,7 @@ export class MalawiEngine {
       driftActive: this.lastIsSliding && Math.abs(this.playerSpeed) > 10.5 && this.driftLivePts > 5,
       driftLivePts: Math.round(this.driftLivePts),
       cameraMode: this.playerCameraMode,
+      steerRatio: Number(this.steerSmoothed.toFixed(3)),
       blownWheelCount: getWheelIntegrityModifiers(this.wheelIntegrity).failedWheelCount,
       takedownCount: this.takedownCount,
       spotlightLocked: this.spotlightLocked,

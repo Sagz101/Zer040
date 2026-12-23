@@ -401,6 +401,11 @@ export function PauseGameOverModal({
             {language === 'en' ? `Chapter ${chId}` : `Gawo ${chId}`} · {playerRole.toUpperCase()}
             {telemetry?.timeClockLabel ? ` · ${telemetry.timeClockLabel}` : ''}
           </div>
+          {telemetry && (telemetry.health < 99 || (telemetry.blownWheelCount ?? 0) > 0) && (
+            <span className="hidden md:inline-flex items-center rounded-[var(--ds-radius-xs)] border border-[var(--ds-warning)]/40 bg-[#1f1606] px-2 py-0.5 font-mono-tabular text-[10px] font-bold text-[var(--ds-warning-text)] shrink-0">
+              {`HULL ${Math.round(telemetry.health)}%${(telemetry.blownWheelCount ?? 0) > 0 ? ` · ${telemetry.blownWheelCount} TYRES` : ''}`}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-4">

@@ -82,6 +82,11 @@ export interface AccessibilitySettings {
   hudLayout?: HudLayoutPreferences;
   keyBindings?: Partial<KeyBindings>;
   gamepadBindings?: Partial<GamepadBindings>;
+  cameraMode?: 'chase' | 'farChase' | 'hood' | 'cockpit' | 'cinematic';
+  cameraFovDeg?: number;
+  cockpitHorizonLock?: boolean;
+  cockpitHeadBob?: boolean;
+  cockpitVignette?: boolean;
 }
 
 export type GameMode =
@@ -974,7 +979,8 @@ export interface TelemetrySnapshot {
   oneTimeHintId?: string | null;
   oneTimeHintEn?: string | null;
   oneTimeHintNy?: string | null;
-  cameraMode?: 'chase' | 'hood' | 'cockpit' | 'cinematic';
+  cameraMode?: 'chase' | 'farChase' | 'hood' | 'cockpit' | 'cinematic';
+  steerRatio?: number;
   blownWheelCount?: number;
   takedownCount?: number;
   spotlightLocked?: boolean;

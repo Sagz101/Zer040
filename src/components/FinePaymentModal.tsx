@@ -4,6 +4,8 @@ import { calculateFineBreakdown } from '../game/worldData';
 import { getOffenceLabel, TRANSLATIONS } from '../i18n/translations';
 import { CheckCircle2, Receipt, Smartphone } from 'lucide-react';
 
+import { Z_INDEX } from '../ui/design/zIndex';
+
 interface FinePaymentModalProps {
   offences: RecordedOffence[];
   surrendered: boolean;
@@ -47,14 +49,20 @@ export function FinePaymentModal({
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060a0d]/82 p-4 pointer-events-auto">
-      <div className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#10181d] p-6 shadow-2xl">
+    <div
+      data-ui-screen="fine-payment"
+      style={{ zIndex: Z_INDEX.modals }}
+      className="fixed inset-0 flex items-center justify-center bg-[#060c11]/88 backdrop-blur-md p-4 pointer-events-auto"
+    >
+      <div className="ds-panel w-full max-w-lg rounded-[var(--ds-radius-md)] border border-[var(--ds-border-strong)] bg-[#0b1319] overflow-hidden shadow-2xl">
+        <div className="chitenje-strip h-1 w-full" />
+        <div className="p-6">
         {!receipt ? (
           <>
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
               <div>
-                <h2 className="font-display text-xl font-bold text-white">{t.fineHeader}</h2>
-                <p className="mt-1 text-xs font-medium text-amber-300">
+                <h2 className="font-display text-xl font-bold text-white uppercase tracking-wide">{t.fineHeader}</h2>
+                <p className="mt-1 text-xs font-medium text-[var(--ds-accent-text)]">
                   {surrendered ? t.fineSubSurrender : t.fineSubCaught}
                 </p>
               </div>
@@ -231,12 +239,13 @@ export function FinePaymentModal({
 
             <button
               onClick={() => onPaySuccess(receipt)}
-              className="mt-5 w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 py-3 font-display text-sm font-bold text-[#09140e] cursor-pointer"
+              className="mt-5 w-full rounded-[var(--ds-radius-sm)] bg-emerald-500 hover:bg-emerald-400 min-h-[48px] py-3 font-display text-sm font-bold text-[#09140e] cursor-pointer"
             >
               {t.resumeDriving}
             </button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { GAME_CONFIG } from '../game/gameConfig';
 import { bonusBranchX, hillsLoopX, lakeshoreLoopX, LANDMARKS, roadCenterX } from '../game/worldData';
 import { getActiveProceduralRoads } from '../game/proceduralCity';
 import { isAirVehicleMode } from '../game/flightPhysics';
+import { UI_CONFIG } from '../ui/design/uiConfig';
 import {
   MOUNTAIN_PEAKS,
   MOUNTAIN_POLYLINES,
@@ -87,7 +88,11 @@ export function Minimap({
   const [tapRipple, setTapRipple] = useState<{ xPct: number; yPct: number; id: number } | null>(null);
 
   const isAir = isAirVehicleMode(telemetry.vehicleMode);
-  const scale = isAir ? 1 / 5.2 : 1 / 3.2;
+  const speedRatio = Math.max(0, Math.min(1, telemetry.speedKmh / 180));
+  const zoomFactor = isAir
+    ? 1
+    : UI_CONFIG.hud.minimapZoomMax - speedRatio * (UI_CONFIG.hud.minimapZoomMax - UI_CONFIG.hud.minimapZoomMin);
+  const scale = isAir ? 1 / 5.2 : (1 / 3.2) * (zoomFactor / UI_CONFIG.hud.minimapZoomMax);
 
   useEffect(() => {
     return () => {

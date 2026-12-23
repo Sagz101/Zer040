@@ -25,7 +25,10 @@ import {
 } from '../game/radioData';
 import type { GovernorSnapshot, RenderResolutionSpec } from '../game/renderPipeline';
 import type { CrashTelemetrySummary } from '../game/damage/crashDamageCoordinator';
+import { UI_CONFIG } from '../ui/design/uiConfig';
+import { CAMERA_ORDER, CAMERA_SHORT_LABELS, type CameraModeId } from '../game/cameraPresets';
 import {
+  Camera,
   Compass,
   Cpu,
   Disc,
@@ -222,8 +225,51 @@ export function SettingsModal({
   const [confirmReset, setConfirmReset] = useState(false);
   const [capturingKey, setCapturingKey] = useState<keyof KeyBindings | null>(null);
   const [selectedHudElement, setSelectedHudElement] = useState<HudElementId>('speedometer');
+  const [graphicsRevert, setGraphicsRevert] = useState<{
+    prevPreset: GraphicsPreset;
+    prevFps: TargetFps;
+    secLeft: number;
+  } | null>(null);
   const dynamicZoneTrack = resolveDynamicRadioTrack(currentZoneId);
   const hudLayout = sanitizeHudLayout(accessibility.hudLayout);
+
+  useEffect(() => {
+    if (!graphicsRevert || typeof window === 'undefined') return;
+    if (graphicsRevert.secLeft <= 0) {
+      onChangeGraphics(graphicsRevert.prevPreset);
+      onChangeFps(graphicsRevert.prevFps);
+      setGraphicsRevert(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setGraphicsRevert((cur) => (cur ? { ...cur, secLeft: cur.secLeft - 1 } : null));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [graphicsRevert, onChangeGraphics, onChangeFps]);
+
+  const applyGraphicsWithRevert = (nextPreset: GraphicsPreset) => {
+    if (nextPreset === graphicsPreset) return;
+    if (!graphicsRevert) {
+      setGraphicsRevert({
+        prevPreset: graphicsPreset,
+        prevFps: targetFps,
+        secLeft: UI_CONFIG.motion.graphicsRevertSec,
+      });
+    }
+    onChangeGraphics(nextPreset);
+  };
+
+  const applyFpsWithRevert = (nextFps: TargetFps) => {
+    if (nextFps === targetFps) return;
+    if (!graphicsRevert) {
+      setGraphicsRevert({
+        prevPreset: graphicsPreset,
+        prevFps: targetFps,
+        secLeft: UI_CONFIG.motion.graphicsRevertSec,
+      });
+    }
+    onChangeFps(nextFps);
+  };
 
   const updateHudElement = (id: HudElementId, patch: Partial<HudElementLayout>) => {
     onChangeAccessibility({
@@ -350,7 +396,7 @@ export function SettingsModal({
                     {(['low', 'medium', 'high'] as GraphicsPreset[]).map((p) => (
                       <button
                         key={p}
-                        onClick={() => onChangeGraphics(p)}
+                        onClick={() => applyGraphicsWithRevert(p)}
                         className={`rounded-lg px-3.5 min-h-[48px] font-display text-xs font-bold uppercase cursor-pointer ${
                           graphicsPreset === p
                             ? 'bg-amber-500 text-[#0c1215]'
@@ -369,7 +415,7 @@ export function SettingsModal({
                     {([30, 60] as TargetFps[]).map((f) => (
                       <button
                         key={f}
-                        onClick={() => onChangeFps(f)}
+                        onClick={() => applyFpsWithRevert(f)}
                         className={`rounded-lg px-4 min-h-[48px] font-mono-tabular text-xs font-bold cursor-pointer ${
                           targetFps === f
                             ? 'bg-sky-500 text-[#071117]'
@@ -380,6 +426,116 @@ export function SettingsModal({
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {graphicsRevert && (
+                  <div
+                    data-testid="graphics-revert-banner"
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/55 bg-[#201706] px-3 py-2 text-xs"
+                  >
+                    <span className="text-amber-200 font-semibold">
+                      {language === 'en'
+                        ? `Keep display settings? Reverting in ${graphicsRevert.secLeft}s`
+                        : `Sungani zithunzi? Zibwerera m’masekondi ${graphicsRevert.secLeft}s`}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setGraphicsRevert(null)}
+                        className="rounded-md bg-amber-500 text-[#0b1215] px-3 min-h-[36px] font-display text-xs font-bold cursor-pointer"
+                      >
+                        {language === 'en' ? 'Keep' : 'Sungani'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangeGraphics(graphicsRevert.prevPreset);
+                          onChangeFps(graphicsRevert.prevFps);
+                          setGraphicsRevert(null);
+                        }}
+                        className="rounded-md border border-white/20 bg-[#142027] text-stone-200 px-3 min-h-[36px] font-display text-xs font-bold cursor-pointer"
+                      >
+                        {language === 'en' ? 'Revert' : 'Bwezani'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Camera & RHD Cockpit Preferences */}
+              <div
+                data-testid="settings-camera-card"
+                className="rounded-xl border border-white/10 bg-[#0d171c] p-3.5 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 font-display font-bold text-stone-100">
+                    <Camera className="w-4 h-4 text-amber-400" />
+                    <span>{language === 'en' ? 'Camera & Cockpit View' : 'Kamera & M’kati mwa Galimoto'}</span>
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-amber-300">
+                    {`FOV ${accessibility.cameraFovDeg ?? UI_CONFIG.camera.defaultFov}°`}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {CAMERA_ORDER.map((camId: CameraModeId) => {
+                    const active = (accessibility.cameraMode ?? 'chase') === camId;
+                    return (
+                      <button
+                        key={camId}
+                        type="button"
+                        onClick={() => onChangeAccessibility({ ...accessibility, cameraMode: camId })}
+                        className={`rounded-lg px-2.5 min-h-[40px] font-mono-tabular text-[11px] font-bold uppercase cursor-pointer ${
+                          active
+                            ? 'bg-amber-500 text-[#0c1215]'
+                            : 'bg-[#162229] text-stone-300 hover:bg-[#20303a]'
+                        }`}
+                      >
+                        {CAMERA_SHORT_LABELS[camId]}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <input
+                    type="range"
+                    aria-label={language === 'en' ? 'Camera FOV' : 'FOV ya Kamera'}
+                    min={UI_CONFIG.camera.minFov}
+                    max={UI_CONFIG.camera.maxFov}
+                    step={1}
+                    value={accessibility.cameraFovDeg ?? UI_CONFIG.camera.defaultFov}
+                    onChange={(e) =>
+                      onChangeAccessibility({ ...accessibility, cameraFovDeg: Number(e.target.value) })
+                    }
+                    className="w-full h-2 rounded-full accent-amber-400 bg-white/15 cursor-pointer"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['cockpitHorizonLock', language === 'en' ? 'Horizon Lock' : 'Horizon Lock', Boolean(accessibility.cockpitHorizonLock)],
+                      ['cockpitHeadBob', language === 'en' ? 'Head Bob' : 'Kugwedera', accessibility.cockpitHeadBob !== false],
+                      ['cockpitVignette', language === 'en' ? 'Visor Vignette' : 'Vignette', accessibility.cockpitVignette !== false],
+                    ] as const
+                  ).map(([key, label, isOn]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="switch"
+                      aria-checked={isOn}
+                      onClick={() => onChangeAccessibility({ ...accessibility, [key]: !isOn })}
+                      className={`rounded-lg border px-3 min-h-[44px] font-display text-[11px] font-bold cursor-pointer ${
+                        isOn
+                          ? 'border-emerald-400/60 bg-[#0d241a] text-emerald-200'
+                          : 'border-white/12 bg-[#142027] text-stone-400'
+                      }`}
+                    >
+                      {`${label}: ${isOn ? 'ON' : 'OFF'}`}
+                    </button>
+                  ))}
                 </div>
               </div>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilitySettings,
   AirEscapeSummary,
@@ -78,7 +78,9 @@ import { detectMobileCapability, GAME_CONFIG } from './game/gameConfig';
 import { TitleScreen } from './components/TitleScreen';
 import { GameHUD } from './components/GameHUD';
 import { CoopLobbyModal } from './components/CoopLobbyModal';
-import { FinePaymentModal } from './components/FinePaymentModal';
+const FinePaymentModal = lazy(() =>
+  import('./components/FinePaymentModal').then((m) => ({ default: m.FinePaymentModal })),
+);
 import { CareerFlightModal } from './components/CareerFlightModal';
 import { AirRewardModal } from './components/AirRewardModal';
 import { MapFleetModal } from './components/MapFleetModal';
@@ -86,14 +88,23 @@ import { PauseGameOverModal } from './components/PauseGameOverModal';
 import { BeforeAfterBar } from './components/BeforeAfterBar';
 import { StorySceneOverlay } from './components/StorySceneOverlay';
 import { AnprScannerOverlay } from './components/AnprScannerOverlay';
-import { GarageModal } from './components/GarageModal';
+const GarageModal = lazy(() =>
+  import('./components/GarageModal').then((m) => ({ default: m.GarageModal })),
+);
 import { AchievementsStatsModal } from './components/AchievementsStatsModal';
 import { GraphicsDiagnosticsSnapshot, SettingsModal } from './components/SettingsModal';
 import { ChallengeLeaderboardModal } from './components/ChallengeLeaderboardModal';
 import { PhotoModeBar } from './components/PhotoModeBar';
 import { Police990Operations } from './components/Police990Operations';
 import { LandingProcedureHUD } from './components/LandingProcedureHUD';
-import { OnboardingModal } from './components/OnboardingModal';
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })),
+);
+import {
+  DirectionalAudioCaptions,
+  LiveRegionAnnouncer,
+  PortraitOrientationHint,
+} from './ui/a11y';
 
 interface RunMetricsPayload {
   elapsedSec: number;
@@ -1827,6 +1838,13 @@ export default function App() {
     engineRef.current?.setActiveStoryBeat(screen === 'playing' ? activeStoryBeat : null);
   }, [screen, activeStoryBeat]);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const cb = accessibility.colorBlindMode;
+    document.documentElement.dataset.colorblind = cb && cb !== 'off' ? cb : 'none';
+    document.documentElement.dataset.reduceMotion = assistSettings.reducedMotion ? 'true' : 'false';
+  }, [accessibility.colorBlindMode, assistSettings.reducedMotion]);
+
   const hudVisible =
     telemetry !== null &&
     (screen === 'playing' ||
@@ -2097,6 +2115,7 @@ export default function App() {
       )}
 
       {screen === 'fine' && (
+        <Suspense fallback={null}>
         <FinePaymentModal
           offences={fineData.offences}
           surrendered={fineData.surrendered}
@@ -2110,6 +2129,7 @@ export default function App() {
             setScreen('playing');
           }}
         />
+        </Suspense>
       )}
 
       {screen === 'flightSchool' && (
@@ -2139,6 +2159,7 @@ export default function App() {
       )}
 
       {screen === 'garage' && (
+        <Suspense fallback={null}>
         <GarageModal
           cash={progress.cash}
           upgrades={save.upgrades}
@@ -2148,6 +2169,10 @@ export default function App() {
           radioTrack={save.radioTrack}
           dynamicRadio={save.dynamicRadio}
           language={language}
+          vehicleHealthPct={telemetry?.health}
+          blownWheelCount={telemetry?.blownWheelCount}
+          reducedMotion={assistSettings.reducedMotion}
+          inputDevice={inputSource}
           onBuyUpgrade={handleBuyUpgrade}
           onSelectTyreCompound={handleSelectTyreCompound}
           onSelectOrBuyLivery={handleSelectOrBuyLivery}
@@ -2160,6 +2185,7 @@ export default function App() {
           onToggleDynamicRadio={handleToggleDynamicRadio}
           onClose={closeModalBack}
         />
+        </Suspense>
       )}
 
       {screen === 'achievements' && (
@@ -2388,6 +2414,7 @@ export default function App() {
         </div>
       )}
       {onboardingOpen && (
+        <Suspense fallback={null}>
         <OnboardingModal
           language={language}
           keyBindings={accessibility.keyBindings}
@@ -2404,7 +2431,32 @@ export default function App() {
             handleStart();
           }}
         />
+        </Suspense>
       )}
+      <DirectionalAudioCaptions
+        telemetry={screen === 'playing' ? telemetry : null}
+        language={language}
+        enabled={accessibility.subtitlesEnabled}
+      />
+      <PortraitOrientationHint language={language} />
+      <LiveRegionAnnouncer
+        politeMessage={
+          screen === 'playing' && telemetry
+            ? `${language === 'en' ? telemetry.zoneNameEn : telemetry.zoneNameNy}`
+            : null
+        }
+        assertiveMessage={
+          screen === 'playing' && telemetry?.ambush?.phase === 'AMBUSH'
+            ? language === 'en'
+              ? 'Rural ambush active. Call 990 or escape.'
+              : 'Chikamba chachitika.'
+            : screen === 'playing' && telemetry?.spotlightLocked
+              ? language === 'en'
+                ? 'Chopper spotlight locked.'
+                : 'Helikopita yakugwirani.'
+              : null
+        }
+      />
     </div>
   );
 }

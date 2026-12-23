@@ -17,6 +17,7 @@ import {
 import { KeyBindings, Language } from '../types/game';
 import { DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
 import { TRANSLATIONS } from '../i18n/translations';
+import { HelpCenterDrawer, trackOnboardingEvent } from '../ui/onboarding';
 
 export type OnboardingStep = 0 | 1 | 2;
 export type OnboardingInputTab = 'keyboard' | 'touch' | 'gamepad';
@@ -31,6 +32,7 @@ interface OnboardingModalProps {
   onToggleDontShow: (checked: boolean) => void;
   onClose: () => void;
   onStartDriving: () => void;
+  onReplayTutorial?: () => void;
 }
 
 function formatKeyCode(code: string): string {
@@ -56,9 +58,11 @@ export function OnboardingModal({
   onToggleDontShow,
   onClose,
   onStartDriving,
+  onReplayTutorial,
 }: OnboardingModalProps) {
   const [step, setStep] = useState<OnboardingStep>(initialStep);
   const [inputTab, setInputTab] = useState<OnboardingInputTab>(initialInputTab);
+  const [helpOpen, setHelpOpen] = useState(false);
   const t = TRANSLATIONS[language];
 
   useEffect(() => {
@@ -123,14 +127,27 @@ export function OnboardingModal({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.onboardSkip}
-            className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-white/15 bg-[#101c24] hover:bg-[#192b36] text-stone-200 transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="onboarding-help-btn"
+              onClick={() => {
+                setHelpOpen((v) => !v);
+                trackOnboardingEvent('help_center_toggled', { open: !helpOpen });
+              }}
+              className="min-h-[44px] px-3 rounded-lg border border-white/15 bg-[#101c24] hover:bg-[#192b36] text-xs font-display font-bold text-teal-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {language === 'en' ? 'Help Center' : 'Thandizo'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.onboardSkip}
+              className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-white/15 bg-[#101c24] hover:bg-[#192b36] text-stone-200 transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Step Navigation */}
@@ -173,6 +190,18 @@ export function OnboardingModal({
 
         {/* Step Content */}
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6 space-y-5">
+          {helpOpen && (
+            <HelpCenterDrawer
+              language={language}
+              onReplayTutorial={() => {
+                trackOnboardingEvent('tutorial_replayed');
+                setHelpOpen(false);
+                setStep(0);
+                onReplayTutorial?.();
+              }}
+              onClose={() => setHelpOpen(false)}
+            />
+          )}
           {step === 0 && (
             <div className="space-y-5">
               <div>

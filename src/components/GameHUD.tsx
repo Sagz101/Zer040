@@ -14,10 +14,22 @@ import {
 } from '../types/game';
 import { QUICK_CHAT_LABELS, TRANSLATIONS } from '../i18n/translations';
 import { AIRCRAFT_PROFILES, isAirVehicleMode, isFixedWingKind, isHelicopterKind } from '../game/flightPhysics';
-import { getRadioTrackMeta } from '../game/radioData';
 import { sanitizeHudLayout } from '../game/saveSystem';
 import { EscapeRouteOverlay } from './EscapeRouteOverlay';
 import { Minimap } from './Minimap';
+import { ZoneErrorBoundary, type HudProfileId } from '../ui/design';
+import {
+  EventReadoutZone,
+  LocationObjectiveZone,
+  RadioTickerZone,
+  RuralAmbushPanel,
+  SpeedometerClusterZone,
+  WindshieldCrackLayer,
+  resolveActiveHudProfile,
+  type QueuedHudAlert,
+} from '../ui/hud';
+import { uiEventBus } from '../ui/uiEventAdapter';
+import { DiegeticCockpitOverlay } from '../ui/cockpit/DiegeticCockpitOverlay';
 import {
   AlertTriangle,
   Camera,
@@ -29,13 +41,10 @@ import {
   Flame,
   MapPin,
   MessageSquare,
-  Music,
   Pause,
-  PhoneCall,
   Plane,
   Radio,
   Rocket,
-  ShieldAlert,
   Smartphone,
   RadioTower,
   Trophy,
@@ -99,6 +108,7 @@ interface GameHUDProps {
   onDismissOneTimeHint?: (hintId: string) => void;
   starterHintVisible?: boolean;
   minimalHud?: boolean;
+  hudProfile?: HudProfileId;
   onToggleMinimalHud?: () => void;
   onCycleCamera?: () => void;
   onDismissStarterHint?: () => void;
@@ -380,6 +390,7 @@ export function GameHUD({
   onDismissOneTimeHint,
   starterHintVisible,
   minimalHud = false,
+  hudProfile: explicitHudProfile,
   onToggleMinimalHud,
   onCycleCamera,
   onDismissStarterHint,
@@ -395,6 +406,19 @@ export function GameHUD({
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [phoneTab, setPhoneTab] = useState<'missions' | 'map' | 'radio' | 'contacts'>('missions');
   const [radialOpen, setRadialOpen] = useState(false);
+  const [busHudProfile, setBusHudProfile] = useState<HudProfileId | undefined>(explicitHudProfile);
+
+  useEffect(() => {
+    setBusHudProfile(explicitHudProfile);
+  }, [explicitHudProfile]);
+
+  useEffect(() => {
+    return uiEventBus.on('ui:hudProfileChanged', ({ profile }) => {
+      setBusHudProfile(profile);
+    });
+  }, []);
+
+  const activeProfile = resolveActiveHudProfile(minimalHud, busHudProfile, telemetry.cameraMode);
 
   const joyPointerIdRef = useRef<number | null>(null);
   const joyElRef = useRef<HTMLDivElement | null>(null);
@@ -1677,162 +1701,22 @@ export function GameHUD({
     );
   };
 
-  // Bottom-Center Motorsport Tachometer Arc / Gear / ABS-ESP-TCS / Nitrous Dial
+  // Bottom-Center Motorsport Speedometer Cluster Zone (with Hijack Meter priority slot & rAF arc bypass)
   const renderDrivingCenterDial = () => {
-    if (!isGround) return null;
-    const gearLabel =
-      telemetry.currentGear ??
-      (telemetry.speedKmh < 2
-        ? 'N'
-        : telemetry.speedKmh < 28
-          ? '1'
-          : telemetry.speedKmh < 56
-            ? '2'
-            : telemetry.speedKmh < 86
-              ? '3'
-              : telemetry.speedKmh < 118
-                ? '4'
-                : telemetry.speedKmh < 150
-                  ? '5'
-                  : '6');
-    const rpmRatio = Math.max(
-      0.08,
-      Math.min(
-        1,
-        telemetry.engineRpmRatio ??
-          (telemetry.speedKmh < 2 ? 0.14 : Math.min(0.96, 0.3 + ((telemetry.speedKmh % 32) / 32) * 0.65)),
-      ),
-    );
-    const rpmRedline = rpmRatio > 0.84;
-    const rpmR = 32;
-    const rpmCirc = 2 * Math.PI * rpmR;
-    const rpmArcSpan = rpmCirc * 0.72; // 260° sweep
-    const rpmDashOffset = rpmArcSpan * (1 - rpmRatio);
-
-    const boostR = 25;
-    const boostCirc = 2 * Math.PI * boostR;
-    const boostPct = Math.max(0, Math.min(100, telemetry.boostCharge));
-    const boostArcSpan = boostCirc * 0.72;
-    const boostDashOffset = boostArcSpan * (1 - boostPct / 100);
-
+    if (!isGround || !activeProfile.showSpeedDial) return null;
     return (
-      <div
-        data-hud-element="speed-dial"
-        data-testid="driving-speed-dial"
-        data-hud-anchor={speedCfg.position}
-        data-hud-customized={speedCustom ? 'true' : undefined}
-        style={hudStyleVars(speedCfg)}
-        className="z40-driving-instrument flex items-center gap-2.5 rounded-[3px] border border-white/15 bg-gradient-to-b from-[#0f181f]/94 to-[#080d11]/95 px-2.5 py-1.5 shadow-2xl"
-      >
-        <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 80 80" className="w-full h-full rotate-[140deg]" aria-label="Tachometer and Boost">
-            {/* Outer RPM track */}
-            <circle
-              cx="40"
-              cy="40"
-              r={rpmR}
-              fill="none"
-              stroke="rgba(255,255,255,0.12)"
-              strokeWidth="4.5"
-              strokeDasharray={`${rpmArcSpan} ${rpmCirc}`}
-              strokeLinecap="butt"
-            />
-            {/* Redline zone tick highlight */}
-            <circle
-              cx="40"
-              cy="40"
-              r={rpmR}
-              fill="none"
-              stroke="rgba(239,68,68,0.45)"
-              strokeWidth="4.5"
-              strokeDasharray={`${rpmArcSpan * 0.18} ${rpmCirc}`}
-              strokeDashoffset={-rpmArcSpan * 0.82}
-              strokeLinecap="butt"
-            />
-            {/* Live RPM fill arc */}
-            <circle
-              cx="40"
-              cy="40"
-              r={rpmR}
-              fill="none"
-              stroke={rpmRedline ? '#ef4444' : telemetry.boosting ? '#d946ef' : '#38bdf8'}
-              strokeWidth="4.5"
-              strokeDasharray={`${rpmArcSpan} ${rpmCirc}`}
-              strokeDashoffset={rpmDashOffset}
-              strokeLinecap="butt"
-            />
-            {/* Inner Boost track */}
-            <circle
-              cx="40"
-              cy="40"
-              r={boostR}
-              fill="none"
-              stroke="rgba(255,255,255,0.08)"
-              strokeWidth="3"
-              strokeDasharray={`${boostArcSpan} ${boostCirc}`}
-            />
-            {/* Inner Boost fill arc */}
-            <circle
-              cx="40"
-              cy="40"
-              r={boostR}
-              fill="none"
-              stroke={telemetry.boosting ? '#22d3ee' : telemetry.boostReady ? '#2dd4bf' : '#f59e0b'}
-              strokeWidth="3"
-              strokeDasharray={`${boostArcSpan} ${boostCirc}`}
-              strokeDashoffset={boostDashOffset}
-              strokeLinecap="round"
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-            <span className="font-display text-sm sm:text-base font-bold tabular-nums text-white">G{gearLabel}</span>
-            <span className="text-[7px] sm:text-[8px] font-mono-tabular text-sky-300/90 mt-0.5">
-              {Math.round(boostPct)}%
-            </span>
-          </div>
-        </div>
-
-        <div className="min-w-[82px] sm:min-w-[100px]">
-          <div className="flex items-baseline gap-1">
-            <span
-              className={`font-display text-2xl sm:text-3xl font-bold tabular-nums leading-none ${
-                speeding ? 'text-red-400' : overSpeedLimit ? 'text-amber-300' : 'text-white'
-              }`}
-            >
-              {telemetry.speedKmh}
-            </span>
-            <span className="text-[10px] font-mono-tabular text-stone-400 uppercase">{t.kmh}</span>
-          </div>
-
-          <div className="mt-1 flex items-center gap-1.5 font-mono-tabular text-[8px] font-bold tracking-wider">
-            <span className={telemetry.absActive ? 'text-amber-300' : 'text-stone-600'}>ABS</span>
-            <span className={telemetry.espActive ? 'text-sky-300' : 'text-stone-600'}>ESP</span>
-            <span className={telemetry.tcsActive ? 'text-rose-400' : 'text-stone-600'}>TCS</span>
-            {telemetry.boosting && <span className="text-fuchsia-300">NOS</span>}
-          </div>
-
-          {telemetry.health < 100 && (
-            <div className="mt-1 h-1 w-full rounded-[1px] bg-stone-800 overflow-hidden" title="Hull">
-              <div
-                className={`h-full ${telemetry.health > 40 ? 'bg-amber-400' : 'bg-red-500'}`}
-                style={{ width: `${telemetry.health}%` }}
-              />
-            </div>
-          )}
-          {(telemetry.blownWheelCount ?? 0) > 0 && (
-            <div className="mt-0.5 font-mono-tabular text-[9px] font-bold tracking-wide text-rose-400">
-              {telemetry.blownWheelCount === 1 ? 'TYRE BLOWN' : `${telemetry.blownWheelCount} TYRES BLOWN`}
-            </div>
-          )}
-        </div>
-
-        <div
-          className="flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full border-[3px] border-red-600 bg-stone-100 text-[#111518] shrink-0"
-          title={t.speedLimit}
-        >
-          <span className="font-display text-[11px] sm:text-xs font-bold tabular-nums">{telemetry.speedLimitKmh}</span>
-        </div>
-      </div>
+      <ZoneErrorBoundary zoneName="speedometer-cluster">
+        <SpeedometerClusterZone
+          telemetry={telemetry}
+          speedLabel={t.kmh}
+          speedLimitTitle={t.speedLimit}
+          overSpeedLimit={overSpeedLimit}
+          speeding={speeding}
+          layoutCfg={speedCfg}
+          customized={speedCustom}
+          styleVars={hudStyleVars(speedCfg)}
+        />
+      </ZoneErrorBoundary>
     );
   };
 
@@ -1841,51 +1725,57 @@ export function GameHUD({
 
   const crackStage = telemetry.ambush?.crackStage ?? 0;
 
+  const isCriticalUrgent = Boolean(
+    urgentAlert &&
+      (Boolean(urgentAlert.actionLabel) ||
+        telemetry.samWarningActive ||
+        telemetry.incomingFireWarning ||
+        telemetry.mgBurstWarning ||
+        telemetry.stallWarning ||
+        telemetry.officerCapturePct > 0 ||
+        telemetry.roadblockWarningDistM !== null ||
+        telemetry.spikeStripAheadDistM !== null ||
+        telemetry.currentCarDisabled),
+  );
+
+  const queuedAlerts: QueuedHudAlert[] = [];
+  if (urgentAlert && (!minimalHud || isCriticalUrgent)) {
+    queuedAlerts.push({
+      id: `urgent-${urgentAlert.text}`,
+      priority: urgentAlert.tone === 'red' ? 'critical' : urgentAlert.tone === 'amber' ? 'warning' : 'info',
+      tone: urgentAlert.tone,
+      text: urgentAlert.text,
+      actionLabel: urgentAlert.actionLabel,
+      onAction: urgentAlert.onAction,
+    });
+  }
+
   return (
     <div data-ui-screen="game-hud" className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between safe-area-hud select-none">
-      {/* Hairline SVG Windshield Crack Overlay (stages 1-3) */}
-      {isGround && crackStage > 0 && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1200 800"
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full pointer-events-none opacity-65"
-        >
-          <g stroke="rgba(226, 232, 240, 0.72)" strokeWidth="1.5" fill="none" strokeLinecap="round">
-            <path d="M 105 90 L 168 152 L 152 215 L 204 256" />
-            <path d="M 168 152 L 238 144 L 285 184" />
-            {crackStage >= 2 && (
-              <>
-                <path d="M 1075 110 L 990 175 L 1015 245 L 950 302" />
-                <path d="M 990 175 L 920 162 L 875 208" />
-                <path d="M 152 215 L 92 260 L 65 320" />
-              </>
-            )}
-            {crackStage >= 3 && (
-              <>
-                <path d="M 96 675 L 185 605 L 245 628 L 310 572" />
-                <path d="M 1095 660 L 1005 592 L 945 612 L 892 555" />
-                <path d="M 1015 245 L 1110 278" />
-              </>
-            )}
-          </g>
-        </svg>
+      {/* Dedicated Windshield Crack Plane strictly below HUD (Z_INDEX.crackPlane = 5) */}
+      <WindshieldCrackLayer crackStage={crackStage} visible={isGround} />
+      {isGround && telemetry.cameraMode === 'cockpit' && !minimalHud && (
+        <ZoneErrorBoundary zoneName="cockpit-overlay">
+          <DiegeticCockpitOverlay
+            telemetry={telemetry}
+            language={language}
+            vignetteEnabled={accessibility.cockpitVignette !== false}
+            horizonLock={Boolean(accessibility.cockpitHorizonLock)}
+          />
+        </ZoneErrorBoundary>
       )}
-      {!minimalHud && (
-        <section aria-label="Mission status" className="z40-status-bar pointer-events-none">
-          <div className="z40-status-location">
-            <span className="z40-status-kicker">{language === 'en' ? 'LOCATION' : 'MALO'}</span>
-            <strong>{zoneName}</strong>
-          </div>
-          <div className="z40-status-mission">
-            <span className="z40-status-kicker">{language === 'en' ? 'MISSION' : 'NTCHITO'}</span>
-            <strong>{getPrimaryObjectiveLine()}</strong>
-          </div>
-          <div className="z40-status-meta">
-            <span className="z40-mode-chip" data-mode={interfaceMode.toLowerCase().replace(/\s+/g, '-')}>{interfaceMode}</span>
-            <span className="z40-status-time tabular-nums">{interfaceClock}</span>
-          </div>
-        </section>
+      {!minimalHud && activeProfile.showLocationZone && (
+        <ZoneErrorBoundary zoneName="location-objective">
+          <LocationObjectiveZone
+            zoneName={zoneName}
+            interfaceMode={interfaceMode}
+            interfaceClock={interfaceClock}
+            roadTag={telemetry.ambush?.roadTag}
+            isUrgent={Boolean(telemetry.pursuitLevel > 0 || telemetry.ambush?.phase === 'AMBUSH' || telemetry.ambush?.phase === 'WARNING')}
+            locationKicker={language === 'en' ? 'LOCATION' : 'MALO'}
+            weatherLabel={telemetry.weather !== 'clear' ? telemetry.weather : undefined}
+          />
+        </ZoneErrorBoundary>
       )}
       {minimalHud && (speeding || telemetry.stallWarning || telemetry.descentRateWarning || telemetry.policeAwareness === 'alerted' || telemetry.landingCallout) && (
         <div role="alert" aria-live="assertive" className="z40-cinematic-warning">
@@ -2016,7 +1906,7 @@ export function GameHUD({
             );
           })()}
 
-          {/* Compact Rural Bandit Ambush & 990 Dispatch Strip */}
+          {/* Modular Rural Bandit Ambush & 990 Dispatch Panel */}
           {telemetry.playerRole === 'driver' &&
             isGround &&
             telemetry.ambush &&
@@ -2029,126 +1919,18 @@ export function GameHUD({
               (telemetry.ambush.lockoutRemainingSec ?? 0) > 0 ||
               telemetry.ambush.puncturedWheels > 0 ||
               telemetry.ambush.fuelLeaking ||
-              telemetry.ambush.crackStage > 0) && (() => {
-              const amb = telemetry.ambush!;
-              const callKey = (accessibility.keyBindings?.callPolice ?? 'KeyC').replace('Key', '');
-              const activeThreat = amb.phase === 'WARNING' || amb.phase === 'AMBUSH';
-              return (
-                <div
-                  data-testid="rural-ambush-hud"
-                  className={`w-[228px] sm:w-[258px] rounded-xl border px-2.5 py-2 text-[10px] space-y-1.5 backdrop-blur-sm shadow-lg ${
-                    activeThreat
-                      ? 'border-red-400/55 bg-[#1b0b0d]/90 text-red-50'
-                      : 'border-white/15 bg-[#0a1318]/88 text-stone-100'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 font-display font-bold truncate">
-                      <ShieldAlert className={`w-3.5 h-3.5 shrink-0 ${activeThreat ? 'text-red-400' : 'text-amber-300'}`} />
-                      <span className="truncate">
-                        {amb.phase === 'WARNING'
-                          ? 'AMBUSH AHEAD'
-                          : amb.phase === 'AMBUSH'
-                            ? 'RURAL AMBUSH'
-                            : amb.phase === 'RESOLUTION'
-                              ? amb.outcome
-                              : 'RURAL CORRIDOR'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 font-mono-tabular shrink-0" aria-label={`Cellular signal ${amb.signalBars} of 4 bars`}>
-                      <div className="flex items-end gap-0.5 h-3">
-                        {[1, 2, 3, 4].map((bar) => (
-                          <span
-                            key={bar}
-                            className={`w-1 rounded-xs ${
-                              amb.signalBars >= bar
-                                ? amb.signalBars >= 2
-                                  ? 'bg-emerald-400'
-                                  : 'bg-amber-400'
-                                : 'bg-stone-700'
-                            }`}
-                            style={{ height: `${bar * 25}%` }}
-                          />
-                        ))}
-                      </div>
-                      <span className="text-[9px] text-stone-300">{amb.signalBars}/4</span>
-                    </div>
-                  </div>
-
-                  {accessibility.muteSafeCues && activeThreat && (
-                    <div className="rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
-                      VISUAL ALERT · SHOTS / ROADBLOCK ACTIVE
-                    </div>
-                  )}
-
-                  {amb.hijackMeterPct > 0 || amb.hijackInGrace ? (
-                    <div className="space-y-0.5 font-mono-tabular">
-                      <div className="flex justify-between text-[9px] text-red-200 font-bold">
-                        <span>{amb.hijackInGrace ? 'STALLED · MOVE NOW' : 'HIJACK RISK'}</span>
-                        <span>{amb.hijackMeterPct}%</span>
-                      </div>
-                      <div className="h-1.5 w-full rounded bg-black/50 overflow-hidden">
-                        <div
-                          className="h-full bg-red-500 transition-[width] duration-75"
-                          style={{ width: `${Math.min(100, amb.hijackMeterPct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-wrap items-center justify-between gap-1 font-mono-tabular text-[9px] text-stone-300">
-                    <span>
-                      Wheels {4 - amb.puncturedWheels}/4 · Eng {amb.enginePct}%
-                    </span>
-                    <span className={amb.fuelLeaking ? 'text-amber-300 font-bold' : ''}>
-                      Fuel {amb.fuelPct}%{amb.fuelLeaking ? ' LEAK' : ''}
-                    </span>
-                  </div>
-
-                  {amb.policeStatus === 'DISPATCHED' && amb.policeEtaSec !== null && (
-                    <div className="font-mono-tabular text-[10px] font-bold text-sky-300">
-                      990 En Route · ETA {amb.policeEtaSec}s
-                    </div>
-                  )}
-                  {amb.lockoutRemainingSec !== null && amb.lockoutRemainingSec > 0 && (
-                    <div className="font-mono-tabular text-[10px] font-bold text-amber-300">
-                      990 Lockout · {amb.lockoutRemainingSec}s
-                    </div>
-                  )}
-
-                  {!accessibility.hintsDisabled && amb.tutorialHint && (
-                    <div className="text-[9px] leading-snug text-teal-200 bg-black/30 rounded px-1.5 py-1">
-                      {amb.tutorialHint}
-                    </div>
-                  )}
-
-                  {onCallPolice && (
-                    <button
-                      type="button"
-                      data-testid="call-990-btn"
-                      onClick={onCallPolice}
-                      disabled={amb.policeStatus === 'DISPATCHED' || (amb.lockoutRemainingSec ?? 0) > 0}
-                      className={`w-full min-h-[48px] rounded-lg border px-2.5 flex items-center justify-center gap-1.5 font-display text-[11px] font-bold cursor-pointer touch-btn ${
-                        amb.policeStatus === 'DISPATCHED' || (amb.lockoutRemainingSec ?? 0) > 0
-                          ? 'bg-stone-800/80 border-white/10 text-stone-400 cursor-not-allowed'
-                          : activeThreat
-                            ? 'bg-sky-500 hover:bg-sky-400 border-sky-300 text-[#06131c]'
-                            : 'bg-[#122029] hover:bg-[#192c38] border-sky-400/35 text-sky-200'
-                      }`}
-                    >
-                      <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {amb.policeStatus === 'DISPATCHED'
-                          ? `990 ETA ${amb.policeEtaSec ?? 0}s`
-                          : (amb.lockoutRemainingSec ?? 0) > 0
-                            ? `Locked ${amb.lockoutRemainingSec}s`
-                            : `Call 990${showKeyHints ? ` [${callKey}]` : ''}`}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
+              telemetry.ambush.crackStage > 0) && (
+              <ZoneErrorBoundary zoneName="rural-ambush">
+                <RuralAmbushPanel
+                  ambush={telemetry.ambush}
+                  showKeyHints={showKeyHints}
+                  callKey={(accessibility.keyBindings?.callPolice ?? 'KeyC').replace('Key', '')}
+                  muteSafeCues={Boolean(accessibility.muteSafeCues)}
+                  hintsDisabled={Boolean(accessibility.hintsDisabled)}
+                  onCallPolice={onCallPolice}
+                />
+              </ZoneErrorBoundary>
+            )}
 
           {/* Slim Police Awareness & Unit Chip tucked cleanly under Minimap */}
           {telemetry.playerRole === 'driver' &&
@@ -2207,27 +1989,14 @@ export function GameHUD({
               );
             })()}
 
-          {/* Compact Now Playing Radio Strip (when driving with radio on) */}
-          {!minimalHud &&
-            isGround &&
-            telemetry.activeRadioTrack &&
-            telemetry.activeRadioTrack !== 'off' &&
-            (() => {
-              const trackMeta = getRadioTrackMeta(telemetry.activeRadioTrack);
-              return (
-                <div className="hidden sm:flex items-center gap-2 max-w-[205px] rounded-[2px] border border-white/10 bg-[#0b1318]/80 px-2 py-1 text-[10px] shadow pointer-events-none">
-                  <Music className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                  <div className="min-w-0 leading-tight">
-                    <div className="font-display font-bold text-white truncate">
-                      {language === 'ny' ? trackMeta.titleNy : trackMeta.titleEn}
-                    </div>
-                    <div className="font-mono-tabular text-[9px] text-stone-400 truncate">
-                      {trackMeta.freqLabel} · {language === 'ny' ? trackMeta.genreNy : trackMeta.genreEn}
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
+          {/* Left-Edge Slide-in 4s Radio Ticker */}
+          <ZoneErrorBoundary zoneName="radio-ticker">
+            <RadioTickerZone
+              trackId={telemetry.activeRadioTrack}
+              language={language}
+              visible={!minimalHud && activeProfile.showRadioTicker && isGround}
+            />
+          </ZoneErrorBoundary>
 
           {/* Role Actions for Police / Directorate tucked under Minimap ONLY on desktop/gamepad (moved to thumb zone on touch) */}
           {!showTouchControls && telemetry.playerRole === 'police' && (
@@ -2631,141 +2400,26 @@ export function GameHUD({
           <div className="w-10 shrink-0" aria-hidden="true" />
         )}
 
-        {/* UPPER-CENTER: Crisp sharp objective strip with MISSION / NTCHITO kicker */}
-        <div data-hud-element="objective-pursuit" className="flex flex-col items-center gap-1 flex-1 min-w-[160px] max-w-md sm:max-w-lg text-center px-1 sm:px-2">
-          {!minimalHud && (
-            <div className="z40-mission-strip w-full max-w-full" data-testid="hud-mission-strip">
-              <span className="z40-mission-kicker">{language === 'en' ? 'MISSION' : 'NTCHITO'}</span>
-              <span className="truncate font-display text-[11px] font-bold text-white tracking-wide">
-                {getPrimaryObjectiveLine()}
-              </span>
-            </div>
-          )}
-
-          {/* Floating Drift Score Callout when actively sliding */}
-          {!minimalHud && isGround && telemetry.driftActive && (telemetry.driftLivePts ?? 0) > 15 && (
-            <div
-              data-testid="drift-live-callout"
-              className="mt-1 flex items-baseline gap-2 px-3 py-0.5 rounded-[2px] bg-gradient-to-r from-transparent via-[#0b1318]/85 to-transparent pointer-events-none"
-            >
-              <span className="font-display text-lg sm:text-xl font-bold tabular-nums text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
-                +{(telemetry.driftLivePts ?? 0).toLocaleString()}
-              </span>
-              <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-sky-300">
-                {language === 'ny' ? 'KUTERERA' : 'DRIFT'}
-              </span>
-              {(telemetry.styleMultiplier ?? 1) > 1 && (
-                <span className="font-mono-tabular text-[10px] font-bold text-emerald-300">
-                  ×{telemetry.styleMultiplier}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Slim Player-Facing Pursuit State Bar: UNSEEN | HUNTED | LOST ("Lost them in Ns") */}
-          {!pursuitMoved && renderPursuitStateBar()}
-
-          {/* Landing Site Selector: twin options ONLY until player confirms choice, then 1 active site */}
-          {!minimalHud &&
-            (telemetry.vehicleMode === 'dornier228' || telemetry.activeAirMission === 'escapeLanding') &&
-            (sitePickerExpanded ? (
-              <div className="flex flex-wrap items-center justify-center gap-1.5 pointer-events-auto">
-                {telemetry.landingSites.map((site) => {
-                  const active = telemetry.selectedLandingSite === site.id;
-                  return (
-                    <button
-                      key={site.id}
-                      onClick={() => {
-                        onSelectLandingSite(site.id);
-                        setSitePickerExpanded(false);
-                      }}
-                      className={`rounded-lg border px-2.5 py-1 text-[10px] font-mono-tabular font-bold cursor-pointer ${
-                        showTouchControls ? 'min-h-[44px] min-w-[44px] touch-btn' : 'min-h-[34px]'
-                      } ${
-                        active
-                          ? site.id === 'highland'
-                            ? 'border-amber-400 bg-[#291b07]/85 text-amber-200'
-                            : 'border-emerald-400 bg-[#0b2619]/85 text-emerald-200'
-                          : 'border-white/15 bg-[#0c1317]/78 text-stone-300 hover:text-white'
-                      }`}
-                    >
-                      {site.id === 'lakeside' ? 'Lakeside (Easy)' : 'Highland (Hard)'} · {site.distFromPlayerM}m
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              activeSite && (
-                <button
-                  onClick={() => setSitePickerExpanded(true)}
-                  className={`pointer-events-auto rounded-lg border border-white/15 bg-[#0c1317]/78 px-2.5 text-[10px] font-mono-tabular text-stone-300 hover:text-white cursor-pointer ${
-                    showTouchControls ? 'min-h-[44px] min-w-[44px] py-2 touch-btn' : 'py-0.5'
-                  }`}
-                >
-                  Target: {activeSite.id === 'lakeside' ? 'Lakeside' : 'Highland'} · {activeSite.distFromPlayerM}m (Switch)
-                </button>
-              )
-            ))}
-
-          {/* Single Urgent Alert Strip (hidden for routine alerts in cinematic mode unless actionable/danger) */}
-          {urgentAlert &&
-            (!minimalHud ||
-              Boolean(urgentAlert.actionLabel) ||
-              telemetry.samWarningActive ||
-              telemetry.incomingFireWarning ||
-              telemetry.mgBurstWarning ||
-              telemetry.stallWarning ||
-              telemetry.officerCapturePct > 0 ||
-              telemetry.roadblockWarningDistM !== null ||
-              telemetry.spikeStripAheadDistM !== null ||
-              telemetry.currentCarDisabled) && (
-            <div
-              className={`flex items-center justify-center gap-1.5 rounded-lg border backdrop-blur-sm px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] leading-tight font-display font-bold shadow max-w-full pointer-events-auto ${
-                urgentAlert.tone === 'red'
-                  ? 'border-red-400/70 bg-[#32090c]/84 text-red-100'
-                  : urgentAlert.tone === 'amber'
-                    ? 'border-amber-400/70 bg-[#291a07]/84 text-amber-100'
-                    : urgentAlert.tone === 'emerald'
-                      ? 'border-emerald-400/70 bg-[#0c2418]/84 text-emerald-100'
-                      : 'border-sky-400/70 bg-[#0b1c28]/84 text-sky-100'
-              }`}
-            >
-              {urgentAlert.tone === 'red' ? (
-                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="truncate">{urgentAlert.text}</span>
-              {urgentAlert.actionLabel && urgentAlert.onAction && (
-                <button
-                  onClick={urgentAlert.onAction}
-                  className="rounded-lg bg-amber-400 hover:bg-amber-300 px-2.5 py-0.5 min-h-[44px] text-[10px] font-bold text-[#0c1215] cursor-pointer touch-btn shrink-0"
-                >
-                  {urgentAlert.actionLabel}
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Slim Single-Line Callouts (hidden in cinematic pursuit mode) */}
-          {!minimalHud && (telemetry.adaptationBannerEn || telemetry.adaptationBannerNy) && (
-            <div className="rounded-md bg-[#1b1408]/76 backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-display font-semibold text-amber-200 max-w-full truncate">
-              {language === 'en' ? telemetry.adaptationBannerEn : telemetry.adaptationBannerNy}
-            </div>
-          )}
-
-          {!minimalHud && (telemetry.mercyCalloutEn || telemetry.mercyCalloutNy) && (
-            <div className="rounded-md bg-[#081f1e]/76 backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-medium text-teal-100 max-w-full truncate">
-              Auntie Mercy: {language === 'en' ? telemetry.mercyCalloutEn : telemetry.mercyCalloutNy}
-            </div>
-          )}
-
-          {!minimalHud && (telemetry.gripAlertEn || telemetry.gripAlertNy) && (
-            <div className="rounded-md bg-[#231807]/76 backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-display font-bold text-amber-200 max-w-full truncate">
-              {language === 'en' ? telemetry.gripAlertEn : telemetry.gripAlertNy}
-            </div>
-          )}
-        </div>
+        {/* UPPER-CENTER: Modular Event Readout & Priority Alert Banner Zone */}
+        <ZoneErrorBoundary zoneName="event-readout">
+          <EventReadoutZone
+            showMissionStrip={activeProfile.showMissionStrip}
+            minimalHud={minimalHud}
+            language={language}
+            objectiveLine={getPrimaryObjectiveLine()}
+            telemetry={telemetry}
+            isGround={isGround}
+            pursuitMoved={pursuitMoved}
+            pursuitStateBar={renderPursuitStateBar()}
+            sitePickerExpanded={sitePickerExpanded}
+            activeSite={activeSite}
+            showTouchControls={showTouchControls}
+            onSelectLandingSite={onSelectLandingSite}
+            onSetSitePickerExpanded={setSitePickerExpanded}
+            queuedAlerts={queuedAlerts}
+            showAmbientCallouts={activeProfile.showAmbientCallouts}
+          />
+        </ZoneErrorBoundary>
 
         {/* UPPER-RIGHT: Camera Toggle [N] + Cinematic HUD [H] + Clean 48px Pause Button + Live Arcade Chase Combo */}
         <div className="relative flex flex-col items-end gap-1.5 shrink-0 pointer-events-auto">
@@ -2781,13 +2435,15 @@ export function GameHUD({
               >
                 <Camera className="w-3.5 h-3.5 shrink-0 text-amber-300" />
                 <span className="font-mono-tabular text-[10px] font-bold tracking-wider uppercase">
-                  {telemetry.cameraMode === 'hood'
-                    ? 'HOOD'
-                    : telemetry.cameraMode === 'cockpit'
-                      ? 'COCKPIT'
-                      : telemetry.cameraMode === 'cinematic'
-                        ? 'ACTION'
-                        : 'CAM'}
+                  {telemetry.cameraMode === 'farChase'
+                    ? 'FAR'
+                    : telemetry.cameraMode === 'hood'
+                      ? 'HOOD'
+                      : telemetry.cameraMode === 'cockpit'
+                        ? 'COCKPIT'
+                        : telemetry.cameraMode === 'cinematic'
+                          ? 'ACTION'
+                          : 'CAM'}
                   {showKeyHints ? ' [N]' : ''}
                 </span>
               </button>
