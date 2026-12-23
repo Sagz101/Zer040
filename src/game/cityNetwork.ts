@@ -455,7 +455,6 @@ export interface JunctionSignalSpec {
 export const CITY_SIGNAL_JUNCTIONS: JunctionSignalSpec[] = [
   { id: 'sig_old_town', x: 0, z: 330, district: 'oldTown', phaseOffsetSec: 0 },
   { id: 'sig_capital_centre', x: 0, z: 260, district: 'capitalCentre', phaseOffsetSec: 2 },
-  { id: 'sig_capital_centre', x: 0, z: 260, district: 'capitalCentre', phaseOffsetSec: 2 },
   { id: 'sig_capital_south', x: 0, z: 210, district: 'capitalCentre', phaseOffsetSec: 4 },
   { id: 'sig_capital_north', x: 0, z: 125, district: 'capitalCentre', phaseOffsetSec: 8 },
   { id: 'sig_west_rail', x: -96, z: 145, district: 'westRail', phaseOffsetSec: 6 },
