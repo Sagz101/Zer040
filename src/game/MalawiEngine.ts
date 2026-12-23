@@ -219,7 +219,7 @@ import {
 import { resolvePlayerTrafficCollision } from './dynamicVehicleCollision';
 import { getNextGraphWaypoint, getRouteSightlineModifier } from './districtRoadGraph';
 import { CityTrafficControl, CityTrafficRoute } from './cityTrafficControl';
-import { stepTrafficWaypointNavigation, TrafficWaypointState, isRoundaboutExitBlocked } from './trafficWaypointNavigation';
+import { stepTrafficWaypointNavigation, TrafficWaypointState } from './trafficWaypointNavigation';
 import { getEmergencyYieldDirective } from './trafficEmergencyResponse';
 import { advanceTrafficReverse, stepTrafficRecovery, TrafficRecoveryState } from './trafficRecovery';
 import { getNextJunctionMovement, getJunctionSignalDirective, isJunctionExitBlocked } from './trafficJunctionControl';
@@ -334,7 +334,6 @@ import {
   createRandomCheckProp,
   createRoadblockProp,
   createRoadObstacleMesh,
-  createRoundabout,
   createSamDangerZoneMesh,
   createSkyRing,
   createSpareCarRing,
@@ -1856,7 +1855,7 @@ export class MalawiEngine {
 
     const tarmacRectMat = makeTexturedAsphaltMat();
 
-    // 4. Capital Roundabout & Administrative Boulevard (z = 260)
+    // 4. Capital Centre signalised crossroads & Administrative Boulevard (z = 260)
     const boulevard = makeAsphaltRect(180, 15, 0, 0.024, 260, tarmacRectMat);
     this.scene.add(boulevard);
 
@@ -1870,9 +1869,6 @@ export class MalawiEngine {
     const northGatewaySec = this.cityWorld.getSector('northernGateway');
     const airstripSec = this.cityWorld.getSector('airstripConnector');
 
-    const roundabout = createRoundabout();
-    roundabout.position.set(LANDMARKS.roundaboutCenter.x, 0, LANDMARKS.roundaboutCenter.z);
-    capitalSec.add(roundabout);
 
     // Old Town Crossroads East (x = -6..106) & Far-West tie (x = -108..-58), Market Street Alley & Capital Garage Spur
     const marketCrossEast = makeAsphaltRect(112, 11.6, 50, 0.024, LANDMARKS.townCrossroadsZ, tarmacRectMat);
@@ -7147,7 +7143,7 @@ export class MalawiEngine {
       );
     } else if (mode === 'pursuitChallenge' || mode === 'onlinePursuit') {
       this.assignJob(SIGNATURE_MISSIONS[0]);
-      this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Capital Roundabout', false);
+      this.recordOffence('failureToStop', OFFENCE_FINES.failureToStop, 'Capital Centre crossroads', false);
       this.pursuitLevel = mode === 'onlinePursuit' ? 1 : 2;
       this.plateRecorded = true;
       if (mode === 'pursuitChallenge') this.spawnRoadblockAhead();
@@ -16942,13 +16938,6 @@ export class MalawiEngine {
           break;
         }
       }
-      const roundaboutYield = this.cityTrafficControl.shouldYieldAtRoundabout(
-        t.x, t.z, t.heading, this.solidObbScratch, this.trafficObbIdx[idx],
-      );
-      const roundaboutExitBlocked = !t.cityWaypointState?.roundaboutActive &&
-        Math.hypot(t.x, t.z - 260) < 31 &&
-        isRoundaboutExitBlocked(t.cityRoute, t.cityWaypointState, this.solidObbScratch, this.trafficObbIdx[idx]);
-
       // Autonomous Shuttles yield cleanly at shuttle stops
       let shuttleStopYield = (t.stopPauseTimer ?? 0) > 0;
       if (t.kind === 'shuttle') {
@@ -17078,7 +17067,7 @@ export class MalawiEngine {
         plan.targetSpeed,
       );
       const targetSpeed =
-        roundaboutYield || roundaboutExitBlocked || roadblockStop || shuttleStopYield || t.stunTimer > 0
+        roadblockStop || shuttleStopYield || t.stunTimer > 0
           ? 0
           : Math.min(
               approachingRed ? signalSpeedLimit : Infinity,
