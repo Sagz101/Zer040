@@ -269,7 +269,7 @@ export function isSafeSidewalkPoint(
     // The west/east market footpaths continue past the signalised crossroads.
     // Keep pedestrians on the raised sidewalk strip; do not reject the whole
     // corridor merely because it passes the junction's centreline.
-    Math.abs(z - LANDMARKS.roundaboutCenter.z) > 21.5;
+    Math.abs(z - 260) > 21.5;
 
   if (!onOldTownPavement && !onEastbankPromenade) {
     if (getRoadSurfaceAt(x, z) !== 'gravel') return false;
