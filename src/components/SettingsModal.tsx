@@ -15,6 +15,7 @@ import {
   TargetFps,
 } from '../types/game';
 import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
+import { AMBUSH_CONFIG } from '../game/ambush/ambushConfig';
 import { createDefaultHudLayout, DEFAULT_HUD_LAYOUT, sanitizeHudLayout } from '../game/saveSystem';
 import { TRANSLATIONS } from '../i18n/translations';
 import {
@@ -1354,7 +1355,8 @@ export function SettingsModal({
                 )}
               </div>
 
-              {/* Rural Bandit Ambush Debug */}
+              {/* Rural Bandit Ambush Debug (dev-gated) */}
+              {AMBUSH_CONFIG.debug.enabled && (
               <div className="rounded-xl border border-amber-400/25 bg-[#0b1115] p-3.5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-display font-bold text-amber-300">
@@ -1448,6 +1450,7 @@ export function SettingsModal({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Performance Counters */}
               {diagnostics && (

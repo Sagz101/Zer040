@@ -171,4 +171,23 @@ export class WeaponSystem {
       }
     }
   }
+
+  public init(): void {}
+
+  public update(_dtSec: number): void {}
+
+  public dispose(): void {
+    this.reset();
+  }
+
+  public serialize(): { shotsFired: number; hitsLanded: number } {
+    return { shotsFired: this.shotsFired, hitsLanded: this.hitsLanded };
+  }
+
+  public deserialize(data?: { shotsFired?: number; hitsLanded?: number } | null): void {
+    this.reset();
+    if (!data) return;
+    this.shotsFired = typeof data.shotsFired === 'number' && Number.isFinite(data.shotsFired) ? Math.max(0, Math.round(data.shotsFired)) : 0;
+    this.hitsLanded = typeof data.hitsLanded === 'number' && Number.isFinite(data.hitsLanded) ? Math.max(0, Math.round(data.hitsLanded)) : 0;
+  }
 }

@@ -5,7 +5,7 @@
  */
 
 import type { AmbushTelemetryState, PersistedAmbushSaveState } from '../../types/game';
-import { AMBUSH_CONFIG } from './ambushConfig';
+import { AMBUSH_CONFIG, type AmbushTickStage } from './ambushConfig';
 import { AmbushController, type HijackRecoveryAction } from './ambushController';
 import { BanditAgentPool } from './banditAgents';
 import { BanditDirector } from './banditDirector';
@@ -74,6 +74,10 @@ export class AmbushSystem {
   private lastPlayerZ = 0;
   private lastPlayerSpeedKmh = 0;
   private isNightCached = false;
+  private readonly stageDisabledUntilSec = new Map<AmbushTickStage, number>();
+  private readonly loggedErrors = new Set<string>();
+  private readonly stageFaultHooks = new Map<AmbushTickStage, () => void>();
+  private stageTimeSec = 0;
 
   constructor(baseSeed = 2063) {
     this.bus = new AmbushEventBus();
@@ -89,136 +93,191 @@ export class AmbushSystem {
     this.telemetry = new AmbushTelemetry(this.bus);
   }
 
+  public injectStageFaultForTest(stage: AmbushTickStage, fn: (() => void) | null): void {
+    if (!fn) {
+      this.stageFaultHooks.delete(stage);
+    } else {
+      this.stageFaultHooks.set(stage, fn);
+    }
+  }
+
+  public isStageDisabled(stage: AmbushTickStage): boolean {
+    const until = this.stageDisabledUntilSec.get(stage);
+    return typeof until === 'number' && this.stageTimeSec < until;
+  }
+
+  public getLoggedErrorCount(): number {
+    return this.loggedErrors.size;
+  }
+
+  private runStage(stage: AmbushTickStage, fn: () => void): void {
+    const until = this.stageDisabledUntilSec.get(stage);
+    if (typeof until === 'number') {
+      if (this.stageTimeSec < until) return;
+      this.stageDisabledUntilSec.delete(stage);
+    }
+    try {
+      const faultHook = this.stageFaultHooks.get(stage);
+      if (faultHook) faultHook();
+      fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const key = `${stage}:${msg}`;
+      if (!this.loggedErrors.has(key)) {
+        this.loggedErrors.add(key);
+        console.error(`[AmbushSystem:${stage}] Stage fault isolated for ${AMBUSH_CONFIG.errorIsolation.stageCooldownSec}s:`, msg);
+      }
+      this.stageDisabledUntilSec.set(stage, this.stageTimeSec + AMBUSH_CONFIG.errorIsolation.stageCooldownSec);
+    }
+  }
+
   public tick(input: AmbushTickInput): AmbushTickOutput {
     this.lastPlayerX = input.playerX;
     this.lastPlayerZ = input.playerZ;
     this.lastPlayerSpeedKmh = Math.abs(input.playerSpeedMs) * 3.6;
-
-    // 1. Input -> sync ledger & call request flag
-    if (input.externalOutstandingFineMk >= 0) {
-      this.ledger.syncExternalTotal(
-        input.externalOutstandingFineMk,
-        this.clock.getElapsedSec(),
-        'Engine outstanding balance sync',
-      );
+    if (!input.paused && Number.isFinite(input.rawDtSec) && input.rawDtSec > 0) {
+      this.stageTimeSec += Math.min(AMBUSH_CONFIG.clock.maxDtSec, input.rawDtSec);
     }
 
     let policeCallResult: PoliceCallResult | null = null;
-    if (input.requestPoliceCall) {
-      policeCallResult = this.callPolice(input.playerX, input.playerZ);
-    }
+    // 1. Input -> sync ledger & call request flag
+    this.runStage('Input', () => {
+      if (input.externalOutstandingFineMk >= 0) {
+        this.ledger.syncExternalTotal(
+          input.externalOutstandingFineMk,
+          this.clock.getElapsedSec(),
+          'Engine outstanding balance sync',
+        );
+      }
+      if (input.requestPoliceCall) {
+        policeCallResult = this.callPolice(input.playerX, input.playerZ);
+      }
+    });
 
     // 2. GameClock
-    this.clock.setPaused(input.paused);
-    const dt = this.clock.tick(input.rawDtSec, input.hourOfDay);
-    const nowSec = this.clock.getElapsedSec();
-    this.isNightCached = this.clock.isNight();
+    let dt = 0;
+    let nowSec = this.clock.getElapsedSec();
+    this.runStage('GameClock', () => {
+      this.clock.setPaused(input.paused);
+      dt = this.clock.tick(input.rawDtSec, input.hourOfDay);
+      nowSec = this.clock.getElapsedSec();
+      this.isNightCached = this.clock.isNight();
+    });
 
     // Update signal sample every tick regardless of pause so HUD stays accurate
     this.police.updateSignalSample(input.playerX, input.playerZ);
 
+    let arrived: PoliceArrivalEffect | null = null;
     if (dt > 0) {
       // 3. BanditDirector
-      const site = this.director.evaluate(
-        {
-          dtSec: dt,
-          nowSec,
-          eligibleMode: input.eligibleMode,
-          playerX: input.playerX,
-          playerZ: input.playerZ,
-          playerHeading: input.playerHeading,
-          playerSpeedKmh: this.lastPlayerSpeedKmh,
-          playerHealth: input.playerHealth,
-          pursuitActive: input.pursuitActive,
-          ambushIdle: this.controller.phase === 'IDLE',
-          extraExcludedPoints: input.extraExcludedPoints,
-        },
-        this.clock,
-        this.rng.director,
-        false,
-      );
-      if (site) {
-        this.director.markTriggered(site.corridorId, input.playerX, input.playerZ, nowSec);
-        this.controller.beginWarning(site, nowSec, this.isNightCached);
-      }
+      this.runStage('BanditDirector', () => {
+        const site = this.director.evaluate(
+          {
+            dtSec: dt,
+            nowSec,
+            eligibleMode: input.eligibleMode,
+            playerX: input.playerX,
+            playerZ: input.playerZ,
+            playerHeading: input.playerHeading,
+            playerSpeedKmh: this.lastPlayerSpeedKmh,
+            playerHealth: input.playerHealth,
+            pursuitActive: input.pursuitActive,
+            ambushIdle: this.controller.phase === 'IDLE',
+            extraExcludedPoints: input.extraExcludedPoints,
+          },
+          this.clock,
+          this.rng.director,
+          false,
+        );
+        if (site) {
+          this.director.markTriggered(site.corridorId, input.playerX, input.playerZ, nowSec);
+          this.controller.beginWarning(site, nowSec, this.isNightCached, false);
+        }
+      });
 
       // 4. AmbushController
-      this.controller.step(
-        dt,
-        nowSec,
-        input.playerX,
-        input.playerZ,
-        input.playerHeading,
-        this.lastPlayerSpeedKmh,
-        this.agents,
-        this.weapons,
-        this.rng.agents,
-      );
-
-      // 5. BanditAgents
-      if (this.controller.phase === 'AMBUSH') {
-        this.agents.step(
+      this.runStage('AmbushController', () => {
+        this.controller.step(
           dt,
+          nowSec,
           input.playerX,
           input.playerZ,
           input.playerHeading,
-          input.playerSpeedMs,
-          input.slowerHazards,
+          this.lastPlayerSpeedKmh,
+          this.agents,
+          this.weapons,
+          this.rng.agents,
         );
-      }
+      });
+
+      // 5. BanditAgents
+      this.runStage('BanditAgents', () => {
+        if (this.controller.phase === 'AMBUSH') {
+          this.agents.step(
+            dt,
+            input.playerX,
+            input.playerZ,
+            input.playerHeading,
+            input.playerSpeedMs,
+            input.slowerHazards,
+          );
+        }
+      });
 
       // 6. WeaponSystem
-      this.weapons.step(
-        dt,
-        this.agents,
-        this.damageModel,
-        input.playerX,
-        input.playerY,
-        input.playerZ,
-        this.lastPlayerSpeedKmh,
-        this.rng.weapons,
-        this.controller.phase === 'AMBUSH',
-      );
+      this.runStage('WeaponSystem', () => {
+        this.weapons.step(
+          dt,
+          this.agents,
+          this.damageModel,
+          input.playerX,
+          input.playerY,
+          input.playerZ,
+          this.lastPlayerSpeedKmh,
+          this.rng.weapons,
+          this.controller.phase === 'AMBUSH',
+        );
+      });
 
       // 7. VehicleDamageModel
-      if (input.nearGarage) {
-        const snap = this.damageModel.getSnapshot();
-        if (snap.puncturedWheels > 0 || snap.fuelLeaking || snap.windowsPct < 100 || snap.enginePct < 100) {
-          this.damageModel.repairFuelAndTires('garage');
+      this.runStage('VehicleDamageModel', () => {
+        if (input.nearGarage) {
+          const snap = this.damageModel.getSnapshot();
+          if (snap.puncturedWheels > 0 || snap.fuelLeaking || snap.windowsPct < 100 || snap.enginePct < 100) {
+            this.damageModel.repairFuelAndTires('garage');
+          }
+        } else if (input.nearFuelStop) {
+          const snap = this.damageModel.getSnapshot();
+          if (snap.puncturedWheels > 0 || snap.fuelLeaking || snap.fuelPct < 98) {
+            this.damageModel.repairFuelAndTires('fuelStop');
+          }
         }
-      } else if (input.nearFuelStop) {
-        const snap = this.damageModel.getSnapshot();
-        if (snap.puncturedWheels > 0 || snap.fuelLeaking || snap.fuelPct < 98) {
-          this.damageModel.repairFuelAndTires('fuelStop');
-        }
-      }
-      this.damageModel.tick(dt, input.drivingGroundVehicle);
+        this.damageModel.tick(dt, input.drivingGroundVehicle);
+      });
 
       // 8. PoliceReportSystem
-      this.police.step(dt, this.controller.phase, this.ledger, nowSec);
-      const arrived = this.police.consumePendingArrival();
-      if (arrived) {
-        this.controller.resolveAsPoliceRescue(nowSec, this.agents, this.weapons);
-        return {
-          phase: this.controller.phase,
-          drivingEffects: this.damageModel.getDrivingEffects(input.steeringAssist),
-          hijackRecovery: this.consumeHijackRecoveryAndApplyFine(nowSec),
-          policeArrival: arrived,
-          policeCallResult,
-          telemetryState: this.buildTelemetryState(input.steeringAssist),
-        };
-      }
+      this.runStage('PoliceReportSystem', () => {
+        const allowRewards = !this.controller.isForced || AMBUSH_CONFIG.debug.allowRewardsOnForcedAmbush;
+        this.police.step(dt, this.controller.phase, this.ledger, nowSec, allowRewards);
+        arrived = this.police.consumePendingArrival();
+        if (arrived) {
+          this.controller.resolveAsPoliceRescue(nowSec, this.agents, this.weapons);
+        }
+      });
     }
 
     // 9. FineLedger & Recovery Fines
-    const hijackRecovery = this.consumeHijackRecoveryAndApplyFine(nowSec);
+    let hijackRecovery: HijackRecoveryAction | null = null;
+    this.runStage('FineLedger', () => {
+      hijackRecovery = this.consumeHijackRecoveryAndApplyFine(nowSec);
+    });
 
     // 10. HUD / Telemetry Snapshot
     return {
       phase: this.controller.phase,
       drivingEffects: this.damageModel.getDrivingEffects(input.steeringAssist),
       hijackRecovery,
-      policeArrival: null,
+      policeArrival: arrived,
       policeCallResult,
       telemetryState: this.buildTelemetryState(input.steeringAssist),
     };
@@ -278,7 +337,7 @@ export class AmbushSystem {
     if (!site) return false;
     const nowSec = this.clock.getElapsedSec();
     this.director.markTriggered(site.corridorId, playerX, playerZ, nowSec);
-    return this.controller.beginWarning(site, nowSec, this.clock.isNight());
+    return this.controller.beginWarning(site, nowSec, this.clock.isNight(), true);
   }
 
   public reset(keepLedger = true): void {
@@ -377,5 +436,44 @@ export class AmbushSystem {
     this.ledger.restore(saved.ledger);
     this.director.restoreCooldowns(saved.directorCooldowns);
     this.telemetry.restoreCounters(saved.counters);
+  }
+
+  public init(): void {
+    this.clock.init();
+    this.director.init();
+    this.controller.init();
+    this.agents.init();
+    this.weapons.init();
+    this.damageModel.init();
+    this.police.init();
+    this.ledger.init();
+    this.telemetry.init();
+  }
+
+  public update(dtSec: number): void {
+    this.clock.update(dtSec);
+    this.director.update(dtSec);
+    this.controller.update(dtSec);
+    this.agents.update(dtSec);
+    this.weapons.update(dtSec);
+    this.damageModel.update(dtSec);
+    this.police.update(dtSec);
+    this.ledger.update(dtSec);
+    this.telemetry.update(dtSec);
+  }
+
+  public dispose(): void {
+    this.telemetry.dispose();
+    this.director.dispose();
+    this.controller.dispose();
+    this.agents.dispose();
+    this.weapons.dispose();
+    this.damageModel.dispose();
+    this.police.dispose();
+    this.ledger.dispose();
+    this.clock.dispose();
+    this.stageDisabledUntilSec.clear();
+    this.stageFaultHooks.clear();
+    this.bus.clear();
   }
 }

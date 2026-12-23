@@ -103,7 +103,12 @@ export class AmbushEventBus {
     const wrapped = listener as AmbushEventListener<AmbushEventName>;
     set.add(wrapped);
     return () => {
-      set?.delete(wrapped);
+      const current = this.listeners.get(event);
+      if (!current) return;
+      current.delete(wrapped);
+      if (current.size === 0) {
+        this.listeners.delete(event);
+      }
     };
   }
 
@@ -113,6 +118,17 @@ export class AmbushEventBus {
     for (const listener of set) {
       (listener as AmbushEventListener<K>)(payload);
     }
+  }
+
+  public getListenerCount(event?: AmbushEventName): number {
+    if (event) {
+      return this.listeners.get(event)?.size ?? 0;
+    }
+    let total = 0;
+    for (const set of this.listeners.values()) {
+      total += set.size;
+    }
+    return total;
   }
 
   public clear(): void {

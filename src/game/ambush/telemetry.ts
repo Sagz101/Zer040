@@ -95,6 +95,18 @@ export class AmbushTelemetry {
     this.recentEvents.length = 0;
   }
 
+  public init(): void {}
+
+  public update(_dtSec: number): void {}
+
+  public serialize(): AmbushTelemetryCounters {
+    return this.getCounters();
+  }
+
+  public deserialize(data?: Partial<AmbushTelemetryCounters> | null): void {
+    this.restoreCounters(data);
+  }
+
   public dispose(): void {
     for (const unsub of this.unsubscribers) unsub();
     this.unsubscribers.length = 0;

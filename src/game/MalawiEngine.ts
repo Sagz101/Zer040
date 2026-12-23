@@ -18,10 +18,22 @@ import { PursuitSpillTarget, StreetlampLightTarget, VehicleLightingFX } from './
 import { advanceFixedSteps } from './fixedStepSimulation';
 import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
-import { integrateVehicleLongitudinalSpeed } from './vehicleLongitudinalDynamics';
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
 import { resolvePlanarVehicleCollision } from './vehicleCollisionImpulse';
-import { integrateVehicleLateralSpeed } from './vehicleLateralDynamics';
+import {
+  createVehiclePowertrainState,
+  createVehicleSuspensionState,
+  resetVehiclePowertrainState,
+  resetVehicleSuspensionState,
+  stepVehiclePowertrain,
+  stepVehicleSuspension,
+} from './vehiclePowertrainPhysics';
+import {
+  createVehicleTurningState,
+  getVehicleTurningSpec,
+  resetVehicleTurningState,
+  stepVehicleTurning,
+} from './vehicleTurningPhysics';
 import { applyVehicleRolloverImpulse, computeRolloverImpactDamage, createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
 import { computeWallCollisionResponse } from './wallCollisionResponse';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
@@ -101,9 +113,17 @@ import {
   TelemetrySnapshot,
   TimeOfDay,
   VehicleMode,
+  PhotoFilter,
   WeatherMode,
 } from '../types/game';
 import { DEFAULT_GAMEPAD_BINDINGS, DEFAULT_KEY_BINDINGS, GAME_CONFIG } from './gameConfig';
+import {
+  CreditWallet,
+  DEFAULT_ECONOMY_CONFIG,
+  type EconomySnapshot,
+  type LedgerEntry,
+  type OffenceType as CreditOffenceType,
+} from './creditsEconomy';
 import { createDefaultHudLayout } from './saveSystem';
 import { AMBUSH_CONFIG } from './ambush/ambushConfig';
 import { AmbushSystem, type AmbushTickOutput } from './ambush/ambushSystem';
@@ -813,6 +833,21 @@ export class MalawiEngine {
   private vehicleDamage = createVehicleDamageState();
   private wheelIntegrity = createWheelIntegrityState();
   private vehicleStability = createVehicleStabilityState();
+  private vehiclePowertrain = createVehiclePowertrainState();
+  private vehicleTurning = createVehicleTurningState();
+  private vehicleSuspension = createVehicleSuspensionState();
+  private lastSlideIntensity = 0;
+  private lastAbsActive = false;
+  private lastTcsActive = false;
+  private lastEspActive = false;
+  private lastIsSliding = false;
+  private driftScoreTimer = 0;
+  private driftLivePts = 0;
+  private boostUnderglowMesh: THREE.Mesh | null = null;
+  private boostUnderglowMat: THREE.MeshBasicMaterial | null = null;
+  private boostUnderglowIntensity = 0;
+  private cornerChevronGroup: THREE.Group | null = null;
+  private cornerChevronMats: THREE.MeshBasicMaterial[] = [];
   private crashDamage: CrashDamageCoordinator = new CrashDamageCoordinator();
   private applyingCrashDamageSync = false;
   private cargoIntegrity = 100;
@@ -1371,7 +1406,7 @@ export class MalawiEngine {
   private photoOrbitPitch = 0.24;
   private photoOrbitDist = 9.2;
   private photoFov = 54;
-  private photoFilter: 'none' | 'warm' | 'golden' | 'noir' = 'none';
+  private photoFilter: PhotoFilter = 'none';
 
   // Unified Evidence Chain, Ch5 Cockpit Step, Role Progression & Deduplication
   private runSessionId = '';
@@ -1416,6 +1451,13 @@ export class MalawiEngine {
   private lastAmbushTickOutput: AmbushTickOutput | null = null;
   private ambushCallRequested = false;
   private ambushPursuitSuppressSec = 0;
+  private creditWallet: CreditWallet = new CreditWallet(0);
+  private reportedAmbushId: string | null = null;
+  private reportedAmbushThreat = 3;
+  private ambushBusUnsubs: Array<() => void> = [];
+  private ambushStepDisabledUntilSec = 0;
+  private ambushStepClockSec = 0;
+  private readonly ambushLoggedErrors = new Set<string>();
   private lakeBoats: Array<{
     root: THREE.Group;
     wake: THREE.Mesh | null;
@@ -2804,6 +2846,52 @@ export class MalawiEngine {
     this.playerCar.seatMount.add(this.playerChar.root);
     posePlayerCharacter(this.playerChar, 'sit', 0, 0, false);
     this.scene.add(this.playerCar.root);
+
+    // Boost neon underglow plane (soft procedural radial glow beneath active car during nitrous boost)
+    const glowTex = this.createBoostUnderglowTexture();
+    this.boostUnderglowMat = new THREE.MeshBasicMaterial({
+      color: 0xa855f7,
+      map: glowTex ?? undefined,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const glowGeo = new THREE.PlaneGeometry(3.8, 6.2);
+    glowGeo.rotateX(-Math.PI / 2);
+    this.boostUnderglowMesh = new THREE.Mesh(glowGeo, this.boostUnderglowMat);
+    this.boostUnderglowMesh.visible = false;
+    this.boostUnderglowMesh.renderOrder = 3;
+    this.scene.add(this.boostUnderglowMesh);
+
+    // Pooled glowing curve-guide chevrons (light up ahead of sharp bends at speed)
+    this.cornerChevronGroup = new THREE.Group();
+    const chevronShape = new THREE.Shape();
+    chevronShape.moveTo(-0.55, -0.95);
+    chevronShape.lineTo(0.05, -0.95);
+    chevronShape.lineTo(0.82, 0);
+    chevronShape.lineTo(0.05, 0.95);
+    chevronShape.lineTo(-0.55, 0.95);
+    chevronShape.lineTo(0.22, 0);
+    chevronShape.closePath();
+    const chevronGeo = new THREE.ShapeGeometry(chevronShape);
+    for (let i = 0; i < 6; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(chevronGeo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 4;
+      this.cornerChevronMats.push(mat);
+      this.cornerChevronGroup.add(mesh);
+    }
+    this.scene.add(this.cornerChevronGroup);
 
     // Showcase comparison vehicles (hidden unless Before/After showcase mode is open)
     this.legacyPlayerCar = createLegacyPlayerCar(this.textures, 0xd94e28);
@@ -5543,11 +5631,31 @@ export class MalawiEngine {
     }
   }
 
-  public setPhotoMode(active: boolean, filter: 'none' | 'warm' | 'golden' | 'noir' = this.photoFilter, fov = this.photoFov): void {
+  private getPhotoFilterCss(filter: PhotoFilter): string {
+    switch (filter) {
+      case 'noir':
+        return 'grayscale(1) contrast(1.22)';
+      case 'golden':
+        return 'sepia(0.35) saturate(1.28) brightness(1.04)';
+      case 'warm':
+        return 'saturate(1.18) contrast(1.06)';
+      case 'sepia':
+        return 'sepia(0.92) contrast(1.1) brightness(0.94) saturate(0.86)';
+      case 'cyberpunk':
+        return 'contrast(1.38) saturate(1.68) hue-rotate(-14deg) brightness(0.96)';
+      default:
+        return '';
+    }
+  }
+
+  public setPhotoMode(active: boolean, filter: PhotoFilter = this.photoFilter, fov = this.photoFov): void {
     this.photoModeActive = active;
     this.photoFilter = filter;
     this.photoFov = THREE.MathUtils.clamp(fov, 35, 85);
     this.paused = active;
+    if (this.renderer?.domElement?.style) {
+      this.renderer.domElement.style.filter = active ? this.getPhotoFilterCss(filter) : '';
+    }
     if (active) {
       soundEngine.silenceContinuous();
       this.clearAllInputs();
@@ -5572,13 +5680,69 @@ export class MalawiEngine {
       out.height = src.height;
       const ctx = out.getContext('2d');
       if (!ctx) return src.toDataURL('image/png');
-      ctx.filter =
-        this.photoFilter === 'noir'
-          ? 'grayscale(1) contrast(1.22)'
-          : this.photoFilter === 'golden'
-            ? 'sepia(0.35) saturate(1.28) brightness(1.04)'
-            : 'saturate(1.18) contrast(1.06)';
+      ctx.filter = this.getPhotoFilterCss(this.photoFilter);
       ctx.drawImage(src, 0, 0);
+      ctx.filter = 'none';
+
+      const w = out.width;
+      const h = out.height;
+      const maxR = Math.hypot(w, h) * 0.56;
+      if (this.photoFilter === 'warm') {
+        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, maxR * 0.52, w * 0.5, h * 0.5, maxR);
+        vig.addColorStop(0, 'rgba(120,53,15,0)');
+        vig.addColorStop(1, 'rgba(120,53,15,0.22)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+      } else if (this.photoFilter === 'golden') {
+        const glow = ctx.createRadialGradient(w * 0.5, 0, 0, w * 0.5, h * 0.45, maxR * 1.1);
+        glow.addColorStop(0, 'rgba(251,191,36,0.18)');
+        glow.addColorStop(0.55, 'rgba(251,191,36,0)');
+        glow.addColorStop(1, 'rgba(120,53,15,0.26)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+      } else if (this.photoFilter === 'noir') {
+        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, maxR * 0.42, w * 0.5, h * 0.5, maxR);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.62)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+      } else if (this.photoFilter === 'sepia') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = 'rgba(120,53,15,0.15)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, maxR * 0.36, w * 0.5, h * 0.5, maxR);
+        vig.addColorStop(0, 'rgba(44,24,10,0)');
+        vig.addColorStop(1, 'rgba(44,24,10,0.58)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+        const inset = Math.max(8, Math.round(Math.min(w, h) * 0.015));
+        ctx.strokeStyle = 'rgba(253,230,138,0.2)';
+        ctx.lineWidth = Math.max(1, Math.round(Math.min(w, h) * 0.002));
+        ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+      } else if (this.photoFilter === 'cyberpunk') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const duo = ctx.createLinearGradient(0, 0, w, h);
+        duo.addColorStop(0, 'rgba(6,182,212,0.22)');
+        duo.addColorStop(0.44, 'rgba(6,182,212,0)');
+        duo.addColorStop(0.56, 'rgba(236,72,153,0)');
+        duo.addColorStop(1, 'rgba(236,72,153,0.24)');
+        ctx.fillStyle = duo;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+        ctx.fillStyle = 'rgba(0,0,0,0.14)';
+        for (let y = 0; y < h; y += 3) {
+          ctx.fillRect(0, y, w, 1);
+        }
+        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, maxR * 0.4, w * 0.5, h * 0.5, maxR);
+        vig.addColorStop(0, 'rgba(10,4,24,0)');
+        vig.addColorStop(1, 'rgba(10,4,24,0.64)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+      }
+
       return out.toDataURL('image/png');
     } catch {
       return null;
@@ -5734,6 +5898,10 @@ export class MalawiEngine {
     this.parkedCarX = cp.x;
     this.parkedCarZ = cp.z;
     this.vehicleStability = createVehicleStabilityState();
+    resetVehiclePowertrainState(this.vehiclePowertrain);
+    resetVehicleTurningState(this.vehicleTurning);
+    resetVehicleSuspensionState(this.vehicleSuspension, this.playerY);
+    this.lastSlideIntensity = 0;
     this.playerLateralSpeed = 0;
     this.crashDamage.resetAll(this.playerY);
     this.crashDamage.syncExternalVehicleHealth(this.playerHealth);
@@ -6683,6 +6851,7 @@ export class MalawiEngine {
     this.cash = cash;
     this.flightLicenseUnlocked = flightLicenseUnlocked;
     this.airEscapeCount = airEscapeCount;
+    this.resetCreditWallet(cash);
   }
 
   public startCoopMatch(
@@ -6937,6 +7106,8 @@ export class MalawiEngine {
       this.onlineRemotePlayers = [];
     }
     this.cash = cash;
+    this.resetCreditWallet(cash);
+    this.reportedAmbushId = null;
     this.flightLicenseUnlocked = true; // Dornier 228 playable right from Mission 1
     void flightLicenseUnlocked;
     this.airEscapeCount = airEscapeCount;
@@ -7412,6 +7583,10 @@ export class MalawiEngine {
     this.vehicleDamage = createVehicleDamageState();
     this.wheelIntegrity = createWheelIntegrityState();
     this.vehicleStability = createVehicleStabilityState();
+    resetVehiclePowertrainState(this.vehiclePowertrain);
+    resetVehicleTurningState(this.vehicleTurning);
+    resetVehicleSuspensionState(this.vehicleSuspension, this.playerY);
+    this.lastSlideIntensity = 0;
     this.playerLateralSpeed = 0;
     this.crashDamage.resetAll(this.playerY);
     this.crashDamage.resetWorldEntities();
@@ -9377,7 +9552,100 @@ export class MalawiEngine {
     this.roadblockTelegraphTimer = GAME_CONFIG.pursuit.roadblockTelegraphSec;
   }
 
-  private recordOffence(type: OffenceType, fineAmount: number, location: string, playSound = true): void {
+  private resetCreditWallet(balance: number): void {
+    const startBal = Math.max(0, Math.round(Number.isFinite(balance) ? balance : DEFAULT_ECONOMY_CONFIG.startingCredits));
+    this.creditWallet = new CreditWallet(this.getEconomyClockMs(), {
+      ...DEFAULT_ECONOMY_CONFIG,
+      startingCredits: startBal,
+    });
+  }
+
+  private getEconomyClockMs(): number {
+    return Math.max(0, Math.round(this.elapsed * 1000));
+  }
+
+  private ensureWalletBalanceMatchesCash(): void {
+    if (this.creditWallet.heist) return;
+    const target = Math.max(0, Math.round(this.cash));
+    if (this.creditWallet.balance === target) return;
+    const snap = this.creditWallet.toSnapshot();
+    snap.balance = target;
+    this.creditWallet = new CreditWallet(this.getEconomyClockMs(), DEFAULT_ECONOMY_CONFIG, snap);
+  }
+
+  private mapToCreditOffence(type: OffenceType): CreditOffenceType | null {
+    switch (type) {
+      case 'speeding':
+        return 'speeding';
+      case 'redLight':
+        return 'redLight';
+      case 'failureToStop':
+        return 'fleePolice';
+      case 'roadblockBreach':
+        return 'reckless';
+      default:
+        return null;
+    }
+  }
+
+  private nearestActivePoliceDistanceM(): number {
+    let best = Infinity;
+    for (let i = 0; i < this.policeActors.length; i++) {
+      const p = this.policeActors[i];
+      if (!this.isPoliceActive(i, p)) continue;
+      const d = Math.hypot(p.x - this.playerX, p.z - this.playerZ);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  private tryResolvePlaneHeistLanding(sinkRateMs: number): void {
+    if (!this.creditWallet.heist) return;
+    const outcome = this.creditWallet.resolveLanding(
+      {
+        onGround: true,
+        sinkRate: Math.max(0, sinkRateMs),
+        nearestPoliceDistance: this.nearestActivePoliceDistanceM(),
+        stillWanted: this.pursuitLevel > 0 || this.militaryPursuitActive,
+        destroyed: this.playerHealth <= 0,
+      },
+      this.getEconomyClockMs(),
+    );
+    if (outcome.result === 'escaped') {
+      this.cash += outcome.payout;
+      soundEngine.playChime('success');
+      this.emitRadio(
+        'ZERO40 Heist Payout',
+        `Clean aircraft escape! +MK ${outcome.payout.toLocaleString()} (5× stake) credited.`,
+        `Mwathawa bwino ndi ndege! +MK ${outcome.payout.toLocaleString()}.`,
+        'info',
+      );
+    } else if (outcome.result === 'forfeited') {
+      soundEngine.playChime('crash');
+      this.emitRadio(
+        'ZERO40 Heist Lost',
+        `Rough landing forfeited your MK ${outcome.lost.toLocaleString()} aircraft stake.`,
+        `Kutera koyipa kwataya MK ${outcome.lost.toLocaleString()}.`,
+        'alert',
+      );
+    }
+  }
+
+  public getCreditLedger(): readonly LedgerEntry[] {
+    return this.creditWallet.ledger;
+  }
+
+  public getCreditWalletSnapshot(): EconomySnapshot {
+    return this.creditWallet.toSnapshot();
+  }
+
+  private recordOffence(
+    type: OffenceType,
+    fineAmount: number,
+    location: string,
+    playSound = true,
+    overLimitKmh = 0,
+  ): void {
     const timestamp = new Date().toTimeString().slice(0, 8);
     this.offences.push({
       id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -9387,6 +9655,14 @@ export class MalawiEngine {
       timestamp,
     });
     this.cleanBonusMultiplier = Math.max(1.0, this.cleanBonusMultiplier - 0.15);
+    const creditType = this.mapToCreditOffence(type);
+    if (creditType) {
+      this.ensureWalletBalanceMatchesCash();
+      const charged = this.creditWallet.commitOffence(creditType, this.getEconomyClockMs(), overLimitKmh);
+      if (charged > 0) {
+        this.cash = Math.max(0, this.cash - charged);
+      }
+    }
     this.ambushSystem?.ledger.recordFine(
       fineAmount,
       `${type}: ${location}`,
@@ -9414,6 +9690,9 @@ export class MalawiEngine {
       reason === 'captured' && this.gameMode === 'career' && this.careerLevel >= 3 && !this.hasLedger
         ? 'silenced'
         : reason;
+    if (this.creditWallet.heist) {
+      this.creditWallet.forfeitHeist(this.getEconomyClockMs(), effectiveReason);
+    }
     const uniqueRings = this.collectedRingIds.size;
     const fineDiscountPct = Math.min(50, Math.floor(uniqueRings / 3) * 5);
     const styleFinal = this.finalizeRunStyleBonus();
@@ -10015,8 +10294,10 @@ export class MalawiEngine {
     const tyreScrub =
       !isAirMode && this.vehicleMode !== 'onFoot' && !this.rocketActive
         ? THREE.MathUtils.clamp(
-            Math.abs(this.steerSmoothed) * Math.min(1, Math.abs(this.playerSpeed) / 24) * 0.85 +
-              (this.hasInput('Space') && Math.abs(this.playerSpeed) > 6 ? 0.55 : 0),
+            Math.max(
+              this.lastSlideIntensity,
+              this.hasInput('Space') && Math.abs(this.playerSpeed) > 6 ? 0.55 : 0,
+            ),
             0,
             1,
           )
@@ -10800,6 +11081,10 @@ export class MalawiEngine {
           this.currentCarDisabled = false;
           this.playerHealth = 100;
           this.vehicleStability = createVehicleStabilityState();
+          resetVehiclePowertrainState(this.vehiclePowertrain);
+          resetVehicleTurningState(this.vehicleTurning);
+          resetVehicleSuspensionState(this.vehicleSuspension, groundHeightAt(targetSpare.def.x, targetSpare.def.z));
+          this.lastSlideIntensity = 0;
           this.playerLateralSpeed = 0;
           this.crashDamage.resetAll(groundHeightAt(targetSpare.def.x, targetSpare.def.z));
           this.playerCar.root.scale.set(1, 1, 1);
@@ -11507,67 +11792,57 @@ export class MalawiEngine {
         (!hoverRig);
       maxSpeed = clampAmbushTopSpeedMs(maxSpeed, isStandardCar);
     }
-    const accelRate =
-      (hoverRig
-        ? 25.0
-        : isTruck
-          ? 11.5
-          : this.playerRole === 'police'
-            ? 20.5
-            : 18.5 * (carSpec ? carSpec.accelMult : 1.0)) *
-      (hoverRig ? 1.0 : rainSlip) *
-      damageAccelFactor *
-      mult.accelMult *
-      (this.boosting ? 1.85 : 1.0);
+    const baseAccelMs2 = hoverRig
+      ? 20.0
+      : isTruck
+        ? 8.8
+        : this.playerRole === 'police'
+          ? 14.5
+          : 13.2 * (carSpec ? carSpec.accelMult : 1.0) * mult.accelMult;
 
     const slope = (this.playerY - this.prevPlayerY) / Math.max(0.05, Math.abs(this.playerSpeed) * dt + 0.05);
-    const gradeDrag = hoverRig ? 0 : isTruck ? Math.max(0, slope) * 14 : Math.max(0, slope) * 4;
+    const gradeDrag = hoverRig ? 0 : isTruck ? Math.max(0, slope) * 10 : Math.max(0, slope) * 2.5;
+    const airborne = !hoverRig && this.crashDamage.vehicleFall.airborne;
 
-    const longitudinal = integrateVehicleLongitudinalSpeed({
+    const surfaceGripMult =
+      (surface === 'gravel'
+        ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0) * (surfaceDetail === 'mountainGravel' ? 1.06 : 1.0)
+        : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
+      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip;
+    const surfaceMuBase = hoverRig ? 1.0 : surface === 'gravel' ? 0.76 : 1.0;
+
+    const longitudinal = stepVehiclePowertrain(this.vehiclePowertrain, {
       speed: this.playerSpeed,
       dt,
       braking,
       accelInput,
       maxSpeed,
-      accelRate,
+      baseAccelMs2,
       gradeDrag,
-      brakeRate: (hoverRig ? 8.8 : 7.2) * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * (hoverRig ? 1 : wheelMods.brakingStability),
+      surfaceGripMult: hoverRig ? 1.0 : surfaceGripMult * rainSlip * surfaceMuBase,
+      brakePowerMult: mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower,
+      engineHealthMult: damageAccelFactor,
+      wheelBrakingStability: hoverRig ? 1.0 : wheelMods.brakingStability,
+      boosting: this.boosting,
+      isTruck,
+      isHover: Boolean(hoverRig),
       reverseLimit: hoverRig ? -14 : -10,
-      reverseAccel: 12,
-      engineBrakeRate: 25 * rainSlip * mult.brakeMult * pColSpec.brakeMult * damageMods.brakePower * wheelMods.brakingStability,
-      coastDamping: 1.8,
+      airborne,
     });
     this.playerSpeed = longitudinal.speed;
+    this.lastAbsActive = !hoverRig && !airborne && longitudinal.absActive;
+    this.lastTcsActive = !hoverRig && !airborne && longitudinal.brakeLocked;
     this.lastPlayerBraking = longitudinal.mode === 'brake' || braking;
     if (!hoverRig && longitudinal.mode !== 'reverse') {
-      rig.brakeLights.emissiveIntensity =
-        longitudinal.mode === 'brake' ? 2.2 : longitudinal.mode === 'engine-brake' ? 2.0 : 0.5;
+      const baseTail =
+        longitudinal.mode === 'brake' ? 2.4 : longitudinal.mode === 'engine-brake' ? 2.1 : 0.65;
+      rig.brakeLights.emissiveIntensity = this.boosting ? Math.max(baseTail, 2.8) : baseTail;
     }
 
     if (this.wobbleTimer > 0) this.wobbleTimer = Math.max(0, this.wobbleTimer - dt);
     if (this.reducedGripTimer > 0) this.reducedGripTimer = Math.max(0, this.reducedGripTimer - dt);
 
     const speedFactor = Math.min(1, Math.abs(this.playerSpeed) / 7);
-    const dirSign = this.playerSpeed >= -0.2 ? 1 : -1;
-    // Boost trade-off: harder to steer while boosting, especially on gravel & tight bends!
-    const boostSteerFactor = this.boosting ? (hoverRig ? 0.68 : surface === 'gravel' ? 0.25 : 0.42) : 1.0;
-    const gripSteerFactor = this.reducedGripTimer > 0 ? (this.assistSettings.steeringAssist ? 0.78 : 0.56) : 1.0;
-    const damageSteerFactor = (this.steeringDamaged ? (this.assistSettings.steeringAssist ? 0.84 : 0.68) : 1.0) * damageMods.steeringControl;
-    const surfaceGripMult =
-      (surface === 'gravel'
-        ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0) * (surfaceDetail === 'mountainGravel' ? 1.06 : 1.0)
-        : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
-      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip;
-    const steerRate =
-      (hoverRig ? 2.65 : isTruck ? 1.65 : 2.15) *
-      (hoverRig ? 1.0 : this.weather === 'rain' ? 0.85 : 1.0) *
-      (hoverRig ? 1.0 : surfaceDetail === 'mountainGravel' ? 0.93 : surface === 'gravel' ? 0.88 : 1.0) *
-      (hoverRig ? 1.0 : surfaceGripMult) *
-      boostSteerFactor *
-      gripSteerFactor *
-      damageSteerFactor *
-      (ambushFx ? ambushFx.gripMult : 1.0);
-
     const wobbleScale = (this.assistSettings.steeringAssist ? 0.35 : 1.0) / mult.wobbleDampen;
     const steeringEffects = computeVehicleSteeringEffects({
       elapsed: this.elapsed,
@@ -11591,21 +11866,80 @@ export class MalawiEngine {
           (this.assistSettings.steeringAssist ? 0.35 : 1.0)
         : 0;
 
-    const airborneSteerScale = !hoverRig && this.crashDamage.vehicleFall.airborne ? 0.12 : 1.0;
-    this.steerSmoothed = THREE.MathUtils.damp(this.steerSmoothed, steerInput, 10, dt);
-    const requestedYawRate = steerInput * steerRate * airborneSteerScale * speedFactor * dirSign +
-      wobbleYaw + damagePull + ambushPull + breezeCrosswindYaw;
+    const turningSpec = getVehicleTurningSpec({
+      carId: this.playerRole === 'driver' && !this.inGetawayCar ? this.cosmetics.carModel : undefined,
+      isTruck,
+      isHover: Boolean(hoverRig),
+      role: this.playerRole,
+    });
+    const reducedGripPenalty = this.reducedGripTimer > 0 ? (this.assistSettings.steeringAssist ? 0.82 : 0.64) : 1.0;
+    const damageSteerPenalty =
+      (this.steeringDamaged ? (this.assistSettings.steeringAssist ? 0.88 : 0.76) : 1.0) * damageMods.steeringControl;
+    const turningGripMult = hoverRig
+      ? 1.12
+      : surfaceGripMult *
+        reducedGripPenalty *
+        damageSteerPenalty *
+        (ambushFx ? ambushFx.gripMult : 1.0);
+
+    const turnResult = stepVehicleTurning(this.vehicleTurning, {
+      dt,
+      steerInput,
+      forwardSpeedMs: this.playerSpeed,
+      lateralSpeedMs: this.playerLateralSpeed,
+      longAccelMs2: longitudinal.longAccelMs2,
+      braking,
+      boosting: this.boosting,
+      accelInput,
+      surface: surface === 'gravel' ? 'gravel' : 'tarmac',
+      rainSlip: hoverRig ? 1.0 : rainSlip,
+      gripMult: turningGripMult,
+      steerDisturbanceYawRadPerSec: wobbleYaw + damagePull + ambushPull + breezeCrosswindYaw,
+      steeringAssist: this.assistSettings.steeringAssist,
+      airborne,
+      spec: turningSpec,
+    });
+
+    this.steerSmoothed = THREE.MathUtils.damp(this.steerSmoothed, turnResult.normalizedSteer, 14, dt);
+    this.lastSlideIntensity = hoverRig || airborne ? 0 : turnResult.slideIntensity;
+    this.lastIsSliding = !hoverRig && !airborne && turnResult.isSliding;
+    this.lastEspActive =
+      !hoverRig &&
+      !airborne &&
+      (Math.abs(turnResult.slipAngleRad) > 0.14 || (this.assistSettings.steeringAssist && turnResult.isSliding));
+
+    // Continuous drift scoring wired into the live style combo system
+    if (!hoverRig && !airborne && turnResult.isSliding && Math.abs(this.playerSpeed) > 10.5 && !braking) {
+      const tickPts = dt * (52 + turnResult.slideIntensity * 145 + Math.abs(this.playerSpeed) * 2.4);
+      this.driftLivePts += tickPts;
+      this.driftScoreTimer += dt;
+      if (this.driftScoreTimer >= 0.42) {
+        this.driftScoreTimer = 0;
+        this.addStylePoints(
+          Math.max(18, Math.round(44 * turnResult.slideIntensity + Math.abs(this.playerSpeed) * 0.9)),
+          turnResult.slideIntensity > 0.6 ? 'GREAT DRIFT' : 'DRIFT',
+          'KUTERERA',
+          this.driftLivePts > 180 && this.styleMultiplier < 4,
+        );
+      }
+    } else if (this.driftScoreTimer > 0 || this.driftLivePts > 0) {
+      this.driftScoreTimer = 0;
+      this.driftLivePts = 0;
+    }
+
     const stabilityResult = hoverRig ? null : stepVehicleStability(this.vehicleStability, {
       dt,
-      speedMs: this.playerSpeed,
-      yawRateRadPerSec: requestedYawRate,
+      speedMs: turnResult.nextForwardSpeedMs,
+      yawRateRadPerSec: turnResult.yawRateRadPerSec,
       grip: surfaceGripMult * rainSlip,
       suspensionHealthPct: this.vehicleDamage.suspension,
       wheelIntegrity: this.wheelIntegrity,
-      airborne: this.crashDamage.vehicleFall.airborne,
+      airborne,
       isTruck,
     });
-    this.playerHeading += requestedYawRate * (stabilityResult?.steeringGripScale ?? 1) * dt;
+    this.playerHeading += turnResult.nextHeadingDeltaRad * (stabilityResult?.steeringGripScale ?? 1);
+    this.playerSpeed = turnResult.nextForwardSpeedMs;
+    this.playerLateralSpeed = turnResult.nextLateralSpeedMs;
     if (stabilityResult) {
       const stabilitySpeedCap = maxSpeed * stabilityResult.tractionScale;
       this.playerSpeed = Math.sign(this.playerSpeed) * Math.min(Math.abs(this.playerSpeed), stabilitySpeedCap);
@@ -11614,6 +11948,9 @@ export class MalawiEngine {
       this.playerSpeed = 0;
       this.playerLateralSpeed = 0;
       this.boosting = false;
+      this.lastSlideIntensity = 0;
+      resetVehiclePowertrainState(this.vehiclePowertrain);
+      resetVehicleTurningState(this.vehicleTurning);
     }
 
     // Steering damage recovery: pass through any Garage or come to a clean stop in open space for 1.6s
@@ -11636,12 +11973,6 @@ export class MalawiEngine {
       }
     }
 
-    this.playerLateralSpeed = integrateVehicleLateralSpeed({
-      speed: this.playerLateralSpeed,
-      dt,
-      grip: surfaceGripMult * rainSlip,
-      airborne: this.crashDamage.vehicleFall.airborne,
-    });
     const planarMotion = computeVehiclePlanarMotion({
       x: this.playerX,
       z: this.playerZ,
@@ -11659,6 +11990,8 @@ export class MalawiEngine {
     if (isInLakeMalawiWater(nextX, nextZ)) {
       this.playerSpeed = 0;
       this.playerLateralSpeed = 0;
+      this.vehicleTurning.yawRateRadPerSec = 0;
+      this.lastSlideIntensity = 0;
     } else {
       const nextSurface = resolveGradeSeparatedSurfaceElevation(nextX, nextZ, this.playerY, groundHeightAt(nextX, nextZ));
       const resolved = this.sweepStaticColliders(
@@ -11708,6 +12041,8 @@ export class MalawiEngine {
         if (response.kind === 'direct') {
           // A direct hit removes most normal velocity while retaining physically plausible tangential motion.
           this.boosting = false;
+          this.vehicleTurning.yawRateRadPerSec *= 0.25;
+          this.vehiclePowertrain.longAccelMs2 = Math.min(this.vehiclePowertrain.longAccelMs2, -8);
           this.boostCooldownTimer = Math.max(this.boostCooldownTimer, response.boostCooldownSec);
           this.shakeIntensity = Math.min(response.shakeCap, this.shakeIntensity + response.shakeIncrease);
           this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.55, this.playerZ, response.sparks);
@@ -11797,23 +12132,35 @@ export class MalawiEngine {
         ring.scale.set(repPulse, repPulse, 1);
       }
     } else {
-      const dv = (this.playerSpeed - this.prevGroundSpeed) / Math.max(0.01, dt);
       this.prevGroundSpeed = this.playerSpeed;
-      const airborne = this.crashDamage.vehicleFall.airborne;
       const targetSquatPitch = airborne
         ? THREE.MathUtils.clamp(
             Math.atan2(this.playerVertVel, Math.max(8, Math.abs(this.playerSpeed))) * 0.45,
             -0.65,
             0.38,
           )
-        : slopePitch + THREE.MathUtils.clamp(dv * 0.0028 + (this.boosting ? 0.022 : 0), -0.055, 0.045);
-      this.playerPitch = THREE.MathUtils.damp(this.playerPitch, targetSquatPitch, airborne ? 5 : 9, dt);
+        : slopePitch +
+          THREE.MathUtils.clamp(-turnResult.weightTransferLong * 0.095 + (this.boosting ? 0.022 : 0), -0.068, 0.055);
+      const suspRes = stepVehicleSuspension(this.vehicleSuspension, {
+        dt,
+        groundY: this.playerY,
+        targetPitchRad: targetSquatPitch,
+        suspensionHealthPct: this.vehicleDamage.suspension,
+        airborne,
+        speedAbsMs: Math.abs(this.playerSpeed),
+        isTruck,
+      });
+      this.playerPitch = suspRes.pitchRad;
+      const cornerRoll =
+        stabilityResult?.rollAngleRad ??
+        THREE.MathUtils.clamp(Math.sign(turnResult.yawRateRadPerSec) * turnResult.lateralG * 0.09, -0.14, 0.14);
       this.playerRoll = THREE.MathUtils.damp(
         this.playerRoll,
-        airborne ? wobbleRoll : slopeRoll + (stabilityResult?.rollAngleRad ?? steerInput * speedFactor * 0.11) + wobbleRoll,
+        airborne ? wobbleRoll : slopeRoll + cornerRoll + wobbleRoll,
         10,
         dt,
       );
+      const suspHeaveY = airborne ? 0 : suspRes.heaveOffsetM;
       const crumple = this.crashDamage.playerVehicle.crumpleLevel;
       rig.root.scale.set(1 + crumple * 0.04, 1 - crumple * 0.14, 1 - crumple * 0.08);
       if (!isTruck) {
@@ -11891,21 +12238,29 @@ export class MalawiEngine {
           activeCarRig.brakeRotorMat.emissiveIntensity = this.brakeRotorGlow * 2.2;
         }
       }
-      rig.root.position.set(this.playerX, this.playerY, this.playerZ);
+      rig.root.position.set(this.playerX, this.playerY + suspHeaveY, this.playerZ);
       rig.root.rotation.order = 'YXZ';
       rig.root.rotation.set(this.playerPitch, this.playerHeading, this.playerRoll);
 
-      // Animated steering wheel, front steer pivots, spinning wheels & seated character pose
+      // Animated steering wheel, true Ackermann front steer pivots, spinning wheels & seated character pose
       rig.steeringWheel.rotation.z = -this.steerSmoothed * 0.6;
       posePlayerCharacter(charRig, 'sit', this.elapsed, this.steerSmoothed, false);
       if ('frontSteerPivots' in rig) {
-        for (const p of rig.frontSteerPivots) p.rotation.y = this.steerSmoothed * 0.42;
+        for (const p of rig.frontSteerPivots) {
+          p.rotation.y =
+            p.position.x < 0
+              ? turnResult.frontWheelLeftAngleRad
+              : turnResult.frontWheelRightAngleRad;
+        }
       }
       const wheelSpin = (this.playerSpeed * dt) / (isTruck ? 0.48 : 0.42);
       for (const w of rig.wheels) {
         w.rotation.x -= wheelSpin * ((w.userData.wheelSpinSign as number) ?? 1);
       }
     }
+
+    // Update boost underglow ground wash & upcoming curve-guide chevrons
+    this.updateBoostUnderglowAndChevrons(dt, Boolean(hoverRig), airborne);
 
     // Vehicle rain wetness / red-earth dirt shader uniforms, headlights & visible damage smoke
     this.playerVehicleWetness = THREE.MathUtils.damp(
@@ -11986,10 +12341,24 @@ export class MalawiEngine {
       }
     }
     const sliding =
-      Math.abs(this.playerSpeed) > 9 &&
-      (braking || (surface === 'gravel' && Math.abs(steerInput) > 0.35) || (Math.abs(steerInput) > 0.65 && Math.abs(this.playerSpeed) > 20));
-    if (sliding && Math.random() < 0.8) {
+      !hoverRig &&
+      !airborne &&
+      (turnResult.isSliding || (Math.abs(this.playerSpeed) > 9 && braking));
+    if (sliding && Math.random() < Math.max(0.35, turnResult.slideIntensity * 0.95)) {
       this.vfx.emitSkidMark(this.playerX, this.playerY, this.playerZ, this.playerHeading, surface === 'gravel');
+    }
+    if (
+      !hoverRig &&
+      !airborne &&
+      turnResult.slideIntensity > 0.32 &&
+      surface !== 'gravel' &&
+      this.weather !== 'rain' &&
+      this.roadWetnessLevel <= 0.28 &&
+      Math.random() < turnResult.slideIntensity * 0.65
+    ) {
+      const rearX = this.playerX + Math.sin(this.playerHeading) * 1.65;
+      const rearZ = this.playerZ + Math.cos(this.playerHeading) * 1.65;
+      this.vfx.emitTyreSpray(rearX, this.playerY, rearZ, 0xd9dde2);
     }
 
     // Roadblock fairness: flash beacons, check clean inspection stop in green bay vs breach
@@ -12123,6 +12492,16 @@ export class MalawiEngine {
         dr.rig.root.visible = false;
         if (!this.collectedRingIds.has(dr.def.id)) {
           this.collectedRingIds.add(dr.def.id);
+          const ringCredit = this.creditWallet.collectRing(this.getEconomyClockMs());
+          this.cash += ringCredit;
+          if (this.creditWallet.totalRings % DEFAULT_ECONOMY_CONFIG.rings.milestoneEvery === 0) {
+            this.emitRadio(
+              'Ring Milestone',
+              `${this.creditWallet.totalRings} rings collected! +MK ${DEFAULT_ECONOMY_CONFIG.rings.milestoneBonus} milestone bonus!`,
+              `Zingwe ${this.creditWallet.totalRings}! +MK ${DEFAULT_ECONOMY_CONFIG.rings.milestoneBonus}!`,
+              'info',
+            );
+          }
           this.ringsEarnedBySlot[activeSlot] = (this.ringsEarnedBySlot[activeSlot] || 0) + 1;
           const uniqueCount = this.collectedRingIds.size;
 
@@ -13058,6 +13437,17 @@ export class MalawiEngine {
       (this.pursuitLevel > 0 || this.plateAlertActive)
     ) {
       this.recordOffence('unauthorizedTakeoff', OFFENCE_FINES.unauthorizedTakeoff, 'Chisamba MDF Airfield', false);
+      this.ensureWalletBalanceMatchesCash();
+      const heist = this.creditWallet.stealPlane(this.getEconomyClockMs());
+      if (heist) {
+        this.cash = 0;
+        this.emitRadio(
+          'ZERO40 Aircraft Heist',
+          `All-in stake MK ${heist.stake.toLocaleString()} locked! Lose police and land safely for 5× payout.`,
+          `Ndalama MK ${heist.stake.toLocaleString()} zaikidwa! Thawani apolisi ndipo terani bwino.`,
+          'alert',
+        );
+      }
       this.startMilitaryPursuit();
     }
 
@@ -13157,6 +13547,7 @@ export class MalawiEngine {
         this.applyDamage(12);
       }
       if (speedKmh <= 6 && fs.y <= groundY + 0.55) {
+        this.tryResolvePlaneHeistLanding(sink);
         this.wasAirborneThisFlight = false;
       }
     }
@@ -13192,6 +13583,7 @@ export class MalawiEngine {
     if (!this.dornierEscapeMode || this.activeAirMission !== 'escapeLanding') {
       // Free-roam / non-escape Dornier flights can safely land and stop anywhere on flat ground
       if (speedKmh <= 6) {
+        this.tryResolvePlaneHeistLanding(sink);
         this.wasAirborneThisFlight = false;
       }
       return;
@@ -13647,7 +14039,7 @@ export class MalawiEngine {
             existingIncident.location = `${zone.nameEn} (+${overKmh} km/h)`;
           }
         } else {
-          this.recordOffence('speeding', speedFine, `${zone.nameEn} (+${overKmh} km/h)`);
+          this.recordOffence('speeding', speedFine, `${zone.nameEn} (+${overKmh} km/h)`, true, overKmh);
           this.activeSpeedingIncidentId = this.offences[this.offences.length - 1]?.id ?? null;
         }
         // Road Traffic Directorate 040 (mobile radar check or SUV patrol) reacts aggressively to speeding nearby
@@ -15459,6 +15851,16 @@ export class MalawiEngine {
           r.collected = true;
           r.mesh.visible = false;
           if (r.labelSprite) r.labelSprite.visible = false;
+          const skyRingCredit = this.creditWallet.collectRing(this.getEconomyClockMs());
+          this.cash += skyRingCredit;
+          if (this.creditWallet.totalRings % DEFAULT_ECONOMY_CONFIG.rings.milestoneEvery === 0) {
+            this.emitRadio(
+              'Ring Milestone',
+              `${this.creditWallet.totalRings} rings collected! +MK ${DEFAULT_ECONOMY_CONFIG.rings.milestoneBonus} milestone bonus!`,
+              `Zingwe ${this.creditWallet.totalRings}! +MK ${DEFAULT_ECONOMY_CONFIG.rings.milestoneBonus}!`,
+              'info',
+            );
+          }
           if (this.dornierEscapeMode && r.isShieldRoute && r.order) {
             if (this.flightShieldState === 'none') {
               if (r.order === this.flightRingStreak + 1) {
@@ -16371,6 +16773,7 @@ export class MalawiEngine {
         const bodyIndex = this.trafficObbIdx[idx];
         if (bodyIndex >= 0) {
           const body = this.solidObbScratch[bodyIndex];
+          body.previousX = t.prevX; body.previousZ = t.prevZ;
           body.x = t.x; body.z = t.z; body.heading = t.heading; body.speed = t.curSpeed;
           body.dir = t.dir; body.elevation = groundHeightAt(t.x, t.z) + 0.9; body.halfHeight = 0.9;
         }
@@ -16480,11 +16883,13 @@ export class MalawiEngine {
         const bodyIndex = this.trafficObbIdx[idx];
         if (bodyIndex >= 0) {
           const body = this.solidObbScratch[bodyIndex];
+          body.previousX = t.prevX;
+          body.previousZ = t.prevZ;
           body.x = t.x;
           body.z = t.z;
           body.heading = t.heading;
           body.speed = t.curSpeed;
-          body.elevation = (deckSample?.elevation ?? 0) + 0.9;
+          body.elevation = (deckSample?.elevation ?? groundHeightAt(t.x, t.z)) + 0.9;
           body.halfHeight = 0.9;
         }
         if (t.wheels) {
@@ -16743,6 +17148,8 @@ export class MalawiEngine {
         const entryBodyIndex = this.trafficObbIdx[idx];
         if (entryBodyIndex >= 0) {
           const body = this.solidObbScratch[entryBodyIndex];
+          body.previousX = t.prevX;
+          body.previousZ = t.prevZ;
           body.x = t.x;
           body.z = t.z;
           body.heading = t.heading;
@@ -16750,7 +17157,7 @@ export class MalawiEngine {
           body.dir = t.dir;
           body.corridor = t.corridor ?? 'main';
           body.laneOffset = laneOffset;
-          body.elevation = (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? 0) + 0.9;
+          body.elevation = (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z)) + 0.9;
           body.halfHeight = 0.9;
         }
         continue;
@@ -16984,7 +17391,9 @@ export class MalawiEngine {
         body.heading = t.heading;
         body.speed = t.curSpeed;
         body.laneOffset = t.laneOffset;
-        body.elevation = groundHeightAt(t.x, t.z) + 0.9;
+        body.elevation = (t.flyoverId
+          ? (getGradeSeparatedRoadSample(t.x, t.z)?.elevation ?? groundHeightAt(t.x, t.z))
+          : groundHeightAt(t.x, t.z)) + 0.9;
         body.halfHeight = 0.9;
       }
     }
@@ -17782,6 +18191,10 @@ export class MalawiEngine {
     // A major workshop repair includes a safe jack-and-recover procedure for a rolled vehicle.
     if (amount >= 50 && this.vehicleStability.rolloverPhase === 'on-side') {
       this.vehicleStability = createVehicleStabilityState();
+      resetVehiclePowertrainState(this.vehiclePowertrain);
+      resetVehicleTurningState(this.vehicleTurning);
+      resetVehicleSuspensionState(this.vehicleSuspension, this.playerY);
+      this.lastSlideIntensity = 0;
     }
     this.crashDamage.playerVehicle.heal(amount);
     this.crashDamage.playerOccupant.heal(amount * 0.5);
@@ -17909,11 +18322,11 @@ export class MalawiEngine {
     const shakeMult = this.assistSettings.reducedMotion
       ? 0
       : THREE.MathUtils.clamp(this.accessibility.shakeScale ?? 1.0, 0, 1.5);
-    const boostFov = (this.boosting || this.rocketActive ? 9 : 0) * Math.min(1.2, shakeMult);
-    const nearMissFov = this.nearMissFovPulseTimer > 0 ? 3.5 * Math.min(1.2, shakeMult) : 0;
+    const boostFov = (this.boosting || this.rocketActive ? 11.5 : 0) * Math.min(1.25, shakeMult);
+    const nearMissFov = this.nearMissFovPulseTimer > 0 ? 3.8 * Math.min(1.2, shakeMult) : 0;
     const speedFov = this.assistSettings.reducedMotion
       ? 0
-      : Math.min(13, Math.abs(this.playerSpeed) * 0.27 + this.proximityRushIntensity * 4.5);
+      : Math.min(14, Math.abs(this.playerSpeed) * 0.28 + this.proximityRushIntensity * 4.8);
 
     const activeFirstPersonGround = !isAir && !isFoot && !storyCloseup && (this.playerCameraMode === 'cockpit' || this.playerCameraMode === 'hood');
     if (activeFirstPersonGround) {
@@ -17962,10 +18375,10 @@ export class MalawiEngine {
       _camLocalLook.applyQuaternion(_camQuat);
       this.currentTelemetryCameraLook.set(targetX + _camLocalLook.x, targetY + _camLocalLook.y, targetZ + _camLocalLook.z);
       this.camera.lookAt(this.currentTelemetryCameraLook);
-      this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, roll * 0.55, 10, dt);
+      this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, roll * 0.72, 10, dt);
       this.camera.rotation.z += this.camBankRoll;
 
-      const fpvBase = this.playerCameraMode === 'cockpit' ? 74 : 68;
+      const fpvBase = this.playerCameraMode === 'cockpit' ? 75 : 68;
       const targetFov = fpvBase + boostFov * 0.8 + nearMissFov + speedFov * 0.65;
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6.5, dt);
       this.camera.updateProjectionMatrix();
@@ -17983,9 +18396,16 @@ export class MalawiEngine {
     const followDist =
       (isAir ? airFollowDist : isFoot ? 5.6 : isCinematic ? 7.4 : 10.2) *
       (storyCloseup ? 0.64 : 1.0 - (isAir ? 0.08 * this.proximityRushIntensity : 0));
+    const pursuitDrop = !isAir && !isFoot && !storyCloseup
+      ? this.boosting
+        ? 0.14
+        : this.pursuitLevel > 0
+          ? 0.08
+          : 0
+      : 0;
     const followHeight =
-      (isAir ? 9.5 : isFoot ? 2.5 : isCinematic ? 1.85 : 4.2) *
-      (storyCloseup ? 0.72 : 1.0 - proxHug * 0.14);
+      (isAir ? 9.5 : isFoot ? 2.5 : isCinematic ? 1.72 : 4.1) *
+      (storyCloseup ? 0.72 : 1.0 - proxHug * 0.14 - pursuitDrop);
 
     if (overrideHeading !== undefined) {
       this.smoothedCamHeading = overrideHeading;
@@ -18043,15 +18463,101 @@ export class MalawiEngine {
     this.currentTelemetryCameraLook.z = THREE.MathUtils.damp(this.currentTelemetryCameraLook.z, _lookGoal.z, 12, dt);
     this.camera.lookAt(this.currentTelemetryCameraLook);
 
-    // Visceral horizon bank roll into turns and aerial dives
+    // Visceral horizon bank roll into turns, slides and aerial dives
     const desiredCamRoll =
       this.assistSettings.reducedMotion || isFoot || storyCloseup
         ? 0
         : isAir
           ? THREE.MathUtils.clamp(-this.playerRoll * 0.34, -0.22, 0.22)
-          : THREE.MathUtils.clamp(-this.steerSmoothed * speedNorm * 0.052, -0.065, 0.065);
+          : THREE.MathUtils.clamp(
+              -this.steerSmoothed * speedNorm * 0.068 -
+                this.lastSlideIntensity * Math.sign(this.playerLateralSpeed || 1) * 0.025,
+              -0.09,
+              0.09,
+            );
     this.camBankRoll = THREE.MathUtils.damp(this.camBankRoll, desiredCamRoll, 6.5, dt);
     this.camera.rotation.z += this.camBankRoll;
+  }
+
+  private createBoostUnderglowTexture(): THREE.CanvasTexture | null {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 192;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const grad = ctx.createRadialGradient(64, 108, 8, 64, 108, 82);
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.52)');
+    grad.addColorStop(0.7, 'rgba(255,255,255,0.14)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 192);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private updateBoostUnderglowAndChevrons(dt: number, isHover: boolean, airborne: boolean): void {
+    // 1. Boost neon underglow ground wash under vehicle
+    if (this.boostUnderglowMesh && this.boostUnderglowMat) {
+      const targetGlow = this.boosting && this.running && !this.showcaseActive && !airborne ? 0.62 : 0;
+      this.boostUnderglowIntensity = THREE.MathUtils.damp(this.boostUnderglowIntensity, targetGlow, 10, dt);
+      if (this.boostUnderglowIntensity > 0.02) {
+        const fx = this.cosmetics.boostFx;
+        const glowColor =
+          fx === 'cyan_plasma' ? 0x22d3ee : fx === 'red_earth_sparks' ? 0xfb923c : 0xc026d3;
+        this.boostUnderglowMat.color.setHex(glowColor);
+        this.boostUnderglowMat.opacity = this.boostUnderglowIntensity * (0.88 + Math.sin(this.elapsed * 26) * 0.12);
+        this.boostUnderglowMesh.position.set(this.playerX, this.playerY + (isHover ? 0.12 : 0.06), this.playerZ);
+        this.boostUnderglowMesh.rotation.set(0, this.playerHeading, 0);
+        this.boostUnderglowMesh.visible = true;
+      } else {
+        this.boostUnderglowMesh.visible = false;
+      }
+    }
+
+    // 2. Glowing electric-blue curve-guide chevrons on upcoming sharp M1 bends
+    if (!this.cornerChevronGroup) return;
+    const speedAbs = Math.abs(this.playerSpeed);
+    const showChevrons =
+      this.running &&
+      !this.titleOrbit &&
+      !this.showcaseActive &&
+      !airborne &&
+      speedAbs > 12 &&
+      Math.abs(this.playerX - roadCenterX(this.playerZ)) < 18 &&
+      this.playerCameraMode !== 'cockpit';
+    if (!showChevrons) {
+      this.cornerChevronGroup.visible = false;
+      return;
+    }
+    const dirForward = -Math.cos(this.playerHeading) >= 0 ? 1 : -1;
+    const baseAngle = roadTangentAngle(this.playerZ);
+    const bendAngle = roadTangentAngle(this.playerZ + dirForward * 58) - baseAngle;
+    const absBend = Math.abs(Math.atan2(Math.sin(bendAngle), Math.cos(bendAngle)));
+    if (absBend < 0.075) {
+      this.cornerChevronGroup.visible = false;
+      return;
+    }
+    const curveSide = bendAngle >= 0 ? -1 : 1; // outside of corner
+    const children = this.cornerChevronGroup.children;
+    const intensity = THREE.MathUtils.clamp((absBend - 0.07) / 0.18, 0.25, 1.0);
+    this.cornerChevronGroup.visible = true;
+    for (let i = 0; i < children.length; i++) {
+      const mesh = children[i] as THREE.Mesh;
+      const mat = this.cornerChevronMats[i];
+      const dist = 22 + i * 11;
+      const sz = this.playerZ + dirForward * dist;
+      const sx = roadCenterX(sz) + curveSide * 8.4;
+      const sy = groundHeightAt(sx, sz) + 1.55;
+      mesh.position.set(sx, sy, sz);
+      // Orient chevron along road shoulder facing approaching driver
+      mesh.rotation.set(0, roadTangentAngle(sz) + (curveSide > 0 ? 0 : Math.PI), 0);
+      mesh.visible = true;
+      const pulse = 0.32 + 0.68 * Math.max(0, Math.sin(this.elapsed * 9 - i * 0.95));
+      mat.opacity = 0.58 * intensity * pulse;
+    }
   }
 
   private emitTelemetry(): void {
@@ -18678,6 +19184,38 @@ export class MalawiEngine {
       steeringRecoveryPct: this.steeringDamaged ? Math.round((this.steeringRecoveryTimer / 1.6) * 100) : 100,
       reducedGripActive: this.reducedGripTimer > 0,
       hapticsEnabled: this.hapticsEnabled,
+      absActive: this.lastAbsActive,
+      tcsActive: this.lastTcsActive,
+      espActive: this.lastEspActive,
+      isSliding: this.lastIsSliding,
+      slideIntensity: Number(this.lastSlideIntensity.toFixed(2)),
+      ...(() => {
+        const kmh = Math.abs(this.playerSpeed) * 3.6;
+        if (!isGroundVehicle || this.playerSpeed < -0.5) {
+          return {
+            currentGear: this.playerSpeed < -0.5 ? ('R' as const) : ('N' as const),
+            engineRpmRatio: this.playerSpeed < -0.5 ? Math.min(0.95, 0.24 + kmh / 40) : 0.14,
+          };
+        }
+        if (kmh < 2) return { currentGear: 'N' as const, engineRpmRatio: 0.14 };
+        const ranges: Array<[number, number, '1' | '2' | '3' | '4' | '5' | '6']> = [
+          [0, 28, '1'],
+          [28, 56, '2'],
+          [56, 86, '3'],
+          [86, 118, '4'],
+          [118, 150, '5'],
+          [150, 240, '6'],
+        ];
+        for (const [lo, hi, g] of ranges) {
+          if (kmh <= hi || g === '6') {
+            const frac = THREE.MathUtils.clamp((kmh - lo) / Math.max(1, hi - lo), 0, 1);
+            return { currentGear: g, engineRpmRatio: Number((0.3 + frac * 0.67).toFixed(2)) };
+          }
+        }
+        return { currentGear: '6' as const, engineRpmRatio: 0.9 };
+      })(),
+      driftActive: this.lastIsSliding && Math.abs(this.playerSpeed) > 10.5 && this.driftLivePts > 5,
+      driftLivePts: Math.round(this.driftLivePts),
       cameraMode: this.playerCameraMode,
       blownWheelCount: getWheelIntegrityModifiers(this.wheelIntegrity).failedWheelCount,
       takedownCount: this.takedownCount,
@@ -19228,10 +19766,13 @@ export class MalawiEngine {
   }
 
   private initAmbushSystem(): void {
+    for (const unsub of this.ambushBusUnsubs) unsub();
+    this.ambushBusUnsubs = [];
     this.ambushSystem = new AmbushSystem(2063);
+    this.ambushSystem.init();
     const bus = this.ambushSystem.bus;
 
-    bus.on('ambush:started', (p) => {
+    this.ambushBusUnsubs.push(bus.on('ambush:started', (p) => {
       soundEngine.playChime('warning');
       this.pushPedestrianChaosEvent('siren', this.playerX, this.playerZ, 42, 0.78);
       this.emitRadio(
@@ -19240,11 +19781,31 @@ export class MalawiEngine {
         `Zigawenga zatseka msewu pa ${p.corridorName}! Pitani mbali yotseguka kapena imbirani 990.`,
         'alert',
       );
-    });
+    }));
 
-    bus.on('ambush:resolved', (p) => {
+    this.ambushBusUnsubs.push(bus.on('ambush:resolved', (p) => {
+      const allowRewards = !this.ambushSystem.controller.isForced || AMBUSH_CONFIG.debug.allowRewardsOnForcedAmbush;
       if (p.outcome === 'ESCAPED') {
         soundEngine.playChime('success');
+        if (this.reportedAmbushId && allowRewards) {
+          const arrestBonus = this.creditWallet.confirmArrest(
+            this.reportedAmbushId,
+            this.reportedAmbushThreat,
+            this.getEconomyClockMs(),
+          );
+          if (arrestBonus > 0) {
+            this.cash += arrestBonus;
+            this.emitRadio(
+              'MPS 990 Arrest Bonus',
+              `990 confirmed arrest on your report! +MK ${arrestBonus.toLocaleString()} bonus.`,
+              `Apolisi agwira zigawenga zomwe mudanena! +MK ${arrestBonus.toLocaleString()}.`,
+              'info',
+            );
+          }
+          this.reportedAmbushId = null;
+        } else {
+          this.reportedAmbushId = null;
+        }
         this.emitRadio(
           'Road Watch',
           `Ambush evaded in ${p.durationSec}s! Repair any flat tires or fuel leak at a Garage or Fuel Stop.`,
@@ -19261,19 +19822,19 @@ export class MalawiEngine {
         );
       }
       this.persistAmbushAtCheckpoint();
-    });
+    }));
 
-    bus.on('bandit:telegraph', () => {
+    this.ambushBusUnsubs.push(bus.on('bandit:telegraph', () => {
       soundEngine.playChime('warning');
-    });
+    }));
 
-    bus.on('weapon:shotFired', (p) => {
+    this.ambushBusUnsubs.push(bus.on('weapon:shotFired', (p) => {
       soundEngine.playChime('shot');
       this.vfx.emitCollisionSparks(p.x, p.y, p.z, 3);
       this.pushPedestrianChaosEvent('gunfire', p.x, p.z, 34, 0.92);
-    });
+    }));
 
-    bus.on('vehicle:subsystemHit', (p) => {
+    this.ambushBusUnsubs.push(bus.on('vehicle:subsystemHit', (p) => {
       soundEngine.playChime('crash');
       this.shakeIntensity = Math.min(0.65, this.shakeIntensity + 0.28);
       this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.75, this.playerZ, 8);
@@ -19285,22 +19846,24 @@ export class MalawiEngine {
           'warning',
         );
       }
-    });
+    }));
 
-    bus.on('police:arrived', (p) => {
+    this.ambushBusUnsubs.push(bus.on('police:arrived', (p) => {
       soundEngine.playChime('success');
       this.emitRadio(
         'MPS 990 Rapid Response',
-        p.tier === 'FULL'
-          ? `990 patrol arrived! Bandits dispersed — Clean Slate 100% waiver applied (-MK ${p.waivedMk.toLocaleString()}).`
-          : `990 patrol arrived! Bandits dispersed — 50% waiver applied (-MK ${p.waivedMk.toLocaleString()}, MK ${p.remainingMk.toLocaleString()} due).`,
+        p.waivedMk <= 0 && this.ambushSystem.controller.isForced && !AMBUSH_CONFIG.debug.allowRewardsOnForcedAmbush
+          ? '990 patrol arrived! Bandits dispersed (no rewards on forced debug ambush).'
+          : p.tier === 'FULL'
+            ? `990 patrol arrived! Bandits dispersed — Clean Slate 100% waiver applied (-MK ${p.waivedMk.toLocaleString()}).`
+            : `990 patrol arrived! Bandits dispersed — 50% waiver applied (-MK ${p.waivedMk.toLocaleString()}, MK ${p.remainingMk.toLocaleString()} due).`,
         `Apolisi 990 afika! Mlandu wachepetsedwa ndi -MK ${p.waivedMk.toLocaleString()}.`,
         'info',
       );
       this.persistAmbushAtCheckpoint();
-    });
+    }));
 
-    bus.on('police:falseReport', (p) => {
+    this.ambushBusUnsubs.push(bus.on('police:falseReport', (p) => {
       soundEngine.playChime('offence');
       this.emitRadio(
         'MPS 990 Control',
@@ -19309,7 +19872,7 @@ export class MalawiEngine {
         'alert',
       );
       this.persistAmbushAtCheckpoint();
-    });
+    }));
 
     // Pooled 3 bandit sedans + amber roof beacons (zero runtime allocation)
     const plates = ['BW 914 MW', 'MN 308 MW', 'ZA 622 MW'] as const;
@@ -19459,6 +20022,23 @@ export class MalawiEngine {
 
   private stepAmbushSystem(dt: number): void {
     if (!this.ambushSystem) return;
+    if (!this.paused && this.running && Number.isFinite(dt) && dt > 0) {
+      this.ambushStepClockSec += Math.min(AMBUSH_CONFIG.clock.maxDtSec, dt);
+    }
+    if (this.ambushStepClockSec < this.ambushStepDisabledUntilSec) return;
+    try {
+      this.stepAmbushSystemInner(dt);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!this.ambushLoggedErrors.has(msg)) {
+        this.ambushLoggedErrors.add(msg);
+        console.error(`[stepAmbushSystem] Isolated ambush fault for ${AMBUSH_CONFIG.errorIsolation.stageCooldownSec}s:`, msg);
+      }
+      this.ambushStepDisabledUntilSec = this.ambushStepClockSec + AMBUSH_CONFIG.errorIsolation.stageCooldownSec;
+    }
+  }
+
+  private stepAmbushSystemInner(dt: number): void {
     if (this.ambushBarricadeBumpCooldown > 0) {
       this.ambushBarricadeBumpCooldown = Math.max(0, this.ambushBarricadeBumpCooldown - dt);
     }
@@ -19540,13 +20120,16 @@ export class MalawiEngine {
       this.pursuitLevel = 0;
       this.pursuitTimer = 0;
       this.pursuitEscapeProgress = 0;
-      if (output.policeArrival.tier === 'FULL') {
-        this.offences = [];
-      } else if (this.offences.length > 0) {
-        this.offences = this.offences.map((o) => ({
-          ...o,
-          fineAmount: Math.max(10, Math.round(o.fineAmount * 0.5)),
-        }));
+      const allowRewards = !this.ambushSystem.controller.isForced || AMBUSH_CONFIG.debug.allowRewardsOnForcedAmbush;
+      if (allowRewards) {
+        if (output.policeArrival.tier === 'FULL') {
+          this.offences = [];
+        } else if (this.offences.length > 0) {
+          this.offences = this.offences.map((o) => ({
+            ...o,
+            fineAmount: Math.max(10, Math.round(o.fineAmount * 0.5)),
+          }));
+        }
       }
     }
 
@@ -19555,15 +20138,30 @@ export class MalawiEngine {
 
   private handlePoliceCallFeedback(res: import('./ambush/policeReportSystem').PoliceCallResult): void {
     switch (res.reason) {
-      case 'DISPATCHED':
+      case 'DISPATCHED': {
         soundEngine.playChime('radio');
+        const activeBandits = this.ambushSystem?.agents.getPool().filter((a) => a.active).length ?? 1;
+        const threat = Math.max(1, Math.min(5, activeBandits));
+        const allowRewards = !this.ambushSystem?.controller.isForced || AMBUSH_CONFIG.debug.allowRewardsOnForcedAmbush;
+        let reward = 0;
+        if (allowRewards) {
+          const banditId = `ambush_${Math.floor(this.playerX / 40)}_${Math.floor(this.playerZ / 40)}`;
+          reward = this.creditWallet.reportBandit(banditId, threat, true, this.getEconomyClockMs());
+          if (reward > 0) {
+            this.cash += reward;
+            this.reportedAmbushId = banditId;
+            this.reportedAmbushThreat = threat;
+          }
+        }
+        const rewardTag = reward > 0 ? ` (+MK ${reward.toLocaleString()} tip reward)` : '';
         this.emitRadio(
           'MPS 990 Dispatch',
-          `990 Patrol dispatched! Signal ${res.signalBars}/4 — ETA ${res.etaSec}s. Keep moving until patrol arrives!`,
-          `Apolisi 990 akuthamangira! Adzafika mu masekondi ${res.etaSec}.`,
+          `990 Patrol dispatched! Signal ${res.signalBars}/4 — ETA ${res.etaSec}s${rewardTag}. Keep moving until patrol arrives!`,
+          `Apolisi 990 akuthamangira! Adzafika mu masekondi ${res.etaSec}${rewardTag}.`,
           'info',
         );
         break;
+      }
       case 'NO_SIGNAL':
         soundEngine.playChime('warning');
         this.emitRadio(
@@ -19590,8 +20188,22 @@ export class MalawiEngine {
           'info',
         );
         break;
-      case 'FALSE_REPORT':
+      case 'FALSE_REPORT': {
+        soundEngine.playChime('offence');
+        this.ensureWalletBalanceMatchesCash();
+        const nowMs = this.getEconomyClockMs();
+        const penalty = this.creditWallet.reportBandit(`false_${nowMs}`, 1, false, nowMs);
+        if (penalty < 0) {
+          this.cash = Math.max(0, this.cash + penalty);
+        }
+        this.emitRadio(
+          '990 False Report',
+          `No active bandit threat found!${penalty < 0 ? ` MK ${Math.abs(penalty).toLocaleString()} false-report penalty.` : ''}`,
+          `Palibe zigawenga zomwe zapezeka!`,
+          'alert',
+        );
         break;
+      }
     }
   }
 
@@ -19719,9 +20331,6 @@ export class MalawiEngine {
     if (this.playerRole !== 'driver') return;
     const res = this.ambushSystem.callPolice(this.playerX, this.playerZ);
     this.handlePoliceCallFeedback(res);
-    if (res.reason === 'FALSE_REPORT' && res.falseReportFineMk > 0) {
-      this.recordOffence('failureToStop', res.falseReportFineMk, '990 False Report', false);
-    }
     this.emitTelemetry();
   }
 
@@ -19733,7 +20342,7 @@ export class MalawiEngine {
   }
 
   public debugForceAmbush(): boolean {
-    if (!this.ambushSystem) return false;
+    if (!AMBUSH_CONFIG.debug.enabled || !this.ambushSystem) return false;
     const triggered = this.ambushSystem.forceTriggerAmbush(
       this.playerX,
       this.playerZ,
@@ -19745,20 +20354,20 @@ export class MalawiEngine {
   }
 
   public debugResetAmbushCooldowns(): void {
-    if (!this.ambushSystem) return;
+    if (!AMBUSH_CONFIG.debug.enabled || !this.ambushSystem) return;
     this.ambushSystem.director.resetCooldowns();
     this.ambushSystem.police.resetAll();
     this.emitTelemetry();
   }
 
   public debugInjectAmbushFine(amountMk = AMBUSH_CONFIG.ledger.defaultTrafficFineMk): void {
-    if (!this.ambushSystem) return;
+    if (!AMBUSH_CONFIG.debug.enabled || !this.ambushSystem) return;
     this.recordOffence('speeding', amountMk, 'Debug Rural Citation', false);
     this.emitTelemetry();
   }
 
   public debugSetAmbushSignalOverride(bars: number | null): void {
-    if (!this.ambushSystem) return;
+    if (!AMBUSH_CONFIG.debug.enabled || !this.ambushSystem) return;
     this.ambushSystem.police.setSignalOverride(bars);
     this.ambushSystem.police.updateSignalSample(this.playerX, this.playerZ);
     this.emitTelemetry();
@@ -19967,8 +20576,27 @@ export class MalawiEngine {
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    if (this.renderer?.domElement?.style) {
+      this.renderer.domElement.style.filter = '';
+    }
     soundEngine.silenceContinuous();
     this.clearSkyRings();
+    if (this.boostUnderglowMesh) {
+      this.boostUnderglowMesh.geometry.dispose();
+      this.boostUnderglowMesh = null;
+    }
+    if (this.boostUnderglowMat) {
+      this.boostUnderglowMat.map?.dispose();
+      this.boostUnderglowMat.dispose();
+      this.boostUnderglowMat = null;
+    }
+    if (this.cornerChevronGroup) {
+      const first = this.cornerChevronGroup.children[0] as THREE.Mesh | undefined;
+      first?.geometry?.dispose();
+      for (const m of this.cornerChevronMats) m.dispose();
+      this.cornerChevronMats = [];
+      this.cornerChevronGroup = null;
+    }
     this.cityWorld?.dispose();
     this.cityWorld = null;
     this.wildlifeSystem?.dispose();
@@ -19977,7 +20605,9 @@ export class MalawiEngine {
     this.rainDropTex?.dispose();
     this.rainDropTex = null;
     this.vfx?.dispose();
-    this.ambushSystem?.telemetry.dispose();
+    for (const unsub of this.ambushBusUnsubs) unsub();
+    this.ambushBusUnsubs = [];
+    this.ambushSystem?.dispose();
     if (this.ghostTrailLine) {
       this.ghostTrailLine.geometry.dispose();
       (this.ghostTrailLine.material as THREE.Material).dispose();

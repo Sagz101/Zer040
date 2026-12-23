@@ -191,257 +191,272 @@ export function TitleScreen({
       (level) => progress.completedLevels?.[level],
     ).length;
 
+    const interactKeyLabel = DEFAULT_KEY_BINDINGS.interact.replace('Key', '');
+    const boostKeyLabel = DEFAULT_KEY_BINDINGS.boost.replace('Left', '').toUpperCase();
+    const roleStatusLabel = flipSidesUnlocked ? t.rolesReadyLabel : t.rolesLockedLabel;
+    const quickKeys: Array<[string, string]> = [
+      ['W A S D', t.briefKeyMove],
+      [interactKeyLabel, t.briefKeyInteract],
+      [boostKeyLabel, t.briefKeyBoost],
+      ['ESC', t.briefKeyPause],
+    ];
+
     return (
-      <div data-ui-screen="title-home" className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-tr from-[#0b1215]/92 via-[#0b1215]/40 to-transparent pointer-events-auto overflow-y-auto safe-area-hud">
-        <div className="w-full">
-          <div className="chitenje-strip h-1.5 w-full rounded-full opacity-90" />
-          <div className="flex items-center justify-end pt-3">
-            {onToggleLanguage && (
+      <div
+        data-ui-screen="title-home"
+        className="absolute inset-0 z-20 flex flex-col justify-between pointer-events-auto overflow-y-auto safe-area-hud"
+      >
+        {/* Top Bar: Calm single-row navigation */}
+        <header className="w-full shrink-0">
+          <div className="chitenje-strip h-1 w-full rounded-full opacity-90" />
+          <div className="flex items-center justify-between gap-3 pt-3">
+            <div className="flex items-center gap-2.5 min-w-0 font-mono-tabular text-[11px] uppercase tracking-[0.2em] text-stone-300/90 whitespace-nowrap">
+              <span className="font-display font-bold tracking-[0.16em] text-white">ZERO40</span>
+              <span aria-hidden="true" className="text-white/25">·</span>
+              <span className="hidden sm:inline truncate text-stone-400">{t.regionTag}</span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={onToggleLanguage}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0b1215]/85 hover:bg-[#132026] px-3 min-h-[44px] font-mono-tabular text-xs font-bold text-[#FEF3C7] cursor-pointer"
-                aria-label="Toggle Language"
+                onClick={onOpenMapFleet}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#091218]/72 hover:bg-[#112029]/88 px-3 min-h-[44px] text-xs font-display font-semibold text-stone-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Globe className="w-3.5 h-3.5 text-amber-400" />
-                <span>{language === 'en' ? 'EN · Chichewa' : 'NY · English'}</span>
+                <Map className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                <span>{language === 'en' ? 'World Map' : 'Mapu'}</span>
               </button>
-            )}
-          </div>
-        </div>
-
-        <div className="w-full max-w-lg px-2 sm:px-6 pb-4 sm:pb-8 pt-4 flex flex-col justify-end gap-5">
-          {/* Editorial Brand Lockup with open sky visibility */}
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-2.5 font-mono-tabular text-[11px] uppercase tracking-[0.26em] text-amber-300/90">
-              <span className="inline-block w-6 h-[2px] bg-amber-400" />
-              <span>{t.titleSubtitle}</span>
+              {onToggleLanguage && (
+                <button
+                  type="button"
+                  onClick={onToggleLanguage}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#091218]/80 hover:bg-[#112029] px-3 min-h-[44px] font-mono-tabular text-xs font-bold text-[#FEF3C7] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  aria-label="Toggle Language"
+                >
+                  <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>{language === 'en' ? 'EN · Chichewa' : 'NY · English'}</span>
+                </button>
+              )}
             </div>
-            <svg
-              viewBox="0 0 560 112"
-              className="w-full max-w-[320px] sm:max-w-[390px] h-auto drop-shadow-[0_6px_24px_rgba(0,0,0,0.65)]"
-              role="img"
-              aria-label="ZERO40 Malawi Pursuit"
-            >
-              <circle cx="48" cy="56" r="34" fill="#CE1126" opacity="0.95" />
-              <path d="M20 56 A28 28 0 0 1 76 56 Z" fill="#F59E0B" />
-              <rect x="14" y="60" width="68" height="7" rx="2" fill="#111619" />
-              <rect x="14" y="70" width="68" height="7" rx="2" fill="#339E35" />
-              <text
-                x="102"
-                y="64"
-                fontFamily="Chakra Petch, sans-serif"
-                fontWeight="700"
-                fontSize="64"
-                letterSpacing="5"
-              >
-                <tspan fill="#F4F1EA">ZERO</tspan>
-                <tspan fill="#F59E0B">40</tspan>
-              </text>
-              <text
-                x="104"
-                y="94"
-                fill="#E2E8F0"
-                fontFamily="Chakra Petch, sans-serif"
-                fontWeight="600"
-                fontSize="15"
-                letterSpacing="5"
-              >
-                MALAWI PURSUIT
-              </text>
-            </svg>
-            <p className="text-xs sm:text-sm text-[#FEF3C7]/85 leading-relaxed max-w-md border-l border-amber-400/60 pl-3.5">
-              {language === 'en'
-                ? 'A cloned LL 402 MW puts Auntie Mercy’s garage and three lakeside clinics on the block. Outrun the M1 ANPR grid, flip rival officers into witnesses, and fly the ledger past Lilongwe.'
-                : 'Nambala yabedwa ya LL 402 MW yaika garaji ya Auntie Mercy ndi zipatala zitatu pangozi. Thawani kamera za M1, pezani umboni, ndipo fikani ku Chisamba.'}
-            </p>
           </div>
+        </header>
 
-          {/* Focused Action Rail */}
-          <div className="flex flex-col gap-2 max-w-sm">
-            <button
-              data-testid="career-start-button"
-              onClick={onStart}
-              className="group flex items-center justify-between gap-3 rounded-md bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-[#0b1215] px-5 py-3.5 min-h-[54px] font-display text-sm sm:text-base font-bold uppercase tracking-wider shadow-[0_12px_30px_rgba(245,158,11,0.28)] transition cursor-pointer"
-            >
-              <span className="truncate">{primaryPlayLabel}</span>
-              <Play className="w-5 h-5 fill-current shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </button>
-
-            {save.midRunCheckpoint && selectedRole === 'driver' && (
-              <button
-                onClick={onResumeCheckpoint}
-                className="flex items-center justify-between rounded-md border border-teal-400/45 bg-[#091c18]/80 hover:bg-[#103029]/90 text-teal-100 px-4 py-2.5 min-h-[48px] font-display text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+        {/* Main Hero Split: Open center viewport, balanced left lockup + right briefing */}
+        <div className="w-full flex-1 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 py-4 sm:py-6">
+          <div className="z40-home-hero w-full max-w-[540px] px-1 sm:px-4 flex flex-col justify-end lg:justify-center gap-5">
+            {/* Editorial Brand Lockup */}
+            <div className="space-y-3">
+              <div className="font-mono-tabular text-[11px] uppercase tracking-[0.24em] text-amber-300">
+                {t.titleSubtitle}
+              </div>
+              <svg
+                viewBox="0 0 560 112"
+                className="w-full max-w-[300px] sm:max-w-[390px] h-auto"
+                role="img"
+                aria-label="ZERO40 Malawi Pursuit"
               >
-                <span className="truncate">
-                  {language === 'en'
-                    ? `Resume Ch.${save.midRunCheckpoint.level} · ${save.midRunCheckpoint.labelEn}`
-                    : `Pitirizani Ch.${save.midRunCheckpoint.level}`}
-                </span>
-                <Flag className="w-4 h-4 text-teal-400 shrink-0" />
+                <circle cx="48" cy="56" r="34" fill="#CE1126" opacity="0.95" />
+                <path d="M20 56 A28 28 0 0 1 76 56 Z" fill="#F59E0B" />
+                <rect x="14" y="60" width="68" height="7" rx="2" fill="#111619" />
+                <rect x="14" y="70" width="68" height="7" rx="2" fill="#339E35" />
+                <text
+                  x="102"
+                  y="64"
+                  fontFamily="Chakra Petch, sans-serif"
+                  fontWeight="700"
+                  fontSize="64"
+                  letterSpacing="5"
+                >
+                  <tspan fill="#F4F1EA">ZERO</tspan>
+                  <tspan fill="#F59E0B">40</tspan>
+                </text>
+                <text
+                  x="104"
+                  y="94"
+                  fill="#E2E8F0"
+                  fontFamily="Chakra Petch, sans-serif"
+                  fontWeight="600"
+                  fontSize="15"
+                  letterSpacing="5"
+                >
+                  MALAWI PURSUIT
+                </text>
+              </svg>
+              <p className="text-sm text-stone-200/90 leading-relaxed max-w-[44ch]">
+                {language === 'en'
+                  ? 'A cloned LL 402 MW puts Auntie Mercy’s garage and three lakeside clinics on the block. Outrun the M1 ANPR grid, flip rival officers into witnesses, and fly the ledger past Lilongwe.'
+                  : 'Nambala yabedwa ya LL 402 MW yaika garaji ya Auntie Mercy ndi zipatala zitatu pangozi. Thawani kamera za M1, pezani umboni, ndipo fikani ku Chisamba.'}
+              </p>
+            </div>
+
+            {/* Primary Action Stack */}
+            <div className="flex flex-col gap-2.5 max-w-sm">
+              <button
+                data-testid="career-start-button"
+                onClick={onStart}
+                className="group flex items-center justify-between gap-3 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-[#091218] px-5 py-3.5 min-h-[54px] font-display text-sm sm:text-base font-bold uppercase tracking-wider shadow-[0_14px_34px_rgba(245,158,11,0.24)] transition-colors cursor-pointer"
+              >
+                <span className="truncate">{primaryPlayLabel}</span>
+                <Play className="w-5 h-5 fill-current shrink-0 transition-transform group-hover:translate-x-0.5" />
               </button>
-            )}
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                onClick={() => setView('play')}
-                className="flex items-center justify-between rounded-md border border-white/15 bg-[#0b1215]/80 hover:bg-[#132026]/90 text-amber-100 px-3.5 py-2.5 min-h-[48px] font-display text-xs font-bold tracking-wide transition cursor-pointer"
-              >
-                <span className="truncate">{language === 'en' ? 'Mission Setup & Garage' : 'Ulendo & Garaji'}</span>
-                <Wrench className="w-4 h-4 text-amber-400 shrink-0" />
-              </button>
+              {save.midRunCheckpoint && selectedRole === 'driver' && (
+                <button
+                  onClick={onResumeCheckpoint}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-teal-400/45 bg-[#091c18]/86 hover:bg-[#103029]/92 text-teal-100 px-4 py-2.5 min-h-[48px] font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                  <span className="truncate">
+                    {language === 'en'
+                      ? `Resume Ch.${save.midRunCheckpoint.level} · ${save.midRunCheckpoint.labelEn}`
+                      : `Pitirizani Ch.${save.midRunCheckpoint.level}`}
+                  </span>
+                  <Flag className="w-4 h-4 text-teal-400 shrink-0" />
+                </button>
+              )}
 
-              <button
-                onClick={onOpenCoopLobby}
-                className="flex items-center justify-between gap-2 rounded-md border border-white/15 bg-[#0b1215]/80 hover:bg-[#132026]/90 text-stone-100 px-3.5 py-2.5 min-h-[48px] font-display text-xs font-bold tracking-wide transition cursor-pointer"
-              >
-                <div className="text-left min-w-0">
-                  <div className="truncate">{language === 'en' ? 'Online' : 'Pa Intaneti'}</div>
-                  <div className="text-[9px] font-mono-tabular font-normal text-amber-300/85 truncate">
-                    {t.comingSoonTag}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setView('play')}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-[#091218]/78 hover:bg-[#12212b] text-amber-100 px-3.5 py-2.5 min-h-[48px] font-display text-xs font-bold tracking-wide transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span className="truncate">{language === 'en' ? 'Mission & Garage' : 'Ulendo & Garaji'}</span>
+                  <Wrench className="w-4 h-4 text-amber-400 shrink-0" />
+                </button>
+
+                <button
+                  onClick={onOpenCoopLobby}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-[#091218]/78 hover:bg-[#12212b] text-stone-100 px-3.5 py-2.5 min-h-[48px] font-display text-xs font-bold tracking-wide transition-colors cursor-pointer"
+                >
+                  <div className="text-left min-w-0">
+                    <div className="truncate">{language === 'en' ? 'Online' : 'Pa Intaneti'}</div>
+                    <div className="text-[9px] font-mono-tabular font-normal text-stone-400 truncate">
+                      {t.comingSoonTag}
+                    </div>
                   </div>
-                </div>
-                <Users className="w-4 h-4 text-teal-400 shrink-0" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-4 pt-1 text-xs font-display font-semibold text-stone-300">
-              <button
-                onClick={onOpenSettings}
-                className="flex items-center gap-1.5 min-h-[44px] px-1 hover:text-amber-300 transition cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>{language === 'en' ? 'Settings' : 'Zosintha'}</span>
-              </button>
-              <span className="text-white/20">/</span>
-              <button
-                onClick={onOpenHowToPlay}
-                className="flex items-center gap-1.5 min-h-[44px] px-1 hover:text-teal-300 transition cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-                <span>{language === 'en' ? 'Drive + Hints' : 'Malangizo'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <section data-ui-panel="first-deployment" className="w-full max-w-lg px-2 sm:px-6 pb-3 lg:hidden">
-          <div className="rounded-xl border border-teal-300/20 bg-[#07131a]/88 p-3.5 shadow-xl backdrop-blur-xl">
-            <div className="flex items-center justify-between gap-3">
-              <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-teal-200">
-                {language === 'en' ? 'Your first deployment' : 'Ulendo wanu woyamba'}
+                  <Users className="w-4 h-4 text-teal-300 shrink-0" />
+                </button>
               </div>
-              <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-2 py-1 text-[9px] font-mono-tabular text-amber-200">CH.01</span>
-            </div>
-            <div className="mt-1 font-display text-sm font-bold text-white">
-              {language === 'en' ? 'Auntie Mercy’s Capital Garage' : 'Garaji ya Auntie Mercy'}
-            </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-              {language === 'en'
-                ? 'You begin on foot beside your starter vehicle in the Capital Garage. Speak with Mercy, get into the car, then follow the M1 route.'
-                : 'Mwayambira pafupi ndi galimoto yanu ku Capital Garage. Lankhulani ndi Mercy, lowani m’galimoto, kenako tsatirani msewu wa M1.'}
-            </p>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {[
-                ['W A S D', language === 'en' ? 'Move / drive' : 'Yendani'],
-                [DEFAULT_KEY_BINDINGS.interact.replace('Key', ''), language === 'en' ? 'Interact' : 'Lowani'],
-                [DEFAULT_KEY_BINDINGS.boost.replace('Left', ''), language === 'en' ? 'Boost' : 'Limbikitsani'],
-              ].map(([key, label]) => (
-                <div key={key} className="rounded-lg border border-white/10 bg-black/20 px-2 py-2">
-                  <div className="font-mono-tabular text-xs font-bold text-amber-200">{key}</div>
-                  <div className="mt-0.5 text-[9px] text-stone-400">{label}</div>
-                </div>
-              ))}
-            </div>
-            <button onClick={onOpenMapFleet} className="mt-3 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-teal-300/25 bg-teal-300/10 text-xs font-bold text-teal-100 hover:bg-teal-300/15">
-              <Map className="h-4 w-4" /> {language === 'en' ? 'Explore the world map' : 'Onani mapu a dziko'}
-            </button>
-          </div>
-        </section>
 
-        <aside data-ui-panel="operation-intel" className="hidden lg:flex absolute right-[clamp(24px,5vw,76px)] top-1/2 -translate-y-1/2 w-[min(39vw,510px)] flex-col gap-5 pointer-events-none">
-          <div className="flex items-center justify-between border-b border-white/15 pb-3">
-            <div className="flex items-center gap-2 text-[10px] font-mono-tabular uppercase tracking-[0.28em] text-teal-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-teal-300 shadow-[0_0_12px_rgba(94,234,212,.9)]" />
-              {language === 'en' ? 'Field operations · Malawi' : 'Ntchito · Malawi'}
-            </div>
-            <span className="text-[10px] font-mono-tabular tracking-widest text-stone-500">Z40 / 01</span>
-          </div>
-
-          <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#07131a]/70 p-5 shadow-[0_24px_80px_rgba(0,0,0,.42)] backdrop-blur-xl">
-            <div className="absolute -right-12 -top-16 h-64 w-64 rounded-full border border-teal-300/10" />
-            <div className="absolute -right-4 -top-8 h-48 w-48 rounded-full border border-teal-300/10" />
-            <div className="absolute right-8 top-8 h-32 w-32 rounded-full border border-amber-300/10" />
-            <div className="relative z-10">
-              <div className="text-[10px] font-mono-tabular uppercase tracking-[0.24em] text-amber-300">
-                {language === 'en' ? 'Active campaign' : 'Ntchito yomwe ilipo'}
+              <div className="flex items-center gap-4 pt-1 text-xs font-display font-semibold text-stone-300">
+                <button
+                  onClick={onOpenSettings}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-1 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Settings className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>{language === 'en' ? 'Settings' : 'Zosintha'}</span>
+                </button>
+                <span aria-hidden="true" className="text-white/20">·</span>
+                <button
+                  onClick={onOpenHowToPlay}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-1 hover:text-teal-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                  <span>{language === 'en' ? 'Drive + Hints' : 'Malangizo'}</span>
+                </button>
               </div>
-              <h2 className="mt-2 max-w-sm font-display text-3xl font-bold leading-tight tracking-wide text-white">
+            </div>
+          </div>
+
+          {/* Desktop Operation Intel & Bilingual Deployment Brief */}
+          <aside
+            data-ui-panel="operation-intel"
+            className="hidden lg:flex w-[min(36vw,440px)] flex-col gap-4 rounded-xl border border-white/12 bg-[#071117]/78 p-6 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.45)]"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3 font-mono-tabular text-[11px] uppercase tracking-[0.2em]">
+              <span className="text-teal-300 truncate">{t.fieldOpsLabel}</span>
+              <span className="text-stone-400 shrink-0">CH.0{selectedLevel} · 0{completedChapterCount}/05</span>
+            </div>
+
+            <div>
+              <div className="font-mono-tabular text-[10px] uppercase tracking-[0.2em] text-amber-300">
+                {t.activeCampaignLabel}
+              </div>
+              <h2 className="mt-1.5 font-display text-2xl font-bold leading-tight text-white [text-wrap:balance]">
                 {language === 'en' ? activeChapter.chapterTitleEn : activeChapter.chapterTitleNy}
               </h2>
-              <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-300">
+              <p className="mt-2 text-xs leading-relaxed text-stone-300">
                 {language === 'en'
                   ? 'Clear your late father’s cold-chain permit as Tadala, then flip sides to Police 990 (Sgt. Banda) or Directorate 040 (Insp. Kachingwe).'
                   : 'Yeretsani chilolezo cha bambo ake ngati Tadala, kenako tsegulani Apolisi 990 (Sgt. Banda) ndi Directorate 040 (Insp. Kachingwe).'}
               </p>
 
-              <div className="mt-6 flex items-end justify-between gap-4">
-                <div>
-                  <div className="text-[9px] font-mono-tabular uppercase tracking-[0.22em] text-stone-500">
-                    {language === 'en' ? 'Campaign progress' : 'Mmene ntchito yayendera'}
-                  </div>
-                  <div className="mt-1 font-display text-2xl font-bold text-white">
-                    {completedChapterCount}<span className="text-stone-500"> / 5</span>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[9px] font-mono-tabular uppercase tracking-[0.2em] text-stone-500">
-                    {language === 'en' ? 'Operating area' : 'Malo'}
-                  </div>
-                  <div className="mt-1 text-xs font-semibold tracking-wider text-teal-200">LILONGWE · MW</div>
-                </div>
-              </div>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-400 transition-all" style={{ width: (completedChapterCount / 5) * 100 + '%' }} />
+              <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-amber-400 transition-all"
+                  style={{ width: `${Math.max(4, (completedChapterCount / 5) * 100)}%` }}
+                />
               </div>
 
-              <div className={flipSidesUnlocked ? 'mt-5 flex items-center gap-3 rounded-xl border border-teal-300/30 bg-teal-300/10 px-3.5 py-3' : 'mt-5 flex items-center gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 px-3.5 py-3'}>
-                <div className={flipSidesUnlocked ? 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-300/15 text-teal-200' : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-300/10 text-amber-200'}>
-                  <ShieldAlert className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[9px] font-mono-tabular uppercase tracking-[0.18em] text-stone-400">
-                    {language === 'en' ? 'Police 990 / Directorate 040' : 'Apolisi 990 / Directorate 040'}
-                  </div>
-                  <div className="mt-0.5 text-xs font-semibold text-white">
+              <div className="mt-3 flex items-center justify-between gap-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-stone-300">
+                  {flipSidesUnlocked ? (
+                    <Check className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                  ) : (
+                    <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  )}
+                  <span className="truncate">
                     {flipSidesUnlocked
-                      ? language === 'en' ? 'Law-enforcement roles unlocked' : 'Magawo a apolisi atsegulidwa'
-                      : language === 'en' ? 'Unlock by completing Chapter 1' : 'Malizani Mutu 1 kuti mutsegule'}
-                  </div>
-                </div>
-                <div className="ml-auto text-[9px] font-mono-tabular text-amber-200">
-                  {flipSidesUnlocked ? 'READY' : 'LOCKED'}
-                </div>
+                      ? language === 'en'
+                        ? 'Police 990 & Directorate 040'
+                        : 'Apolisi 990 ndi Directorate 040'
+                      : t.flipSidesLockedNote}
+                  </span>
+                </span>
+                <span className="font-mono-tabular text-[11px] font-bold text-amber-200 shrink-0">
+                  {roleStatusLabel}
+                </span>
               </div>
             </div>
-          </div>
-          <div className="relative overflow-hidden rounded-xl border border-teal-300/20 bg-[#07131a]/78 p-4 backdrop-blur-xl">
-            <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-teal-200">FIRST DEPLOYMENT BRIEF</div>
-            <div className="mt-1 font-display text-base font-bold text-white">Auntie Mercy's Capital Garage</div>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">You start on foot at the garage, beside your starter vehicle. Meet Mercy, enter the car and follow the M1 southbound through the ANPR gantry.</p>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
-              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">W A S D</span><span className="ml-2 text-stone-400">Move / drive</span></div>
-              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">{DEFAULT_KEY_BINDINGS.interact.replace('Key', '')}</span><span className="ml-2 text-stone-400">Interact</span></div>
-              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">SHIFT</span><span className="ml-2 text-stone-400">Boost</span></div>
-              <div className="rounded-lg border border-white/10 bg-black/20 p-2"><span className="font-mono-tabular font-bold text-amber-200">ESC</span><span className="ml-2 text-stone-400">Pause</span></div>
+
+            <div className="border-t border-white/10 pt-4 space-y-2.5">
+              <div className="font-mono-tabular text-[10px] uppercase tracking-[0.2em] text-teal-300">
+                {t.briefKicker}
+              </div>
+              <div className="font-display text-sm font-bold text-white">{t.briefTitle}</div>
+              <p className="text-xs leading-relaxed text-stone-300">{t.briefDesc}</p>
+
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-1 text-[11px]">
+                {quickKeys.map(([keyLabel, actionLabel]) => (
+                  <div key={keyLabel} className="flex items-center justify-between gap-2 border-b border-white/8 pb-1.5">
+                    <span className="text-stone-400 truncate">{actionLabel}</span>
+                    <kbd className="font-mono-tabular font-bold text-amber-200 shrink-0">{keyLabel}</kbd>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-stone-400">{t.briefCtrlNote}</p>
             </div>
-            <p className="mt-2 text-[10px] leading-relaxed text-stone-400">Touch controls appear on touch devices. A connected gamepad can be used without restarting. Re-map keys and adjust control size in Settings.</p>
+          </aside>
+        </div>
+
+        {/* Mobile First Deployment Brief */}
+        <section data-ui-panel="first-deployment" className="w-full max-w-lg pb-2 lg:hidden shrink-0">
+          <div className="rounded-xl border border-white/12 bg-[#071117]/88 p-4 backdrop-blur-xl space-y-3">
+            <div className="flex items-center justify-between gap-3 font-mono-tabular text-[10px] uppercase tracking-[0.2em]">
+              <span className="text-teal-300">{t.briefKicker}</span>
+              <span className="text-amber-200">CH.0{selectedLevel} · 0{completedChapterCount}/05</span>
+            </div>
+            <div>
+              <div className="font-display text-sm font-bold text-white">{t.briefTitle}</div>
+              <p className="mt-1 text-xs leading-relaxed text-stone-300">{t.briefDesc}</p>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {quickKeys.slice(0, 3).map(([key, label]) => (
+                <div key={key} className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                  <div className="font-mono-tabular text-xs font-bold text-amber-200">{key}</div>
+                  <div className="mt-0.5 text-[10px] text-stone-400 truncate">{label}</div>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={onOpenMapFleet}
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0f1d26] hover:bg-[#162936] text-xs font-display font-bold text-teal-200 transition-colors cursor-pointer"
+            >
+              <Map className="h-4 w-4" />
+              <span>{t.briefWorldMapBtn}</span>
+            </button>
           </div>
-          <div className="flex items-center justify-between text-[9px] font-mono-tabular uppercase tracking-[0.2em] text-stone-500">
-            <span>ZERO40 · MALAWI PURSUIT</span>
-            <span>CAPITAL REGION / 13°58′S</span>
-          </div>
-        </aside>
+        </section>
       </div>
     );
   }
@@ -454,19 +469,19 @@ export function TitleScreen({
 
       {/* Top Bar: Back + Header + Secondary Shortcuts */}
       <div className="flex flex-wrap items-center justify-between gap-2 max-w-5xl w-full mx-auto">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => setView('home')}
-            className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#10191f] hover:bg-[#18262f] px-3.5 min-h-[48px] font-display text-xs font-bold text-stone-100 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10191f] hover:bg-[#18262f] px-3.5 min-h-[44px] font-display text-xs font-bold text-stone-100 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-4 h-4 text-amber-400" />
+            <ArrowLeft className="w-4 h-4 text-amber-400 shrink-0" />
             <span>{language === 'en' ? 'Menu' : 'Kubwerera'}</span>
           </button>
-          <div>
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-white tracking-wide">
+          <div className="min-w-0">
+            <h1 className="font-display text-lg sm:text-2xl font-bold text-white tracking-wide truncate">
               ZERO<span className="text-amber-400">40</span> · {language === 'en' ? 'MISSION SETUP' : 'KONZANI ULENDO'}
             </h1>
-            <div className="text-xs font-mono-tabular text-stone-400">
+            <div className="text-xs font-mono-tabular text-stone-400 truncate">
               MK {progress.cash.toLocaleString()} · {save.collectibles.length}/18 {language === 'en' ? 'Collectibles' : 'Zolemba'}
             </div>
           </div>
@@ -477,38 +492,38 @@ export function TitleScreen({
             <button
               type="button"
               onClick={onToggleLanguage}
-              className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3 min-h-[48px] text-xs font-mono-tabular font-bold text-[#FEF3C7] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3 min-h-[44px] text-xs font-mono-tabular font-bold text-[#FEF3C7] cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Globe className="w-3.5 h-3.5 text-amber-400" />
+              <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>{language.toUpperCase()}</span>
             </button>
           )}
           <button
             onClick={onOpenGarage}
-            className="flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[48px] text-xs font-semibold text-amber-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[44px] text-xs font-semibold text-amber-200 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Wrench className="w-4 h-4 text-amber-400" />
+            <Wrench className="w-4 h-4 text-amber-400 shrink-0" />
             <span>{language === 'en' ? 'Garage & Radio' : 'Garaji & Wailesi'}</span>
           </button>
           <button
             onClick={onOpenMapFleet}
-            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[48px] text-xs font-semibold text-stone-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[44px] text-xs font-semibold text-stone-200 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Map className="w-4 h-4 text-teal-400" />
+            <Map className="w-4 h-4 text-teal-400 shrink-0" />
             <span>{language === 'en' ? 'Map & Fleets' : 'Mapu & Ndege'}</span>
           </button>
           <button
             onClick={onOpenChallenges}
-            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[48px] text-xs font-semibold text-stone-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[44px] text-xs font-semibold text-stone-200 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Calendar className="w-4 h-4 text-teal-400" />
+            <Calendar className="w-4 h-4 text-teal-400 shrink-0" />
             <span>{language === 'en' ? 'Challenges' : 'Mpikisano'}</span>
           </button>
           <button
             onClick={onOpenAchievements}
-            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[48px] text-xs font-semibold text-stone-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#121a1e] hover:bg-[#1a262c] px-3.5 min-h-[44px] text-xs font-semibold text-stone-200 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Trophy className="w-4 h-4 text-amber-400" />
+            <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
             <span className="font-mono-tabular">
               {unlockedAchCount}/{ACHIEVEMENTS.length}
             </span>

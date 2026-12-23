@@ -60,4 +60,26 @@ export class GameClock {
     this.paused = false;
     this.setHourOfDay(hourOfDay);
   }
+
+  public init(): void {}
+
+  public update(dtSec: number): number {
+    return this.tick(dtSec);
+  }
+
+  public dispose(): void {}
+
+  public serialize(): { elapsedSec: number; hourOfDay: number; paused: boolean } {
+    return {
+      elapsedSec: this.elapsedSec,
+      hourOfDay: this.hourOfDay,
+      paused: this.paused,
+    };
+  }
+
+  public deserialize(data?: { elapsedSec?: number; hourOfDay?: number; paused?: boolean } | null): void {
+    if (!data) return;
+    this.reset(data.elapsedSec ?? 0, data.hourOfDay ?? AMBUSH_CONFIG.clock.defaultHour);
+    this.paused = Boolean(data.paused);
+  }
 }

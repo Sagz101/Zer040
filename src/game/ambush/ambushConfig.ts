@@ -32,9 +32,27 @@ function deepFreeze<T>(obj: T): T {
   return obj;
 }
 
+const IS_DEV_BUILD = (() => {
+  try {
+    const env = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
+    return Boolean(env?.DEV);
+  } catch {
+    return false;
+  }
+})();
+
 const RAW_AMBUSH_CONFIG = {
   tickOrder: AMBUSH_TICK_ORDER,
   saveSchemaVersion: 3,
+
+  debug: {
+    enabled: IS_DEV_BUILD,
+    allowRewardsOnForcedAmbush: false,
+  },
+
+  errorIsolation: {
+    stageCooldownSec: 5.0,
+  },
 
   rngSeeds: {
     director: 0x5242_4131,

@@ -135,10 +135,10 @@ export function computeClosingSpeedAlongNormal(
   nx: number,
   nz: number,
 ): number {
-  const aVx = -Math.sin(a.heading) * Math.max(0, a.speed);
-  const aVz = -Math.cos(a.heading) * Math.max(0, a.speed);
-  const bVx = -Math.sin(b.heading) * Math.max(0, b.speed);
-  const bVz = -Math.cos(b.heading) * Math.max(0, b.speed);
+  const aVx = -Math.sin(a.heading) * a.speed;
+  const aVz = -Math.cos(a.heading) * a.speed;
+  const bVx = -Math.sin(b.heading) * b.speed;
+  const bVz = -Math.cos(b.heading) * b.speed;
   return (aVx - bVx) * nx + (aVz - bVz) * nz;
 }
 
@@ -767,8 +767,8 @@ export function resolveSweptVehiclePairs(
       // the opposing relative travel direction to define a stable impact normal.
       const nx = distance > 1e-5 ? dx / distance : -rvx / Math.sqrt(relativeTravelSq);
       const nz = distance > 1e-5 ? dz / distance : -rvz / Math.sqrt(relativeTravelSq);
-      const velocityA = { x: -Math.sin(a.heading) * Math.max(0, a.speed), z: -Math.cos(a.heading) * Math.max(0, a.speed) };
-      const velocityB = { x: -Math.sin(b.heading) * Math.max(0, b.speed), z: -Math.cos(b.heading) * Math.max(0, b.speed) };
+      const velocityA = { x: -Math.sin(a.heading) * a.speed, z: -Math.cos(a.heading) * a.speed };
+      const velocityB = { x: -Math.sin(b.heading) * b.speed, z: -Math.cos(b.heading) * b.speed };
       const impulse = resolveDynamicVehicleImpulse({
         velocityA, velocityB, normalX: nx, normalZ: nz,
         massA: specA.mass, massB: specB.mass, restitution: 0.035, friction: 0.3,
@@ -788,10 +788,24 @@ export function resolveSweptVehiclePairs(
       b.z = contactBz + nz * correction * (invB / invSum);
       a.previousX = a.x; a.previousZ = a.z;
       b.previousX = b.x; b.previousZ = b.z;
-      a.speed = Math.hypot(impulse.velocityA.x, impulse.velocityA.z);
-      b.speed = Math.hypot(impulse.velocityB.x, impulse.velocityB.z);
-      if (a.speed > 0.18) a.heading = headingFromVelocityXZ(impulse.velocityA.x, impulse.velocityA.z);
-      if (b.speed > 0.18) b.heading = headingFromVelocityXZ(impulse.velocityB.x, impulse.velocityB.z);
+      const applySweptMotion = (body: SolidObbBody, vx: number, vz: number) => {
+        const mag = Math.hypot(vx, vz);
+        if (mag <= 0.18) {
+          body.speed = 0;
+          return;
+        }
+        const fwdDot = -Math.sin(body.heading) * vx - Math.cos(body.heading) * vz;
+        const reversing = body.speed < -0.1 || fwdDot < 0;
+        const targetHeading = headingFromVelocityXZ(reversing ? -vx : vx, reversing ? -vz : vz);
+        let delta = targetHeading - body.heading;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        const maxYawStep = 0.6; // ~34° cap avoids sideways lane snapping on glancing swept hits
+        body.heading += Math.max(-maxYawStep, Math.min(maxYawStep, delta));
+        body.speed = reversing ? -mag : mag;
+      };
+      applySweptMotion(a, impulse.velocityA.x, impulse.velocityA.z);
+      applySweptMotion(b, impulse.velocityB.x, impulse.velocityB.z);
       resolved++;
     }
   }
@@ -840,12 +854,12 @@ export function resolveSolidVehiclePairs(
         // Exchange normal and tangential momentum using vehicle mass. Static
         // obstacles have zero inverse mass; dynamic contacts preserve momentum.
         const velocityA = {
-          x: a.isStaticObstacle ? 0 : -Math.sin(a.heading) * Math.max(0, a.speed),
-          z: a.isStaticObstacle ? 0 : -Math.cos(a.heading) * Math.max(0, a.speed),
+          x: a.isStaticObstacle ? 0 : -Math.sin(a.heading) * a.speed,
+          z: a.isStaticObstacle ? 0 : -Math.cos(a.heading) * a.speed,
         };
         const velocityB = {
-          x: b.isStaticObstacle ? 0 : -Math.sin(b.heading) * Math.max(0, b.speed),
-          z: b.isStaticObstacle ? 0 : -Math.cos(b.heading) * Math.max(0, b.speed),
+          x: b.isStaticObstacle ? 0 : -Math.sin(b.heading) * b.speed,
+          z: b.isStaticObstacle ? 0 : -Math.cos(b.heading) * b.speed,
         };
         const impulse = resolveDynamicVehicleImpulse({
           velocityA,
@@ -858,14 +872,19 @@ export function resolveSolidVehiclePairs(
           friction: 0.38,
         });
         if (impulse.collided) {
-          if (!a.isStaticObstacle) {
-            a.speed = Math.hypot(impulse.velocityA.x, impulse.velocityA.z);
-            if (a.speed > 0.18) a.heading = headingFromVelocityXZ(impulse.velocityA.x, impulse.velocityA.z);
-          }
-          if (!b.isStaticObstacle) {
-            b.speed = Math.hypot(impulse.velocityB.x, impulse.velocityB.z);
-            if (b.speed > 0.18) b.heading = headingFromVelocityXZ(impulse.velocityB.x, impulse.velocityB.z);
-          }
+          const applyBodyMotion = (body: SolidObbBody, vx: number, vz: number) => {
+            const mag = Math.hypot(vx, vz);
+            if (mag <= 0.18) {
+              body.speed = 0;
+              return;
+            }
+            const fwdDot = -Math.sin(body.heading) * vx - Math.cos(body.heading) * vz;
+            const reversing = body.speed < -0.1 && fwdDot < 0;
+            body.speed = reversing ? -mag : mag;
+            body.heading = headingFromVelocityXZ(reversing ? -vx : vx, reversing ? -vz : vz);
+          };
+          if (!a.isStaticObstacle) applyBodyMotion(a, impulse.velocityA.x, impulse.velocityA.z);
+          if (!b.isStaticObstacle) applyBodyMotion(b, impulse.velocityB.x, impulse.velocityB.z);
         }
       }
     }

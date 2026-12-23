@@ -15,6 +15,7 @@ import { MapFleetModal } from '../src/components/MapFleetModal';
 import { EscapeRouteOverlay } from '../src/components/EscapeRouteOverlay';
 import { PhotoModeBar } from '../src/components/PhotoModeBar';
 import { BeforeAfterBar } from '../src/components/BeforeAfterBar';
+import { OnboardingModal } from '../src/components/OnboardingModal';
 import { TRANSLATIONS } from '../src/i18n/translations';
 import { DEFAULT_ACCESSIBILITY, createDefaultSaveV2, sanitizeHudLayout } from '../src/game/saveSystem';
 import type { CoopRoomState, TelemetrySnapshot } from '../src/types/game';
@@ -1123,6 +1124,31 @@ const photoBarHtml = renderToStaticMarkup(
   }),
 );
 assert((photoBarHtml.match(/min-h-\[44px\] min-w-\[44px\]/g) || []).length >= 5, 'All Photo mode filter chips & action buttons must be >=44x44px');
+assert(photoBarHtml.includes('Sepia') && photoBarHtml.includes('Cyberpunk'), 'Photo mode bar must include Sepia and Cyberpunk filters');
+const photoSepiaHtml = renderToStaticMarkup(
+  React.createElement(PhotoModeBar, {
+    fov: 55,
+    filter: 'sepia',
+    onChangeFov: noop,
+    onChangeFilter: noop,
+    onOrbit: noop,
+    onCapture: noop,
+    onExit: noop,
+  }),
+);
+assert(photoSepiaHtml.includes('mix-blend-multiply') && photoSepiaHtml.includes('border-amber-200/20'), 'Sepia overlay must render vintage tint and border frame');
+const photoCyberHtml = renderToStaticMarkup(
+  React.createElement(PhotoModeBar, {
+    fov: 55,
+    filter: 'cyberpunk',
+    onChangeFov: noop,
+    onChangeFilter: noop,
+    onOrbit: noop,
+    onCapture: noop,
+    onExit: noop,
+  }),
+);
+assert(photoCyberHtml.includes('mix-blend-screen') && photoCyberHtml.includes('repeating-linear-gradient'), 'Cyberpunk overlay must render neon duotone glow and scanlines');
 
 const beforeAfterHtml = renderToStaticMarkup(
   React.createElement(BeforeAfterBar, {
@@ -1843,5 +1869,113 @@ assert(pursuitDramaHudHtml.includes('SPOTLIGHT LOCK'), 'Pursuit bar missing SPOT
 assert(pursuitDramaHudHtml.includes('2 TAKEDOWNS'), 'Pursuit bar missing takedown counter');
 assert(pursuitDramaHudHtml.includes('2 TYRES BLOWN'), 'Speedometer missing blown tyre warning');
 console.log('[OK] Pursuit Drama HUD (Camera button, Spotlight Lock, Takedown counter, Blown Tyres) verified');
+
+// 21. International Onboarding Modal, Bilingual Chichewa Title Brief & FTUE Micro-Tracker
+const onboardingEnHtml = renderToStaticMarkup(
+  React.createElement(OnboardingModal, {
+    language: 'en',
+    dontShowOnLaunch: false,
+    initialStep: 0,
+    initialInputTab: 'keyboard',
+    onToggleDontShow: noop,
+    onClose: noop,
+    onStartDriving: noop,
+  }),
+);
+for (const expected of [
+  'data-testid="onboarding-modal"',
+  'role="dialog"',
+  'aria-modal="true"',
+  'Quick-Start Field Guide',
+  'Three Steps Out of Lilongwe',
+  'Mission',
+  'Controls',
+  'Survival',
+  'Don’t show tips on launch',
+  'Next Step',
+  'min-h-[44px]',
+]) {
+  assert(onboardingEnHtml.includes(expected), `OnboardingModal EN missing "${expected}"`);
+}
+
+const onboardingStep2Html = renderToStaticMarkup(
+  React.createElement(OnboardingModal, {
+    language: 'en',
+    dontShowOnLaunch: false,
+    initialStep: 1,
+    initialInputTab: 'gamepad',
+    onToggleDontShow: noop,
+    onClose: noop,
+    onStartDriving: noop,
+  }),
+);
+assert(
+  onboardingStep2Html.includes('Keyboard') &&
+    onboardingStep2Html.includes('Touch') &&
+    onboardingStep2Html.includes('Gamepad') &&
+    onboardingStep2Html.includes('Left Stick &amp; Triggers'),
+  'OnboardingModal step 2 missing adaptive device tabs or gamepad content',
+);
+
+const onboardingStep3NyHtml = renderToStaticMarkup(
+  React.createElement(OnboardingModal, {
+    language: 'ny',
+    dontShowOnLaunch: true,
+    initialStep: 2,
+    onToggleDontShow: noop,
+    onClose: noop,
+    onStartDriving: noop,
+  }),
+);
+assert(
+  onboardingStep3NyHtml.includes('Malangizo Achangu a Ulendo') &&
+    onboardingStep3NyHtml.includes('Yambani Kuyendetsa') &&
+    onboardingStep3NyHtml.includes('data-testid="onboarding-start-btn"'),
+  'OnboardingModal NY step 3 missing localized title or Start button',
+);
+
+const titleNyHtml = renderToStaticMarkup(
+  React.createElement(TitleScreen, {
+    selectedMode: 'career',
+    onSelectMode: noop,
+    selectedLevel: 1,
+    onSelectLevel: noop,
+    selectedRole: 'driver',
+    onSelectRole: noop,
+    selectedFleetId: '040 MG 001',
+    onSelectFleetId: noop,
+    language: 'ny',
+    progress: save.progress,
+    save,
+    hardMode: false,
+    onToggleHardMode: noop,
+    onResumeCheckpoint: noop,
+    onOpenGarage: noop,
+    onOpenAchievements: noop,
+    onOpenChallenges: noop,
+    onOpenSettings: noop,
+    onOpenHowToPlay: noop,
+    onStart: noop,
+    onOpenCoopLobby: noop,
+    onOpenMapFleet: noop,
+  }),
+);
+assert(
+  titleNyHtml.includes('Malangizo Oyamba a Ulendo') &&
+    !titleNyHtml.includes('FIRST DEPLOYMENT BRIEF') &&
+    !titleNyHtml.includes("Auntie Mercy's Capital Garage"),
+  'TitleScreen NY mode must localize desktop deployment brief without leaking English',
+);
+assert(
+  !titleHtml.includes('shadow-[0_0_12px_rgba(94,234,212,.9)]') &&
+    !titleHtml.includes('border-l border-amber-400/60'),
+  'TitleScreen must remain free of decorative pulsing dots and thick left accent bars',
+);
+assert(
+  driverTouchPursuit.includes('data-testid="ftue-starter-tracker"') &&
+    driverTouchPursuit.includes('1. Enter car'),
+  'GameHUD starterHintVisible must render progress-aware ftue-starter-tracker',
+);
+console.log('[OK] OnboardingModal (EN/NY, 3 steps, adaptive inputs), bilingual TitleScreen brief & FTUE tracker verified');
 
 console.log('ALL UI REDESIGN ASSERTIONS PASSED.');

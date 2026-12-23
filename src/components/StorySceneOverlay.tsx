@@ -141,19 +141,19 @@ export function StorySceneOverlay({
       }`}
     >
       <div
-        className={`w-full pointer-events-auto shadow-xl ${
+        className={`w-full pointer-events-auto shadow-[0_18px_48px_rgba(0,0,0,0.48)] ${
           hasChoices
-            ? 'max-w-2xl rounded-2xl border border-amber-400/45 bg-[#0b1318]/92 p-3.5'
-            : 'relative overflow-hidden max-w-lg rounded-xl border border-amber-400/35 bg-[#0b1318]/76 backdrop-blur-md px-3 py-2'
+            ? 'max-w-2xl rounded-xl border border-amber-400/40 bg-[#081218]/95 backdrop-blur-md p-4 sm:p-5'
+            : 'relative overflow-hidden max-w-xl rounded-lg border border-white/15 bg-[#081218]/86 backdrop-blur-md px-4 py-2.5'
         }`}
       >
-        <div className={`flex items-center justify-between gap-2 ${hasChoices ? 'mb-2' : 'mb-1'}`}>
-          <div className="flex items-center gap-1.5 text-[11px] min-w-0">
+        <div className={`flex items-center justify-between gap-3 ${hasChoices ? 'mb-2.5' : 'mb-1.5'}`}>
+          <div className="flex items-center gap-2 text-xs min-w-0">
             <Radio className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="font-display font-bold text-amber-300 shrink-0">{beat.speaker}</span>
+            <span className="font-display font-bold tracking-wide text-amber-300 shrink-0">{beat.speaker}</span>
             {hasChoices && (
               <>
-                <span className="text-stone-400">·</span>
+                <span aria-hidden="true" className="text-white/25">·</span>
                 <span className="text-stone-300 truncate">{roleLabel}</span>
               </>
             )}
@@ -170,37 +170,37 @@ export function StorySceneOverlay({
               onPointerLeave={stopHold}
               onPointerCancel={stopHold}
               onBlur={stopHold}
-              className="relative overflow-hidden flex items-center gap-1 rounded-lg border border-white/15 bg-[#162229]/90 hover:bg-[#20323c] px-2.5 py-1 min-h-[44px] min-w-[44px] text-[10px] font-semibold text-stone-200 cursor-pointer select-none touch-none shrink-0"
+              className="relative overflow-hidden flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#122029]/90 hover:bg-[#1a2f3c] px-3 py-1 min-h-[44px] min-w-[44px] text-[11px] font-display font-semibold text-stone-100 cursor-pointer select-none touch-none shrink-0"
             >
               <span
                 aria-hidden="true"
-                className="absolute inset-y-0 left-0 bg-amber-400/30 pointer-events-none"
+                className="absolute inset-y-0 left-0 bg-amber-400/35 pointer-events-none"
                 style={{ width: `${Math.round(holdProgress * 100)}%` }}
               />
-              <span className="relative z-10">
+              <span className="relative z-10 whitespace-nowrap">
                 {language === 'en' ? 'Hold to Skip' : 'Gwirani'}
               </span>
-              <FastForward className="relative z-10 w-3 h-3 text-amber-400" />
+              <FastForward className="relative z-10 w-3.5 h-3.5 text-amber-300 shrink-0" />
             </button>
           )}
         </div>
 
-        <p className={`${hasChoices ? 'text-sm leading-relaxed' : 'text-xs leading-snug line-clamp-2'} text-stone-100`}>
+        <p className={`${hasChoices ? 'text-sm sm:text-[15px] leading-relaxed' : 'text-xs sm:text-sm leading-snug line-clamp-2'} text-stone-100`}>
           {lineText}
         </p>
 
         {hasChoices && beat.choices && (
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {beat.choices.map((ch) => (
               <button
                 key={ch.id}
                 onClick={() => handleChooseWithGuard(ch.id)}
-                className="text-left rounded-xl border border-amber-400/45 bg-[#152026] hover:bg-[#1e2f38] p-3 min-h-[44px] transition-colors cursor-pointer"
+                className="text-left rounded-lg border border-amber-400/35 bg-[#101e27] hover:bg-[#172a36] hover:border-amber-300/60 p-3.5 min-h-[48px] transition-colors cursor-pointer"
               >
-                <div className="font-display text-xs font-bold text-amber-300">
+                <div className="font-display text-xs sm:text-sm font-bold text-amber-300">
                   {language === 'en' ? ch.labelEn : ch.labelNy}
                 </div>
-                <div className="mt-0.5 text-[11px] text-stone-300 leading-snug">
+                <div className="mt-1 text-xs text-stone-300 leading-snug">
                   {language === 'en' ? ch.subtextEn : ch.subtextNy}
                 </div>
               </button>
@@ -209,7 +209,7 @@ export function StorySceneOverlay({
         )}
 
         {!hasChoices && (
-          <div className="absolute bottom-0 inset-x-0 h-0.5 bg-stone-800/80 overflow-hidden">
+          <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/10 overflow-hidden">
             <div className="h-full bg-amber-400 transition-none" style={{ width: `${pct}%` }} />
           </div>
         )}

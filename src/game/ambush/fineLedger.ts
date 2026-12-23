@@ -186,4 +186,14 @@ export class FineLedger {
       }
     }
   }
+
+  public init(): void {}
+
+  public update(_dtSec: number): void {}
+
+  public dispose(): void {}
+
+  public deserialize(data?: Partial<PersistedFineLedgerState> | null): void {
+    this.restore(data);
+  }
 }

@@ -3474,11 +3474,19 @@ export function createBaseAircraftRig(
     nosePitot.rotation.x = Math.PI / 2;
     nosePitot.position.set(0, 1.52, -(fuseLen * 0.5 + fuseRadius * 2.2));
     const cockpitVisor = new THREE.Mesh(
-      new THREE.BoxGeometry(fuseRadius * 1.25, fuseRadius * 0.44, fuseRadius * 1.25),
+      kind === 'fighterJet'
+        ? new THREE.CapsuleGeometry(fuseRadius * 0.62, fuseLen * 0.24, 8, 14)
+        : new THREE.BoxGeometry(fuseRadius * 1.25, fuseRadius * 0.44, fuseRadius * 1.25),
       canopyMat,
     );
-    cockpitVisor.position.set(0, 1.58 + fuseRadius * 0.56, -(fuseLen * 0.42));
-    cockpitVisor.rotation.x = 0.45;
+    if (kind === 'fighterJet') {
+      cockpitVisor.rotation.x = Math.PI / 2;
+      cockpitVisor.scale.set(0.88, 1.0, 0.72);
+      cockpitVisor.position.set(0, 1.58 + fuseRadius * 0.78, -(fuseLen * 0.28));
+    } else {
+      cockpitVisor.position.set(0, 1.58 + fuseRadius * 0.56, -(fuseLen * 0.42));
+      cockpitVisor.rotation.x = 0.45;
+    }
     cockpitVisor.renderOrder = 2;
 
     // Flight-deck PFD/MFD glareshield inside base visor
@@ -3487,6 +3495,24 @@ export function createBaseAircraftRig(
     dash.position.set(0, 1.58 + fuseRadius * 0.46, -(fuseLen * 0.44));
     dash.rotation.x = -0.25;
     bodyTilt.add(belly, noseCone, nosePitot, cockpitVisor, dash);
+
+    // Malawi / ZERO40 livery cheatline + cabin windows on passenger/cargo fixed-wing aircraft
+    if (kind === 'airliner' || kind === 'businessJet' || kind === 'cargoPlane' || kind === 'twinProp') {
+      const winMat = new THREE.MeshStandardMaterial({ color: 0x0c2233, roughness: 0.08, metalness: 0.85 });
+      const winStep = Math.max(0.68, fuseLen / 11);
+      for (const sx of [-1, 1]) {
+        const cheat = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.16, fuseLen * 0.84), accentMat);
+        cheat.position.set(sx * (fuseRadius * 0.98), 1.54, 0);
+        bodyTilt.add(cheat);
+        const winCount = kind === 'cargoPlane' ? 3 : kind === 'airliner' ? 8 : 5;
+        for (let w = 0; w < winCount; w++) {
+          const wz = -fuseLen * 0.28 + w * winStep;
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.24, 0.34), winMat);
+          pane.position.set(sx * (fuseRadius * 0.97), 1.74, wz);
+          bodyTilt.add(pane);
+        }
+      }
+    }
 
     // Swept tapered ExtrudeGeometry wing planform + upturned winglets
     const sweepBack = kind === 'glider' ? 0.5 : halfSpan * 0.28;
@@ -3524,26 +3550,55 @@ export function createBaseAircraftRig(
       winglet.rotation.y = side * -0.14;
       bodyTilt.add(winglet);
 
+      // High-wing bracing struts on Cessna
+      if (kind === 'cessna') {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 2.55, 8), darkTrimMat);
+        strut.userData.sharedMat = true;
+        strut.position.set(side * (halfSpan * 0.24), wingY - 0.62, -0.35);
+        strut.rotation.z = side * -0.96;
+        bodyTilt.add(strut);
+      }
+
+      // Leading-edge root extensions (LERX) on fighter jets
+      if (kind === 'fighterJet') {
+        const lerx = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.1, 2.6), bellyNavyMat);
+        lerx.position.set(side * (fuseRadius * 1.05), 1.62, -1.85);
+        lerx.rotation.y = side * -0.22;
+        bodyTilt.add(lerx);
+      }
+
       if (kind !== 'glider' && kind !== 'cessna' && kind !== 'warbird') {
-        const podX = kind === 'businessJet' ? side * (fuseRadius * 1.35) : side * (halfSpan * 0.36);
-        const podY = kind === 'businessJet' ? 2.05 : wingY - 0.42;
-        const podZ = kind === 'businessJet' ? fuseLen * 0.34 : -0.55;
-        const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.5, 8, 14), bodyMat);
+        const isRearTwin = kind === 'businessJet';
+        const isTailPair = kind === 'fighterJet';
+        const podX = isTailPair
+          ? side * 0.56
+          : isRearTwin
+            ? side * (fuseRadius * 1.35)
+            : side * (halfSpan * 0.36);
+        const podY = isTailPair ? 1.56 : isRearTwin ? 2.05 : wingY - 0.42;
+        const podZ = isTailPair ? fuseLen * 0.46 : isRearTwin ? fuseLen * 0.34 : -0.55;
+        const pod = new THREE.Mesh(new THREE.CapsuleGeometry(isTailPair ? 0.34 : 0.32, isTailPair ? 2.2 : 1.5, 8, 14), bodyMat);
         pod.rotation.x = Math.PI / 2;
         pod.position.set(podX, podY, podZ);
         const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 18), intakeChromeMat);
         intakeRing.userData.sharedMat = true;
-        intakeRing.position.set(podX, podY, podZ - 0.92);
+        intakeRing.position.set(podX, podY, podZ - (isTailPair ? 1.25 : 0.92));
         const fanDisc = new THREE.Mesh(getSharedDiscGeo(), fanFaceMat);
         fanDisc.userData.sharedGeo = true;
         fanDisc.userData.sharedMat = true;
         fanDisc.scale.setScalar(0.26);
-        fanDisc.position.set(podX, podY, podZ - 0.88);
+        fanDisc.position.set(podX, podY, podZ - (isTailPair ? 1.21 : 0.88));
         fanDisc.rotation.y = Math.PI;
         const exhaustRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 8, 16), heatMat);
         exhaustRing.userData.sharedMat = true;
-        exhaustRing.position.set(podX, podY, podZ + 0.92);
+        exhaustRing.position.set(podX, podY, podZ + (isTailPair ? 1.28 : 0.92));
+        const pylon = new THREE.Mesh(
+          isRearTwin ? new THREE.BoxGeometry(0.65, 0.14, 0.95) : new THREE.BoxGeometry(0.18, 0.32, 1.05),
+          bellyNavyMat,
+        );
+        pylon.position.set(isRearTwin ? side * (fuseRadius * 0.92) : podX, isRearTwin ? podY : wingY - 0.18, podZ);
         bodyTilt.add(pod, intakeRing, fanDisc, exhaustRing);
+        if (!isTailPair) bodyTilt.add(pylon);
       }
     }
 
@@ -3565,7 +3620,7 @@ export function createBaseAircraftRig(
       propellers.push(noseProp);
     }
 
-    // Swept dorsal tailfin + swept horizontal stabilizer
+    // Swept dorsal tailfin (twin canted fins on fighter jets, T-tail on business jets) + horizontal stabilizer
     const tailZ = fuseLen * 0.46;
     const hTailSpan = halfSpan * 0.36;
     const hShape = new THREE.Shape();
@@ -3579,7 +3634,7 @@ export function createBaseAircraftRig(
     const hGeo = new THREE.ExtrudeGeometry(hShape, { depth: 0.09, bevelEnabled: false });
     hGeo.rotateX(Math.PI / 2);
     const hTail = new THREE.Mesh(hGeo, bodyMat);
-    hTail.position.set(0, 1.82, tailZ);
+    hTail.position.set(0, kind === 'businessJet' ? 4.02 : 1.82, kind === 'businessJet' ? tailZ + 0.52 : tailZ);
     const vTailShape = new THREE.Shape();
     vTailShape.moveTo(0, 0);
     vTailShape.lineTo(1.2, 2.25);
@@ -3589,12 +3644,25 @@ export function createBaseAircraftRig(
     const vTailGeo = new THREE.ExtrudeGeometry(vTailShape, { depth: 0.14, bevelEnabled: false });
     vTailGeo.translate(0, 0, -0.07);
     vTailGeo.rotateY(-Math.PI / 2);
-    const tail = new THREE.Mesh(vTailGeo, bellyNavyMat);
-    tail.position.set(0, 1.85, tailZ - 0.85);
-    const tailAccent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 0.55), accentMat);
-    tailAccent.position.set(0, 2.95, tailZ + 0.42);
-    tailAccent.rotation.x = 0.42;
-    bodyTilt.add(hTail, tail, tailAccent);
+    if (kind === 'fighterJet') {
+      for (const side of [-1, 1]) {
+        const fin = new THREE.Mesh(vTailGeo, bellyNavyMat);
+        fin.position.set(side * 0.68, 1.82, tailZ - 0.88);
+        fin.rotation.z = side * -0.32;
+        const finTip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 0.92), accentMat);
+        finTip.position.set(side * 1.16, 3.88, tailZ + 0.62);
+        finTip.rotation.z = side * -0.32;
+        bodyTilt.add(fin, finTip);
+      }
+      bodyTilt.add(hTail);
+    } else {
+      const tail = new THREE.Mesh(vTailGeo, bellyNavyMat);
+      tail.position.set(0, 1.85, tailZ - 0.85);
+      const tailAccent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 0.55), accentMat);
+      tailAccent.position.set(0, 2.95, tailZ + 0.42);
+      tailAccent.rotation.x = 0.42;
+      bodyTilt.add(hTail, tail, tailAccent);
+    }
 
     const gScale = THREE.MathUtils.clamp(spec.targetMaxSpanOrLen / 14, 0.72, 1.3);
     const noseZ = -spec.targetMaxSpanOrLen * 0.26;
@@ -3653,24 +3721,66 @@ export function createBaseAircraftRig(
       skid.userData.sharedMat = true;
       skid.rotation.x = Math.PI / 2;
       skid.position.set(sx, 0.14, 0);
-      bodyTilt.add(skid);
+      const skidBow = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.42, 8), darkTrimMat);
+      skidBow.userData.sharedMat = true;
+      skidBow.position.set(sx, 0.25, -2.02);
+      skidBow.rotation.x = -0.68;
+      bodyTilt.add(skid, skidBow);
+    }
+    // Cross-tube skid struts connecting skids flush to fuselage underside
+    for (const zOff of [-0.95, 0.85]) {
+      const archCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.95, 0.14, zOff),
+        new THREE.Vector3(-0.82, 0.56, zOff),
+        new THREE.Vector3(0.82, 0.56, zOff),
+        new THREE.Vector3(0.95, 0.14, zOff),
+      ]);
+      const arch = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 12, 0.044, 6, false), darkTrimMat);
+      arch.userData.sharedMat = true;
+      bodyTilt.add(arch);
     }
 
-    const rotorHub = new THREE.Group();
-    rotorHub.position.set(0, 2.45, 0);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.34, 12), intakeChromeMat);
-    mast.userData.sharedMat = true;
-    const swash = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 14), heatMat);
-    swash.userData.sharedMat = true;
-    swash.position.y = -0.1;
-    rotorHub.add(mast, swash);
-    for (let i = 0; i < 4; i++) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, spec.targetMaxSpanOrLen * 0.82), accentMat);
-      b.rotation.y = (i * Math.PI) / 2;
-      rotorHub.add(b);
+    if (kind === 'evtol' || kind === 'heavyDrone') {
+      // Quad ducted lift rotors / armored arms for futuristic vertical-lift craft
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const rx = sx * 2.05;
+          const rz = sz * 1.45;
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), darkTrimMat);
+          arm.userData.sharedMat = true;
+          arm.scale.set(9.2, 1.0, 1.2);
+          arm.position.set(sx * 1.05, 1.56, rz);
+          const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.09, 8, 18), kind === 'evtol' ? accentMat : darkTrimMat);
+          shroud.rotation.x = Math.PI / 2;
+          shroud.position.set(rx, 1.62, rz);
+          const quadHub = new THREE.Group();
+          quadHub.position.set(rx, 1.62, rz);
+          for (let i = 0; i < 3; i++) {
+            const qb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 1.28), accentMat);
+            qb.rotation.y = (i * Math.PI * 2) / 3;
+            quadHub.add(qb);
+          }
+          bodyTilt.add(arm, shroud, quadHub);
+          mainRotors.push(quadHub);
+        }
+      }
+    } else {
+      const rotorHub = new THREE.Group();
+      rotorHub.position.set(0, 2.45, 0);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.34, 12), intakeChromeMat);
+      mast.userData.sharedMat = true;
+      const swash = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 14), heatMat);
+      swash.userData.sharedMat = true;
+      swash.position.y = -0.1;
+      rotorHub.add(mast, swash);
+      for (let i = 0; i < 4; i++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, spec.targetMaxSpanOrLen * 0.82), accentMat);
+        b.rotation.y = (i * Math.PI) / 2;
+        rotorHub.add(b);
+      }
+      bodyTilt.add(rotorHub);
+      mainRotors.push(rotorHub);
     }
-    bodyTilt.add(rotorHub);
-    mainRotors.push(rotorHub);
 
     const tRotor = new THREE.Group();
     tRotor.position.set(0.22, 2.25, fuseLen * 0.98);

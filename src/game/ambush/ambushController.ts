@@ -42,6 +42,7 @@ export class AmbushController {
   private tutorialShownOnce = false;
   private tutorialTimerSec = 0;
   private currentNightBonus = false;
+  private currentForced = false;
 
   constructor(bus: AmbushEventBus) {
     this.bus = bus;
@@ -75,6 +76,10 @@ export class AmbushController {
     return this.currentSite;
   }
 
+  public get isForced(): boolean {
+    return this.currentForced;
+  }
+
   public get activeTutorialHint(): string | null {
     if (this.fsm.state !== 'AMBUSH' && this.fsm.state !== 'WARNING') return null;
     if (this.tutorialStep === 1) {
@@ -95,7 +100,12 @@ export class AmbushController {
     return out;
   }
 
-  public beginWarning(site: AmbushSpawnSite, nowSec: number, nightBonus: boolean): boolean {
+  public beginWarning(
+    site: AmbushSpawnSite,
+    nowSec: number,
+    nightBonus: boolean,
+    forced = false,
+  ): boolean {
     if (this.fsm.state !== 'IDLE') return false;
     this.currentSite = site;
     this.lastOutcome = 'NONE';
@@ -104,6 +114,7 @@ export class AmbushController {
     this.hijackPeakPct = 0;
     this.pendingRecovery = null;
     this.currentNightBonus = nightBonus;
+    this.currentForced = forced;
     if (!this.tutorialShownOnce) {
       this.tutorialShownOnce = true;
       this.tutorialStep = 1;
@@ -270,7 +281,27 @@ export class AmbushController {
     this.hijackPeakPct = 0;
     this.pendingRecovery = null;
     this.tutorialStep = 0;
+    this.currentForced = false;
     if (resetTutorial) this.tutorialShownOnce = false;
     this.fsm.forceState('IDLE', nowSec);
+  }
+
+  public init(): void {}
+
+  public update(_dtSec: number): void {}
+
+  public dispose(): void {
+    this.currentSite = null;
+    this.pendingRecovery = null;
+  }
+
+  public serialize(): { phase: AmbushPhase; lastOutcome: AmbushOutcome; forced: boolean } {
+    return { phase: this.fsm.state, lastOutcome: this.lastOutcome, forced: this.currentForced };
+  }
+
+  public deserialize(data?: { phase?: AmbushPhase; lastOutcome?: AmbushOutcome; forced?: boolean } | null): void {
+    if (!data) return;
+    if (data.lastOutcome) this.lastOutcome = data.lastOutcome;
+    this.currentForced = Boolean(data.forced);
   }
 }

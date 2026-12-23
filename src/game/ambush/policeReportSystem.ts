@@ -247,6 +247,7 @@ export class PoliceReportSystem {
     ambushPhase: AmbushPhase,
     ledger: FineLedger,
     nowSec: number,
+    allowRewards = true,
   ): void {
     if (dtSec <= 0) return;
 
@@ -272,11 +273,13 @@ export class PoliceReportSystem {
       this.etaRemainingSec = Math.max(0, this.etaRemainingSec - dtSec);
       if (this.etaRemainingSec <= 0) {
         const tier: WaiverTier = this.cleanSlateCooldownSec <= 0 ? 'FULL' : 'PARTIAL';
-        const waiver = ledger.applyWaiver(tier, nowSec);
-        if (tier === 'FULL') {
+        const waiver = allowRewards
+          ? ledger.applyWaiver(tier, nowSec)
+          : { waivedMk: 0, remainingMk: ledger.getOutstandingMk() };
+        if (allowRewards && tier === 'FULL') {
           this.cleanSlateCooldownSec = AMBUSH_CONFIG.police.cleanSlateCooldownSec;
         }
-        this.lastWaiverTier = tier;
+        this.lastWaiverTier = allowRewards ? tier : null;
         this.status = 'IDLE';
         this.pendingArrival = {
           tier,
@@ -327,5 +330,21 @@ export class PoliceReportSystem {
     this.cleanSlateCooldownSec = Math.max(0, Number(data.cleanSlateCooldownSec ?? 0) || 0);
     this.lastWaiverTier = data.lastWaiverTier === 'FULL' || data.lastWaiverTier === 'PARTIAL' ? data.lastWaiverTier : null;
     this.status = this.lockoutRemainingSec > 0 ? 'LOCKED_OUT' : 'IDLE';
+  }
+
+  public init(): void {}
+
+  public update(_dtSec: number): void {}
+
+  public reset(): void {
+    this.resetAll();
+  }
+
+  public dispose(): void {
+    this.pendingArrival = null;
+  }
+
+  public deserialize(data?: Partial<PersistedPoliceState> | null): void {
+    this.restore(data);
   }
 }

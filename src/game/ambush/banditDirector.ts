@@ -224,4 +224,30 @@ export class BanditDirector {
     });
     return site;
   }
+
+  public init(): void {}
+
+  public update(_dtSec: number): void {}
+
+  public reset(): void {
+    this.resetCooldowns();
+  }
+
+  public dispose(): void {}
+
+  public serialize(): {
+    lastTriggerSec: number;
+    hasTriggeredOnce: boolean;
+    corridors: Record<string, number>;
+  } {
+    return this.serializeCooldowns();
+  }
+
+  public deserialize(data?: {
+    lastTriggerSec?: number;
+    hasTriggeredOnce?: boolean;
+    corridors?: Record<string, number>;
+  } | null): void {
+    this.restoreCooldowns(data ?? undefined);
+  }
 }

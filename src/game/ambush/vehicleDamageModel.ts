@@ -198,4 +198,24 @@ export class VehicleDamageModel {
         : 100;
     this.fuelLeaking = Boolean(snap.fuelLeaking);
   }
+
+  public init(): void {}
+
+  public update(dtSec: number): void {
+    this.tick(dtSec, true);
+  }
+
+  public reset(): void {
+    this.repairFuelAndTires('reset');
+  }
+
+  public dispose(): void {}
+
+  public serialize(): VehicleDamageSnapshot {
+    return this.getSnapshot();
+  }
+
+  public deserialize(data?: Partial<VehicleDamageSnapshot> | null): void {
+    this.restoreSnapshot(data);
+  }
 }

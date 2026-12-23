@@ -293,7 +293,7 @@ export const OUTER_SHOPFRONT_SPECS: MalawiBuildingSpec[] = [
   },
   {
     kind: 'shopfront',
-    x: 26,
+    x: 30,
     z: 515,
     rotY: -Math.PI / 2,
     w: 11.8,
@@ -627,7 +627,7 @@ export const OUTER_SHOPFRONT_SPECS: MalawiBuildingSpec[] = [
   },
   {
     kind: 'shopfront',
-    x: -168,
+    x: -184,
     z: -422,
     rotY: Math.PI / 2,
     w: 11.8,

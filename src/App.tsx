@@ -26,6 +26,7 @@ import {
   OutfitId,
   PersistedAmbushSaveState,
   PersistentProgress,
+  PhotoFilter,
   PlateStyleId,
   PlayerCarId,
   PlayerRole,
@@ -59,6 +60,7 @@ import {
 import { CAMPAIGN_CHAPTERS, buildThreeRoleContributions, resolveCampaignEnding } from './game/storyData';
 import { getZoneInfo, LANDMARKS } from './game/worldData';
 import { resolveDynamicRadioTrack } from './game/radioData';
+import { AMBUSH_CONFIG } from './game/ambush/ambushConfig';
 import {
   ACHIEVEMENTS,
   COLLECTIBLES,
@@ -91,6 +93,7 @@ import { ChallengeLeaderboardModal } from './components/ChallengeLeaderboardModa
 import { PhotoModeBar } from './components/PhotoModeBar';
 import { Police990Operations } from './components/Police990Operations';
 import { LandingProcedureHUD } from './components/LandingProcedureHUD';
+import { OnboardingModal } from './components/OnboardingModal';
 
 interface RunMetricsPayload {
   elapsedSec: number;
@@ -123,6 +126,7 @@ export default function App() {
   const [save, setSave] = useState<Zero40SaveV2>(initialLoad.save);
   const [recoveredNotice, setRecoveredNotice] = useState<boolean>(initialLoad.recovered);
   const [starterHintVisible, setStarterHintVisible] = useState<boolean>(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
   const [minimalHud, setMinimalHud] = useState<boolean>(false);
 
   const progress = save.progress;
@@ -166,7 +170,7 @@ export default function App() {
   const [activeChallenge, setActiveChallenge] = useState<ChallengeSpec | null>(null);
   const [achievementToast, setAchievementToast] = useState<{ title: string; rewardMk: number } | null>(null);
   const [photoFov, setPhotoFov] = useState<number>(54);
-  const [photoFilter, setPhotoFilter] = useState<'none' | 'warm' | 'golden' | 'noir'>('none');
+  const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('none');
 
   const [fineData, setFineData] = useState<{
     offences: RecordedOffence[];
@@ -1839,7 +1843,7 @@ export default function App() {
 
   useEffect(() => {
     if (!starterHintVisible || screen !== 'playing') return;
-    const timer = window.setTimeout(() => dismissStarterHint(), 6000);
+    const timer = window.setTimeout(() => dismissStarterHint(), 12000);
     return () => window.clearTimeout(timer);
   }, [dismissStarterHint, screen, starterHintVisible]);
 
@@ -1895,8 +1899,7 @@ export default function App() {
           onOpenChallenges={() => openModalFrom('challenges', 'title')}
           onOpenSettings={() => openModalFrom('accessibility', 'title')}
           onOpenHowToPlay={() => {
-            setStarterHintVisible(true);
-            handleStart();
+            setOnboardingOpen(true);
           }}
           onStart={handleStart}
           onOpenCoopLobby={() => {
@@ -2208,21 +2211,21 @@ export default function App() {
             showToast('Save Reset Complete', 0);
           }}
           ambushTelemetry={telemetry?.ambush ?? null}
-          onDebugForceAmbush={() => {
+          onDebugForceAmbush={AMBUSH_CONFIG.debug.enabled ? () => {
             const ok = engineRef.current?.debugForceAmbush();
             showToast(ok ? 'Rural Ambush Triggered' : 'Unable to trigger ambush', 0);
-          }}
-          onDebugResetAmbushCooldowns={() => {
+          } : undefined}
+          onDebugResetAmbushCooldowns={AMBUSH_CONFIG.debug.enabled ? () => {
             engineRef.current?.debugResetAmbushCooldowns();
             showToast('Ambush & 990 Cooldowns Reset', 0);
-          }}
-          onDebugInjectAmbushFine={() => {
+          } : undefined}
+          onDebugInjectAmbushFine={AMBUSH_CONFIG.debug.enabled ? () => {
             engineRef.current?.debugInjectAmbushFine(500);
             showToast('Injected MK 500 Citation', 0);
-          }}
-          onDebugSetAmbushSignalOverride={(bars) => {
+          } : undefined}
+          onDebugSetAmbushSignalOverride={AMBUSH_CONFIG.debug.enabled ? (bars) => {
             engineRef.current?.debugSetAmbushSignalOverride(bars);
-          }}
+          } : undefined}
           crashTelemetry={telemetry?.crash ?? null}
           onDebugDropCar={(heightM) => {
             const ok = engineRef.current?.debugDropPlayerCar(heightM);
@@ -2383,6 +2386,24 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+      {onboardingOpen && (
+        <OnboardingModal
+          language={language}
+          keyBindings={accessibility.keyBindings}
+          dontShowOnLaunch={Boolean(save.ftueCompleted)}
+          initialInputTab={inputSource === 'touch' ? 'touch' : telemetry?.gamepadConnected ? 'gamepad' : 'keyboard'}
+          showStartButton={screen === 'title'}
+          onToggleDontShow={(checked) => {
+            setSave((prev) => ({ ...prev, ftueCompleted: checked }));
+          }}
+          onClose={() => setOnboardingOpen(false)}
+          onStartDriving={() => {
+            setOnboardingOpen(false);
+            setStarterHintVisible(true);
+            handleStart();
+          }}
+        />
       )}
     </div>
   );

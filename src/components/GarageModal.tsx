@@ -80,24 +80,32 @@ export function GarageModal({
   const activeCar = getPlayerCarSpec(activeCarId);
   const mults = getEffectiveUpgradeMultipliers(upgrades, false);
 
-  const liveSpeedPct = Math.round(
-    Math.max(15, Math.min(100, (activeCar.topSpeedMult * mults.topSpeedMult - 0.8) / 0.56 * 100)),
-  );
-  const liveGripPct = Math.round(
-    Math.max(
-      15,
-      Math.min(
-        100,
-        ((activeCar.tarmacGripMult * mults.tarmacGripMult + activeCar.gravelGripMult * mults.gravelGripMult) * 0.5 -
-          0.85) /
-          0.55 *
-          100,
-      ),
+  const tyreOffroadShift = upgrades.tyreCompound === 'gravel' ? 0.52 : upgrades.tyreCompound === 'tarmac' ? -0.34 : 0.08;
+  const tyreDriftShift = upgrades.tyreCompound === 'gravel' ? 0.34 : upgrades.tyreCompound === 'tarmac' ? -0.26 : 0.04;
+
+  const powerScore = Math.max(1.2, Math.min(10, Number(((activeCar.accelMult * mults.accelMult - 0.65) * 8.2).toFixed(1))));
+  const topSpeedScore = Math.max(1.2, Math.min(10, Number(((activeCar.topSpeedMult * mults.topSpeedMult - 0.68) * 8.6).toFixed(1))));
+  const gripScore = Math.max(
+    1.2,
+    Math.min(
+      10,
+      Number((((activeCar.tarmacGripMult * mults.tarmacGripMult + activeCar.gravelGripMult * mults.gravelGripMult) * 0.5 - 0.7) * 9.5).toFixed(1)),
     ),
   );
-  const liveStealthPct = Math.round(
-    Math.max(15, Math.min(100, ((activeCar.stealthStat ?? 5) * 7 + (upgrades.stealth ?? 0) * 6))),
+  const nitrousScore = Math.max(1.2, Math.min(10, Number((2.0 + (upgrades.speed ?? 0) * 1.15 + (mults.boostChargeMult - 1) * 6.5).toFixed(1))));
+  const perfRating = Math.round(90 + (powerScore + topSpeedScore + gripScore + nitrousScore) * 8.8);
+
+  // 2D Handling Grid marker position (0..100%): X = Race (left) .. Drift (right), Y = Off-Road (top) .. Road (bottom)
+  const gridOffroadBias = Math.max(
+    -0.88,
+    Math.min(0.88, (activeCar.gravelGripMult - activeCar.tarmacGripMult) * 3.1 + tyreOffroadShift),
   );
+  const gridDriftBias = Math.max(
+    -0.88,
+    Math.min(0.88, (1.06 - activeCar.tarmacGripMult * mults.tarmacGripMult) * 2.1 + tyreDriftShift),
+  );
+  const gridX = Math.round(50 + gridDriftBias * 44);
+  const gridY = Math.round(50 - gridOffroadBias * 44);
 
   return (
     <div data-ui-screen="garage" className="absolute inset-0 z-30 flex items-center justify-center bg-[#060a0d]/88 p-4 pointer-events-auto">
@@ -145,81 +153,106 @@ export function GarageModal({
                 language={language}
               />
             </div>
-            <div className="md:col-span-5 rounded-xl border border-white/15 bg-[#0b1215] p-3.5 flex flex-col justify-between gap-2.5">
-              <div>
-                <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-teal-300">
-                  {language === 'en' ? 'Active Spec & Telemetry' : 'Mphamvu ya Galimoto'}
+            <div className="md:col-span-5 rounded-[3px] border border-white/15 bg-gradient-to-b from-[#0e171d] to-[#090e12] p-3.5 flex flex-col justify-between gap-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-stone-400">
+                    {language === 'en' ? activeCar.classEn : activeCar.classNy}
+                  </div>
+                  <div className="font-display text-base font-bold text-white leading-tight truncate mt-0.5">
+                    {language === 'en' ? activeCar.nameEn : activeCar.nameNy}
+                  </div>
                 </div>
-                <div className="font-display text-sm font-bold text-white mt-0.5">
-                  {language === 'en' ? activeCar.nameEn : activeCar.nameNy}
+                <div className="shrink-0 text-right border-l border-white/15 pl-3">
+                  <div className="text-[9px] font-mono-tabular uppercase tracking-wider text-stone-400">
+                    RATING
+                  </div>
+                  <div className="font-display text-xl font-bold tabular-nums text-amber-300 leading-none">
+                    {perfRating}
+                  </div>
                 </div>
-                <p className="text-[11px] text-stone-400 mt-0.5 leading-snug">
-                  {language === 'en'
-                    ? (activeCar.handlingIdentityEn ?? activeCar.classEn)
-                    : (activeCar.handlingIdentityNy ?? activeCar.classNy)}
-                </p>
               </div>
 
-              <div className="space-y-2 text-[11px] font-mono-tabular">
-                <div>
-                  <div className="flex justify-between text-stone-300 mb-0.5">
-                    <span>{language === 'en' ? 'Speed & Boost' : 'Liwiro'}</span>
-                    <span className="text-amber-300">{liveSpeedPct}%</span>
-                  </div>
-                  <div className="h-1.5 rounded bg-stone-800 overflow-hidden">
-                    <div className="h-full bg-amber-400 transition-all" style={{ width: `${liveSpeedPct}%` }} />
-                  </div>
+              <div className="grid grid-cols-12 gap-3 items-center">
+                <div className="col-span-7 space-y-2 text-[10px] font-mono-tabular">
+                  {[
+                    { label: language === 'en' ? 'POWER' : 'MPHAMVU', score: powerScore, color: 'bg-white' },
+                    { label: language === 'en' ? 'TOP SPEED' : 'LIWIRO', score: topSpeedScore, color: 'bg-amber-400' },
+                    { label: language === 'en' ? 'GRIP' : 'KUGWIRA', score: gripScore, color: 'bg-teal-400' },
+                    { label: language === 'en' ? 'NITROUS' : 'BOOST', score: nitrousScore, color: 'bg-sky-400' },
+                  ].map((stat) => (
+                    <div key={stat.label}>
+                      <div className="flex justify-between text-stone-300 mb-0.5">
+                        <span className="tracking-wide">{stat.label}</span>
+                        <span className="text-white tabular-nums font-bold">{stat.score.toFixed(1)}</span>
+                      </div>
+                      <div className="h-1.5 rounded-[1px] bg-stone-800 overflow-hidden">
+                        <div
+                          className={`h-full ${stat.color} transition-all`}
+                          style={{ width: `${Math.min(100, Math.round(stat.score * 10))}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <div>
-                  <div className="flex justify-between text-stone-300 mb-0.5">
-                    <span>{language === 'en' ? 'Grip & Control' : 'Kugwira'}</span>
-                    <span className="text-teal-300">{liveGripPct}%</span>
+
+                {/* Live 2D Handling Balance Grid (Off-Road / Road / Race / Drift) */}
+                <div className="col-span-5 flex flex-col items-center">
+                  <span className="text-[8px] font-mono-tabular tracking-wider text-stone-400 mb-1">OFF-ROAD</span>
+                  <div className="flex items-center gap-1 w-full justify-center">
+                    <span className="text-[7px] font-mono-tabular text-stone-500">RACE</span>
+                    <div className="relative w-16 h-16 sm:w-[72px] sm:h-[72px] shrink-0 border border-white/25 bg-[#070b0e]">
+                      <div className="absolute inset-2 border border-white/10" />
+                      <div className="absolute inset-x-0 top-1/2 h-px bg-white/15" />
+                      <div className="absolute inset-y-0 left-1/2 w-px bg-white/15" />
+                      <span
+                        data-testid="garage-handling-dot"
+                        className="absolute w-2.5 h-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)] transition-all duration-200"
+                        style={{ left: `${gridX}%`, top: `${gridY}%` }}
+                      />
+                    </div>
+                    <span className="text-[7px] font-mono-tabular text-stone-500">DRIFT</span>
                   </div>
-                  <div className="h-1.5 rounded bg-stone-800 overflow-hidden">
-                    <div className="h-full bg-teal-400 transition-all" style={{ width: `${liveGripPct}%` }} />
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-stone-300 mb-0.5">
-                    <span>{language === 'en' ? 'Stealth & Evasion' : 'Kubisala'}</span>
-                    <span className="text-amber-100">{liveStealthPct}%</span>
-                  </div>
-                  <div className="h-1.5 rounded bg-stone-800 overflow-hidden">
-                    <div className="h-full bg-[#FEF3C7] transition-all" style={{ width: `${liveStealthPct}%` }} />
-                  </div>
+                  <span className="text-[8px] font-mono-tabular tracking-wider text-stone-400 mt-1">ROAD</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* 1-Level Tabs */}
-          <div className="mt-4 flex flex-wrap gap-2">
+          {/* 1-Level Motorsport Tabs */}
+          <div className="mt-4 grid grid-cols-3 gap-2">
             <button
               onClick={() => setTab('upgrades')}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-2 min-h-[44px] font-display text-xs font-bold cursor-pointer ${
-                tab === 'upgrades' ? 'bg-amber-500 text-[#0c1215]' : 'bg-[#162229] text-stone-300 hover:text-white'
+              className={`flex items-center justify-center gap-1.5 rounded-[2px] px-3 py-2 min-h-[44px] font-display text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                tab === 'upgrades'
+                  ? 'bg-white text-[#0c1215]'
+                  : 'border border-white/12 bg-[#131d24] text-stone-300 hover:bg-[#1c2a33] hover:text-white'
               }`}
             >
-              <Wrench className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'Build Paths & Fleet (3)' : 'Mphamvu & Magalimoto (3)'}</span>
+              <Wrench className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{language === 'en' ? 'Performance' : 'Mphamvu'}</span>
             </button>
             <button
               onClick={() => setTab('cosmetics')}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-2 min-h-[44px] font-display text-xs font-bold cursor-pointer ${
-                tab === 'cosmetics' ? 'bg-amber-500 text-[#0c1215]' : 'bg-[#162229] text-stone-300 hover:text-white'
+              className={`flex items-center justify-center gap-1.5 rounded-[2px] px-3 py-2 min-h-[44px] font-display text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                tab === 'cosmetics'
+                  ? 'bg-white text-[#0c1215]'
+                  : 'border border-white/12 bg-[#131d24] text-stone-300 hover:bg-[#1c2a33] hover:text-white'
               }`}
             >
-              <Palette className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'Liveries, Plates & Outfits' : 'Mitundu, Manambala & Zovala'}</span>
+              <Palette className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{language === 'en' ? 'Custom & Fleet' : 'Mitundu'}</span>
             </button>
             <button
               onClick={() => setTab('radio')}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-2 min-h-[44px] font-display text-xs font-bold cursor-pointer ${
-                tab === 'radio' ? 'bg-amber-500 text-[#0c1215]' : 'bg-[#162229] text-stone-300 hover:text-white'
+              className={`flex items-center justify-center gap-1.5 rounded-[2px] px-3 py-2 min-h-[44px] font-display text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                tab === 'radio'
+                  ? 'bg-white text-[#0c1215]'
+                  : 'border border-white/12 bg-[#131d24] text-stone-300 hover:bg-[#1c2a33] hover:text-white'
               }`}
             >
-              <Radio className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'Radio Zero40 Deck' : 'Wailesi ya Zero40'}</span>
+              <Radio className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{language === 'en' ? 'Radio Deck' : 'Wailesi'}</span>
             </button>
           </div>
 

@@ -188,6 +188,8 @@ export type ScreenState =
   | 'showcase'
   | 'gameOver';
 
+export type PhotoFilter = 'none' | 'warm' | 'golden' | 'noir' | 'sepia' | 'cyberpunk';
+
 export type FixedWingAircraftKind =
   | 'dornier228'
   | 'cessna'
@@ -860,6 +862,15 @@ export interface TelemetrySnapshot {
   steeringRecoveryPct: number;
   reducedGripActive: boolean;
   hapticsEnabled: boolean;
+  absActive?: boolean;
+  tcsActive?: boolean;
+  espActive?: boolean;
+  isSliding?: boolean;
+  slideIntensity?: number;
+  engineRpmRatio?: number;
+  currentGear?: 'N' | 'R' | '1' | '2' | '3' | '4' | '5' | '6';
+  driftActive?: boolean;
+  driftLivePts?: number;
 
   tutorialStep: number;
   blips: MinimapBlip[];

@@ -52,6 +52,7 @@ const tick = (ms: number) => (t += ms);
   assert.equal(w.reportBandit('b1', 3, true, tick(20_000)), 0); // no double pay
   assert.equal(w.reportBandit('fake', 1, false, tick(20_000)), -500);
   assert.equal(w.confirmArrest('b1', 3, tick(1000)), 2250);
+  assert.equal(w.confirmArrest('b1', 3, tick(1000)), 0); // no duplicate arrest bonus
   assert.equal(w.confirmArrest('unknown', 5, tick(1000)), 0);
 }
 
@@ -117,6 +118,11 @@ const tick = (ms: number) => (t += ms);
   assert.equal(copy.totalRings, 2);
   for (let i = 0; i < 250; i++) copy.collectRing(tick(1000));
   assert.equal(copy.ledger.length, 200);
+
+  // JSON round-trip with -Infinity timestamps coerced to null must still work safely
+  const jsonSnap = JSON.parse(JSON.stringify(new CreditWallet(0).toSnapshot()));
+  const fromJson = new CreditWallet(0, undefined, jsonSnap);
+  assert.equal(fromJson.reportBandit('j1', 1, true, 0), 1500);
 }
 
 console.log('All credit economy tests passed');

@@ -259,4 +259,115 @@ sys.deserialize(sanitized);
 assert.equal(sys.ledger.getOutstandingMk(), 1235);
 sys.telemetry.dispose();
 
-console.log('verifyRuralBanditAmbush: ALL 9 SUITES PASSED');
+// 10. Batch 1: Stage error isolation (catch, log once per distinct message, disable failing stage 5s, loop survives)
+{
+  const faultSys = new AmbushSystem(777);
+  faultSys.init();
+  const baseInput = {
+    rawDtSec: 0.1,
+    paused: false,
+    hourOfDay: 14,
+    eligibleMode: true,
+    drivingGroundVehicle: true,
+    playerX: 0,
+    playerY: 0,
+    playerZ: 0,
+    playerHeading: 0,
+    playerSpeedMs: 12,
+    playerHealth: 100,
+    pursuitActive: false,
+    steeringAssist: false,
+    slowerHazards: false,
+    nearGarage: false,
+    nearFuelStop: false,
+    externalOutstandingFineMk: 0,
+  };
+  let errorCalls = 0;
+  const origConsoleError = console.error;
+  console.error = () => {
+    errorCalls++;
+  };
+  try {
+    faultSys.injectStageFaultForTest('BanditAgents', () => {
+      throw new Error('simulated stage boom');
+    });
+    const out1 = faultSys.tick(baseInput);
+    assert.ok(out1.telemetryState, 'Tick must return telemetry even when a stage throws');
+    assert.equal(faultSys.isStageDisabled('BanditAgents'), true, 'Failing stage must be disabled');
+    assert.equal(faultSys.isStageDisabled('WeaponSystem'), false, 'Healthy sibling stages must remain active');
+    assert.equal(errorCalls, 1, 'Distinct stage error must be logged once');
+
+    // Subsequent ticks during 5s window skip failing stage and do not re-log
+    for (let i = 0; i < 20; i++) {
+      faultSys.tick(baseInput);
+    }
+    assert.equal(errorCalls, 1, 'Disabled stage must not spam console.error');
+
+    // Clear fault, advance past 5s window, verify stage recovers
+    faultSys.injectStageFaultForTest('BanditAgents', null);
+    for (let i = 0; i < 35; i++) {
+      faultSys.tick(baseInput);
+    }
+    assert.equal(faultSys.isStageDisabled('BanditAgents'), false, 'Stage must re-enable after 5s cooldown');
+  } finally {
+    console.error = origConsoleError;
+    faultSys.dispose();
+  }
+}
+
+// 11. Batch 1: Debug config gating & forced ambush grants zero rewards (no Clean Slate waiver)
+{
+  assert.equal(typeof AMBUSH_CONFIG.debug.enabled, 'boolean', 'AMBUSH_CONFIG.debug.enabled must exist');
+  assert.equal(AMBUSH_CONFIG.debug.allowRewardsOnForcedAmbush, false, 'allowRewardsOnForcedAmbush must default false');
+
+  const forcedSys = new AmbushSystem(888);
+  forcedSys.ledger.recordFine(1000, 'Pre-existing fine', 0);
+  forcedSys.police.setSignalOverride(4);
+  const triggered = forcedSys.forceTriggerAmbush(-520, -120, Math.PI * 0.5);
+  assert.equal(triggered, true, 'forceTriggerAmbush should trigger ambush');
+  assert.equal(forcedSys.controller.isForced, true, 'Forced ambush must be flagged isForced');
+
+  const call = forcedSys.callPolice(-520, -120);
+  assert.equal(call.accepted, true, '990 call during forced ambush should still dispatch');
+  // Step past ETA in 0.1s increments (GameClock clamps rawDtSec)
+  for (let i = 0; i < (call.etaSec! + 5) * 10; i++) {
+    forcedSys.tick({
+      rawDtSec: 0.1,
+      paused: false,
+      hourOfDay: 14,
+      eligibleMode: true,
+      drivingGroundVehicle: true,
+      playerX: -520,
+      playerY: 0,
+      playerZ: -120,
+      playerHeading: Math.PI * 0.5,
+      playerSpeedMs: 18,
+      playerHealth: 100,
+      pursuitActive: false,
+      steeringAssist: false,
+      slowerHazards: false,
+      nearGarage: false,
+      nearFuelStop: false,
+      externalOutstandingFineMk: 1000,
+    });
+    if (forcedSys.controller.phase === 'RESOLUTION') break;
+  }
+  assert.equal(forcedSys.ledger.getOutstandingMk(), 1000, 'Forced ambush must NOT apply Clean Slate waiver');
+  assert.equal(forcedSys.police.getCleanSlateCooldownSec(), 0, 'Forced ambush must NOT consume Clean Slate cooldown');
+  forcedSys.dispose();
+}
+
+// 12. Batch 1: Teardown & listener leak test (50x create/dispose -> 0 listeners)
+{
+  for (let i = 0; i < 50; i++) {
+    const leakSys = new AmbushSystem(1000 + i);
+    leakSys.init();
+    const extraUnsub = leakSys.bus.on('ambush:started', () => {});
+    assert.ok(leakSys.bus.getListenerCount() > 0, 'Listeners should exist before dispose');
+    extraUnsub();
+    leakSys.dispose();
+    assert.equal(leakSys.bus.getListenerCount(), 0, `Listener leak detected on iteration ${i}`);
+  }
+}
+
+console.log('verifyRuralBanditAmbush: ALL 12 SUITES PASSED');

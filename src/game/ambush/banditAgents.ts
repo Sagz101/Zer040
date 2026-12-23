@@ -283,4 +283,24 @@ export class BanditAgentPool {
       }
     }
   }
+
+  public init(): void {}
+
+  public update(_dtSec: number): void {}
+
+  public reset(): void {
+    this.despawnAll();
+  }
+
+  public dispose(): void {
+    this.despawnAll();
+  }
+
+  public serialize(): { activeCount: number } {
+    return { activeCount: this.getActiveCount() };
+  }
+
+  public deserialize(_data?: { activeCount?: number } | null): void {
+    this.despawnAll();
+  }
 }

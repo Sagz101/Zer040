@@ -158,6 +158,7 @@ export interface EconomySnapshot {
   lastOffenceAt: Partial<Record<OffenceType, number>>;
   offenceCount: Partial<Record<OffenceType, { n: number; windowStart: number }>>;
   reportedBandits: string[];
+  confirmedArrests?: string[];
   lastReportAt: number;
   ledger: LedgerEntry[];
 }
@@ -175,7 +176,11 @@ export class CreditWallet {
   constructor(now = 0, cfg: EconomyConfig = DEFAULT_ECONOMY_CONFIG, snapshot?: EconomySnapshot) {
     this.cfg = cfg;
     if (snapshot) {
-      this.s = structuredClone(snapshot);
+      const cloned = structuredClone(snapshot);
+      cloned.confirmedArrests = Array.isArray(cloned.confirmedArrests) ? cloned.confirmedArrests : [];
+      cloned.lastRingAt = Number.isFinite(cloned.lastRingAt) ? cloned.lastRingAt : -Infinity;
+      cloned.lastReportAt = Number.isFinite(cloned.lastReportAt) ? cloned.lastReportAt : -Infinity;
+      this.s = cloned;
     } else {
       this.s = {
         balance: cfg.startingCredits,
@@ -186,6 +191,7 @@ export class CreditWallet {
         lastOffenceAt: {},
         offenceCount: {},
         reportedBandits: [],
+        confirmedArrests: [],
         lastReportAt: -Infinity,
         ledger: [],
       };
@@ -306,6 +312,9 @@ export class CreditWallet {
   /** Call when police confirm an arrest of a bandit you reported. */
   confirmArrest(banditId: string, threat: number, now: number): number {
     if (!this.s.reportedBandits.includes(banditId)) return 0;
+    this.s.confirmedArrests ??= [];
+    if (this.s.confirmedArrests.includes(banditId)) return 0;
+    this.s.confirmedArrests.push(banditId);
     const bonus = Math.round(
       this.cfg.bandits.baseReward * clamp(threat, 1, 5) * this.cfg.bandits.arrestBonusFraction,
     );

@@ -14,6 +14,7 @@ import {
 } from '../types/game';
 import { QUICK_CHAT_LABELS, TRANSLATIONS } from '../i18n/translations';
 import { AIRCRAFT_PROFILES, isAirVehicleMode, isFixedWingKind, isHelicopterKind } from '../game/flightPhysics';
+import { getRadioTrackMeta } from '../game/radioData';
 import { sanitizeHudLayout } from '../game/saveSystem';
 import { EscapeRouteOverlay } from './EscapeRouteOverlay';
 import { Minimap } from './Minimap';
@@ -28,6 +29,7 @@ import {
   Flame,
   MapPin,
   MessageSquare,
+  Music,
   Pause,
   PhoneCall,
   Plane,
@@ -1675,27 +1677,43 @@ export function GameHUD({
     );
   };
 
-  // Bottom-Center Driving Speed / Gear / Boost Dial (one glance per decision, bold condensed numerals)
+  // Bottom-Center Motorsport Tachometer Arc / Gear / ABS-ESP-TCS / Nitrous Dial
   const renderDrivingCenterDial = () => {
     if (!isGround) return null;
     const gearLabel =
-      telemetry.speedKmh < 2
+      telemetry.currentGear ??
+      (telemetry.speedKmh < 2
         ? 'N'
-        : telemetry.speedKmh < 26
+        : telemetry.speedKmh < 28
           ? '1'
-          : telemetry.speedKmh < 52
+          : telemetry.speedKmh < 56
             ? '2'
-            : telemetry.speedKmh < 82
+            : telemetry.speedKmh < 86
               ? '3'
-              : telemetry.speedKmh < 114
+              : telemetry.speedKmh < 118
                 ? '4'
-                : telemetry.speedKmh < 146
+                : telemetry.speedKmh < 150
                   ? '5'
-                  : '6';
-    const r = 24;
-    const circ = 2 * Math.PI * r;
+                  : '6');
+    const rpmRatio = Math.max(
+      0.08,
+      Math.min(
+        1,
+        telemetry.engineRpmRatio ??
+          (telemetry.speedKmh < 2 ? 0.14 : Math.min(0.96, 0.3 + ((telemetry.speedKmh % 32) / 32) * 0.65)),
+      ),
+    );
+    const rpmRedline = rpmRatio > 0.84;
+    const rpmR = 32;
+    const rpmCirc = 2 * Math.PI * rpmR;
+    const rpmArcSpan = rpmCirc * 0.72; // 260° sweep
+    const rpmDashOffset = rpmArcSpan * (1 - rpmRatio);
+
+    const boostR = 25;
+    const boostCirc = 2 * Math.PI * boostR;
     const boostPct = Math.max(0, Math.min(100, telemetry.boostCharge));
-    const dashOffset = circ * (1 - boostPct / 100);
+    const boostArcSpan = boostCirc * 0.72;
+    const boostDashOffset = boostArcSpan * (1 - boostPct / 100);
 
     return (
       <div
@@ -1704,30 +1722,77 @@ export function GameHUD({
         data-hud-anchor={speedCfg.position}
         data-hud-customized={speedCustom ? 'true' : undefined}
         style={hudStyleVars(speedCfg)}
-        className="z40-driving-instrument flex items-center gap-2 rounded-xl border border-white/15 bg-[#0b1215]/92 px-2.5 py-1.5 shadow-2xl"
+        className="z40-driving-instrument flex items-center gap-2.5 rounded-[3px] border border-white/15 bg-gradient-to-b from-[#0f181f]/94 to-[#080d11]/95 px-2.5 py-1.5 shadow-2xl"
       >
-        <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 60 60" className="w-full h-full -rotate-90" aria-label="Boost">
-            <circle cx="30" cy="30" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4.5" />
+        <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 80 80" className="w-full h-full rotate-[140deg]" aria-label="Tachometer and Boost">
+            {/* Outer RPM track */}
             <circle
-              cx="30"
-              cy="30"
-              r={r}
+              cx="40"
+              cy="40"
+              r={rpmR}
               fill="none"
-              stroke={telemetry.boosting ? '#22d3ee' : telemetry.boostReady ? '#0d9488' : '#f59e0b'}
+              stroke="rgba(255,255,255,0.12)"
               strokeWidth="4.5"
+              strokeDasharray={`${rpmArcSpan} ${rpmCirc}`}
+              strokeLinecap="butt"
+            />
+            {/* Redline zone tick highlight */}
+            <circle
+              cx="40"
+              cy="40"
+              r={rpmR}
+              fill="none"
+              stroke="rgba(239,68,68,0.45)"
+              strokeWidth="4.5"
+              strokeDasharray={`${rpmArcSpan * 0.18} ${rpmCirc}`}
+              strokeDashoffset={-rpmArcSpan * 0.82}
+              strokeLinecap="butt"
+            />
+            {/* Live RPM fill arc */}
+            <circle
+              cx="40"
+              cy="40"
+              r={rpmR}
+              fill="none"
+              stroke={rpmRedline ? '#ef4444' : telemetry.boosting ? '#d946ef' : '#38bdf8'}
+              strokeWidth="4.5"
+              strokeDasharray={`${rpmArcSpan} ${rpmCirc}`}
+              strokeDashoffset={rpmDashOffset}
+              strokeLinecap="butt"
+            />
+            {/* Inner Boost track */}
+            <circle
+              cx="40"
+              cy="40"
+              r={boostR}
+              fill="none"
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth="3"
+              strokeDasharray={`${boostArcSpan} ${boostCirc}`}
+            />
+            {/* Inner Boost fill arc */}
+            <circle
+              cx="40"
+              cy="40"
+              r={boostR}
+              fill="none"
+              stroke={telemetry.boosting ? '#22d3ee' : telemetry.boostReady ? '#2dd4bf' : '#f59e0b'}
+              strokeWidth="3"
+              strokeDasharray={`${boostArcSpan} ${boostCirc}`}
+              strokeDashoffset={boostDashOffset}
               strokeLinecap="round"
-              strokeDasharray={circ}
-              strokeDashoffset={dashOffset}
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-            <span className="font-mono-tabular text-[11px] sm:text-xs font-bold text-amber-300">G{gearLabel}</span>
-            <span className="text-[8px] font-mono-tabular text-stone-400">{Math.round(boostPct)}%</span>
+            <span className="font-display text-sm sm:text-base font-bold tabular-nums text-white">G{gearLabel}</span>
+            <span className="text-[7px] sm:text-[8px] font-mono-tabular text-sky-300/90 mt-0.5">
+              {Math.round(boostPct)}%
+            </span>
           </div>
         </div>
 
-        <div className="min-w-[74px] sm:min-w-[92px]">
+        <div className="min-w-[82px] sm:min-w-[100px]">
           <div className="flex items-baseline gap-1">
             <span
               className={`font-display text-2xl sm:text-3xl font-bold tabular-nums leading-none ${
@@ -1738,8 +1803,16 @@ export function GameHUD({
             </span>
             <span className="text-[10px] font-mono-tabular text-stone-400 uppercase">{t.kmh}</span>
           </div>
+
+          <div className="mt-1 flex items-center gap-1.5 font-mono-tabular text-[8px] font-bold tracking-wider">
+            <span className={telemetry.absActive ? 'text-amber-300' : 'text-stone-600'}>ABS</span>
+            <span className={telemetry.espActive ? 'text-sky-300' : 'text-stone-600'}>ESP</span>
+            <span className={telemetry.tcsActive ? 'text-rose-400' : 'text-stone-600'}>TCS</span>
+            {telemetry.boosting && <span className="text-fuchsia-300">NOS</span>}
+          </div>
+
           {telemetry.health < 100 && (
-            <div className="mt-1 h-1.5 w-full rounded bg-stone-800 overflow-hidden" title="Hull">
+            <div className="mt-1 h-1 w-full rounded-[1px] bg-stone-800 overflow-hidden" title="Hull">
               <div
                 className={`h-full ${telemetry.health > 40 ? 'bg-amber-400' : 'bg-red-500'}`}
                 style={{ width: `${telemetry.health}%` }}
@@ -2130,6 +2203,28 @@ export function GameHUD({
                       {roleParts.join(' · ')}
                     </div>
                   )}
+                </div>
+              );
+            })()}
+
+          {/* Compact Now Playing Radio Strip (when driving with radio on) */}
+          {!minimalHud &&
+            isGround &&
+            telemetry.activeRadioTrack &&
+            telemetry.activeRadioTrack !== 'off' &&
+            (() => {
+              const trackMeta = getRadioTrackMeta(telemetry.activeRadioTrack);
+              return (
+                <div className="hidden sm:flex items-center gap-2 max-w-[205px] rounded-[2px] border border-white/10 bg-[#0b1318]/80 px-2 py-1 text-[10px] shadow pointer-events-none">
+                  <Music className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  <div className="min-w-0 leading-tight">
+                    <div className="font-display font-bold text-white truncate">
+                      {language === 'ny' ? trackMeta.titleNy : trackMeta.titleEn}
+                    </div>
+                    <div className="font-mono-tabular text-[9px] text-stone-400 truncate">
+                      {trackMeta.freqLabel} · {language === 'ny' ? trackMeta.genreNy : trackMeta.genreEn}
+                    </div>
+                  </div>
                 </div>
               );
             })()}
@@ -2547,6 +2642,26 @@ export function GameHUD({
             </div>
           )}
 
+          {/* Floating Drift Score Callout when actively sliding */}
+          {!minimalHud && isGround && telemetry.driftActive && (telemetry.driftLivePts ?? 0) > 15 && (
+            <div
+              data-testid="drift-live-callout"
+              className="mt-1 flex items-baseline gap-2 px-3 py-0.5 rounded-[2px] bg-gradient-to-r from-transparent via-[#0b1318]/85 to-transparent pointer-events-none"
+            >
+              <span className="font-display text-lg sm:text-xl font-bold tabular-nums text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+                +{(telemetry.driftLivePts ?? 0).toLocaleString()}
+              </span>
+              <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                {language === 'ny' ? 'KUTERERA' : 'DRIFT'}
+              </span>
+              {(telemetry.styleMultiplier ?? 1) > 1 && (
+                <span className="font-mono-tabular text-[10px] font-bold text-emerald-300">
+                  ×{telemetry.styleMultiplier}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Slim Player-Facing Pursuit State Bar: UNSEEN | HUNTED | LOST ("Lost them in Ns") */}
           {!pursuitMoved && renderPursuitStateBar()}
 
@@ -2867,24 +2982,33 @@ export function GameHUD({
           )}
 
           {starterHintVisible && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-[#0c161c]/80 backdrop-blur-sm px-2.5 py-0.5 text-[10px] text-stone-100 shadow max-w-md pointer-events-auto">
-              <span className="text-amber-300 font-bold shrink-0">
-                {language === 'en' ? 'TIP:' : 'MALANGIZO:'}
-              </span>
-              <span className="truncate">
-                {language === 'en'
-                  ? showTouchControls
-                    ? 'Keep left · Left Steer · Right Gas/Brake'
-                    : 'Keep left · WASD Drive · Space Brake · Shift Boost · E Exit'
-                  : showTouchControls
-                    ? 'Yendani kumanzere · Kumanzere endetsani · Kumanja liwiro'
-                    : 'Yendani kumanzere · WASD · Space Buleki · Shift Boost · E Tulukani'}
-              </span>
+            <div
+              data-testid="ftue-starter-tracker"
+              className="flex items-center gap-2.5 rounded-lg border border-amber-400/35 bg-[#081218]/88 backdrop-blur-md px-3 py-1.5 text-[11px] text-stone-100 shadow-lg max-w-lg pointer-events-auto"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5 min-w-0">
+                <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-amber-300 shrink-0">
+                  {language === 'en' ? 'Quick Start' : 'Malangizo'}
+                </span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-stone-200">
+                  <span className={telemetry.vehicleMode === 'onFoot' ? 'text-amber-200 font-semibold' : 'text-teal-300 line-through opacity-75'}>
+                    1. {t.ftueStepEnterCar}{showKeyHints && telemetry.vehicleMode === 'onFoot' ? ' [E]' : ''}
+                  </span>
+                  <span aria-hidden="true" className="text-white/20">·</span>
+                  <span className={telemetry.vehicleMode === 'car' && telemetry.speedKmh <= 10 ? 'text-amber-200 font-semibold' : telemetry.speedKmh > 10 ? 'text-teal-300 line-through opacity-75' : 'text-stone-400'}>
+                    2. {t.ftueStepDrive}{showKeyHints && telemetry.vehicleMode === 'car' && !showTouchControls ? ' [WASD]' : ''}
+                  </span>
+                  <span aria-hidden="true" className="text-white/20">·</span>
+                  <span className={telemetry.boosting ? 'text-teal-300 line-through opacity-75' : 'text-stone-300'}>
+                    3. {t.ftueStepBoost}{showKeyHints && !showTouchControls ? ' [Shift]' : ''}
+                  </span>
+                </div>
+              </div>
               {onDismissStarterHint && (
                 <button
                   onClick={onDismissStarterHint}
                   className={`rounded-lg bg-white/10 hover:bg-white/20 p-1 flex items-center justify-center text-stone-200 shrink-0 cursor-pointer ${
-                    showTouchControls ? 'min-w-[44px] min-h-[44px] touch-btn' : 'min-w-[26px] min-h-[26px]'
+                    showTouchControls ? 'min-w-[44px] min-h-[44px] touch-btn' : 'min-w-[32px] min-h-[32px]'
                   }`}
                   aria-label="Dismiss hint"
                 >
@@ -2955,6 +3079,13 @@ export function GameHUD({
           </div>
         </div>
       </div>
+      {/* Subtle compositor-only edge glow during Nitrous Boost */}
+      {isGround && telemetry.boosting && !telemetry.reducedMotion && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(192,38,211,0.16)_84%,rgba(6,182,212,0.22)_100%)]"
+        />
+      )}
     </div>
   );
 }

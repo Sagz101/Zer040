@@ -132,6 +132,24 @@ export function VehicleTurntable({
     ring.position.y = 0.004;
     scene.add(ring);
 
+    // Showroom bay recessed LED floor strips flanking the plinth
+    const stripGeo = new THREE.PlaneGeometry(0.11, 5.8);
+    stripGeo.rotateX(-Math.PI / 2);
+    const stripMat = new THREE.MeshBasicMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const stripL = new THREE.Mesh(stripGeo, stripMat);
+    stripL.position.set(-1.95, -0.135, 0);
+    const stripR = new THREE.Mesh(stripGeo, stripMat);
+    stripR.position.set(1.95, -0.135, 0);
+    const stripRearGeo = new THREE.PlaneGeometry(3.9, 0.11);
+    stripRearGeo.rotateX(-Math.PI / 2);
+    const stripRear = new THREE.Mesh(stripRearGeo, stripMat);
+    stripRear.position.set(0, -0.135, -2.9);
+    scene.add(stripL, stripR, stripRear);
+
     textures = createProceduralTextures(renderer);
     const carRig = createPlayerCar(textures, carSpec.defaultHex, false);
     const scaleFactor = Math.max(0.76, Math.min(1.06, 4.72 / Math.max(3.8, carSpec.targetHorizM)));
