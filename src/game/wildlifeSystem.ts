@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GraphicsPreset } from '../types/game';
-import { getWildlifeGaitPose, getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion } from './wildlifeBehaviour';
+import { getWildlifeGaitPose, getWildlifeImpactImpulse, getWildlifeLegPose, resolveWildlifeHabitatMovement, stepWildlifeMotion } from './wildlifeBehaviour';
 import { eastbankRouteX, getDistrictAt, westernFreightX } from './cityNetwork';
 import {
   bonusBranchX,
