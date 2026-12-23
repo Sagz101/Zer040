@@ -265,11 +265,9 @@ export function isSafeSidewalkPoint(
     z >= 224 &&
     z <= 406 &&
     absX >= 9.3 &&
-    absX <= 13.4;
-  const onCapitalSignalCrosswalk =
-    allowCoreMarketPavement && Math.abs(z - 260) < 2.8 && absX < 14;
-
-  if (!onOldTownPavement && !onEastbankPromenade && !onCapitalSignalCrosswalk) {
+    absX <= 13.4 &&
+    Math.abs(z - 260) > 21.5;
+  if (!onOldTownPavement && !onEastbankPromenade) {
     if (getRoadSurfaceAt(x, z) !== 'gravel') return false;
     if (isOnProceduralRoad(x, z, 1.35)) return false;
   }
@@ -453,8 +451,6 @@ export function buildBusinessSidewalkZones(
       { x: -11.4, z: 316 },
       { x: -11.4, z: 300 },
       { x: -11.4, z: 282 },
-      { x: -11.4, z: 260 },
-      { x: -11.4, z: 261 },
     ],
     safeNormalX: -1,
     safeNormalZ: 0,
@@ -499,8 +495,6 @@ export function buildBusinessSidewalkZones(
       { x: 11.4, z: 302 },
       { x: 11.4, z: 290 },
       { x: 11.4, z: 277 },
-      { x: 11.4, z: 260 },
-      { x: 11.4, z: 261 },
     ],
     safeNormalX: 1,
     safeNormalZ: 0,
