@@ -225,4 +225,60 @@ import {
   assert.ok(runSlide('tarmac', true) > runSlide('tarmac', false), 'Hard braking turn must rotate rear with greater slip');
 }
 
+// 10. A sustained steering command must carve one continuous arc, not oscillate yaw.
+{
+  const spec = getVehicleTurningSpec({ carId: 'car_sedan' });
+  const state = createVehicleTurningState();
+  let speed = 16;
+  let lateral = 0;
+  let previousYaw = 0;
+  let minimumYaw = Infinity;
+  let maximumLateralRatio = 0;
+  for (let i = 0; i < 300; i++) {
+    const result = stepVehicleTurning(state, {
+      dt: 1 / 60, steerInput: 0.55, forwardSpeedMs: speed,
+      lateralSpeedMs: lateral, longAccelMs2: 0, braking: false,
+      boosting: false, accelInput: 0.45, surface: 'tarmac', rainSlip: 1,
+      gripMult: 1, steerDisturbanceYawRadPerSec: 0, steeringAssist: false,
+      airborne: false, spec,
+    });
+    speed = result.nextForwardSpeedMs;
+    lateral = result.nextLateralSpeedMs;
+    minimumYaw = Math.min(minimumYaw, result.yawRateRadPerSec);
+    maximumLateralRatio = Math.max(maximumLateralRatio, Math.abs(lateral) / Math.max(1, Math.abs(speed)));
+    assert.ok(result.yawRateRadPerSec > 0,
+      'constant left steering must not produce an opposite-direction yaw swing');
+    assert.ok(result.nextHeadingDeltaRad > 0,
+      'constant left steering must continuously advance heading in the left-turn direction');
+    previousYaw = result.yawRateRadPerSec;
+  }
+  assert.ok(minimumYaw > 0, 'sustained left turn must retain positive yaw throughout the arc');
+  assert.ok(maximumLateralRatio <= 0.121,
+    'normal dry-tarmac cornering must not turn into pronounced sideways translation');
+  void previousYaw;
+}
+
+// 11. Steering release must settle yaw to zero without a sign-changing rebound.
+{
+  const spec = getVehicleTurningSpec({ carId: 'car_sedan' });
+  const state = createVehicleTurningState();
+  state.yawRateRadPerSec = 0.45;
+  let prior = state.yawRateRadPerSec;
+  for (let i = 0; i < 120; i++) {
+    const result = stepVehicleTurning(state, {
+      dt: 1 / 60, steerInput: 0, forwardSpeedMs: 14,
+      lateralSpeedMs: 0, longAccelMs2: 0, braking: false,
+      boosting: false, accelInput: 0, surface: 'tarmac', rainSlip: 1,
+      gripMult: 1, steerDisturbanceYawRadPerSec: 0, steeringAssist: false,
+      airborne: false, spec,
+    });
+    assert.ok(result.yawRateRadPerSec >= -1e-6,
+      'released steering must not rebound into an opposite turn');
+    assert.ok(Math.abs(result.yawRateRadPerSec) <= Math.abs(prior) + 1e-6,
+      'released steering yaw must decay monotonically');
+    prior = result.yawRateRadPerSec;
+  }
+  assert.ok(Math.abs(prior) < 0.001, 'released steering yaw must settle close to zero');
+}
+
 console.log('ZERO40 realistic vehicle turning physics checks passed.');
