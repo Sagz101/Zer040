@@ -223,7 +223,7 @@ export function addLilongweRoadNetworkDetail(
 
   addDirectionalSign(group, -18, 76, Math.PI, 'M1 NORTH', 'CHISAMBA', staticColliders);
   addDirectionalSign(group, 36, 88, 0, 'CAPITAL', 'OLD TOWN', staticColliders);
-  addDirectionalSign(group, -22, 285, Math.PI / 2, 'CIVIC CENTRE', 'MARKET', staticColliders);
+  addDirectionalSign(group, -34, 285, Math.PI / 2, 'CIVIC CENTRE', 'MARKET', staticColliders);
   addDirectionalSign(group, 106, 62, Math.PI / 2, 'EASTBANK', 'RIVER ROUTE', staticColliders);
 
   addCivicLandmark(group, staticColliders);
