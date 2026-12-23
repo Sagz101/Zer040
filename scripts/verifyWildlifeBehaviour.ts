@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
+import { getWildlifeGaitPose, getWildlifeImpactImpulse, resolveWildlifeHabitatMovement, stepWildlifeMotion, type WildlifeMotionState } from '../src/game/wildlifeBehaviour';
 
 const base: WildlifeMotionState = {
   x: 18, z: 0, heading: Math.PI / 2,
@@ -79,6 +79,24 @@ const habitatClear = resolveWildlifeHabitatMovement(
 );
 assert.equal(habitatClear.blocked, false, 'valid habitat movement must remain unaffected');
 assert.equal(habitatClear.velocityX, 2, 'valid habitat movement must preserve velocity');
+
+
+const idleGait = getWildlifeGaitPose('impala', 0, 1.2, 0.4, 0, 0);
+const runningGait = getWildlifeGaitPose('impala', 6.4, 1.2, 0.4, 1, 1.5);
+assert.ok(Math.abs(runningGait.legSwing) > Math.abs(idleGait.legSwing),
+  'running antelope must use a stronger articulated stride than an idle animal');
+assert.ok(Math.abs(runningGait.bodyBob) <= 0.051,
+  'antelope body bounce must remain subtle and bounded');
+assert.ok(Number.isFinite(runningGait.headCounterPitch),
+  'head counter-motion must remain finite and stable');
+
+const birdGroundGait = getWildlifeGaitPose('guineafowl', 2.8, 1.2, 0.4, 1, 0);
+const birdFlightGait = getWildlifeGaitPose('guineafowl', 3.2, 1.2, 0.4, 1, 1.2);
+assert.ok(Math.abs(birdFlightGait.wingFlap) > 0,
+  'fleeing guineafowl must produce an active wing-flap pose');
+assert.equal(idleGait.wingFlap, 0, 'antelope gait must not generate bird wing motion');
+assert.ok(Number.isFinite(birdGroundGait.bodyBob) && Number.isFinite(birdFlightGait.legSwing),
+  'bird gait and body motion must remain numerically stable');
 
 const stationary = stepWildlifeMotion(base, {
   species: 'bushbuck', homeX: 18, homeZ: 0,

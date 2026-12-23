@@ -26,6 +26,46 @@ export interface WildlifeMotionInput {
 }
 
 
+
+export interface WildlifeGaitPose {
+  legSwing: number;
+  bodyBob: number;
+  headCounterPitch: number;
+  wingFlap: number;
+}
+
+/** Deterministic gait and secondary-motion pose shared by the wildlife rigs. */
+export function getWildlifeGaitPose(
+  species: WildlifeMotionSpecies,
+  speed: number,
+  elapsed: number,
+  phase: number,
+  alert: number,
+  flightTimer: number,
+): WildlifeGaitPose {
+  const safeSpeed = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+  const safeElapsed = Number.isFinite(elapsed) ? elapsed : 0;
+  const safePhase = Number.isFinite(phase) ? phase : 0;
+  const alertBlend = Number.isFinite(alert) ? Math.max(0, Math.min(1, alert)) : 0;
+  const speedBlend = Math.min(1, safeSpeed / (species === 'guineafowl' ? 3.2 : 7));
+  const frequency = species === 'guineafowl' ? 5.2 + speedBlend * 2.6 : 3.2 + speedBlend * 3.8;
+  const amplitude = species === 'guineafowl'
+    ? (safeSpeed > 0.2 ? 0.16 + speedBlend * 0.22 : 0.035)
+    : (safeSpeed > 0.35 ? 0.12 + speedBlend * 0.48 : 0.025);
+  const stride = safeElapsed * frequency + safePhase;
+  const legSwing = Math.sin(stride) * amplitude * (alertBlend > 0.2 ? 1.15 : 1);
+  const bodyBob = species === 'guineafowl'
+    ? Math.abs(Math.sin(stride * 2)) * (0.008 + speedBlend * 0.018)
+    : Math.sin(stride * 2) * (0.006 + speedBlend * 0.045);
+  const headCounterPitch = -bodyBob * (species === 'guineafowl' ? 1.8 : 2.4);
+  const wingFlap = species === 'guineafowl' && flightTimer > 0
+    ? Math.sin(safeElapsed * 17 + safePhase)
+    : species === 'guineafowl'
+      ? Math.sin(safeElapsed * 5 + safePhase) * alertBlend * 0.25
+      : 0;
+  return { legSwing, bodyBob, headCounterPitch, wingFlap };
+}
+
 /** Species-scaled escape impulse; higher-speed impacts produce a stronger displacement. */
 export function getWildlifeImpactImpulse(
   species: WildlifeMotionSpecies,
