@@ -73,6 +73,8 @@ import {
   }
   assert.ok(firstStepDelta > 0 && laterStepDelta > firstStepDelta * 3, 'Yaw rate must build progressively (no instant snap turn)');
   assert.ok(vLat > 0.1, 'Hard left turn at speed must generate realistic rightward slip velocity');
+  assert.ok(vLat <= vFwd * 0.21, 'normal tarmac cornering must not develop excessive sideways velocity');
+  assert.ok(Math.abs(lastRes!.yawRateRadPerSec) <= 0.8, 'high-speed yaw rate must remain bounded by available tyre grip');
   assert.ok(lastRes && lastRes.lateralG > 0.25 && lastRes.lateralG < 1.7, 'Lateral G stays in realistic envelope');
 }
 
