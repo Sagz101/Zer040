@@ -18,6 +18,7 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
 import { UI_CONFIG } from '../ui/design/uiConfig';
 import { LoadingTipsBar, RecentActivityStrip } from '../ui/screens';
+import { AndroidInstallButton } from './AndroidInstallButton';
 import {
   ArrowLeft,
   BookOpen,
@@ -224,7 +225,7 @@ export function TitleScreen({
     return (
       <div
         data-ui-screen="title-home"
-        className="absolute inset-0 z-20 flex flex-col justify-between pointer-events-auto overflow-y-auto safe-area-hud"
+        className="absolute inset-0 z-20 flex flex-col justify-between pointer-events-auto overflow-y-auto overscroll-contain safe-area-hud"
       >
         {/* Top Bar: Calm single-row navigation */}
         <header className="w-full shrink-0">
@@ -237,6 +238,7 @@ export function TitleScreen({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <AndroidInstallButton language={language} />
               <button
                 type="button"
                 onClick={onOpenMapFleet}
@@ -500,7 +502,7 @@ export function TitleScreen({
   const isFreeRoamCluster = selectedMode === 'freeRoam' || selectedMode === 'pursuitChallenge';
 
   return (
-    <div data-ui-screen="mission-setup" className="absolute inset-0 z-20 flex flex-col justify-between bg-[#0b1215]/95 backdrop-blur-[2px] pointer-events-auto overflow-y-auto safe-area-hud">
+    <div data-ui-screen="mission-setup" className="absolute inset-0 z-20 flex flex-col justify-between bg-[#0b1215]/95 backdrop-blur-[2px] pointer-events-auto overflow-y-auto overscroll-contain safe-area-hud">
       <div className="chitenje-strip h-1.5 w-full rounded-full max-w-5xl mx-auto mb-2 shrink-0" />
 
       {/* Top Bar: Back + Header + Secondary Shortcuts */}

@@ -105,6 +105,7 @@ import {
   LiveRegionAnnouncer,
   PortraitOrientationHint,
 } from './ui/a11y';
+import { OfflineBanner } from './components/OfflineBanner';
 
 interface RunMetricsPayload {
   elapsedSec: number;
@@ -2439,6 +2440,7 @@ export default function App() {
         enabled={accessibility.subtitlesEnabled}
       />
       <PortraitOrientationHint language={language} />
+      <OfflineBanner language={language} />
       <LiveRegionAnnouncer
         politeMessage={
           screen === 'playing' && telemetry

@@ -34,6 +34,11 @@ import {
   resetVehicleTurningState,
   stepVehicleTurning,
 } from './vehicleTurningPhysics';
+import {
+  pursuitLongitudinalRates,
+  pursuitSpeedFovAddDeg,
+  pursuitSurfaceGrip,
+} from './pursuitHandlingTune';
 import { applyVehicleRolloverImpulse, computeRolloverImpactDamage, createVehicleStabilityState, stepVehicleStability } from './vehicleStabilityPhysics';
 import { computeWallCollisionResponse } from './wallCollisionResponse';
 import { applyVehicleComponentDamage, createVehicleDamageState, getVehicleDamageModifiers, repairVehicleComponents, createWheelIntegrityState, damageWheelIntegrity, repairWheelIntegrity, getWheelIntegrityModifiers } from './vehicleDamage';
@@ -399,6 +404,26 @@ import {
   TimeOfDayDensitySnapshot,
   TrafficTimePeriod,
 } from './trafficDensityManager';
+import {
+  createFrameBudgetState,
+  DEFAULT_FRAME_BUDGET,
+  type FrameBudgetConfig,
+  type FrameBudgetState,
+  qualityMultiplier,
+  tickFrameBudget,
+} from './frameBudget';
+import {
+  applyRadialDeadzone,
+  rampDigitalInput,
+  responseCurve,
+  speedSensitiveSteerScale,
+} from './inputShaping';
+import { ObjectPool } from './objectPool';
+import {
+  bootstrapAdaptiveQuality,
+  type LaunchPerfProfile,
+  resolveLaunchPerfProfile,
+} from './launchPerfProfile';
 import {
   DYNAMIC_WEATHER_CYCLE_ORDER,
   DynamicWeatherController,
@@ -793,6 +818,18 @@ export class MalawiEngine {
   private vehicleLighting!: VehicleLightingFX;
   private rainDropTex: THREE.CanvasTexture | null = null;
   private readonly pursuitSpillBuffer: PursuitSpillTarget[] = [];
+  private readonly pursuitSpillPool = new ObjectPool<PursuitSpillTarget>(
+    () => ({ x: 0, y: 0, z: 0, heading: 0, kind: 'police' }),
+    (item) => {
+      item.x = 0;
+      item.y = 0;
+      item.z = 0;
+      item.heading = 0;
+      item.kind = 'police';
+    },
+    2,
+    16,
+  );
   private lastPlayerBraking = false;
   private playerCameraMode: PlayerCameraMode = 'chase';
   private camTransitionBlend = 1;
@@ -862,6 +899,7 @@ export class MalawiEngine {
   private applyingCrashDamageSync = false;
   private cargoIntegrity = 100;
   private steerSmoothed = 0;
+  private digitalSteerShaped = 0;
   private smoothedCamHeading = 0;
   private walkAnimPhase = 0;
 
@@ -1067,7 +1105,9 @@ export class MalawiEngine {
   private pingPillars: THREE.Mesh[] = [];
 
   // Graphics preset & frame pacing + virtual touch inputs
+  private launchPerfProfile: LaunchPerfProfile = resolveLaunchPerfProfile();
   private graphicsPreset: GraphicsPreset = 'medium';
+  private frameBudget: FrameBudgetState = createFrameBudgetState('medium');
   private roadTextureScale = 1;
   private targetFps: TargetFps = 60;
   private lastRenderMs = 0;
@@ -1268,6 +1308,19 @@ export class MalawiEngine {
   private containmentIntersectionZ: number | null = null;
   private containmentCalloutCooldown = 0;
   private pursuitUnitInputsScratch: PursuitUnitInput[] = [];
+  private readonly pursuitUnitInputPool = new ObjectPool<PursuitUnitInput>(
+    () => ({ id: '', kind: 'police', x: 0, z: 0, chasing: false, isHoverBike: false }),
+    (item) => {
+      item.id = '';
+      item.kind = 'police';
+      item.x = 0;
+      item.z = 0;
+      item.chasing = false;
+      item.isHoverBike = false;
+    },
+    24,
+    96,
+  );
   private containmentAssignMap = new Map<string, ContainmentAssignment>();
 
   private militaryPursuitActive = false;
@@ -1497,6 +1550,23 @@ export class MalawiEngine {
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
     this.callbacks = callbacks;
+    const nav = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { deviceMemory?: number })
+      : undefined;
+    const isMobileDevice =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(nav?.userAgent ?? ''));
+    this.launchPerfProfile = resolveLaunchPerfProfile({
+      hardwareConcurrency: nav?.hardwareConcurrency,
+      deviceMemoryGb: nav?.deviceMemory,
+      isMobile: isMobileDevice,
+    });
+    this.graphicsPreset =
+      this.launchPerfProfile.tier === 'ultra' ? 'high' : this.launchPerfProfile.tier;
+    this.frameBudget = bootstrapAdaptiveQuality(this.launchPerfProfile.tier).state;
+    this.targetFps = this.launchPerfProfile.fixedStepHz <= 30 ? 30 : 60;
+    this.frameBudget.avgFrameMs = this.getFrameBudgetConfig().targetFrameMs;
     this.initRendererAndScene();
     this.buildWorld();
     this.buildActors();
@@ -4041,9 +4111,10 @@ export class MalawiEngine {
       oz = 42;
     }
     const agl = Math.max(0, this.playerY - Math.max(0, groundHeightAt(fx, fz)));
+    const budgetShadowSpan = this.getFrameBudgetMultipliers().shadowDistance;
     const targetHalfSpan = isAirVehicleMode(this.vehicleMode)
-      ? Math.min(120, Math.max(68, 68 + Math.max(0, agl - 4) * 0.9))
-      : 68;
+      ? Math.min(160, Math.max(budgetShadowSpan, budgetShadowSpan + Math.max(0, agl - 4) * 0.45))
+      : budgetShadowSpan;
     if (Math.abs(targetHalfSpan - this.lastShadowHalfSpan) > 1.0) {
       this.lastShadowHalfSpan = targetHalfSpan;
       this.sunLight.shadow.camera.left = -targetHalfSpan;
@@ -4079,6 +4150,7 @@ export class MalawiEngine {
     this.virtualKeys.clear();
     this.touchJoyX = 0;
     this.touchJoyY = 0;
+    this.digitalSteerShaped = 0;
     this.boosting = false;
     this.gamepadAxes = {
       lx: 0,
@@ -4246,7 +4318,9 @@ export class MalawiEngine {
 
   private updateRainBudget(): void {
     if (!this.rainPoints) return;
-    const count = this.graphicsPreset === 'low' ? 260 : this.graphicsPreset === 'medium' ? 580 : 900;
+    const baseCount = this.graphicsPreset === 'low' ? 260 : this.graphicsPreset === 'medium' ? 580 : 900;
+    const rate = this.getFrameBudgetMultipliers().particleRate;
+    const count = Math.min(900, Math.max(60, Math.round(baseCount * rate)));
     this.rainPoints.geometry.setDrawRange(0, count);
   }
 
@@ -4527,8 +4601,35 @@ export class MalawiEngine {
     oldTextures.forEach((texture) => texture.dispose());
   }
 
+  private getFrameBudgetConfig(): FrameBudgetConfig {
+    return {
+      ...DEFAULT_FRAME_BUDGET,
+      targetFrameMs: this.targetFps === 30 ? 33.3 : 16.67,
+    };
+  }
+
+  private getFrameBudgetMultipliers(): ReturnType<typeof qualityMultiplier> {
+    return qualityMultiplier(this.frameBudget.tier);
+  }
+
+  private applyFrameBudgetMultipliers(rebalanceAgents = true): void {
+    const mult = this.getFrameBudgetMultipliers();
+    this.renderPipeline.setReflectionsEnabled(mult.reflection);
+    this.renderPipeline.setBudgetPostFxAllowed(mult.postFx);
+    this.updateRainBudget();
+    if (rebalanceAgents) {
+      this.rebalanceTrafficForDistrict(false);
+      this.rebalanceBusinessPedestrians(false);
+    }
+  }
+
   public setGraphicsPreset(preset: GraphicsPreset): void {
     this.graphicsPreset = preset;
+    this.frameBudget = createFrameBudgetState(preset);
+    this.frameBudget.avgFrameMs = this.getFrameBudgetConfig().targetFrameMs;
+    const mult = this.getFrameBudgetMultipliers();
+    this.renderPipeline.setReflectionsEnabled(mult.reflection);
+    this.renderPipeline.setBudgetPostFxAllowed(mult.postFx);
     this.updateRoadTextureResolution(preset === 'high' ? 2 : 1);
     if (this.playerCar) {
       setHeroCarClearcoat(this.playerCar, preset === 'high');
@@ -4925,7 +5026,11 @@ export class MalawiEngine {
     );
     const { targetCount: profileTargetCount, profile } = densitySnap;
     const districtDemand = this.cityTrafficControl.getDistrictDemandMultiplier(districtId, densitySnap.period);
-    const targetCount = Math.max(1, Math.min(corePoolCapacity, Math.round(profileTargetCount * districtDemand)));
+    const budgetTrafficMult = this.getFrameBudgetMultipliers().trafficDensity;
+    const targetCount = Math.max(
+      1,
+      Math.min(corePoolCapacity, Math.round(profileTargetCount * districtDemand * budgetTrafficMult)),
+    );
     this.lastTrafficDensitySnapshot = densitySnap;
     this.currentTrafficDistrict = districtId;
     this.targetTrafficCount = targetCount;
@@ -5369,6 +5474,7 @@ export class MalawiEngine {
       instant,
       this.businessPedRng,
       this.getCoopSyncAnchorPoints(),
+      this.getFrameBudgetMultipliers().pedestrianDensity,
     );
     this.syncBusinessPedestrianMeshes();
   }
@@ -5430,6 +5536,14 @@ export class MalawiEngine {
     postProcessingEnabled: boolean;
     forceWebgl: boolean;
     glbLoadedCount: number;
+    frameBudget: {
+      tier: FrameBudgetState['tier'];
+      avgFrameMs: number;
+      slowStreak: number;
+      goodStreak: number;
+      multipliers: ReturnType<typeof qualityMultiplier>;
+    };
+    launchProfile: LaunchPerfProfile;
   } {
     const cssW = Math.max(1, this.container.clientWidth || 1280);
     const cssH = Math.max(1, this.container.clientHeight || 720);
@@ -5442,11 +5556,21 @@ export class MalawiEngine {
       postProcessingEnabled: this.renderPipeline.isPostProcessingEnabled(),
       forceWebgl: this.renderPipeline.getForceWebgl(),
       glbLoadedCount: this.glbLoadedCount,
+      frameBudget: {
+        tier: this.frameBudget.tier,
+        avgFrameMs: Number(this.frameBudget.avgFrameMs.toFixed(2)),
+        slowStreak: this.frameBudget.slowStreak,
+        goodStreak: this.frameBudget.goodStreak,
+        multipliers: this.getFrameBudgetMultipliers(),
+      },
+      launchProfile: this.launchPerfProfile,
     };
   }
 
   public setTargetFps(fps: TargetFps): void {
     this.targetFps = fps;
+    this.frameBudget = createFrameBudgetState(this.frameBudget.tier);
+    this.frameBudget.avgFrameMs = this.getFrameBudgetConfig().targetFrameMs;
   }
 
   public setHapticsEnabled(enabled: boolean): void {
@@ -6190,9 +6314,9 @@ export class MalawiEngine {
       }
       this.gamepadConnected = true;
       const gp = this.getGamepadBindings();
-      const dead = (v: number) => (Math.abs(v) < 0.16 ? 0 : v);
-      const lx = dead(pad.axes[0] ?? 0);
-      const ly = dead(pad.axes[1] ?? 0);
+      const stick = applyRadialDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0, 0.18);
+      const lx = responseCurve(stick.x, 1.6);
+      const ly = stick.y;
       const rt = pad.buttons[7]?.value ?? 0;
       const lt = pad.buttons[6]?.value ?? 0;
       const isAirGp = isAirVehicleMode(this.vehicleMode);
@@ -9972,9 +10096,9 @@ export class MalawiEngine {
 
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
-    const FIXED_STEP = 1 / 60;
+    const FIXED_STEP = 1 / (this.targetFps === 30 ? 30 : 60);
     const MAX_FRAME_DT = 0.085;
-    const MAX_PHYSICS_STEPS = 5;
+    const MAX_PHYSICS_STEPS = this.launchPerfProfile.maxPhysicsStepsPerFrame;
 
     // Drop huge jumps caused by backgrounding/tab sleep without teleporting entities
     const frameDt = rawDt > 0.25 ? FIXED_STEP : Math.min(Math.max(rawDt, 0.001), MAX_FRAME_DT);
@@ -10046,10 +10170,24 @@ export class MalawiEngine {
     }
     const cpuUpdateMs = performance.now() - cpuT0;
 
+    const activeGameplay = this.running && !this.paused && !this.titleOrbit;
+    if (
+      activeGameplay &&
+      this.launchPerfProfile.enableAdaptiveQuality &&
+      !this.isSoftwareGl &&
+      !this.renderPipeline.governor.getSnapshot().locked
+    ) {
+      const prevTier = this.frameBudget.tier;
+      const nextTier = tickFrameBudget(this.frameBudget, frameDt, this.getFrameBudgetConfig());
+      if (nextTier !== prevTier) {
+        this.applyFrameBudgetMultipliers(true);
+      }
+    }
+
     const renderRes = this.renderPipeline.render(
       frameDt,
       this.targetFps,
-      this.running && !this.paused && !this.titleOrbit,
+      activeGameplay,
       cpuUpdateMs,
     );
     if (!this.isSoftwareGl) {
@@ -10482,25 +10620,72 @@ export class MalawiEngine {
     this.wetRoadUniforms.uRainDropIntensity.value =
       !isBefore && this.weather === 'rain' ? Math.max(0.6, this.lastAppliedWeatherMods.intensity) : 0;
 
+    for (let i = 0; i < this.pursuitSpillBuffer.length; i++) {
+      this.pursuitSpillPool.release(this.pursuitSpillBuffer[i]);
+    }
     this.pursuitSpillBuffer.length = 0;
     if (!isBefore && (this.pursuitLevel > 0 || this.timeOfDay === 'night' || this.weather === 'rain' || this.weather === 'fog')) {
-      const candidates: Array<{ distSq: number; x: number; y: number; z: number; heading: number; kind: 'police' | 'directorate' }> = [];
+      let best1DistSq = Infinity;
+      let best1X = 0;
+      let best1Z = 0;
+      let best1Heading = 0;
+      let best1Kind: 'police' | 'directorate' = 'police';
+      let best2DistSq = Infinity;
+      let best2X = 0;
+      let best2Z = 0;
+      let best2Heading = 0;
+      let best2Kind: 'police' | 'directorate' = 'police';
+
+      const consider = (dSq: number, x: number, z: number, heading: number, kind: 'police' | 'directorate') => {
+        if (dSq >= 6400) return;
+        if (dSq < best1DistSq) {
+          best2DistSq = best1DistSq;
+          best2X = best1X;
+          best2Z = best1Z;
+          best2Heading = best1Heading;
+          best2Kind = best1Kind;
+          best1DistSq = dSq;
+          best1X = x;
+          best1Z = z;
+          best1Heading = heading;
+          best1Kind = kind;
+        } else if (dSq < best2DistSq) {
+          best2DistSq = dSq;
+          best2X = x;
+          best2Z = z;
+          best2Heading = heading;
+          best2Kind = kind;
+        }
+      };
+
       for (let i = 0; i < this.policeActors.length; i++) {
         const p = this.policeActors[i];
         if (!this.isPoliceActive(i, p)) continue;
-        const dSq = (p.x - this.playerX) ** 2 + (p.z - this.playerZ) ** 2;
-        if (dSq < 6400) candidates.push({ distSq: dSq, x: p.x, y: groundHeightAt(p.x, p.z), z: p.z, heading: p.heading, kind: 'police' });
+        consider((p.x - this.playerX) ** 2 + (p.z - this.playerZ) ** 2, p.x, p.z, p.heading, 'police');
       }
       for (let i = 0; i < this.directorateActors.length; i++) {
         const d = this.directorateActors[i];
         if (!this.isDirectorateActive(i, d)) continue;
-        const dSq = (d.x - this.playerX) ** 2 + (d.z - this.playerZ) ** 2;
-        if (dSq < 6400) candidates.push({ distSq: dSq, x: d.x, y: groundHeightAt(d.x, d.z), z: d.z, heading: d.heading, kind: 'directorate' });
+        consider((d.x - this.playerX) ** 2 + (d.z - this.playerZ) ** 2, d.x, d.z, d.heading, 'directorate');
       }
-      candidates.sort((a, b) => a.distSq - b.distSq);
-      for (let i = 0; i < Math.min(2, candidates.length); i++) {
-        const c = candidates[i];
-        this.pursuitSpillBuffer.push({ x: c.x, y: c.y, z: c.z, heading: c.heading, kind: c.kind });
+
+      if (best1DistSq < Infinity) {
+        const slot = this.pursuitSpillPool.acquire();
+        slot.x = best1X;
+        slot.y = groundHeightAt(best1X, best1Z);
+        slot.z = best1Z;
+        slot.heading = best1Heading;
+        slot.kind = best1Kind;
+        this.pursuitSpillBuffer.push(slot);
+      }
+      if (best2DistSq < Infinity) {
+        const slot = this.pursuitSpillPool.acquire();
+        slot.x = best2X;
+        slot.y = groundHeightAt(best2X, best2Z);
+        slot.z = best2Z;
+        slot.heading = best2Heading;
+        slot.kind = best2Kind;
+        this.pursuitSpillBuffer.push(slot);
       }
     }
     const isGroundCar = !isAirMode && this.vehicleMode !== 'onFoot' && !this.currentCarDisabled;
@@ -11482,7 +11667,8 @@ export class MalawiEngine {
 
     // Spawn ambient weather particles around the player (zero-GC pooled InstancedMesh)
     if (res.intensity > 0.25 && !this.assistSettings.reducedMotion) {
-      const rateScale = this.graphicsPreset === 'high' ? 1.0 : this.graphicsPreset === 'medium' ? 0.72 : 0.4;
+      const baseRateScale = this.graphicsPreset === 'high' ? 1.0 : this.graphicsPreset === 'medium' ? 0.72 : 0.4;
+      const rateScale = baseRateScale * this.getFrameBudgetMultipliers().particleRate;
       this.weatherVfxAccum += dt * rateScale * res.intensity;
       const windVx = Math.cos(res.breezeDirRad) * res.windSpeedMs;
       const windVz = Math.sin(res.breezeDirRad) * res.windSpeedMs;
@@ -11723,15 +11909,19 @@ export class MalawiEngine {
     const kbdSteer =
       (this.hasInput('KeyA') || this.hasInput('ArrowLeft') ? 1 : 0) -
       (this.hasInput('KeyD') || this.hasInput('ArrowRight') ? 1 : 0);
-    const touchSteer = !this.storyInputLocked && Math.abs(this.touchJoyX) > 0.08 ? -this.touchJoyX : 0;
+    this.digitalSteerShaped = rampDigitalInput(this.digitalSteerShaped, kbdSteer, dt, 6.5, 9.0);
+    const touchStick = !this.storyInputLocked
+      ? applyRadialDeadzone(this.touchJoyX, this.touchJoyY, 0.08)
+      : { x: 0, y: 0 };
+    const touchSteer = Math.abs(touchStick.x) > 0 ? responseCurve(-touchStick.x, 1.45) : 0;
     const rawSteerInput =
       kbdSteer !== 0
-        ? kbdSteer
+        ? responseCurve(this.digitalSteerShaped, 1.35)
         : touchSteer !== 0
           ? touchSteer
-          : gamepadActive
+          : gamepadActive && Math.abs(this.gamepadAxes.lx) > 0
             ? -this.gamepadAxes.lx
-            : 0;
+            : responseCurve(this.digitalSteerShaped, 1.35);
 
     // Rocket Flight Car Mode (unlocked at 18 unique rings in Lv4/Lv5; 10s airborne flight)
     if (this.rocketActive) {
@@ -11763,7 +11953,8 @@ export class MalawiEngine {
         this.playerSpeed = THREE.MathUtils.damp(this.playerSpeed, 28, 2.2, dt);
       }
 
-      const steerFlight = rawSteerInput * (this.assistSettings.steeringAssist ? 0.72 : 0.92);
+      const flightSpeedScale = speedSensitiveSteerScale(this.playerSpeed, 16, 0.52, 46);
+      const steerFlight = rawSteerInput * flightSpeedScale * (this.assistSettings.steeringAssist ? 0.72 : 0.92);
       this.steerSmoothed = THREE.MathUtils.damp(this.steerSmoothed, steerFlight, 8, dt);
       this.playerHeading += steerFlight * 1.15 * dt;
 
@@ -11954,13 +12145,18 @@ export class MalawiEngine {
         (!hoverRig);
       maxSpeed = clampAmbushTopSpeedMs(maxSpeed, isStandardCar);
     }
+    const ptRates = pursuitLongitudinalRates({
+      isTruck,
+      isHover: Boolean(hoverRig),
+      boosting: this.boosting,
+    });
     const baseAccelMs2 = hoverRig
-      ? 20.0
+      ? ptRates.baseAccelMs2
       : isTruck
-        ? 8.8
+        ? ptRates.baseAccelMs2
         : this.playerRole === 'police'
-          ? 14.5
-          : 13.2 * (carSpec ? carSpec.accelMult : 1.0) * mult.accelMult;
+          ? ptRates.baseAccelMs2 * 1.08
+          : ptRates.baseAccelMs2 * (carSpec ? carSpec.accelMult : 1.0) * mult.accelMult;
 
     const slope = (this.playerY - this.prevPlayerY) / Math.max(0.05, Math.abs(this.playerSpeed) * dt + 0.05);
     const gradeDrag = hoverRig ? 0 : isTruck ? Math.max(0, slope) * 10 : Math.max(0, slope) * 2.5;
@@ -11971,7 +12167,7 @@ export class MalawiEngine {
         ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0) * (surfaceDetail === 'mountainGravel' ? 1.06 : 1.0)
         : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
       (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip;
-    const surfaceMuBase = hoverRig ? 1.0 : surface === 'gravel' ? 0.76 : 1.0;
+    const surfaceMuBase = hoverRig ? 1.0 : pursuitSurfaceGrip(surface === 'gravel' ? 'gravel' : 'tarmac', false);
 
     const longitudinal = stepVehiclePowertrain(this.vehiclePowertrain, {
       speed: this.playerSpeed,
@@ -14768,6 +14964,9 @@ export class MalawiEngine {
     let nearestUnitDist = Infinity;
     let hasGroundSight = false;
 
+    for (let i = 0; i < this.pursuitUnitInputsScratch.length; i++) {
+      this.pursuitUnitInputPool.release(this.pursuitUnitInputsScratch[i]);
+    }
     this.pursuitUnitInputsScratch.length = 0;
     for (let i = 0; i < this.policeActors.length; i++) {
       const p = this.policeActors[i];
@@ -14778,14 +14977,14 @@ export class MalawiEngine {
       const chasing = p.regionalPatrol
         ? this.pursuitLevel > 0 && d < 260
         : this.pursuitLevel > 0 && (i <= 1 || this.pursuitLevel >= 2);
-      this.pursuitUnitInputsScratch.push({
-        id: `pol_${i}`,
-        kind: 'police',
-        x: p.x,
-        z: p.z,
-        chasing,
-        isHoverBike: false,
-      });
+      const unit = this.pursuitUnitInputPool.acquire();
+      unit.id = `pol_${i}`;
+      unit.kind = 'police';
+      unit.x = p.x;
+      unit.z = p.z;
+      unit.chasing = chasing;
+      unit.isHoverBike = false;
+      this.pursuitUnitInputsScratch.push(unit);
     }
     for (let i = 0; i < this.directorateActors.length; i++) {
       const d = this.directorateActors[i];
@@ -14796,14 +14995,14 @@ export class MalawiEngine {
       const chasing = d.regionalPatrol
         ? dirAlertActive && distToPlayer < 260
         : dirAlertActive && (distToPlayer < 240 || this.pursuitLevel >= 1);
-      this.pursuitUnitInputsScratch.push({
-        id: `dir_${i}`,
-        kind: 'directorate',
-        x: d.x,
-        z: d.z,
-        chasing,
-        isHoverBike: false,
-      });
+      const unit = this.pursuitUnitInputPool.acquire();
+      unit.id = `dir_${i}`;
+      unit.kind = 'directorate';
+      unit.x = d.x;
+      unit.z = d.z;
+      unit.chasing = chasing;
+      unit.isHoverBike = false;
+      this.pursuitUnitInputsScratch.push(unit);
     }
     for (let i = 0; i < this.hoverBikeActors.length; i++) {
       const hb = this.hoverBikeActors[i];
@@ -14815,14 +15014,14 @@ export class MalawiEngine {
         hb.faction === 'directorate'
           ? dirAlertActive && (distToPlayer < 280 || this.pursuitLevel >= 1)
           : this.pursuitLevel > 0 && (distToPlayer < 250 || this.pursuitLevel >= 2);
-      this.pursuitUnitInputsScratch.push({
-        id: `hb_${i}`,
-        kind: hb.faction,
-        x: hb.x,
-        z: hb.z,
-        chasing,
-        isHoverBike: true,
-      });
+      const unit = this.pursuitUnitInputPool.acquire();
+      unit.id = `hb_${i}`;
+      unit.kind = hb.faction;
+      unit.x = hb.x;
+      unit.z = hb.z;
+      unit.chasing = chasing;
+      unit.isHoverBike = true;
+      this.pursuitUnitInputsScratch.push(unit);
     }
 
     const hasHeliSpotterSight = (this.heliSpotterActive && !spotterCoverNow) || this.spotlightLocked;
@@ -18486,7 +18685,7 @@ export class MalawiEngine {
     const nearMissFov = this.nearMissFovPulseTimer > 0 ? 3.8 * Math.min(1.2, shakeMult) : 0;
     const speedFov = this.assistSettings.reducedMotion
       ? 0
-      : Math.min(14, Math.abs(this.playerSpeed) * 0.28 + this.proximityRushIntensity * 4.8);
+      : Math.min(14, pursuitSpeedFovAddDeg(this.playerSpeed) + this.proximityRushIntensity * 4.8);
 
     const lookBack = this.playerRole !== 'directorate' && this.keys.has('KeyB') && !isAir && !isFoot && !storyCloseup;
     const horizonLock = Boolean(this.accessibility.cockpitHorizonLock);

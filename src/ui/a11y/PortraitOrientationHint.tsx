@@ -36,8 +36,13 @@ export function PortraitOrientationHint({ language }: PortraitOrientationHintPro
     <div
       data-testid="portrait-orientation-hint"
       role="status"
-      style={{ zIndex: Z_INDEX.orientationHint }}
-      className="fixed inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-[var(--ds-radius-sm)] border border-[var(--ds-accent)]/55 bg-[#09131a]/95 px-3.5 py-2.5 shadow-2xl pointer-events-auto"
+      style={{
+        zIndex: Z_INDEX.orientationHint,
+        bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        left: 'max(0.75rem, env(safe-area-inset-left))',
+        right: 'max(0.75rem, env(safe-area-inset-right))',
+      }}
+      className="fixed flex items-center justify-between gap-3 rounded-[var(--ds-radius-sm)] border border-[var(--ds-accent)]/55 bg-[#09131a]/95 px-3.5 py-2.5 shadow-2xl pointer-events-auto backdrop-blur-md"
     >
       <span className="text-xs text-[var(--ds-text-primary)] leading-snug">
         {language === 'en'

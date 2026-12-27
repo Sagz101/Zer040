@@ -1495,13 +1495,16 @@ export function rebalanceBusinessPedestrians(
   instant: boolean,
   rng: () => number = createSeededRng(2063),
   anchorPoints?: ReadonlyArray<{ x: number; z: number }>,
+  densityScale = 1,
 ): number {
   if (zones.length === 0 || pool.length === 0) return 0;
 
   const anchors: ReadonlyArray<{ x: number; z: number }> =
     anchorPoints && anchorPoints.length > 0 ? anchorPoints : [{ x: playerX, z: playerZ }];
 
-  const targetActive = computeBusinessPedestrianBudget(graphicsPreset, timeOfDay, pool.length);
+  const baseTargetActive = computeBusinessPedestrianBudget(graphicsPreset, timeOfDay, pool.length);
+  const clampedDensityScale = Number.isFinite(densityScale) ? Math.max(0.2, Math.min(1.25, densityScale)) : 1;
+  const targetActive = Math.min(pool.length, Math.max(1, Math.round(baseTargetActive * clampedDensityScale)));
   const activeRadiusSq = 225 * 225;
   const despawnRadiusSq = 250 * 250;
 

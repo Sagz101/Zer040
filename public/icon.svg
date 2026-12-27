@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ZERO40 icon">
+  <rect width="512" height="512" fill="#0B1215" />
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#101B21" stroke="#F59E0B" stroke-opacity="0.32" stroke-width="6" />
+  <!-- Malawi sunrise crest -->
+  <path d="M126 246 A130 130 0 0 1 386 246 Z" fill="#CE1126" />
+  <path d="M168 246 A88 88 0 0 1 344 246 Z" fill="#F59E0B" />
+  <!-- Road horizon bands -->
+  <rect x="96" y="258" width="320" height="22" rx="6" fill="#060B0E" />
+  <rect x="96" y="290" width="320" height="18" rx="6" fill="#339E35" />
+  <!-- Bold Z40 emblem -->
+  <text x="256" y="408" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="112" letter-spacing="6" fill="#F4F1EA">Z<tspan fill="#F59E0B">40</tspan></text>
+</svg>

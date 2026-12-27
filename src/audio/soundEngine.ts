@@ -1,5 +1,12 @@
 import { RADIO_TRACKS } from '../game/radioData';
 import type { RadioTrackId } from '../types/game';
+import {
+  createMixBus,
+  duckMusic,
+  stepMixBus,
+  type MixBusState,
+  type MixCategory,
+} from './mixBus';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -11,6 +18,14 @@ class SoundEngine {
   private radioPreviewIntervalId: number | null = null;
   private radioPreviewStopId: number | null = null;
   private radioStep = 0;
+
+  private mixBus: MixBusState = createMixBus();
+  private lastMixPerfMs = 0;
+  private musicBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private radioCatBus: GainNode | null = null;
+  private uiBus: GainNode | null = null;
+  private engineBus: GainNode | null = null;
 
   private radioBus: GainNode | null = null;
   private radioFilter: BiquadFilterNode | null = null;
@@ -211,6 +226,25 @@ class SoundEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
 
+      // Category mix buses (values computed by stepMixBus already include master scaling)
+      const initialMix = stepMixBus(this.mixBus, 0);
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = initialMix.music;
+      this.musicBus.connect(this.ctx.destination);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = initialMix.sfx;
+      this.sfxBus.connect(this.ctx.destination);
+      this.radioCatBus = this.ctx.createGain();
+      this.radioCatBus.gain.value = initialMix.radio;
+      this.radioCatBus.connect(this.ctx.destination);
+      this.uiBus = this.ctx.createGain();
+      this.uiBus.gain.value = initialMix.ui;
+      this.uiBus.connect(this.ctx.destination);
+      this.engineBus = this.ctx.createGain();
+      this.engineBus.gain.value = initialMix.engine;
+      this.engineBus.connect(this.ctx.destination);
+      this.lastMixPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
       // Warm low-pass + gain bus for radio tracks so notes blend cleanly beneath gameplay
       this.radioFilter = this.ctx.createBiquadFilter();
       this.radioFilter.type = 'lowpass';
@@ -219,7 +253,7 @@ class SoundEngine {
       this.radioBus = this.ctx.createGain();
       this.radioBus.gain.value = 0.85;
       this.radioFilter.connect(this.radioBus);
-      this.radioBus.connect(this.ctx.destination);
+      this.radioBus.connect(this.musicBus);
 
       // Car engine synth + 2nd RPM harmonic
       this.engineOsc = this.ctx.createOscillator();
@@ -239,7 +273,7 @@ class SoundEngine {
       this.engineHarmonicOsc.connect(harmonicGain);
       harmonicGain.connect(engineFilter);
       engineFilter.connect(this.engineGain);
-      this.engineGain.connect(this.ctx.destination);
+      this.engineGain.connect(this.engineBus);
       this.engineOsc.start();
       this.engineHarmonicOsc.start();
 
@@ -257,7 +291,7 @@ class SoundEngine {
       this.rotorLfo.connect(rotorLfoGain);
       rotorLfoGain.connect(this.rotorGain.gain);
       this.rotorOsc.connect(this.rotorGain);
-      this.rotorGain.connect(this.ctx.destination);
+      this.rotorGain.connect(this.engineBus);
       this.rotorOsc.start();
       this.rotorLfo.start();
 
@@ -265,7 +299,7 @@ class SoundEngine {
       this.sirenPanner = typeof this.ctx.createStereoPanner === 'function' ? this.ctx.createStereoPanner() : null;
       if (this.sirenPanner) {
         this.sirenPanner.pan.value = 0;
-        this.sirenPanner.connect(this.ctx.destination);
+        this.sirenPanner.connect(this.sfxBus);
       }
 
       // Police siren synth
@@ -282,14 +316,14 @@ class SoundEngine {
       this.sirenGain = this.ctx.createGain();
       this.sirenGain.gain.value = 0;
       this.sirenOsc.connect(this.sirenGain);
-      this.sirenGain.connect(this.sirenPanner ?? this.ctx.destination);
+      this.sirenGain.connect(this.sirenPanner ?? this.sfxBus);
       this.sirenOsc.start();
       this.sirenLfo.start();
 
       // Ambience bus (starts silent until gameplay active; ducked -9 dB on warning cues only)
       this.ambienceGain = this.ctx.createGain();
       this.ambienceGain.gain.value = 0;
-      this.ambienceGain.connect(this.ctx.destination);
+      this.ambienceGain.connect(this.sfxBus);
 
       // Synthesized 2s pink-tinted airflow buffer for dynamic speed & proximity wind roar ($0 external files)
       const windSampleCount = Math.max(4096, Math.round(this.ctx.sampleRate * 2));
@@ -321,7 +355,7 @@ class SoundEngine {
       this.windSrc.loop = true;
       this.windSrc.connect(this.windFilter);
       this.windFilter.connect(this.windGain);
-      this.windGain.connect(this.ctx.destination);
+      this.windGain.connect(this.sfxBus);
       this.windSrc.start();
 
       // Surface-aware tyre scrub loop (gravel crunch vs tarmac squeal)
@@ -336,7 +370,7 @@ class SoundEngine {
       this.scrubSrc.loop = true;
       this.scrubSrc.connect(this.scrubFilter);
       this.scrubFilter.connect(this.scrubGain);
-      this.scrubGain.connect(this.ctx.destination);
+      this.scrubGain.connect(this.sfxBus);
       this.scrubSrc.start();
 
       this.initialized = true;
@@ -411,22 +445,22 @@ class SoundEngine {
       makeLoop((s, g) => {
         this.oggCarSrc = s;
         this.oggCarGain = g;
-      });
+      }, this.engineBus ?? this.ctx.destination);
     } else if (key === 'turboprop' && !this.oggTurbopropSrc) {
       makeLoop((s, g) => {
         this.oggTurbopropSrc = s;
         this.oggTurbopropGain = g;
-      });
+      }, this.engineBus ?? this.ctx.destination);
     } else if (key === 'rotor' && !this.oggRotorSrc) {
       makeLoop((s, g) => {
         this.oggRotorSrc = s;
         this.oggRotorGain = g;
-      });
+      }, this.engineBus ?? this.ctx.destination);
     } else if (key === 'siren' && !this.oggSirenSrc) {
       makeLoop((s, g) => {
         this.oggSirenSrc = s;
         this.oggSirenGain = g;
-      }, this.sirenPanner ?? this.ctx.destination);
+      }, this.sirenPanner ?? this.sfxBus ?? this.ctx.destination);
     }
   }
 
@@ -435,10 +469,46 @@ class SoundEngine {
    * (pull-over orders, roadblock alarms, low airframe health, MG lock, SAM lock, pedestrian warnings).
    * Never invoked by PerformanceGovernor or thermal/FPS throttling.
    */
+  public setCategoryGain(category: MixCategory, gain: number): void {
+    if (!Number.isFinite(gain)) return;
+    this.mixBus.gains[category] = Math.max(0, Math.min(1, gain));
+    this.applyMixBus(0);
+  }
+
+  public getCategoryGains(): Record<MixCategory, number> {
+    return { ...this.mixBus.gains };
+  }
+
+  public duckMusicFor(durationSec = 1.6, targetGain = 0.28): void {
+    duckMusic(this.mixBus, durationSec, targetGain);
+    this.applyMixBus(0);
+  }
+
+  private applyMixBus(dtSec: number): void {
+    const out = stepMixBus(this.mixBus, dtSec);
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.musicBus?.gain.setTargetAtTime(out.music, now, 0.06);
+    this.sfxBus?.gain.setTargetAtTime(out.sfx, now, 0.05);
+    this.radioCatBus?.gain.setTargetAtTime(out.radio, now, 0.05);
+    this.uiBus?.gain.setTargetAtTime(out.ui, now, 0.04);
+    this.engineBus?.gain.setTargetAtTime(out.engine, now, 0.05);
+  }
+
+  private getCategoryNode(category: Exclude<MixCategory, 'master'>): AudioNode {
+    if (category === 'music') return this.musicBus ?? this.ctx!.destination;
+    if (category === 'radio') return this.radioCatBus ?? this.ctx!.destination;
+    if (category === 'ui') return this.uiBus ?? this.ctx!.destination;
+    if (category === 'engine') return this.engineBus ?? this.ctx!.destination;
+    return this.sfxBus ?? this.ctx!.destination;
+  }
+
   public triggerWarningDuck(durationSec = 1.6): void {
     if (!this.ctx || this.muted || !this.ambienceGain) return;
     const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.duckUntilPerfMs = Math.max(this.duckUntilPerfMs, nowPerf + durationSec * 1000);
+    duckMusic(this.mixBus, durationSec, 0.28);
+    this.applyMixBus(0);
     const now = this.ctx.currentTime;
     const duckedLevel = this.activeMode ? 0.08 * 0.35 : 0; // -9.1 dB
     this.ambienceGain.gain.setTargetAtTime(duckedLevel, now, 0.04);
@@ -485,7 +555,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.11, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.engineBus ?? this.ctx.destination);
       osc.start(now);
       osc.stop(now + 0.16);
     } catch {
@@ -520,6 +590,12 @@ class SoundEngine {
     }
     const now = this.ctx.currentTime;
     const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const mixDt = Math.min(0.25, Math.max(0, (nowPerf - this.lastMixPerfMs) / 1000));
+    this.lastMixPerfMs = nowPerf;
+    if (params.pursuitLevel > 0) {
+      duckMusic(this.mixBus, 0.5, 0.42);
+    }
+    this.applyMixBus(mixDt);
     const isDucked = nowPerf < this.duckUntilPerfMs;
     const targetAmbience = isDucked ? 0.08 * 0.35 : 0.08;
     this.ambienceGain?.gain.setTargetAtTime(params.active ? targetAmbience : 0.04, now, 0.14);
@@ -676,7 +752,7 @@ class SoundEngine {
       const g = this.ctx.createGain();
       g.gain.value = volume;
       src.connect(g);
-      g.connect(this.ctx.destination);
+      g.connect(this.sfxBus ?? this.ctx.destination);
       src.start();
     } catch {
       // Ignore transient playback error
@@ -688,23 +764,23 @@ class SoundEngine {
     const now = this.ctx.currentTime;
 
     if (type === 'offence') {
-      this.tone(880, 'square', 0.09, 0.08, now);
-      this.tone(660, 'square', 0.12, 0.08, now + 0.1);
+      this.tone(880, 'square', 0.09, 0.08, now, undefined, 'sfx');
+      this.tone(660, 'square', 0.12, 0.08, now + 0.1, undefined, 'sfx');
     } else if (type === 'success') {
-      this.tone(523.25, 'triangle', 0.1, 0.08, now);
-      this.tone(659.25, 'triangle', 0.1, 0.08, now + 0.09);
-      this.tone(783.99, 'triangle', 0.18, 0.09, now + 0.18);
+      this.tone(523.25, 'triangle', 0.1, 0.08, now, undefined, 'ui');
+      this.tone(659.25, 'triangle', 0.1, 0.08, now + 0.09, undefined, 'ui');
+      this.tone(783.99, 'triangle', 0.18, 0.09, now + 0.18, undefined, 'ui');
     } else if (type === 'warning') {
       this.triggerWarningDuck(1.5);
-      this.tone(940, 'sawtooth', 0.07, 0.06, now);
-      this.tone(940, 'sawtooth', 0.07, 0.06, now + 0.12);
+      this.tone(940, 'sawtooth', 0.07, 0.06, now, undefined, 'sfx');
+      this.tone(940, 'sawtooth', 0.07, 0.06, now + 0.12, undefined, 'sfx');
     } else if (type === 'radio') {
-      this.tone(1450, 'sine', 0.04, 0.03, now);
+      this.tone(1450, 'sine', 0.04, 0.03, now, undefined, 'radio');
     } else if (type === 'crash') {
       this.playDecodedImpact(0.28, 0.96);
-      this.tone(95, 'sawtooth', 0.22, 0.14, now, 35);
+      this.tone(95, 'sawtooth', 0.22, 0.14, now, 35, 'sfx');
     } else if (type === 'shot') {
-      this.tone(240, 'sawtooth', 0.14, 0.1, now, 65);
+      this.tone(240, 'sawtooth', 0.14, 0.1, now, 65, 'sfx');
     }
   }
 
@@ -782,17 +858,17 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const startFreq = kind === 'dornier228' ? 68 : kind === 'puma' ? 54 : 74;
     const peakFreq = kind === 'dornier228' ? 195 : kind === 'puma' ? 148 : 210;
-    this.tone(startFreq, 'sawtooth', 0.45, 0.055, now, startFreq * 1.45);
-    this.tone(startFreq * 1.35, 'triangle', 0.85, 0.065, now + 0.35, peakFreq);
-    this.tone(587.33, 'sine', 0.14, 0.06, now + 1.25);
+    this.tone(startFreq, 'sawtooth', 0.45, 0.055, now, startFreq * 1.45, 'engine');
+    this.tone(startFreq * 1.35, 'triangle', 0.85, 0.065, now + 0.35, peakFreq, 'engine');
+    this.tone(587.33, 'sine', 0.14, 0.06, now + 1.25, undefined, 'engine');
   }
 
   public playEngineShutdown(kind: 'dornier228' | 'gazelle' | 'puma'): void {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
     const startFreq = kind === 'dornier228' ? 165 : kind === 'puma' ? 132 : 178;
-    this.tone(startFreq, 'triangle', 0.95, 0.065, now, 38);
-    this.tone(startFreq * 0.5, 'sine', 1.1, 0.05, now + 0.1, 28);
+    this.tone(startFreq, 'triangle', 0.95, 0.065, now, 38, 'engine');
+    this.tone(startFreq * 0.5, 'sine', 1.1, 0.05, now + 0.1, 28, 'engine');
   }
 
   public playMgWarning(): void {
@@ -837,18 +913,18 @@ class SoundEngine {
   public playUnlockChime(): void {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    this.tone(587.33, 'triangle', 0.08, 0.065, now);
-    this.tone(739.99, 'triangle', 0.09, 0.065, now + 0.07);
-    this.tone(880, 'sine', 0.16, 0.08, now + 0.14);
-    this.tone(1174.66, 'sine', 0.22, 0.075, now + 0.21);
+    this.tone(587.33, 'triangle', 0.08, 0.065, now, undefined, 'ui');
+    this.tone(739.99, 'triangle', 0.09, 0.065, now + 0.07, undefined, 'ui');
+    this.tone(880, 'sine', 0.16, 0.08, now + 0.14, undefined, 'ui');
+    this.tone(1174.66, 'sine', 0.22, 0.075, now + 0.21, undefined, 'ui');
   }
 
   public playStoryCueTone(): void {
     if (!this.ctx || this.muted) return;
     this.triggerWarningDuck(2.0);
     const now = this.ctx.currentTime;
-    this.tone(440, 'sine', 0.09, 0.045, now);
-    this.tone(659.25, 'sine', 0.14, 0.045, now + 0.07);
+    this.tone(440, 'sine', 0.09, 0.045, now, undefined, 'radio');
+    this.tone(659.25, 'sine', 0.14, 0.045, now + 0.07, undefined, 'radio');
   }
 
   public updateDistrictAmbience(districtId: string, timeOfDay: string, altitudeM: number): void {
@@ -893,6 +969,7 @@ class SoundEngine {
     volume: number,
     startTime: number,
     endFreq?: number,
+    category: Exclude<MixCategory, 'master'> = 'sfx',
   ): void {
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
@@ -905,7 +982,7 @@ class SoundEngine {
     gain.gain.setValueAtTime(volume, startTime);
     gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.getCategoryNode(category));
     osc.start(startTime);
     osc.stop(startTime + duration + 0.02);
   }

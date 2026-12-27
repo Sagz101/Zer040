@@ -9,6 +9,14 @@
  *   d(forward)/dh = -right  =>  dv_fwd/dt (rotating-frame scrub)       = -v_lat * yawRate
  */
 
+import {
+  PURSUIT_TUNE,
+  pursuitLateralGripFactor,
+  pursuitMaxSteerAngleRad,
+  pursuitSurfaceGrip,
+  pursuitTurningSpecForRole,
+} from './pursuitHandlingTune';
+
 const GRAVITY = 9.81;
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -80,25 +88,23 @@ export function getVehicleTurningSpec(opts: {
     };
   }
   if (opts.isTruck || opts.carId === 'car_truck' || opts.carId === 'car_bus') {
+    const roleSpec = pursuitTurningSpecForRole('truck');
     return {
       wheelbaseM: opts.carId === 'car_bus' ? 4.4 : 3.85,
       trackWidthM: 2.04,
-      frontWeightBias: 0.46,
-      maxSteerLockRad: 0.5, // ~28.6°
-      corneringStiffness: 0.82,
-      yawInertiaFactor: 1.75,
-      baseGripG: 0.84,
+      ...roleSpec,
     };
   }
   if (opts.role === 'police' || opts.carId === 'car_pickup' || opts.carId === 'car_scout_4x4' || opts.carId === 'car_ranger_4x4') {
+    const roleSpec = pursuitTurningSpecForRole('police');
     return {
       wheelbaseM: 2.95,
       trackWidthM: 1.72,
-      frontWeightBias: 0.53,
-      maxSteerLockRad: 0.54, // ~30.9°
-      corneringStiffness: 0.96,
-      yawInertiaFactor: 1.22,
-      baseGripG: 1.0,
+      ...roleSpec,
+      // Civilian 4x4 pickups stay slightly softer than dedicated pursuit units
+      baseGripG: opts.role === 'police' ? roleSpec.baseGripG : 1.0,
+      corneringStiffness: opts.role === 'police' ? roleSpec.corneringStiffness : 0.96,
+      yawInertiaFactor: opts.role === 'police' ? roleSpec.yawInertiaFactor : 1.22,
     };
   }
   if (opts.carId === 'car_suv') {
@@ -135,25 +141,21 @@ export function getVehicleTurningSpec(opts: {
     };
   }
   if (opts.role === 'directorate' || opts.carId === 'car_sedan' || opts.carId === 'car_taxi') {
+    const roleSpec = pursuitTurningSpecForRole('directorate');
     return {
       wheelbaseM: 2.8,
       trackWidthM: 1.62,
+      ...roleSpec,
+      baseGripG: opts.role === 'directorate' ? roleSpec.baseGripG : 1.03,
       frontWeightBias: 0.54,
-      maxSteerLockRad: 0.55,
-      corneringStiffness: 1.02,
-      yawInertiaFactor: 1.05,
-      baseGripG: 1.03,
     };
   }
   // Rally/GT coupe default (Tadala's LL 402 MW)
+  const driverSpec = pursuitTurningSpecForRole('driver');
   return {
     wheelbaseM: 2.68,
     trackWidthM: 1.64,
-    frontWeightBias: 0.51,
-    maxSteerLockRad: 0.57, // ~32.7°
-    corneringStiffness: 1.18,
-    yawInertiaFactor: 0.96,
-    baseGripG: 1.14,
+    ...driverSpec,
   };
 }
 
@@ -167,12 +169,7 @@ export function computeSpeedSensitiveMaxSteerAngle(
   maxSteerLockRad: number,
   boosting = false,
 ): number {
-  const v = Math.max(0, Number.isFinite(speedAbsMs) ? speedAbsMs : 0);
-  // Smooth falloff from full lock (~32 deg) at 0-3 m/s down to ~22% (~7 deg) at 42+ m/s (~150 km/h)
-  const highSpeedRatio = clamp((v - 3) / 38, 0, 1);
-  const lockScale = 1 - 0.74 * Math.pow(highSpeedRatio, 0.9);
-  const boostScale = boosting ? 0.78 : 1.0;
-  return maxSteerLockRad * Math.max(0.18, lockScale) * boostScale;
+  return pursuitMaxSteerAngleRad(speedAbsMs, maxSteerLockRad, boosting);
 }
 
 /**
@@ -331,8 +328,8 @@ export function stepVehicleTurning(
 
   // 2. Effective surface friction & axle load split
   const rainFactor = clamp(input.rainSlip, 0.5, 1.05);
-  const surfaceMu = input.surface === 'gravel' ? 0.72 : 1.0;
-  const boostGripPenalty = input.boosting ? (input.surface === 'gravel' ? 0.68 : 0.82) : 1.0;
+  const surfaceMu = pursuitSurfaceGrip(input.surface, false);
+  const boostGripPenalty = input.boosting ? (input.surface === 'gravel' ? 0.74 : 0.88) : 1.0;
   const peakGripG = clamp(
     spec.baseGripG * surfaceMu * rainFactor * clamp(input.gripMult, 0.25, 1.45) * boostGripPenalty,
     0.26,
@@ -381,16 +378,17 @@ export function stepVehicleTurning(
   // Note sign convention: +vLat slides RIGHT, +yawRate rotates LEFT
   // So lateral velocity at front axle = vLat - a*yawRate (turning left moves nose left = -right!)
   // Rear axle lateral velocity = vLat + b*yawRate
-  const peakSlipRad = input.surface === 'gravel' ? 0.23 : 0.16;
+  const peakSlipRad = input.surface === 'gravel' ? PURSUIT_TUNE.lateral.gravelPeakSlipRad : PURSUIT_TUNE.lateral.peakSlipRad;
   const alphaF =
     (Math.atan2(vLat - a * state.yawRateRadPerSec, vDenom) + state.steerAngleRad * dirSign) *
     spec.corneringStiffness;
   const alphaR =
     Math.atan2(vLat + b * state.yawRateRadPerSec, vDenom) * spec.corneringStiffness;
 
-  // Tyre lateral forces (opposing slip velocity) — positive front force turns nose LEFT (+yawRate)
-  const fFront = evaluateNormalizedTyreForce(alphaF, peakSlipRad) * maxLatAccel * frontLoadFrac * frontGripScale;
-  const fRear = -evaluateNormalizedTyreForce(alphaR, peakSlipRad) * maxLatAccel * rearLoadFrac * rearGripScale;
+  // Tyre lateral forces (opposing slip velocity) — positive front force turns nose LEFT (+yawRate).
+  // Pursuit slip factor peaks near ~0.14 rad on tarmac then eases toward ~0.55 for readable slides.
+  const fFront = Math.sign(alphaF) * pursuitLateralGripFactor(alphaF, peakSlipRad) * maxLatAccel * frontLoadFrac * frontGripScale;
+  const fRear = -Math.sign(alphaR) * pursuitLateralGripFactor(alphaR, peakSlipRad) * maxLatAccel * rearLoadFrac * rearGripScale;
 
   // Rotating-frame coupling: turning LEFT (+yawRate) with forward speed shifts inertial velocity RIGHT (+vLat)
   const centrifugalLatAccel = vFwd * state.yawRateRadPerSec;

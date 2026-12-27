@@ -20,6 +20,15 @@ import {
 } from '../game/cityNetwork';
 import { CH1_LOCATIONS } from '../game/ch1Mission';
 import { COLLECTIBLES } from '../game/progressionData';
+import {
+  createMapFilters,
+  filterTelemetryBlips,
+  mapTelemetryBlipKind,
+  shouldDrawLayer,
+  type MapFilterState,
+} from '../game/mapFilters';
+import { MapFilterToolbar } from './MapFilterToolbar';
+import { MapLegendPanel } from './MapLegendPanel';
 import { Language, TelemetrySnapshot } from '../types/game';
 import { Crosshair, Minus, Plus, RotateCcw } from 'lucide-react';
 
@@ -69,11 +78,13 @@ export function PauseCommandMap({
 }: PauseCommandMapProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState(1.25);
-  const [showRoads, setShowRoads] = useState(true);
-  const [showLandmarks, setShowLandmarks] = useState(true);
-  const [showThreats, setShowThreats] = useState(true);
-  const [showEvidence, setShowEvidence] = useState(true);
-  const [showAirfields, setShowAirfields] = useState(true);
+  const [filters, setFilters] = useState<MapFilterState>(() => createMapFilters());
+
+  const inPursuit = (telemetry?.pursuitLevel ?? 0) > 0;
+  const plateAlert = Boolean(telemetry?.plateAlertActive);
+  const airborne = (telemetry?.altitudeM ?? 0) > 2;
+  const chapter1 = (telemetry?.careerLevel ?? 1) === 1;
+  const filterCtx = { filters, inPursuit, plateAlert, airborne, chapter1 };
 
   const playerX = telemetry?.playerX ?? -3.5;
   const playerZ = telemetry?.playerZ ?? 378;
@@ -101,6 +112,10 @@ export function PauseCommandMap({
   }, []);
 
   const proceduralRoads = useMemo(() => getActiveProceduralRoads(), []);
+  const visibleBlips = useMemo(
+    () => filterTelemetryBlips(telemetry?.blips, { filters, inPursuit, plateAlert, airborne, chapter1 }),
+    [telemetry?.blips, filters, inPursuit, plateAlert, airborne, chapter1],
+  );
 
   const quickDestinations = useMemo(
     () => [
@@ -190,29 +205,15 @@ export function PauseCommandMap({
       <div className="relative flex flex-col min-h-0 overflow-hidden bg-[#060c11]">
         {/* Map toolbar overlay (sharp utilitarian bar) */}
         <div className="z-10 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#070d12]/95 border-b border-white/12">
-          <div className="flex flex-wrap items-center gap-1">
-            {[
-              { label: language === 'en' ? 'Roads' : 'Misewu', active: showRoads, toggle: () => setShowRoads((v) => !v) },
-              { label: language === 'en' ? 'Landmarks' : 'Malo', active: showLandmarks, toggle: () => setShowLandmarks((v) => !v) },
-              { label: language === 'en' ? 'Threats' : 'Ziwopsezo', active: showThreats, toggle: () => setShowThreats((v) => !v) },
-              { label: language === 'en' ? 'Evidence' : 'Umboni', active: showEvidence, toggle: () => setShowEvidence((v) => !v) },
-              { label: language === 'en' ? 'Airfields' : 'Mabwalo', active: showAirfields, toggle: () => setShowAirfields((v) => !v) },
-            ].map((f) => (
-              <button
-                key={f.label}
-                type="button"
-                onClick={f.toggle}
-                aria-pressed={f.active}
-                className={`px-2.5 py-1 text-[10px] font-mono-tabular font-bold uppercase tracking-wider border rounded-[2px] cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                  f.active
-                    ? 'bg-sky-500/25 border-sky-400/70 text-sky-100'
-                    : 'bg-[#0b1217] border-white/12 text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <MapFilterToolbar
+            filters={filters}
+            onChange={setFilters}
+            language={language}
+            inPursuit={inPursuit}
+            plateAlert={plateAlert}
+            airborne={airborne}
+            chapter1={chapter1}
+          />
 
           <div className="flex items-center gap-1">
             <button
@@ -326,7 +327,7 @@ export function PauseCommandMap({
             <path d={buildHorizPath(lingadziStreamZ, 42, 148)} fill="none" stroke="#0284c7" strokeWidth="2.8" opacity="0.7" />
 
             {/* Roads */}
-            {showRoads && (
+            {shouldDrawLayer('roads', filterCtx) && (
               <g>
                 {MOUNTAIN_POLYLINES.map((route) => {
                   const pts = route.points.map((p) => `${mapX(p.x).toFixed(1)},${mapY(p.z).toFixed(1)}`).join(' ');
@@ -376,7 +377,7 @@ export function PauseCommandMap({
             )}
 
             {/* Airfields */}
-            {showAirfields &&
+            {shouldDrawLayer('airfields', filterCtx) &&
               Object.values(AIRCRAFT_PARKING_SPOTS).map((spot) => (
                 <g key={spot.kind}>
                   <rect
@@ -391,8 +392,8 @@ export function PauseCommandMap({
                 </g>
               ))}
 
-            {/* Landmarks: Garages, Fuel Stops, Mercy's Garage, Courier Yard */}
-            {showLandmarks && (
+            {/* Landmarks: Garages & Fuel Stops */}
+            {shouldDrawLayer('landmarks', filterCtx) && (
               <g>
                 {LANDMARKS.garages.map((g) => (
                   <rect
@@ -409,21 +410,22 @@ export function PauseCommandMap({
                 {LANDMARKS.fuelStops.map((f) => (
                   <circle key={f.id} cx={mapX(f.x)} cy={mapY(f.z)} r="2.8" fill="#fb923c" stroke="#0b0f12" strokeWidth="0.6" />
                 ))}
-                {/* Courier Yard */}
-                <rect
-                  x={mapX(CH1_LOCATIONS.courierTerminal.x) - 4.2}
-                  y={mapY(CH1_LOCATIONS.courierTerminal.z) - 4.2}
-                  width="8.4"
-                  height="8.4"
-                  fill="#22d3ee"
-                  stroke="#083344"
-                  strokeWidth="0.9"
-                />
               </g>
             )}
 
-            {/* Evidence / Collectibles */}
-            {showEvidence &&
+            {/* Evidence: Courier Yard & Collectibles */}
+            {shouldDrawLayer('courier', filterCtx) && (
+              <rect
+                x={mapX(CH1_LOCATIONS.courierTerminal.x) - 4.2}
+                y={mapY(CH1_LOCATIONS.courierTerminal.z) - 4.2}
+                width="8.4"
+                height="8.4"
+                fill="#22d3ee"
+                stroke="#083344"
+                strokeWidth="0.9"
+              />
+            )}
+            {shouldDrawLayer('collectibles', filterCtx) &&
               COLLECTIBLES.map((c) => {
                 const found = collectiblesFound.includes(c.id);
                 return (
@@ -440,46 +442,51 @@ export function PauseCommandMap({
               })}
 
             {/* Threats: ANPR gantry + active ambush + active police units */}
-            {showThreats && (
-              <g>
-                {/* M1 ANPR Scanner Gantry */}
-                <line
-                  x1={mapX(-18)}
-                  y1={mapY(195)}
-                  x2={mapX(18)}
-                  y2={mapY(195)}
-                  stroke="#ef4444"
-                  strokeWidth="2.4"
+            {shouldDrawLayer('anpr', filterCtx) && (
+              <line
+                x1={mapX(-18)}
+                y1={mapY(195)}
+                x2={mapX(18)}
+                y2={mapY(195)}
+                stroke="#ef4444"
+                strokeWidth="2.4"
+              />
+            )}
+            {shouldDrawLayer('ambush', filterCtx) &&
+              telemetry?.ambush?.phase &&
+              telemetry.ambush.phase !== 'IDLE' &&
+              telemetry.ambush.banditPositions.map((b, i) => (
+                <polygon
+                  key={`amb-${i}`}
+                  points={`${mapX(b.x)},${mapY(b.z) - 4} ${mapX(b.x) + 4},${mapY(b.z)} ${mapX(b.x)},${mapY(b.z) + 4} ${mapX(b.x) - 4},${mapY(b.z)}`}
+                  fill="#ef4444"
+                  stroke="#fff"
+                  strokeWidth="0.7"
                 />
-                {telemetry?.ambush?.phase &&
-                  telemetry.ambush.phase !== 'IDLE' &&
-                  telemetry.ambush.banditPositions.map((b, i) => (
-                    <polygon
-                      key={`amb-${i}`}
-                      points={`${mapX(b.x)},${mapY(b.z) - 4} ${mapX(b.x) + 4},${mapY(b.z)} ${mapX(b.x)},${mapY(b.z) + 4} ${mapX(b.x) - 4},${mapY(b.z)}`}
-                      fill="#ef4444"
-                      stroke="#fff"
-                      strokeWidth="0.7"
-                    />
-                  ))}
-                {telemetry?.blips
-                  ?.filter((b) => b.kind === 'police' || b.kind === 'directorate' || b.kind === 'hoverPolice' || b.kind === 'hoverDirectorate' || b.kind === 'roadblock')
-                  .map((p, i) => (
+              ))}
+            {shouldDrawLayer('police', filterCtx) &&
+              visibleBlips
+                .filter((b) => {
+                  const k = mapTelemetryBlipKind(b.kind);
+                  return k === 'police' || k === 'directorate' || k === 'roadblock' || k === 'military';
+                })
+                .map((p, i) => {
+                  const k = mapTelemetryBlipKind(p.kind);
+                  return (
                     <circle
                       key={`pol-${i}`}
                       cx={mapX(p.x)}
                       cy={mapY(p.z)}
                       r="2.9"
-                      fill={p.kind === 'roadblock' ? '#f59e0b' : p.kind === 'directorate' || p.kind === 'hoverDirectorate' ? '#eab308' : '#3b82f6'}
+                      fill={k === 'roadblock' ? '#f59e0b' : k === 'directorate' ? '#eab308' : '#3b82f6'}
                       stroke="#e0f2fe"
                       strokeWidth="0.7"
                     />
-                  ))}
-              </g>
-            )}
+                  );
+                })}
 
             {/* Route line from player to active waypoint */}
-            {waypoint && (
+            {waypoint && shouldDrawLayer('routes', filterCtx) && (
               <line
                 x1={mapX(playerX)}
                 y1={mapY(playerZ)}
@@ -585,17 +592,14 @@ export function PauseCommandMap({
         </div>
 
         <div className="p-3 mt-auto">
-          <div className="text-[10px] font-mono-tabular uppercase tracking-[0.18em] text-stone-400 mb-2">
-            {language === 'en' ? 'Legend' : 'Zizindikiro'}
-          </div>
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10px] font-mono-tabular text-stone-300">
-            <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 bg-[#fef08a] border border-black" />{language === 'en' ? 'You' : 'Inu'}</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 bg-[#f5b51b]" />{language === 'en' ? 'Garage' : 'Garaji'}</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 bg-[#22d3ee]" />{language === 'en' ? 'Evidence' : 'Umboni'}</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 bg-[#10b981]" />{language === 'en' ? 'Airfield' : 'Bwalo'}</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 bg-[#3b82f6] rounded-full" />Police 990</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 bg-[#ef4444]" />{language === 'en' ? 'ANPR / Bandit' : 'ANPR / Bandit'}</span>
-          </div>
+          <MapLegendPanel
+            filters={filters}
+            language={language}
+            inPursuit={inPursuit}
+            plateAlert={plateAlert}
+            airborne={airborne}
+            chapter1={chapter1}
+          />
         </div>
       </aside>
     </div>

@@ -423,7 +423,13 @@ function finalizeOutcome(
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+  app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, rooms: rooms.size });
@@ -468,7 +474,27 @@ async function startServer() {
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_WS_MESSAGE_BYTES });
+  const allowedWsOrigins = new Set(
+    (process.env.ALLOWED_WS_ORIGINS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: MAX_WS_MESSAGE_BYTES,
+    verifyClient: ({ origin, req }: { origin: string; req: http.IncomingMessage }) => {
+      if (process.env.NODE_ENV !== 'production') return true;
+      if (!origin) return true;
+      if (allowedWsOrigins.has(origin)) return true;
+      try {
+        return new URL(origin).host === req.headers.host;
+      } catch {
+        return false;
+      }
+    },
+  });
 
   const broadcastPublicRooms = () => {
     const payload = JSON.stringify({ type: 'publicRooms', rooms: getPublicRoomSummaries() });

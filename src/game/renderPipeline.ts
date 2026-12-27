@@ -707,6 +707,8 @@ export class RenderPipeline {
   private cssH = 720;
   private preset: GraphicsPreset = 'medium';
   private postProcessingEnabled = true;
+  private budgetPostFxAllowed = true;
+  private reflectionsEnabled = true;
   private forceWebgl: boolean;
   private resolutionSpec: RenderResolutionSpec;
   private lastPostFxMs = 0;
@@ -781,6 +783,22 @@ export class RenderPipeline {
     this.composerDirty = true;
   }
 
+  public setBudgetPostFxAllowed(allowed: boolean): void {
+    if (this.budgetPostFxAllowed === allowed) return;
+    this.budgetPostFxAllowed = allowed;
+    this.composerDirty = true;
+  }
+
+  public setReflectionsEnabled(enabled: boolean): void {
+    if (this.reflectionsEnabled === enabled) return;
+    this.reflectionsEnabled = enabled;
+    this.scene.environment = enabled ? this.currentEnvTex : null;
+  }
+
+  public areReflectionsEnabled(): boolean {
+    return this.reflectionsEnabled;
+  }
+
   public getResolutionSpec(): RenderResolutionSpec {
     return this.resolutionSpec;
   }
@@ -799,7 +817,7 @@ export class RenderPipeline {
       const { envTex, skyTex } = createMalawiEnvTexture(this.renderer, timeOfDay, weather, beforeVariant, profile.skyResolutionScale);
       this.currentEnvTex = envTex;
       this.currentSkyTex = skyTex;
-      this.scene.environment = envTex;
+      this.scene.environment = this.reflectionsEnabled ? envTex : null;
       this.skyDomeMat.map = skyTex;
       this.skyDomeMat.needsUpdate = true;
       prevEnv?.dispose();
@@ -885,7 +903,11 @@ export class RenderPipeline {
 
   private ensureComposer(): boolean {
     const gov = this.governor.getSnapshot();
-    const shouldUseComposer = !this.isSoftwareGl && this.postProcessingEnabled && gov.allowPostFx;
+    const shouldUseComposer =
+      !this.isSoftwareGl &&
+      this.postProcessingEnabled &&
+      this.budgetPostFxAllowed &&
+      gov.allowPostFx;
 
     if (!shouldUseComposer) {
       if (this.composer) {

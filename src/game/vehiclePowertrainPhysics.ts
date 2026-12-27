@@ -10,6 +10,8 @@
  * - Critically-damped pitch & vertical bump suspension that settles smoothly (no rubber-band bounce)
  */
 
+import { pursuitLongitudinalRates } from './pursuitHandlingTune';
+
 const GRAVITY = 9.81;
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -172,13 +174,19 @@ export function stepVehiclePowertrain(
   let brakeLocked = false;
   let absActive = false;
 
+  const rates = pursuitLongitudinalRates({
+    isTruck: input.isTruck,
+    isHover: input.isHover,
+    boosting: input.boosting,
+  });
+
   if (wantsBrake && speedAbs > 0.05) {
     mode = input.braking ? 'brake' : 'engine-brake';
-    // Strong initial bite (~1.16x grip envelope right after pedal apply), settling to stable max decel
-    const biteFactor = state.brakePressure > 0.35 && state.brakePressure < 0.85 ? 1.12 : 1.0;
-    const baseMaxDecel = (input.isHover ? 16.5 : input.isTruck ? 9.8 : 13.4) * biteFactor;
+    // Strong initial bite (~1.14x grip envelope right after pedal apply), settling to stable max decel
+    const biteFactor = state.brakePressure > 0.35 && state.brakePressure < 0.85 ? rates.brakeBiteMult : 1.0;
+    const baseMaxDecel = rates.brakeDecelMs2 * biteFactor;
     // Traction ceiling scales visibly with wet/gravel/damaged tyres so stopping distance stretches realistically
-    const tractionLimitDecel = (input.isHover ? 20 : 12.2) * grip * wheelStability;
+    const tractionLimitDecel = rates.brakeTractionCapMs2 * grip * wheelStability;
     const requestedDecel = baseMaxDecel * brakePower * state.brakePressure;
 
     let effectiveDecel = requestedDecel;
@@ -211,8 +219,8 @@ export function stepVehiclePowertrain(
     state.absPhase = 0;
     const torqueMult = input.boosting ? 1.18 : evaluateTorqueCurve(prevSpeed >= 0 ? speedRatio : 0);
     // Low-speed launch traction cap prevents unrealistic instant rocket hops on wet/gravel
-    const tractionLaunchCap = (input.isHover ? 28 : 13.8) * grip * (input.boosting ? 1.38 : 1.0);
-    const rawAccel = input.baseAccelMs2 * torqueMult * state.throttleFiltered * engineHealth * (input.boosting ? 1.48 : 1.0);
+    const tractionLaunchCap = rates.launchTractionCapMs2 * grip;
+    const rawAccel = input.baseAccelMs2 * torqueMult * state.throttleFiltered * engineHealth * rates.boostAccelMult;
     const driveAccel = prevSpeed < 10 ? Math.min(rawAccel, tractionLaunchCap) : rawAccel;
     const netAccel = driveAccel - aeroDrag - rollingDrag + gradeAccel;
     nextSpeed = prevSpeed + netAccel * dt;
@@ -229,8 +237,11 @@ export function stepVehiclePowertrain(
   } else {
     mode = 'coast';
     state.absPhase = 0;
-    // Smooth coasting with aero drag + rolling resistance + subtle engine braking
-    const engineDrag = input.isHover ? 0.65 : prevSpeed * 0.045;
+    // Smooth coasting with aero drag + rolling resistance + pursuit engine braking (tapers near stop)
+    const coastFactor = Math.min(1, speedAbs / 14);
+    const engineDrag = input.isHover
+      ? rates.engineBrakeMs2
+      : Math.sign(prevSpeed) * rates.engineBrakeMs2 * coastFactor;
     const netAccel = -aeroDrag - rollingDrag - engineDrag + gradeAccel;
     nextSpeed = prevSpeed + netAccel * dt;
     if (Math.abs(nextSpeed) < 0.06 && Math.abs(gradeAccel) < 0.6) {
