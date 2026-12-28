@@ -36,6 +36,8 @@ export type TrafficCorridorId =
   | 'northWestAvenue'
   | 'northEastAvenue'
   | 'northRing'
+  | 'stadiumBoulevard'
+  | 'stadiumCross'
   | 'hills'
   | 'lakeshore';
 
@@ -69,6 +71,8 @@ export const OUTER_CORRIDOR_DEFS: Record<TrafficCorridorId, CorridorGeometryDef>
   eastCross260: { axis: 'x', minCoord: 165, maxCoord: 500, multiLane: true, centerAt: () => 260 },
   westCrossNeg250: { axis: 'x', minCoord: -545, maxCoord: -120, multiLane: false, centerAt: () => -250 },
   northRing: { axis: 'x', minCoord: -440, maxCoord: 125, multiLane: true, centerAt: () => -760 },
+  stadiumBoulevard: { axis: 'z', minCoord: 270, maxCoord: 680, multiLane: true, centerAt: () => 835 },
+  stadiumCross: { axis: 'x', minCoord: 525, maxCoord: 905, multiLane: true, centerAt: () => 380 },
 };
 
 export interface OuterTrafficSpawnDef {
@@ -151,6 +155,53 @@ export const OUTER_TRAFFIC_DEFS: OuterTrafficSpawnDef[] = [
   { kind: 'sedan', corridor: 'lakeshore', coord: 105, dir: -1, laneSlot: 0 },
   { kind: 'bicycle', corridor: 'lakeshore', coord: 40, dir: 1, laneSlot: 0 },
   { kind: 'minibus', corridor: 'lakeshore', coord: -25, dir: -1, laneSlot: 0 },
+
+  // Expanded Scorchers Stadium District & East Metropolis fleet (more buses, cars, trucks)
+  { kind: 'minibus', corridor: 'stadiumBoulevard', coord: 300, dir: 1, laneSlot: 0 },
+  { kind: 'sedan', corridor: 'stadiumBoulevard', coord: 360, dir: -1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'stadiumBoulevard', coord: 425, dir: 1, laneSlot: 0 },
+  { kind: 'shuttle', corridor: 'stadiumBoulevard', coord: 485, dir: -1, laneSlot: 0 },
+  { kind: 'ev', corridor: 'stadiumBoulevard', coord: 550, dir: 1, laneSlot: 1 },
+  { kind: 'minibus', corridor: 'stadiumBoulevard', coord: 615, dir: -1, laneSlot: 0 },
+  { kind: 'sedan', corridor: 'stadiumBoulevard', coord: 655, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'stadiumBoulevard', coord: 330, dir: -1, laneSlot: 0 },
+
+  { kind: 'minibus', corridor: 'stadiumCross', coord: 560, dir: 1, laneSlot: 0 },
+  { kind: 'sedan', corridor: 'stadiumCross', coord: 625, dir: -1, laneSlot: 1 },
+  { kind: 'ev', corridor: 'stadiumCross', coord: 695, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'stadiumCross', coord: 760, dir: -1, laneSlot: 0 },
+  { kind: 'shuttle', corridor: 'stadiumCross', coord: 820, dir: 1, laneSlot: 0 },
+  { kind: 'sedan', corridor: 'stadiumCross', coord: 875, dir: -1, laneSlot: 1 },
+
+  // Extra buses, trucks & cars across existing arterials (match-day traffic surge!)
+  { kind: 'minibus', corridor: 'eastCapitalOuter', coord: 350, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'eastCapitalOuter', coord: 455, dir: -1, laneSlot: 0 },
+  { kind: 'sedan', corridor: 'eastCapitalOuter', coord: 525, dir: 1, laneSlot: 1 },
+  { kind: 'ev', corridor: 'eastCapitalOuter', coord: 605, dir: -1, laneSlot: 1 },
+  { kind: 'minibus', corridor: 'southBypass', coord: -310, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'southBypass', coord: -65, dir: -1, laneSlot: 0 },
+  { kind: 'sedan', corridor: 'southBypass', coord: 145, dir: 1, laneSlot: 1 },
+  { kind: 'minibus', corridor: 'southBypass', coord: 330, dir: -1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'westOuterFar', coord: 280, dir: 1, laneSlot: 0 },
+  { kind: 'minibus', corridor: 'westOuterFar', coord: 40, dir: -1, laneSlot: 1 },
+  { kind: 'sedan', corridor: 'westOuterFar', coord: -185, dir: 1, laneSlot: 1 },
+  { kind: 'ev', corridor: 'westOuterFar', coord: -415, dir: -1, laneSlot: 0 },
+  { kind: 'minibus', corridor: 'southM1', coord: 520, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'southM1', coord: 600, dir: -1, laneSlot: 0 },
+  { kind: 'sedan', corridor: 'southM1', coord: 670, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'westOuter', coord: 335, dir: -1, laneSlot: 0 },
+  { kind: 'minibus', corridor: 'westOuter', coord: -140, dir: 1, laneSlot: 1 },
+  { kind: 'sedan', corridor: 'westOuter', coord: -360, dir: -1, laneSlot: 0 },
+  { kind: 'ev', corridor: 'westOuter', coord: 120, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'northRing', coord: -295, dir: 1, laneSlot: 0 },
+  { kind: 'minibus', corridor: 'northRing', coord: -120, dir: -1, laneSlot: 1 },
+  { kind: 'sedan', corridor: 'northRing', coord: 20, dir: 1, laneSlot: 0 },
+  { kind: 'truck', corridor: 'southOuterRing', coord: -180, dir: 1, laneSlot: 0 },
+  { kind: 'minibus', corridor: 'southOuterRing', coord: -25, dir: -1, laneSlot: 1 },
+  { kind: 'sedan', corridor: 'southOuterRing', coord: 215, dir: 1, laneSlot: 1 },
+  { kind: 'ev', corridor: 'eastCapital', coord: 340, dir: 1, laneSlot: 1 },
+  { kind: 'truck', corridor: 'eastCapital', coord: 515, dir: -1, laneSlot: 0 },
+  { kind: 'minibus', corridor: 'eastCapital', coord: 615, dir: 1, laneSlot: 1 },
 ];
 
 export interface OuterPolicePatrolDef {
@@ -681,7 +732,7 @@ export const OUTER_VENDOR_SLOTS: OuterVendorSlot[] = [
   // West Rail & Blantyre Industrial
   { id: 'wr_1', x: -108, z: 140, heading: Math.PI / 2, style: 'canopyStall', region: 'westRail' },
   { id: 'wr_2', x: -108, z: 155, heading: Math.PI / 2, style: 'umbrellaKiosk', region: 'westRail' },
-  { id: 'wr_3', x: -77, z: 74, heading: -Math.PI / 2, style: 'umbrellaKiosk', region: 'blantyreIndustrial' },
+  { id: 'wr_3', x: -77, z: 96, heading: -Math.PI / 2, style: 'umbrellaKiosk', region: 'blantyreIndustrial' },
 
   // Lakeshore Fishing & Waterfront Market
   { id: 'ls_1', x: 164, z: 86, heading: -Math.PI / 2, style: 'canopyStall', region: 'lakeshoreVillage' },

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { StaticCollider } from './models';
+import { hillsLoopX, roadCenterX, lakeshoreLoopX } from './worldData';
+import { eastbankRouteX, railwayTrackX, westernFreightX } from './cityNetwork';
 
 interface RampPath {
   name: string;
@@ -34,6 +36,17 @@ function makeRoadRibbon(curve: THREE.Curve<THREE.Vector3>, width: number, segmen
   return geo;
 }
 
+function isCrossingGroundCorridor(x: number, z: number): boolean {
+  return (
+    Math.abs(x - roadCenterX(z)) < 14.5 ||
+    Math.abs(x - hillsLoopX(z)) < 10.5 ||
+    Math.abs(x - westernFreightX(z)) < 11.5 ||
+    Math.abs(x - eastbankRouteX(z)) < 11.0 ||
+    Math.abs(x - lakeshoreLoopX(z)) < 10.0 ||
+    Math.abs(x - railwayTrackX(z)) < 6.0
+  );
+}
+
 function addCurveRails(parent: THREE.Group, curve: THREE.Curve<THREE.Vector3>, width: number, material: THREE.Material): void {
   const samples = 72;
   const railGeo = new THREE.BufferGeometry();
@@ -41,6 +54,7 @@ function addCurveRails(parent: THREE.Group, curve: THREE.Curve<THREE.Vector3>, w
   const indices: number[] = [];
   for (const sideSign of [-1, 1]) {
     const offsetStart = positions.length / 3;
+    const isOpen: boolean[] = [];
     for (let i = 0; i <= samples; i++) {
       const t = i / samples;
       const p = curve.getPointAt(t);
@@ -49,10 +63,12 @@ function addCurveRails(parent: THREE.Group, curve: THREE.Curve<THREE.Vector3>, w
       const x = p.x + side.x * width * 0.5 * sideSign;
       const z = p.z + side.z * width * 0.5 * sideSign;
       positions.push(x, p.y + 0.95, z, x, p.y + 1.12, z);
-      if (i < samples) {
-        const b = offsetStart + i * 2;
-        indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-      }
+      isOpen.push(p.y < 1.2 && isCrossingGroundCorridor(x, z));
+    }
+    for (let i = 0; i < samples; i++) {
+      if (isOpen[i] || isOpen[i + 1]) continue;
+      const b = offsetStart + i * 2;
+      indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
     }
   }
   railGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -72,7 +88,10 @@ function addCurveRails(parent: THREE.Group, curve: THREE.Curve<THREE.Vector3>, w
       const p = curve.getPointAt(t);
       const tangent = curve.getTangentAt(t).normalize();
       const side = new THREE.Vector3().crossVectors(tangent, new THREE.Vector3(0, 1, 0)).normalize();
-      dummy.position.set(p.x + side.x * (width * 0.5 - 0.18) * sideSign, p.y + 0.55, p.z + side.z * (width * 0.5 - 0.18) * sideSign);
+      const px = p.x + side.x * (width * 0.5 - 0.18) * sideSign;
+      const pz = p.z + side.z * (width * 0.5 - 0.18) * sideSign;
+      if (p.y < 1.2 && isCrossingGroundCorridor(px, pz)) continue;
+      dummy.position.set(px, p.y + 0.55, pz);
       dummy.rotation.set(0, Math.atan2(tangent.x, tangent.z), 0);
       dummy.updateMatrix();
       posts.push(dummy.matrix.clone());
@@ -130,9 +149,10 @@ export function addLilongweGradeSeparatedInterchanges(
       deck: true,
       points: [
         new THREE.Vector3(-102, 0.12, 45),
-        new THREE.Vector3(-82, 0.55, 45),
-        new THREE.Vector3(-58, 2.35, 45),
-        new THREE.Vector3(-32, 5.0, 45),
+        new THREE.Vector3(-84, 0.72, 45),
+        new THREE.Vector3(-68, 3.65, 45),
+        new THREE.Vector3(-56, 4.75, 45),
+        new THREE.Vector3(-32, 5.15, 45),
         new THREE.Vector3(0, 5.35, 45),
         new THREE.Vector3(32, 5.0, 45),
         new THREE.Vector3(58, 2.35, 45),
@@ -190,7 +210,10 @@ export function addLilongweGradeSeparatedInterchanges(
         const segmentLength = Math.hypot(p1.x - p0.x, p1.z - p0.z);
         const deckY = Math.min(p0.y, p1.y);
         const avgDeckY = (p0.y + p1.y) * 0.5;
-        const isRampEmbankment = avgDeckY >= 0.65 && avgDeckY < 3.1;
+        const segMidX = (p0.x + p1.x) * 0.5;
+        const segMidZ = (p0.z + p1.z) * 0.5;
+        const crossesGroundCorridor = isCrossingGroundCorridor(segMidX, segMidZ);
+        const isRampEmbankment = avgDeckY >= 0.65 && avgDeckY < 3.1 && !crossesGroundCorridor;
         if (isRampEmbankment) {
           const wallHeight = Math.max(0.5, avgDeckY - 0.12);
           const wall = new THREE.Mesh(
@@ -202,6 +225,8 @@ export function addLilongweGradeSeparatedInterchanges(
           wall.receiveShadow = true;
           group.add(wall);
         }
+        // Leave level crossings open where surface avenues or the railway cross low flyover approaches.
+        if (crossesGroundCorridor && avgDeckY < 1.2) continue;
         staticColliders.push({
           minX: x - segmentLength * 0.5 - 0.12,
           maxX: x + segmentLength * 0.5 + 0.12,
@@ -336,7 +361,7 @@ const ELEVATED_ROAD_PROFILES: readonly ElevatedRoadSample[] = [
 
 const ELEVATED_ROAD_HEIGHTS: Record<ElevatedRoadSample['roadId'], readonly (readonly [number, number])[]> = {
   'northern-gateway-flyover': [
-    [-102, 0.12], [-82, 0.55], [-58, 2.35], [-32, 5.0], [0, 5.35],
+    [-102, 0.12], [-84, 0.72], [-68, 3.65], [-56, 4.75], [-32, 5.15], [0, 5.35],
     [32, 5.0], [58, 2.35], [82, 0.55], [102, 0.12],
   ],
   'capital-centre-flyover': [

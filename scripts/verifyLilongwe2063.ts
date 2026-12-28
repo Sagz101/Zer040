@@ -631,7 +631,7 @@ for (const preset of ['low', 'medium', 'high'] as const) {
 const capHighDay = computeDistrictTrafficBudget('capitalCentre', 'high', 'day', false, 34);
 const capHighNight = computeDistrictTrafficBudget('capitalCentre', 'high', 'night', false, 34);
 const capHighAssist = computeDistrictTrafficBudget('capitalCentre', 'high', 'day', true, 34);
-assert.equal(capHighDay.targetCount, 28);
+assert.equal(capHighDay.targetCount, 34);
 assert.ok(capHighNight.targetCount < capHighDay.targetCount && capHighNight.targetCount >= 2);
 assert.ok(capHighAssist.targetCount < capHighDay.targetCount && capHighAssist.targetCount >= 2);
 assert.ok(DISTRICT_TRAFFIC_PROFILES.westRail.corridorMix.westRail >= 0.55, 'West Rail should concentrate traffic on West Rail corridor');
@@ -944,9 +944,7 @@ assert.ok(
 );
 for (const c of expandedColliders) {
   if (
-    c.label === 'rail-overpass-pier' ||
     c.label === 'weighbridge-booth' ||
-    c.label === 'capital-boulevard-median' ||
     c.label === 'bridge-guardrail' ||
     c.label.endsWith('-flyover-guardrail') ||
     c.label.endsWith('-flyover-support-pier')
@@ -1191,8 +1189,8 @@ for (let i = 0; i < Math.min(80, procBuildings.length); i++) {
   );
 }
 
-// Selectable 11 player cars + TitleScreen home clean check + GarageModal SSR check
-assert.equal(PLAYER_CARS.length, 11, 'Expected 11 selectable player cars');
+// Selectable 15 player cars + TitleScreen home clean check + GarageModal SSR check
+assert.equal(PLAYER_CARS.length, 15, 'Expected 15 selectable player cars');
 for (const car of PLAYER_CARS) {
   const spec = getPlayerCarSpec(car.id);
   assert.equal(spec.id, car.id);

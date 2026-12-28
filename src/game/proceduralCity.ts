@@ -13,6 +13,7 @@ import {
 } from './cityNetwork';
 import { StaticCollider } from './collisionPhysics';
 import { isOnMountainRoad } from './mountainRoads';
+import { isInsideResidentialPlot } from './residentialEstates';
 
 export interface ProceduralRoadSegment {
   id: string;
@@ -140,12 +141,14 @@ function makeSegment(
 export function isOutsideAirfieldsAndLake(x: number, z: number, margin = 18): boolean {
   // Lake Malawi eastern basin (north of z = 215, east of x = 215)
   if (x > 215 - margin && z < 215 + margin) return false;
-  // Chisamba Airstrip & apron (x in [-88, 88], z in [-635, -345])
-  if (Math.abs(x) < 88 + margin && z <= -340 + margin && z >= -640 - margin) return false;
-  // Lakeshore destination runway + apron (x in [64, 152], z in [-295, -95])
-  if (x >= 60 - margin && x <= 156 + margin && z >= -295 - margin && z <= -90 + margin) return false;
-  // Highland plateau runway (x in [-186, -120], z in [-235, 8])
-  if (x >= -186 - margin && x <= -118 + margin && z >= -236 - margin && z <= 10 + margin) return false;
+  // Chisamba Airstrip & apron (x in [-88, 88], z in [-735, -345])
+  if (Math.abs(x) < 88 + margin && z <= -340 + margin && z >= -735 - margin) return false;
+  // Lakeshore destination runway + apron (x in [64, 152], z in [-335, -70])
+  if (x >= 60 - margin && x <= 156 + margin && z >= -335 - margin && z <= -70 + margin) return false;
+  // Highland plateau runway (x in [-186, -120], z in [-242, 8])
+  if (x >= -186 - margin && x <= -118 + margin && z >= -242 - margin && z <= 10 + margin) return false;
+  // Bingu National Stadium — Malawi Scorchers vs Argentina (x in [679, 811], z in [413, 517])
+  if (x >= 668 - margin && x <= 822 + margin && z >= 402 - margin && z <= 528 + margin) return false;
   return true;
 }
 
@@ -186,13 +189,13 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
       const sx = x1 + (x2 - x1) * u;
       const sz = z1 + (z2 - z1) * u;
       const blockedBy =
-        sz < -342 && sz > -635 && Math.abs(sx) < 82
+        sz < -342 && sz > -735 && Math.abs(sx) < 82
           ? 'Chisamba runway'
           : sx > 212 && sz < 212
             ? 'Lake Malawi'
-            : sx >= 96 && sx <= 148 && sz >= -285 && sz <= -105
+            : sx >= 96 && sx <= 148 && sz >= -332 && sz <= -75
               ? 'Lakeshore runway'
-              : sx >= -172 && sx <= -126 && sz >= -230 && sz <= -10
+              : sx >= -172 && sx <= -126 && sz >= -240 && sz <= -10
                 ? 'Highland runway'
                 : null;
       if (blockedBy) {
@@ -256,6 +259,15 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   add(515, 260, 645, 260, 7.4, 'local', 'ring');
   add(645, 260, 645, 540, 7.4, 'local', 'ring');
   add(645, 540, 515, 540, 7.4, 'local', 'ring');
+  // Expanded East Metropolis & Scorchers Stadium District (x = 645..920, z = 260..690)
+  // Frames Bingu National Stadium (center 745, 465; footprint 679..811 x 413..517) cleanly without crossing the pitch
+  add(645, 260, 920, 260, 8.2, 'arterial', 'ring');
+  add(515, 380, 920, 380, 8.0, 'arterial', 'avenue');
+  add(645, 540, 920, 540, 8.4, 'arterial', 'ring');
+  add(515, 690, 920, 690, 8.0, 'arterial', 'ring');
+  add(835, 260, 835, 690, 8.4, 'arterial', 'avenue');
+  add(920, 260, 920, 690, 7.8, 'local', 'ring');
+  add(645, 540, 645, 690, 7.6, 'local', 'avenue');
   add(104, 260, 515, 260, 8.0, 'arterial', 'avenue');
   add(104, 345, 515, 345, 7.2, 'local', 'avenue');
   add(-585, 420, -104, 420, 8.4, 'arterial', 'ring');
@@ -267,8 +279,8 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   add(-285, -340, 140, -340, 7.8, 'arterial', 'avenue');
   add(-145, -340, -145, -760, 8.0, 'arterial', 'avenue');
   add(140, -340, 140, -830, 7.8, 'arterial', 'avenue');
-  // M1 North Extension beyond Chisamba apron (-638 -> -830)
-  add(0, -638, 0, -830, 8.5, 'motorway', 'avenue');
+  // M1 North Extension beyond extended Chisamba apron (-735 -> -830, flush to runway north edge z = -735)
+  add(0, -735, 0, -830, 8.5, 'motorway', 'avenue');
   add(-285, -830, 140, -830, 7.6, 'arterial', 'ring');
 
   // West-East Cross Highways linking West Metropolis directly into core CROSS_CONNECTORS & M1
@@ -279,12 +291,11 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   add(-465, -480, -145, -480, 7.4, 'arterial', 'avenue');
   add(-465, -620, -145, -620, 7.4, 'arterial', 'avenue');
 
-  // Northern Gateway trumpet-style slip roads: smooth curved links between the M1,
-  // Western Freight Connector and Eastbank approach. Their sampled segments are real
-  // road-network surfaces and are visible to the procedural road occupancy tests.
-  addBezierRamp([[-8, 45], [-28, 45], [-62, 82], [-96, 45]], 5.8, 'west_trumpet');
-  add(-8, 45, 8, 45, 5.8, 'arterial', 'ramp');
-  addBezierRamp([[8, 45], [28, 45], [62, 82], [88, 45]], 5.8, 'east_trumpet');
+  // Northern Gateway ground-level slip roads connecting Western Freight, M1 (roadCenterX(78) ≈ 23),
+  // and Eastbank south of the elevated flyover deck so no ramp terminates under the overpass peak.
+  add(-100, 45, -95.82, 58, 5.8, 'arterial', 'avenue');
+  addBezierRamp([[-95.82, 58], [-68, 80], [-14, 82], [23.0, 78]], 5.8, 'west_trumpet');
+  addBezierRamp([[23.0, 78], [52, 82], [78, 76], [92.12, 58]], 5.8, 'east_trumpet');
 
   // 2. SEEDED RANDOM CITY STREETS, DIAGONAL BOULEVARDS & NEIGHBOURHOOD GRIDS (ALL SNAPPED TO INTERSECTIONS)
   // Randomized West Metropolis north-south connectors (fixed anchor endpoints on orbital rings)
@@ -409,6 +420,7 @@ export function generateProceduralBuildings(
     const hw = w * 0.5;
     const hd = d * 0.5;
     if (!isOutsideAirfieldsAndLake(cx, cz, Math.max(hw, hd) + 10)) return false;
+    if (isInsideResidentialPlot(cx, cz, Math.max(hw, hd) + 2)) return false;
 
     // Sample center + perimeter + sidewalk setback points to ensure zero road overlap
     const buf = 2.2;
@@ -473,6 +485,8 @@ export function generateProceduralBuildings(
     { name: 'eastCapital', minX: 130, maxX: 540, minZ: 225, maxZ: 445, stepX: 8, stepZ: 8, archetypeWeights: [0.36, 0.43, 0.03, 0.18], budget: 75 },
     // Northern Gateway & Chisamba Outer Town (safely outside runway corridor)
     { name: 'northTown', minX: -275, maxX: 200, minZ: -820, maxZ: -110, stepX: 24, stepZ: 24, archetypeWeights: [0.08, 0.3, 0.38, 0.24], budget: 65 },
+    // East Metropolis & Scorchers Stadium District (surrounding Bingu National Stadium)
+    { name: 'stadiumDistrict', minX: 540, maxX: 910, minZ: 275, maxZ: 680, stepX: 24, stepZ: 24, archetypeWeights: [0.22, 0.42, 0.08, 0.28], budget: 55 },
   ];
 
   // Note: Ensure cross-connectors stay clear even if not explicitly checked (isTarmacAt covers CROSS_CONNECTORS)

@@ -1642,7 +1642,14 @@ export function upgradePlayerCarWithGlb(
         : 'car_gt3'
       : carModelOrMuscle;
   const spec = getPlayerCarSpec(carId);
-  const resolvedKey = bundle.scenes[carId] ? carId : 'car_gt3';
+  const fallbackMap: Partial<Record<PlayerCarId, string>> = {
+    car_rally: 'car_hatchback',
+    car_supercar: 'car_gt3',
+    car_sprinter_van: 'car_bus',
+    car_tanker: 'car_truck',
+  };
+  const desiredKey = bundle.scenes[carId] ? carId : fallbackMap[carId] ?? 'car_gt3';
+  const resolvedKey = bundle.scenes[desiredKey] ? desiredKey : 'car_gt3';
   const src = bundle.scenes[resolvedKey];
   if (!src) return false;
 
@@ -1670,11 +1677,13 @@ export function upgradePlayerCarWithGlb(
   const aspectScale: [number, number, number] | undefined =
     carId === 'car_suv'
       ? [0.84, 0.76, 1.0]
-      : carId === 'car_bus'
-        ? [1.26, 1.04, 1.0]
-        : carId === 'car_truck'
-          ? [0.88, 0.92, 1.0]
-          : undefined;
+      : carId === 'car_bus' || carId === 'car_sprinter_van'
+        ? [1.18, 1.0, 1.0]
+        : carId === 'car_truck' || carId === 'car_tanker'
+          ? [0.92, 0.96, 1.04]
+          : carId === 'car_supercar'
+            ? [1.06, 0.9, 1.04]
+            : undefined;
 
   const applyTint = carId === 'car_taxi' ? undefined : paintHex;
   const wrapper = buildNormalizedGlbWrapper(src, {
@@ -1692,7 +1701,11 @@ export function upgradePlayerCarWithGlb(
   });
 
   const bounds = wrapper.userData.bounds as NormalizedBounds;
-  const isHeavy = carId === 'car_bus' || carId === 'car_truck';
+  const isHeavy =
+    carId === 'car_bus' ||
+    carId === 'car_truck' ||
+    carId === 'car_sprinter_van' ||
+    carId === 'car_tanker';
   const rearPlateZ = Math.min(bounds.maxZ, bounds.bumperMaxZ) + 0.015;
   const frontPlateZ = -Math.min(-bounds.minZ, -bounds.bumperMinZ) - 0.015;
 

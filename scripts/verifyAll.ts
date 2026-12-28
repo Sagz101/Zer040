@@ -82,14 +82,21 @@ function testVerticalStaticWorldCollision(): void {
     'A descending vehicle must begin colliding with ground obstacles as its ramp height falls',
   );
 
-  // Generated flyover colliders: ground vehicles must clear high spans (x=0) but collide with ramp embankments (|x|~58)
+  // Generated flyover colliders: ground vehicles must clear high spans (x=0 AND hillsLoopX(45)≈-56.2)
+  // while colliding with embankment retaining walls on road-free ramp sections (52..72).
   const flyoverColliders: StaticCollider[] = [];
   addLilongweGradeSeparatedInterchanges(new THREE.Group(), new THREE.MeshBasicMaterial(), flyoverColliders);
-  const rampGuardrails = flyoverColliders.filter((c) => c.label === 'northern-gateway-flyover-guardrail' && c.minX <= -54 && c.maxX >= -62);
-  assert.ok(rampGuardrails.length > 0, 'Expected northern gateway ramp retaining wall colliders');
+  const rampGuardrails = flyoverColliders.filter((c) => c.label === 'northern-gateway-flyover-guardrail' && c.minX <= 70 && c.maxX >= 54);
+  assert.ok(rampGuardrails.length > 0, 'Expected northern gateway ramp retaining wall colliders on road-free east ramp');
   assert.ok(
     rampGuardrails.some((c) => resolveCircleStaticColliders((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, 0.9, [c], 0.9, 0.9).hit),
     'Ground vehicles must collide with flyover ramp retaining walls',
+  );
+  const hillsLoopGuardrails = flyoverColliders.filter((c) => c.label === 'northern-gateway-flyover-guardrail' && c.minX <= -54 && c.maxX >= -59);
+  assert.equal(
+    hillsLoopGuardrails.some((c) => resolveCircleStaticColliders(-56.2, (c.minZ + c.maxZ) / 2, 0.9, [c], 0.9, 0.9).hit),
+    false,
+    'Hills Loop crossing beneath Northern Gateway flyover must have zero ground-level retaining wall collision',
   );
   const highSpanGuardrails = flyoverColliders.filter((c) => c.label === 'northern-gateway-flyover-guardrail' && c.minX <= 0 && c.maxX >= 0);
   assert.ok(highSpanGuardrails.length > 0, 'Expected high-span guardrail colliders above M1');
@@ -105,11 +112,13 @@ function testFlyoverRoadProfiles(): void {
   assert.ok(northernCrest, 'Northern Gateway deck should resolve to a road elevation');
   assert.equal(northernCrest.roadId, 'northern-gateway-flyover');
   assert.ok(Math.abs(northernCrest.elevation - 5.35) < 0.05, 'Northern Gateway crest elevation should match the built deck');
+  const hillsCrossing = getGradeSeparatedRoadSample(-56.2, 45);
+  assert.ok(hillsCrossing && hillsCrossing.elevation >= 4.5, 'Northern Gateway west span must clear Hills Loop overhead (>=4.5m)');
   const capitalCrest = getGradeSeparatedRoadSample(0, 185);
   assert.ok(capitalCrest, 'Capital Centre deck should resolve to a road elevation');
   assert.ok(Math.abs(capitalCrest.elevation - 4.95) < 0.05, 'Capital Centre crest elevation should match the built deck');
-  const ramp = getGradeSeparatedRoadSample(-58, 45);
-  assert.ok(ramp && ramp.elevation > 1.5 && ramp.elevation < 3.1, 'Flyover ramp should provide a smooth intermediate elevation');
+  const eastRamp = getGradeSeparatedRoadSample(58, 45);
+  assert.ok(eastRamp && eastRamp.elevation > 1.5 && eastRamp.elevation < 3.1, 'Flyover east ramp should provide a smooth intermediate elevation');
   assert.equal(getGradeSeparatedRoadSample(0, 60), null, 'Points outside the deck width must remain at ground level');
   assert.equal(isAboveGroundRoadLevel(northernCrest.elevation), true);
   assert.equal(isAboveGroundRoadLevel(0.12), false, 'Low ramp approaches must retain ground-level obstacle checks');
@@ -122,8 +131,12 @@ function testFlyoverRoadProfiles(): void {
   assert.equal(underCapital.onFlyover, false);
   assert.equal(underCapital.elevation, 0);
 
+  const underHillsLoop = resolveGradeSeparatedSurfaceElevation(-56.2, 45, 0, 0);
+  assert.equal(underHillsLoop.onFlyover, false);
+  assert.equal(underHillsLoop.elevation, 0);
+
   // Vehicle already climbing/cruising the deck stays smoothly on the elevated deck
-  const onRamp = resolveGradeSeparatedSurfaceElevation(-58, 45, 2.0, 0);
+  const onRamp = resolveGradeSeparatedSurfaceElevation(58, 45, 2.0, 0);
   assert.equal(onRamp.onFlyover, true);
   assert.ok(onRamp.elevation > 1.8 && onRamp.elevation < 3.1);
   const onDeck = resolveGradeSeparatedSurfaceElevation(0, 45, 4.8, 0);

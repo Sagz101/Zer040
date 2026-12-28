@@ -899,7 +899,11 @@ export const QUICK_CHAT_LABELS: Record<
   | 'plateVerified'
   | 'suspectSpotted'
   | 'pullOverNow'
-  | 'handoffReady',
+  | 'handoffReady'
+  | 'meetStadium'
+  | 'cheerScorchers'
+  | 'cheerArgentina'
+  | 'raceMe',
   { en: string; ny: string }
 > = {
   takeRoute: { en: 'Take this route', ny: 'Tengani njira iyi' },
@@ -914,6 +918,10 @@ export const QUICK_CHAT_LABELS: Record<
   suspectSpotted: { en: 'Suspect spotted on M1!', ny: 'Wothawayo waoneka pa M1!' },
   pullOverNow: { en: '990 Police: Pull over now!', ny: 'Apolisi 990: Imani tsopano!' },
   handoffReady: { en: 'Law Handoff active — intercept!', ny: 'Handoff yayamba — gwirani!' },
+  meetStadium: { en: 'Meet at Bingu Stadium!', ny: 'Tikumane ku Bingu Stadium!' },
+  cheerScorchers: { en: 'Go MW Scorchers!', ny: 'Pita MW Scorchers!' },
+  cheerArgentina: { en: 'Vamos Argentina!', ny: 'Vamos Argentina!' },
+  raceMe: { en: 'Race me on the M1!', ny: 'Mpikisano pa M1!' },
 };
 
 export function getOffenceLabel(type: OffenceType, lang: Language): string {

@@ -1,0 +1,82 @@
+/* Mobile play shell & touch chrome utilities (safe-area aware, zero blur over WebGL). */
+
+.z40-mobile-shell {
+  --z40-sat: env(safe-area-inset-top, 0px);
+  --z40-sar: env(safe-area-inset-right, 0px);
+  --z40-sab: env(safe-area-inset-bottom, 0px);
+  --z40-sal: env(safe-area-inset-left, 0px);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #0b1215;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.z40-mobile-shell[data-touch-device="true"] {
+  -webkit-touch-callout: none;
+}
+
+.z40-touch-layout {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.z40-touch-layout.is-left-handed {
+  flex-direction: row-reverse;
+}
+
+.z40-touch-slot {
+  pointer-events: auto;
+  touch-action: none;
+  will-change: transform;
+}
+
+.z40-touch-slot-top-right {
+  position: fixed;
+  z-index: 45;
+  top: max(0.5rem, env(safe-area-inset-top, 0px));
+  right: max(0.5rem, env(safe-area-inset-right, 0px));
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.z40-mobile-shell[data-compact-height="true"] .z40-touch-layout {
+  gap: 0.375rem;
+}
+
+.z40-mobile-shell[data-form-factor="phone"] .z40-touch-slot {
+  padding-bottom: max(0px, env(safe-area-inset-bottom, 0px));
+}
+
+.z40-mobile-shell[data-form-factor="phone"] .z40-touch-slot-left {
+  padding-left: max(0px, env(safe-area-inset-left, 0px));
+}
+
+.z40-mobile-shell[data-form-factor="phone"] .z40-touch-slot-right {
+  padding-right: max(0px, env(safe-area-inset-right, 0px));
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .z40-mobile-shell .safe-area-hud {
+    padding-top: max(0.35rem, env(safe-area-inset-top, 0px));
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 640px) {
+  .z40-touch-layout {
+    gap: 1rem;
+  }
+}

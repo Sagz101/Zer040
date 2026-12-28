@@ -320,6 +320,7 @@ function serializeRoom(room: InternalRoom): CoopRoomState {
     getawayCar: room.getawayCar,
     pings: room.pings.filter((pg) => now - pg.createdAt < 20_000),
     chat: room.chat.slice(-14),
+    driverInteractions: (room.driverInteractions || []).filter((ev) => now - ev.createdAt < 45_000).slice(-8),
     worldEvents: (room.worldEvents || []).filter((ev) => now - ev.createdAt < 12_000).slice(-12),
     lastHazardCallout:
       room.lastHazardCallout && now - room.lastHazardCallout.createdAt < 6500
@@ -609,6 +610,7 @@ async function startServer() {
           },
           pings: [],
           chat: [],
+          driverInteractions: [],
           worldEvents: [],
           lastHazardCallout: null,
           outcome: null,
@@ -1098,6 +1100,7 @@ async function startServer() {
           'takeRoute', 'waitForMe', 'readyToBoard', 'runwayInSight', 'incomingFire',
           'useBoost', 'takeBonusBranch', 'obstacleAhead', 'plateVerified',
           'suspectSpotted', 'pullOverNow', 'handoffReady',
+          'meetStadium', 'cheerScorchers', 'cheerArgentina', 'raceMe',
         ];
         if (!validKeys.includes(msg.key as QuickChatKey)) return;
         const key = msg.key as QuickChatKey;
@@ -1109,6 +1112,53 @@ async function startServer() {
           timestamp: new Date().toTimeString().slice(0, 5),
         });
         if (room.chat.length > 20) room.chat.shift();
+        broadcastRoom(room, 'roomState');
+        return;
+      }
+
+      if (type === 'updateProfile') {
+        const nextName = sanitizeCallsign(msg.name, player.name);
+        const rawColor = typeof msg.accentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(msg.accentHex) ? msg.accentHex : player.profileColor;
+        const rawTagline = typeof msg.tagline === 'string' ? msg.tagline.replace(/[<>]/g, '').trim().slice(0, 36) : player.profileTagline;
+        const rawTeam = msg.teamSupport === 'malawi' || msg.teamSupport === 'argentina' || msg.teamSupport === 'neutral' ? msg.teamSupport : player.profileTeam;
+        player.name = nextName;
+        player.profileColor = rawColor;
+        player.profileTagline = rawTagline;
+        player.profileTeam = rawTeam;
+        room.updatedAt = Date.now();
+        broadcastRoom(room, 'roomState');
+        return;
+      }
+
+      if (type === 'driverInteract') {
+        const validKinds = ['honk', 'wave', 'race', 'stadium', 'cheerScorchers', 'cheerArgentina', 'gg', 'chat'] as const;
+        if (!validKinds.includes(msg.kind as typeof validKinds[number])) return;
+        const kind = msg.kind as typeof validKinds[number];
+        const cleanMsg =
+          typeof msg.message === 'string'
+            ? msg.message.replace(/[<>]/g, '').trim().slice(0, 64)
+            : undefined;
+        const accentHex =
+          typeof msg.accentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(msg.accentHex)
+            ? msg.accentHex
+            : player.profileColor;
+        const teamSupport =
+          msg.teamSupport === 'malawi' || msg.teamSupport === 'argentina' || msg.teamSupport === 'neutral'
+            ? msg.teamSupport
+            : player.profileTeam;
+        if (!room.driverInteractions) room.driverInteractions = [];
+        room.driverInteractions.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          senderSlot: player.slot,
+          senderName: player.name,
+          accentHex,
+          teamSupport,
+          kind,
+          message: cleanMsg || undefined,
+          createdAt: Date.now(),
+        });
+        if (room.driverInteractions.length > 10) room.driverInteractions.shift();
+        room.updatedAt = Date.now();
         broadcastRoom(room, 'roomState');
         return;
       }

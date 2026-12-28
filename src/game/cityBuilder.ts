@@ -929,35 +929,25 @@ export function buildLilongwe2063City(
       });
     }
 
-    // 2063 Future Layer: Elevated Hover-Transit Guideway Beam over Capital Boulevard (y = 10.6m) + Holographic Ads
-    const holoMat = new THREE.MeshBasicMaterial({
-      color: 0x22d3ee,
-      transparent: true,
-      opacity: 0.42,
-      side: THREE.DoubleSide,
-    });
+    // 2063 Future Layer: Elevated Hover-Transit Guideway Beam over Capital Boulevard (y = 10.6m)
+    // Supported by off-carriageway straddle portal bents (legs strictly on gravel, zero pylons on asphalt).
     for (const pz of [110, 164, 225]) {
-      const px = roadCenterX(pz);
-      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 10.6, 8), steelMat);
-      pylon.position.set(px, 5.3, pz);
-      cc.add(pylon);
+      const cx = roadCenterX(pz);
+      const halfSpan = 15.8;
+      for (const side of [-1, 1]) {
+        const px = cx + side * halfSpan;
+        const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 10.8, 8), steelMat);
+        pylon.position.set(px, 5.4, pz);
+        cc.add(pylon);
+      }
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 2 + 1.2, 0.65, 0.9), steelMat);
+      crossBeam.position.set(cx, 10.55, pz);
+      cc.add(crossBeam);
     }
     const guidewayGeo = makeRoadStripGeometry(roadCenterX, 240, 114, 1.35, 10, 10.6, 0.08);
     const guidewayBeam = new THREE.Mesh(guidewayGeo, steelMat);
     const maglevGlowL = new THREE.Mesh(makeRoadStripGeometry(roadCenterX, 240, 114, 0.22, 10, 10.72, 0.08), coolCyanGlowMat);
     cc.add(guidewayBeam, maglevGlowL);
-
-    // Holographic 2063 Billboard Screens flanking Capital Centre
-    for (const [hx, hz] of [[-21, 186], [21, 148], [21, 224]] as Array<[number, number]>) {
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 8.2, 6), steelMat);
-      mast.position.set(hx, 4.1, hz);
-      const holoBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.8), holoMat);
-      holoBoard.position.set(hx, 7.2, hz);
-      holoBoard.rotation.y = hx < 0 ? Math.PI / 2 : -Math.PI / 2;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.95, 5.75), coolCyanGlowMat);
-      frame.position.set(hx, 7.2, hz);
-      cc.add(mast, holoBoard, frame);
-    }
   }
 
   // Non-interactive Instanced Street Vendor Stalls & Randomized Merchandise inside Capital Centre
@@ -979,22 +969,28 @@ export function buildLilongwe2063City(
       wr.add(post, arm, lamp);
     }
 
-    // Grade-separated Rail Overpass at z = 85 over Western Freight Connector
+    // Grade-separated Rail Overpass at z = 85 spanning cleanly over Western Freight Connector
+    // Support piers sit strictly on roadside gravel outside the road tarmac (x = -111 and x = -82).
     const ox = RAILWAY_CROSSINGS.overpassX;
     const oz = RAILWAY_CROSSINGS.overpassZ;
-    const overpassDeck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.85, 26), concreteMat);
-    overpassDeck.position.set(ox, 6.8, oz);
+    const overpassDeck = new THREE.Mesh(new THREE.BoxGeometry(31, 0.85, 8.2), concreteMat);
+    overpassDeck.position.set(-96.5, 6.8, oz);
     overpassDeck.castShadow = true;
     wr.add(overpassDeck);
-    for (const pz of [oz - 12.5, oz + 12.5]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(6.2, 6.6, 1.6), concreteMat);
-      pier.position.set(ox, 3.3, pz);
+    const railSpanDeck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.85, 22), concreteMat);
+    railSpanDeck.position.set(ox, 6.8, oz);
+    railSpanDeck.castShadow = true;
+    wr.add(railSpanDeck);
+    for (const pierX of [-111, -82]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6.6, 6.4), concreteMat);
+      pier.position.set(pierX, 3.3, oz);
+      pier.castShadow = true;
       wr.add(pier);
       staticColliders.push({
-        minX: ox - 3.1,
-        maxX: ox + 3.1,
-        minZ: pz - 0.8,
-        maxZ: pz + 0.8,
+        minX: pierX - 1.1,
+        maxX: pierX + 1.1,
+        minZ: oz - 3.2,
+        maxZ: oz + 3.2,
         maxY: 6.6,
         label: 'rail-overpass-pier',
       });
@@ -1299,7 +1295,7 @@ export function buildLilongwe2063City(
     const ng = sectorMap.northernGateway.group;
     const gantryConfigs: Array<{ z: number; tex: THREE.CanvasTexture; sector: CitySectorId }> = [
       { z: 205, tex: textures.gantryCapital, sector: 'capitalCentre' },
-      { z: 80, tex: textures.gantryWestRail, sector: 'northernGateway' },
+      { z: 96, tex: textures.gantryWestRail, sector: 'northernGateway' },
       { z: -32, tex: textures.gantryChisamba, sector: 'northernGateway' },
       { z: -310, tex: textures.gantryChisamba, sector: 'airstripConnector' },
     ];
@@ -1392,8 +1388,8 @@ export function buildLilongwe2063City(
       envMapIntensity: 1.35,
     });
     const gatewayBuildings: Array<[number, number, number, number, number]> = [
-      [-10, 76, 14, 16, 14],
-      [48, 76, 12, 18, 12],
+      [-18, 102, 14, 16, 14],
+      [60, 110, 12, 18, 12],
       [-14, 18, 12, 13, 12],
       [74, 22, 12, 14, 12],
       [-24, -58, 14, 12, 16],
@@ -1481,29 +1477,8 @@ export function buildLilongwe2063City(
   buildLampInstances(warmPositions, warmAmberGlowMat, infrastructureGroup);
   buildLampInstances(coolPositions, coolCyanGlowMat, infrastructureGroup);
 
-  // Planted Triple-Boulevard Medians (placed between signalized crossroads) + Date Palm Colonnade
-  const medianPts: number[] = [110, 164, 225];
-  const medianBoxGeo = new THREE.BoxGeometry(1.5, 0.52, 7.5);
-  const medianMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.88 });
-  const medianInst = new THREE.InstancedMesh(medianBoxGeo, medianMat, medianPts.length);
-  const tmpM = new THREE.Matrix4();
-  medianPts.forEach((z, idx) => {
-    const px = roadCenterX(z);
-    tmpM.makeTranslation(px, 0.26, z);
-    medianInst.setMatrixAt(idx, tmpM);
-    staticColliders.push({
-      minX: px - 0.85,
-      maxX: px + 0.85,
-      minZ: z - 3.9,
-      maxZ: z + 3.9,
-      maxY: 10.6,
-      label: 'capital-boulevard-median',
-    });
-  });
-  medianInst.instanceMatrix.needsUpdate = true;
-  infrastructureGroup.add(medianInst);
-
-  // Sculpted Date Palms along Capital Centre medians & Eastbank villa courtyard strip (2 draw calls via InstancedMesh)
+  // Keep Capital Boulevard carriageway 100% open (no center concrete medians or median palms).
+  // Sculpted Date Palms strictly along off-road Eastbank villa courtyard strip (2 draw calls via InstancedMesh)
   const eastbankPalmSpots: Array<[number, number, number]> = [
     [70, 172, 1.15],
     [70, 166, 1.05],
@@ -1524,10 +1499,8 @@ export function buildLilongwe2063City(
       label: 'eastbank-palm-trunk',
     });
   }
-  const palmSpots: Array<[number, number, number]> = [
-    ...medianPts.map((z, i): [number, number, number] => [roadCenterX(z), z, 0.9 + (i % 3) * 0.12]),
-    ...eastbankPalmSpots,
-  ];
+  const palmSpots: Array<[number, number, number]> = [...eastbankPalmSpots];
+  const tmpM = new THREE.Matrix4();
   const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 6.2, 7).translate(0, 3.1, 0);
   const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.92 });
   const palmTrunkInst = new THREE.InstancedMesh(palmTrunkGeo, palmTrunkMat, palmSpots.length);

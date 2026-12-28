@@ -24,6 +24,7 @@ interface CoopLobbyModalProps {
   connected: boolean;
   errorMsg: string | null;
   language: Language;
+  defaultPlayerName?: string;
   publicRooms?: PublicRoomSummary[];
   onRefreshPublicRooms?: () => void;
   onToggleLanguage: () => void;
@@ -44,6 +45,7 @@ export function CoopLobbyModal({
   connected,
   errorMsg,
   language,
+  defaultPlayerName,
   publicRooms = [],
   onRefreshPublicRooms,
   onToggleLanguage,
@@ -58,7 +60,7 @@ export function CoopLobbyModal({
   onClose,
 }: CoopLobbyModalProps) {
   const t = TRANSLATIONS[language];
-  const [name, setName] = useState('Player');
+  const [name, setName] = useState(defaultPlayerName || 'Player');
   const [hostMode, setHostMode] = useState<'coopEscape' | 'coopConvoy' | 'onlinePursuit'>('onlinePursuit');
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [joinCode, setJoinCode] = useState('');

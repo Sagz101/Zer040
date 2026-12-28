@@ -127,15 +127,19 @@ export function addLilongweDistrictLandscape(
       canopies.setColorAt(canopyIndex,color);
       canopyIndex++;
     }
-    if(shrubCount<shrubs.count && random()<0.38){
-      dummy.position.set(tree.x+(random()-0.5)*3.2,tree.y+0.48,tree.z+(random()-0.5)*3.2);
-      dummy.rotation.set(0,random()*Math.PI*2,0);
-      dummy.scale.set(0.75+random()*0.55,0.55+random()*0.35,0.75+random()*0.55);
-      dummy.updateMatrix();
-      shrubs.setMatrixAt(shrubCount,dummy.matrix);
-      color.setHex(shrubGreens[Math.floor(random()*shrubGreens.length)]);
-      shrubs.setColorAt(shrubCount,color);
-      shrubCount++;
+    if (shrubCount < shrubs.count && random() < 0.38) {
+      const sx = tree.x + (random() - 0.5) * 3.2;
+      const sz = tree.z + (random() - 0.5) * 3.2;
+      if (getRoadSurfaceAt(sx, sz) !== 'tarmac' && !isOnProceduralRoad(sx, sz, 3.5) && !isOnMountainRoad(sx, sz, 3.5)) {
+        dummy.position.set(sx, tree.y + 0.48, sz);
+        dummy.rotation.set(0, random() * Math.PI * 2, 0);
+        dummy.scale.set(0.75 + random() * 0.55, 0.55 + random() * 0.35, 0.75 + random() * 0.55);
+        dummy.updateMatrix();
+        shrubs.setMatrixAt(shrubCount, dummy.matrix);
+        color.setHex(shrubGreens[Math.floor(random() * shrubGreens.length)]);
+        shrubs.setColorAt(shrubCount, color);
+        shrubCount++;
+      }
     }
   });
   trunks.instanceMatrix.needsUpdate=true;

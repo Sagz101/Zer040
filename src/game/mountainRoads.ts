@@ -45,10 +45,10 @@ export interface MountainPeakDef {
 }
 
 export const EXTENDED_WORLD_BOUNDS = {
-  minX: -1150,
-  maxX: 1150,
-  minZ: -1350,
-  maxZ: 1150,
+  minX: -1450,
+  maxX: 1450,
+  minZ: -1650,
+  maxZ: 1450,
 } as const;
 
 function smoothstep(edge0: number, edge1: number, x: number): number {

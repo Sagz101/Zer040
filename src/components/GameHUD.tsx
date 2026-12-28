@@ -30,6 +30,8 @@ import {
 } from '../ui/hud';
 import { uiEventBus } from '../ui/uiEventAdapter';
 import { DiegeticCockpitOverlay } from '../ui/cockpit/DiegeticCockpitOverlay';
+import { detectDeviceProfile, type DeviceProfile } from '../hooks/useDeviceProfile';
+import { TouchControlLayout } from '../ui/controls/TouchControlLayout';
 import {
   AlertTriangle,
   Camera,
@@ -71,6 +73,7 @@ interface GameHUDProps {
   showTouchControls: boolean;
   inputSource: InputSource;
   accessibility: AccessibilitySettings;
+  deviceProfile?: DeviceProfile;
   achievementToast?: { title: string; rewardMk: number } | null;
   onPullOver: () => void;
   onPolicePullOver: () => void;
@@ -353,6 +356,7 @@ export function GameHUD({
   showTouchControls,
   inputSource,
   accessibility,
+  deviceProfile,
   achievementToast,
   onPullOver,
   onPolicePullOver,
@@ -396,6 +400,7 @@ export function GameHUD({
   onDismissStarterHint,
 }: GameHUDProps) {
   const t = TRANSLATIONS[language];
+  const effectiveDeviceProfile = deviceProfile ?? detectDeviceProfile();
   const [chatOpen, setChatOpen] = useState(false);
   const [airFleetOpen, setAirFleetOpen] = useState(false);
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -2698,45 +2703,29 @@ export function GameHUD({
 
         {renderDrivingCenterDial()}
 
-        <div
-          className={`flex items-end justify-between gap-2 sm:gap-4 ${
-            accessibility.leftHandedTouch && showTouchControls ? 'flex-row-reverse' : ''
-          }`}
-        >
-          {/* Left Side (Left Thumb in Touch Mode, empty on Desktop so center stays open) */}
-          <div
-            style={
-              showTouchControls
-                ? {
-                    transform: `scale(${accessibility.controlScale})`,
-                    transformOrigin: accessibility.leftHandedTouch ? 'bottom right' : 'bottom left',
-                    opacity: Math.max(0.45, Math.min(1, accessibility.controlOpacity ?? 0.9)),
-                  }
-                : undefined
+        {showTouchControls ? (
+          <TouchControlLayout
+            profile={effectiveDeviceProfile}
+            leftHanded={accessibility.leftHandedTouch}
+            controlScale={accessibility.controlScale}
+            controlOpacity={accessibility.controlOpacity ?? 0.9}
+            leftSlot={renderLeftThumbControls()}
+            rightSlot={
+              <>
+                {renderCompactEdgeGauge()}
+                {renderRightThumbControls()}
+              </>
             }
-          >
-            {renderLeftThumbControls()}
+          />
+        ) : (
+          <div className="flex items-end justify-between gap-2 sm:gap-4">
+            <div>{renderLeftThumbControls()}</div>
+            <div className="flex flex-col gap-2 items-end">
+              {renderCompactEdgeGauge()}
+              {renderRightThumbControls()}
+            </div>
           </div>
-
-          {/* Right Side (Compact Edge Gauge + Right Thumb Controls when Touch visible) */}
-          <div
-            className={`flex flex-col gap-2 ${
-              accessibility.leftHandedTouch && showTouchControls ? 'items-start' : 'items-end'
-            }`}
-            style={
-              showTouchControls
-                ? {
-                    transform: `scale(${accessibility.controlScale})`,
-                    transformOrigin: accessibility.leftHandedTouch ? 'bottom left' : 'bottom right',
-                    opacity: Math.max(0.45, Math.min(1, accessibility.controlOpacity ?? 0.9)),
-                  }
-                : undefined
-            }
-          >
-            {renderCompactEdgeGauge()}
-            {renderRightThumbControls()}
-          </div>
-        </div>
+        )}
       </div>
       {/* Subtle compositor-only edge glow during Nitrous Boost */}
       {isGround && telemetry.boosting && !telemetry.reducedMotion && (

@@ -277,22 +277,22 @@ export function buildChisambaAirfieldComplex(
     polygonOffsetUnits: -2,
   });
 
-  // 1. Cleared graded red-earth laterite safety bed framing the runway, blast pads & aprons
-  const redShoulder = new THREE.Mesh(new THREE.PlaneGeometry(126, 314), redEarthMat);
+  // 1. Cleared graded red-earth laterite safety bed framing the extended runway, blast pads & aprons
+  const redShoulder = new THREE.Mesh(new THREE.PlaneGeometry(126, 382), redEarthMat);
   redShoulder.rotation.x = -Math.PI / 2;
-  redShoulder.position.set(0, 0.012, -495);
+  redShoulder.position.set(0, 0.012, -541);
   redShoulder.receiveShadow = true;
   airstripSec.add(redShoulder);
 
-  // 2. Concrete West & East aircraft parking aprons + paved cross-taxiways linking Runway 18/36
-  const westApron = new THREE.Mesh(new THREE.PlaneGeometry(36, 226), apronMat);
+  // 2. Concrete West & East aircraft parking aprons + paved cross-taxiways linking Runway 18/36 (320m x 30m)
+  const westApron = new THREE.Mesh(new THREE.PlaneGeometry(36, 298), apronMat);
   westApron.rotation.x = -Math.PI / 2;
-  westApron.position.set(-36, 0.022, -492);
+  westApron.position.set(-36, 0.022, -528);
   westApron.receiveShadow = true;
 
-  const eastApron = new THREE.Mesh(new THREE.PlaneGeometry(32, 222), apronMat);
+  const eastApron = new THREE.Mesh(new THREE.PlaneGeometry(32, 294), apronMat);
   eastApron.rotation.x = -Math.PI / 2;
-  eastApron.position.set(34, 0.022, -492);
+  eastApron.position.set(34, 0.022, -528);
   eastApron.receiveShadow = true;
   airstripSec.add(westApron, eastApron);
 
@@ -304,19 +304,19 @@ export function buildChisambaAirfieldComplex(
     emissiveIntensity: 1.75,
   });
 
-  for (const tz of [-386, -488, -596]) {
-    const link = new THREE.Mesh(new THREE.PlaneGeometry(42, 11), tarmacMat);
+  for (const tz of [-386, -488, -596, -674]) {
+    const link = new THREE.Mesh(new THREE.PlaneGeometry(46, 11), tarmacMat);
     link.rotation.x = -Math.PI / 2;
     link.position.set(0, 0.025, tz);
     link.receiveShadow = true;
-    const centerLine = new THREE.Mesh(new THREE.PlaneGeometry(36, 0.28), taxiYellowMat);
+    const centerLine = new THREE.Mesh(new THREE.PlaneGeometry(40, 0.28), taxiYellowMat);
     centerLine.rotation.x = -Math.PI / 2;
     centerLine.position.set(0, 0.035, tz);
     airstripSec.add(link, centerLine);
 
-    // Double yellow hold-short bars on West & East taxiway entrances before runway edge
+    // Double yellow hold-short bars on West & East taxiway entrances before runway edge (±15m)
     for (const side of [-1, 1]) {
-      const hx = side * 14.4;
+      const hx = side * 17.2;
       const bar1 = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 9.6), taxiYellowMat);
       bar1.rotation.x = -Math.PI / 2;
       bar1.position.set(hx, 0.036, tz);
@@ -326,39 +326,39 @@ export function buildChisambaAirfieldComplex(
 
       for (const ez of [-5.2, 5.2]) {
         const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 6), housingMat);
-        stake.position.set(side * 16.5, 0.11, tz + ez);
+        stake.position.set(side * 19.2, 0.11, tz + ez);
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), blueTaxiMat);
-        bulb.position.set(side * 16.5, 0.24, tz + ez);
+        bulb.position.set(side * 19.2, 0.24, tz + ez);
         airstripSec.add(stake, bulb);
       }
     }
   }
 
   // Parallel taxiway spine lines on West & East aprons
-  for (const ax of [-22, 22]) {
-    const spine = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 210), taxiYellowMat);
+  for (const ax of [-24, 24]) {
+    const spine = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 284), taxiYellowMat);
     spine.rotation.x = -Math.PI / 2;
-    spine.position.set(ax, 0.034, -491);
+    spine.position.set(ax, 0.034, -528);
     airstripSec.add(spine);
   }
 
-  // 3. Main ICAO Runway 18 / 36 (24m x 240m at z = -490)
-  const runway = new THREE.Mesh(new THREE.PlaneGeometry(24, 240), runwayMat);
+  // 3. Main ICAO Runway 18 / 36 (30m x 320m at z = -530, spanning z = -690 to -370)
+  const runway = new THREE.Mesh(new THREE.PlaneGeometry(30, 320), runwayMat);
   runway.rotation.x = -Math.PI / 2;
-  runway.position.set(0, 0.032, -490);
+  runway.position.set(0, 0.032, -530);
   runway.receiveShadow = true;
   airstripSec.add(runway);
 
-  // 4. Concrete Overrun / Blast Pads with yellow chevrons at North & South thresholds
-  const northBlast = new THREE.Mesh(new THREE.PlaneGeometry(24, 34), blastMat);
+  // 4. Concrete Overrun / Blast Pads with yellow chevrons at North (-714..-690) & South (-370..-350) thresholds
+  const northBlast = new THREE.Mesh(new THREE.PlaneGeometry(30, 24), blastMat);
   northBlast.rotation.x = -Math.PI / 2;
-  northBlast.position.set(0, 0.028, -627);
+  northBlast.position.set(0, 0.028, -702);
   northBlast.receiveShadow = true;
 
-  const southBlast = new THREE.Mesh(new THREE.PlaneGeometry(24, 22), blastMat);
+  const southBlast = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), blastMat);
   southBlast.rotation.x = -Math.PI / 2;
   southBlast.rotation.z = Math.PI;
-  southBlast.position.set(0, 0.028, -359);
+  southBlast.position.set(0, 0.028, -360);
   southBlast.receiveShadow = true;
   airstripSec.add(northBlast, southBlast);
 
@@ -380,14 +380,14 @@ export function buildChisambaAirfieldComplex(
     emissiveIntensity: 1.5,
   });
 
-  addApproachLightMasts(airstripSec, 0, -616, -1, 5, 7.2, 0.028, mastMat, whiteStrobeMat);
-  addThresholdLightBar(airstripSec, 0, -610.3, 12, 0.03, greenThreshMat, housingMat);
-  addThresholdLightBar(airstripSec, 0, -369.7, 12, 0.03, greenThreshMat, housingMat);
-  addLowProfileEdgeLights(airstripSec, 0, -490, 12, 120, 0.02, 24, whiteEdgeMat, housingMat);
+  addApproachLightMasts(airstripSec, 0, -718, -1, 5, 7.0, 0.028, mastMat, whiteStrobeMat);
+  addThresholdLightBar(airstripSec, 0, -690.3, 15, 0.03, greenThreshMat, housingMat);
+  addThresholdLightBar(airstripSec, 0, -369.7, 15, 0.03, greenThreshMat, housingMat);
+  addLowProfileEdgeLights(airstripSec, 0, -530, 15, 160, 0.02, 20, whiteEdgeMat, housingMat);
 
   // 6. 4-Unit PAPI arrays flanking RWY 18 & RWY 36 aiming zones + Animated Windsock + Fuel Farm
-  addPapiArray(airstripSec, -15.2, 0.02, -578);
-  addPapiArray(airstripSec, 18.8, 0.02, -402);
+  addPapiArray(airstripSec, -18.2, 0.02, -656);
+  addPapiArray(airstripSec, 21.8, 0.02, -404);
 
   const windsock = createWindsockAssembly(-16.5, 0.02, -458);
   airstripSec.add(windsock.root);
@@ -440,9 +440,9 @@ export function buildDestinationRunwayComplex(
   });
 
   // Cleared red-earth laterite shoulder staying cleanly inside each terrace plateau
-  const shoulderW = isLake ? 40 : 32;
-  const shoulderL = isLake ? 198 : 118;
-  const shoulderCenterZ = isLake ? site.z : -171;
+  const shoulderW = isLake ? 44 : 34;
+  const shoulderL = isLake ? 256 : 136;
+  const shoulderCenterZ = isLake ? site.z : site.z;
   const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(shoulderW, shoulderL), redEarthMat);
   shoulder.rotation.x = -Math.PI / 2;
   shoulder.position.set(site.x, baseY + 0.015, shoulderCenterZ);
@@ -457,8 +457,8 @@ export function buildDestinationRunwayComplex(
   targetGroup.add(strip);
 
   // North & South concrete overrun / blast pads
-  const northPadLen = isLake ? 18 : 5;
-  const southPadLen = isLake ? 18 : 11;
+  const northPadLen = isLake ? 12 : 6;
+  const southPadLen = isLake ? 12 : 8;
   const northPad = new THREE.Mesh(new THREE.PlaneGeometry(rwyW, northPadLen), blastMat);
   northPad.rotation.x = -Math.PI / 2;
   northPad.position.set(site.x, baseY + 0.032, site.z - site.halfL - northPadLen * 0.5);
@@ -519,5 +519,5 @@ export function buildDestinationRunwayComplex(
  * Ensures the runway landing site reference remains statically valid against LANDMARKS.
  */
 export function getChisambaRunwayBounds(): { x: number; z: number; halfW: number; halfL: number } {
-  return { x: LANDMARKS.dornierPad.x, z: -490, halfW: 12, halfL: 120 };
+  return { x: LANDMARKS.dornierPad.x, z: -530, halfW: 15, halfL: 160 };
 }

@@ -957,10 +957,10 @@ export function stepRigidBodyFlight(
         Math.abs(steerCmd) < 0.05 &&
         env.runwayTargetX !== undefined &&
         env.distToRunwayM !== undefined &&
-        env.distToRunwayM < 110
+        env.distToRunwayM < 180
       ) {
         const latErr = env.runwayTargetX - state.x;
-        if (Math.abs(latErr) < 16) {
+        if (Math.abs(latErr) < 22) {
           steerCmd = clamp(-latErr * 0.045, -0.28, 0.28);
         }
       }

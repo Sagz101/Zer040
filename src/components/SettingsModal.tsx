@@ -583,6 +583,32 @@ export function SettingsModal({
                     {hapticsEnabled ? 'ON' : 'OFF'}
                   </button>
                 </div>
+
+                {hapticsEnabled && (
+                  <div className="pt-2 border-t border-white/10 space-y-1">
+                    <div className="flex items-center justify-between text-xs text-stone-300">
+                      <span>{language === 'en' ? 'Vibration Intensity' : 'Mphamvu ya Kunjenjemera'}</span>
+                      <span className="font-mono-tabular text-amber-300">
+                        {Math.round((accessibility.hapticIntensity ?? 1) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round((accessibility.hapticIntensity ?? 1) * 100)}
+                      onChange={(e) =>
+                        onChangeAccessibility({
+                          ...accessibility,
+                          hapticIntensity: Number(e.target.value) / 100,
+                        })
+                      }
+                      aria-label={language === 'en' ? 'Vibration Intensity' : 'Mphamvu ya Kunjenjemera'}
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Radio Stations & Dynamic Location Tuner */}

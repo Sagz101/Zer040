@@ -10,6 +10,7 @@ import {
   CoopRoomState,
   CosmeticLoadout,
   DirectorateFleetId,
+  DriverInteractionKind,
   FineBreakdown,
   FineResolution,
   GameMode,
@@ -106,6 +107,14 @@ import {
   PortraitOrientationHint,
 } from './ui/a11y';
 import { OfflineBanner } from './components/OfflineBanner';
+import { PlayerProfileModal } from './components/PlayerProfileModal';
+import { StadiumMatchOverlay } from './components/StadiumMatchOverlay';
+import { OnlineDriveBar } from './components/OnlineDriveBar';
+import { loadGamerProfile, saveGamerProfile, type GamerProfile } from './game/playerProfile';
+import { useDeviceProfile } from './hooks/useDeviceProfile';
+import { useHaptics } from './hooks/useHaptics';
+import { MobilePlayShell } from './ui/layout/MobilePlayShell';
+import './styles/mobile-chrome.css';
 
 interface RunMetricsPayload {
   elapsedSec: number;
@@ -133,6 +142,7 @@ export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<MalawiEngine | null>(null);
   const coopClientRef = useRef<CoopClient | null>(null);
+  const profile = useDeviceProfile();
 
   const [initialLoad] = useState<{ save: Zero40SaveV2; recovered: boolean }>(() => loadSaveFromStorage());
   const [save, setSave] = useState<Zero40SaveV2>(initialLoad.save);
@@ -175,6 +185,11 @@ export default function App() {
   const [diagnosticsSnapshot, setDiagnosticsSnapshot] = useState<GraphicsDiagnosticsSnapshot | null>(null);
 
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  const { haptic: triggerHaptic, stopHaptics: cancelHaptics } = useHaptics({
+    hapticsEnabled,
+    hapticIntensity: accessibility.hapticIntensity ?? 1,
+    reducedMotion: assistSettings.reducedMotion,
+  });
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
   const [radio, setRadio] = useState<RadioMessage | null>(null);
   const [recentRadio, setRecentRadio] = useState<RadioMessage[]>([]);
@@ -205,6 +220,10 @@ export default function App() {
   const [coopConnected, setCoopConnected] = useState(false);
   const [coopError, setCoopError] = useState<string | null>(null);
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
+  const [gamerProfile, setGamerProfile] = useState<GamerProfile>(() => loadGamerProfile());
+  const [profileModalOpen, setProfileModalOpen] = useState<boolean>(false);
+  const prevInsideStadiumRef = useRef(false);
+  const prevStadiumPhaseRef = useRef<string | undefined>(undefined);
 
   const activeRunIdRef = useRef<string | null>(null);
   const handledOutcomeRunIdRef = useRef<string | null>(null);
@@ -242,6 +261,25 @@ export default function App() {
   coopRoomRef.current = coopRoom;
   const coopSlotRef = useRef(coopSlot);
   coopSlotRef.current = coopSlot;
+
+  useEffect(() => {
+    const st = telemetry?.stadium;
+    if (!st) return;
+    if (st.insideStadium && !prevInsideStadiumRef.current) {
+      setGamerProfile((prev) => {
+        const next = { ...prev, stats: { ...prev.stats, stadiumVisits: prev.stats.stadiumVisits + 1 } };
+        return saveGamerProfile(next);
+      });
+    }
+    if (st.phase === 'timeoutReady' && prevStadiumPhaseRef.current === 'searching') {
+      setGamerProfile((prev) => {
+        const next = { ...prev, stats: { ...prev.stats, stadiumEscapes: prev.stats.stadiumEscapes + 1 } };
+        return saveGamerProfile(next);
+      });
+    }
+    prevInsideStadiumRef.current = st.insideStadium;
+    prevStadiumPhaseRef.current = st.phase;
+  }, [telemetry?.stadium?.insideStadium, telemetry?.stadium?.phase]);
 
   const showToast = useCallback((title: string, rewardMk: number) => {
     setAchievementToast({ title, rewardMk });
@@ -1549,6 +1587,11 @@ export default function App() {
     const next = !hapticsEnabled;
     setHapticsEnabled(next);
     engineRef.current?.setHapticsEnabled(next);
+    if (next) {
+      triggerHaptic('ui_confirm', { force: true });
+    } else {
+      cancelHaptics();
+    }
   };
 
   const handleToggleAssist = (key: keyof AssistSettings) => {
@@ -1873,10 +1916,10 @@ export default function App() {
   }, [dismissStarterHint, screen, starterHintVisible, telemetry]);
 
   return (
-    <div
-      className={`relative w-full h-full overflow-hidden bg-[#0b1215] ${
-        accessibility.textScale === 'large' ? 'hud-scale-large' : ''
-      }`}
+    <MobilePlayShell
+      profile={profile}
+      language={language}
+      className={accessibility.textScale === 'large' ? 'hud-scale-large' : ''}
     >
       <div ref={mountRef} className="absolute inset-0 w-full h-full" />
 
@@ -1928,6 +1971,8 @@ export default function App() {
             setScreen('coopLobby');
           }}
           onOpenMapFleet={() => openModalFrom('mapFleet', 'title')}
+          profile={gamerProfile}
+          onOpenProfile={() => setProfileModalOpen(true)}
         />
       )}
 
@@ -1954,11 +1999,32 @@ export default function App() {
           connected={coopConnected}
           errorMsg={coopError}
           language={language}
+          defaultPlayerName={gamerProfile.displayName}
           publicRooms={publicRooms}
           onRefreshPublicRooms={() => coopClientRef.current?.listPublicRooms()}
           onToggleLanguage={handleToggleLanguage}
-          onCreateRoom={(mode, name, isPublic) => coopClientRef.current?.createRoom(mode, name, isPublic)}
-          onJoinRoom={(code, name) => coopClientRef.current?.joinRoom(code, name)}
+          onCreateRoom={(mode, name, isPublic) => {
+            coopClientRef.current?.createRoom(mode, name, isPublic);
+            window.setTimeout(() => {
+              coopClientRef.current?.updateProfile(
+                gamerProfile.displayName,
+                gamerProfile.accentHex,
+                gamerProfile.tagline,
+                gamerProfile.teamSupport,
+              );
+            }, 350);
+          }}
+          onJoinRoom={(code, name) => {
+            coopClientRef.current?.joinRoom(code, name);
+            window.setTimeout(() => {
+              coopClientRef.current?.updateProfile(
+                gamerProfile.displayName,
+                gamerProfile.accentHex,
+                gamerProfile.tagline,
+                gamerProfile.teamSupport,
+              );
+            }, 350);
+          }}
           onSetMode={(mode) => coopClientRef.current?.setMode(mode)}
           onSelectRole={(role, fleetId) => coopClientRef.current?.selectRole(role, fleetId)}
           onSwapRoles={() => coopClientRef.current?.swapRoles()}
@@ -1981,6 +2047,7 @@ export default function App() {
           showTouchControls={touchControlsEnabled || touchLayoutPreview}
           inputSource={inputSource}
           accessibility={accessibility}
+          deviceProfile={profile}
           achievementToast={achievementToast}
           onPullOver={() => engineRef.current?.triggerPullOver()}
           onPolicePullOver={() => {
@@ -1999,6 +2066,7 @@ export default function App() {
             }
           }}
           onPause={() => {
+            cancelHaptics();
             engineRef.current?.setPaused(true);
             setScreen('paused');
           }}
@@ -2439,6 +2507,52 @@ export default function App() {
         language={language}
         enabled={accessibility.subtitlesEnabled}
       />
+      {hudVisible && telemetry && (
+        <StadiumMatchOverlay
+          stadium={telemetry.stadium}
+          language={language}
+          onToggleWatch={() => engineRef.current?.toggleStadiumWatch()}
+        />
+      )}
+      {hudVisible && coopRoom?.phase === 'playing' && (
+        <OnlineDriveBar
+          interactions={coopRoom.driverInteractions ?? []}
+          playerCount={coopRoom.players.length}
+          onInteract={(kind: DriverInteractionKind, message?: string) => {
+            coopClientRef.current?.sendDriverInteraction(
+              kind,
+              message,
+              gamerProfile.accentHex,
+              gamerProfile.teamSupport,
+            );
+            engineRef.current?.playOnlineInteractionChime(kind);
+            setGamerProfile((prev) =>
+              saveGamerProfile({
+                ...prev,
+                stats: { ...prev.stats, onlineInteractions: prev.stats.onlineInteractions + 1 },
+              }),
+            );
+          }}
+        />
+      )}
+      <PlayerProfileModal
+        open={profileModalOpen}
+        language={language}
+        profile={gamerProfile}
+        onSave={(next) => {
+          const saved = saveGamerProfile(next);
+          setGamerProfile(saved);
+          if (coopRoomRef.current) {
+            coopClientRef.current?.updateProfile(
+              saved.displayName,
+              saved.accentHex,
+              saved.tagline,
+              saved.teamSupport,
+            );
+          }
+        }}
+        onClose={() => setProfileModalOpen(false)}
+      />
       <PortraitOrientationHint language={language} />
       <OfflineBanner language={language} />
       <LiveRegionAnnouncer
@@ -2459,6 +2573,6 @@ export default function App() {
               : null
         }
       />
-    </div>
+    </MobilePlayShell>
   );
 }

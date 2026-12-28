@@ -23,6 +23,7 @@ import {
   isOnMountainRoad,
   sampleMountainRoadAt,
 } from './mountainRoads';
+import { DRIVER_HOME, isOnResidentialDriveway } from './residentialEstates';
 
 export const WORLD_BOUNDS = {
   minX: EXTENDED_WORLD_BOUNDS.minX,
@@ -135,14 +136,25 @@ export function getRoadSurfaceAt(x: number, z: number): 'tarmac' | 'gravel' {
   ) {
     return 'tarmac';
   }
+  // Scorchers Stadium plaza apron & entry driveways (west gate x=645..688, south gate z=512..546)
+  if (x >= 642 && x <= 688 && z >= 408 && z <= 544) {
+    return 'tarmac';
+  }
+  if (x >= 675 && x <= 825 && z >= 512 && z <= 548) {
+    return 'tarmac';
+  }
+  // Residential driveways & street aprons (smooth paved exit from home onto the road)
+  if (isOnResidentialDriveway(x, z)) {
+    return 'tarmac';
+  }
   // Cross-connectors linking the 3 north routes + Southgate loop
   for (const conn of CROSS_CONNECTORS) {
     if (Math.abs(z - conn.z) < 8.5 && x >= conn.minX - 6 && x <= conn.maxX + 6) {
       return 'tarmac';
     }
   }
-  // Chisamba runway & apron
-  if (z <= -345 && z >= -635 && Math.abs(x) < 52) {
+  // Chisamba runway & apron (extended RWY 18/36 + north blast pad)
+  if (z <= -345 && z >= -735 && Math.abs(x) < 52) {
     return 'tarmac';
   }
   // Lakeside Airstrip getaway escape corridor + runway apron connector (112, -185) -> (70, -135) -> (70, -10)
@@ -227,12 +239,12 @@ export function groundHeightAt(x: number, z: number): number {
   // Regional corridors share the sculpted regional terrain profile and are graded to it.
   if (getRegionalRoadAt(x, z, 0.8)) return getMountainTerrainHeight(x, z);
 
-  // Capital, Old Town, Southgate & expanded urban flat grids + Chisamba Airstrip flat
-  if (z >= 258 && z <= 755 && x >= -595 && x <= 665) return 0;
+  // Capital, Old Town, Southgate, East Metropolis & Scorchers Stadium flat grids + Chisamba Airstrip flat
+  if (z >= 258 && z <= 755 && x >= -595 && x <= 945) return 0;
   if (z <= -340 && z >= -835 && Math.abs(x) < 110) return 0;
 
   // Lakeshore Destination Runway + Getaway Apron & Escape Road terrace (flat at 0.1m)
-  if (x >= 64 && x <= 148 && z >= -295 && z <= -95) return 0.1;
+  if (x >= 64 && x <= 148 && z >= -332 && z <= -76) return 0.1;
   if (x >= 62 && x <= 84 && z >= -105 && z <= -4) return 0.1;
 
   // Blantyre Highland Plateau -> M1 North Merge smooth descent ramp along z = -18 (x = -135 -> -104)
@@ -241,7 +253,7 @@ export function groundHeightAt(x: number, z: number): number {
   }
 
   // Blantyre Highland Plateau Runway + Getaway Road terrace (flat at 13.5m)
-  if (x >= -182 && x <= -124 && z >= -232 && z <= 4) return 13.5;
+  if (x >= -182 && x <= -124 && z >= -240 && z <= 4) return 13.5;
 
   // Keep Main M1 / Capital triple boulevard / Northern motorway flat at 0
   if (Math.abs(x - roadCenterX(z)) < 18 && z >= -835 && z <= 750) return 0;
@@ -258,11 +270,11 @@ export function groundHeightAt(x: number, z: number): number {
     return -1.15;
   }
 
-  // Capital & Old Town flat ground away from river
-  if (z >= 200 && z <= 755 && x >= -595 && x <= 665) return 0;
+  // Capital & Old Town flat ground away from river (East Metropolis/Stadium starts at z >= 258)
+  if (z >= 200 && z <= 755 && x >= -595 && x <= 560) return 0;
 
-  // Expanded procedural roads & West/North urban blocks stay smoothly graded at grade 0
-  if (x >= -600 && x <= 660 && z >= -835 && z <= 750 && isOnProceduralRoad(x, z, 9)) return 0;
+  // Expanded procedural roads & West/North/Stadium urban blocks stay smoothly graded at grade 0
+  if (x >= -600 && x <= 945 && z >= -835 && z <= 755 && isOnProceduralRoad(x, z, 9) && !sampleMountainRoadAt(x, z)) return 0;
 
   // Marked Bonus Branch graded level corridor (0.05m)
   if (z <= -165 && z >= -340 && Math.abs(x - bonusBranchX(z)) < 14) return 0.05;
@@ -439,7 +451,19 @@ export const LANDMARKS = {
   busStops: [
     { id: 'capitalBus', label: 'Capital Minibus Stop', x: -17.2, z: 298 },
     { id: 'hillsBus', label: 'Hillside Bus Stop', x: -107, z: 58 },
+    { id: 'stadiumBus', label: 'Stadium Gate Bus Stop', x: 660, z: 422 },
   ],
+  scorchersStadium: {
+    id: 'scorchersStadium',
+    label: 'Bingu National Stadium — Scorchers vs Argentina',
+    x: 745,
+    z: 465,
+    halfW: 66,
+    halfL: 52,
+    gateWest: { x: 678, z: 465 },
+    gateSouth: { x: 745, z: 517 },
+  },
+  driverHome: DRIVER_HOME,
   fishingVillage: { x: 118, z: 42 },
 
   // Aircraft locations at Chisamba Departure Airstrip & Lakeshore Destination Runway
@@ -447,8 +471,8 @@ export const LANDMARKS = {
   pumaPad: { x: -34, z: -495 },
   dornierPad: { x: 0, z: -575, heading: Math.PI }, // Runway 18 facing South for takeoff roll
   airstripCarPark: { x: -12, z: -552 },
-  lakeshoreStrip: { x: 122, z: -195, halfW: 12.5, halfL: 80 }, // 160m x 25m Destination Runway
-  highlandStrip: { x: -148, z: -175, halfW: 10.5, halfL: 52 }, // 104m x 21m Highland Plateau Strip
+  lakeshoreStrip: { x: 122, z: -205, halfW: 15, halfL: 115 }, // 230m x 30m Destination Runway
+  highlandStrip: { x: -148, z: -172, halfW: 11.5, halfL: 60 }, // 120m x 23m Highland Plateau Strip
 
   elzPads: [
     { id: 'airfield', label: 'Chisamba Gazelle Helipad', x: 34, z: -435, radius: 16 },
@@ -514,7 +538,7 @@ export const LANDING_SITES: Record<'lakeside' | 'highland', LandingSiteConfig> =
     halfW: LANDMARKS.lakeshoreStrip.halfW,
     halfL: LANDMARKS.lakeshoreStrip.halfL,
     elevationY: 0.1,
-    runwayLengthM: 160,
+    runwayLengthM: 230,
     carWalkDistM: 88,
     responseTimerSec: 42,
     getawayCar: { x: 74, z: -120, heading: Math.PI + 0.08, color: 0x10b981 },
@@ -531,7 +555,7 @@ export const LANDING_SITES: Record<'lakeside' | 'highland', LandingSiteConfig> =
     halfW: LANDMARKS.highlandStrip.halfW,
     halfL: LANDMARKS.highlandStrip.halfL,
     elevationY: 13.5,
-    runwayLengthM: 104,
+    runwayLengthM: 120,
     carWalkDistM: 26,
     responseTimerSec: 30,
     getawayCar: { x: -135, z: -116, heading: Math.PI, color: 0xf59e0b },
@@ -881,9 +905,9 @@ export const ROAD_OBSTACLES: RoadObstacleDef[] = [
   { id: 'crate-m1', kind: 'crate', x: roadCenterX(292) - 5.6, z: 292, radius: 1.5 },
   { id: 'cone-m2', kind: 'cone', x: roadCenterX(216) + 3.8, z: 216, radius: 1.3 },
   { id: 'crate-m2', kind: 'crate', x: roadCenterX(104) + 4.4, z: 104, radius: 1.5 },
-  { id: 'cone-m3', kind: 'cone', x: roadCenterX(44) + 1.8, z: 54, radius: 1.3 }, // Advance warning for barrier at z=44
+  { id: 'cone-m3', kind: 'cone', x: roadCenterX(44) + 1.8, z: 54, radius: 1.3 },
   { id: 'cone-m4', kind: 'cone', x: roadCenterX(-56) + 4.2, z: -56, radius: 1.3 },
-  { id: 'crate-m3', kind: 'crate', x: roadCenterX(-124) - 3.6, z: -114, radius: 1.5 }, // Advance warning for barrier at z=-124
+  { id: 'crate-m3', kind: 'crate', x: roadCenterX(-124) - 3.6, z: -114, radius: 1.5 },
   { id: 'cone-b1', kind: 'cone', x: bonusBranchX(-228) - 3.4, z: -228, radius: 1.3 },
   { id: 'crate-b2', kind: 'crate', x: bonusBranchX(-284) + 3.4, z: -284, radius: 1.5 },
   { id: 'cone-air', kind: 'cone', x: -3.2, z: -360, radius: 1.3 },
@@ -906,15 +930,10 @@ export const ROAD_OBSTACLES: RoadObstacleDef[] = [
   { id: 'park-2', kind: 'parkedSedan', x: roadCenterX(148) + 5.4, z: 148, radius: 2.35, heading: Math.PI },
   { id: 'park-3', kind: 'parkedSedan', x: roadCenterX(-68) + 5.4, z: -68, radius: 2.35, heading: Math.PI },
   { id: 'park-h1', kind: 'parkedSedan', x: hillsLoopX(-182) + 4.3, z: -182, radius: 2.35, heading: Math.PI - 0.3 },
-  { id: 'bar-1', kind: 'solidBarrier', x: roadCenterX(44) + 3.6, z: 44, radius: 2.4, heading: roadTangentAngle(44) },
-  { id: 'bar-2', kind: 'solidBarrier', x: roadCenterX(-124) - 5.2, z: -124, radius: 2.4, heading: roadTangentAngle(-124) },
-  { id: 'bar-b1', kind: 'solidBarrier', x: bonusBranchX(-258) + 3.8, z: -258, radius: 2.3, heading: 0.1 },
-  { id: 'bar-air', kind: 'solidBarrier', x: -5.6, z: -368, radius: 2.3, heading: 0 },
-  // Staged stopped-vehicle work zones with 16m advance warning cones (Eastbank bridge & Northern Gateway)
+  // Staged stopped-vehicle work zone with advance warning cones (Eastbank bridge & Northern Gateway shoulder)
   { id: 'cone-eb-warn', kind: 'cone', x: eastbankRouteX(218) - 2.6, z: 218, radius: 1.3 },
   { id: 'park-eb-work', kind: 'parkedSedan', x: eastbankRouteX(202) - 2.8, z: 202, radius: 2.35, heading: Math.PI },
   { id: 'cone-ng-warn', kind: 'cone', x: roadCenterX(12) + 4.4, z: 12, radius: 1.3 },
-  { id: 'bar-ng-work', kind: 'solidBarrier', x: roadCenterX(-4) + 4.6, z: -4, radius: 2.3, heading: roadTangentAngle(-4) },
 
   // New Malawian-themed road hazards & convoys
   { id: 'crowd-mkt', kind: 'marketCrowd', x: roadCenterX(332) + 4.5, z: 332, radius: 2.4 },
@@ -968,6 +987,9 @@ export const SPARE_CARS: SpareCarDef[] = [
   { id: 'spare-cross', label: 'M1 Crossroads Layby', x: roadCenterX(185) + 10.2, z: 185, heading: roadTangentAngle(185), color: 0x10b981 },
   { id: 'spare-hills', label: 'Hills Turnoff Bay', x: hillsLoopX(40) - 9.2, z: 40, heading: 0.25, color: 0xeab308 },
   { id: 'spare-airstrip', label: 'Chisamba Entrance Car', x: -12.5, z: -350, heading: 0, color: 0xf97316 },
+  { id: 'spare-stadium-west', label: 'Stadium West Getaway', x: 660, z: 444, heading: Math.PI * 0.5, color: 0xef4444 },
+  { id: 'spare-stadium-south', label: 'Stadium South Getaway', x: 766, z: 531, heading: Math.PI, color: 0x38bdf8 },
+  { id: 'spare-stadium-east', label: 'Stadium Plaza Sedan', x: 660, z: 492, heading: 0, color: 0x22c55e },
 ];
 
 export function calculateFineBreakdown(

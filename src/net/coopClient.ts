@@ -306,6 +306,42 @@ export class CoopClient {
     this.send({ type: 'quickChat', code: this.currentRoomCode, playerId: this.playerId, key });
   }
 
+  public sendDriverInteraction(
+    kind: 'honk' | 'wave' | 'race' | 'stadium' | 'cheerScorchers' | 'cheerArgentina' | 'gg' | 'chat',
+    message?: string,
+    accentHex?: string,
+    teamSupport?: 'malawi' | 'argentina' | 'neutral',
+  ): void {
+    if (!this.currentRoomCode) return;
+    this.send({
+      type: 'driverInteract',
+      code: this.currentRoomCode,
+      playerId: this.playerId,
+      kind,
+      message,
+      accentHex,
+      teamSupport,
+    });
+  }
+
+  public updateProfile(
+    name: string,
+    accentHex: string,
+    tagline: string,
+    teamSupport: 'malawi' | 'argentina' | 'neutral',
+  ): void {
+    if (!this.currentRoomCode) return;
+    this.send({
+      type: 'updateProfile',
+      code: this.currentRoomCode,
+      playerId: this.playerId,
+      name,
+      accentHex,
+      tagline,
+      teamSupport,
+    });
+  }
+
   public sendMapPing(x: number, z: number, kind: MapPing['kind']): void {
     if (!this.currentRoomCode) return;
     this.send({ type: 'mapPing', code: this.currentRoomCode, playerId: this.playerId, x, z, kind });

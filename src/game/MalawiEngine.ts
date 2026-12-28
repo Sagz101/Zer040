@@ -17,6 +17,13 @@ import { getCapitalStreetlampPositions } from './roadVisuals';
 import { PursuitSpillTarget, StreetlampLightTarget, VehicleLightingFX } from './vehicleLightingFX';
 import { advanceFixedSteps } from './fixedStepSimulation';
 import { SimulationSystemPipeline } from './simulationSystemPipeline';
+import {
+  applyHapticSettings,
+  getHapticSettings,
+  hapticFromGameSignal,
+  scaleHapticPattern,
+  stopHaptics,
+} from './hapticPatterns';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
 import { resolvePlanarVehicleCollision } from './vehicleCollisionImpulse';
@@ -173,11 +180,19 @@ import {
   WANTED_PLATE,
   WORLD_BOUNDS,
 } from './worldData';
-import { lakeMalawiEastShoreX } from './mountainRoads';
+import {
+  isInLakeMalawiBasin,
+  isOnMountainRoad,
+  lakeMalawiEastShoreX,
+} from './mountainRoads';
 import { CAMPAIGN_CHAPTERS, STORY_REACTION_LINES } from './storyData';
 import { COLLECTIBLES, getEffectiveUpgradeMultipliers, getPlayerCarSpec } from './progressionData';
 import { getRadioTrackMeta, REACTIVE_NEWS_POOL, resolveDynamicRadioTrack } from './radioData';
-import { createSeededRng, getActiveProceduralRoads } from './proceduralCity';
+import {
+  createSeededRng,
+  getActiveProceduralRoads,
+  isOnProceduralRoad,
+} from './proceduralCity';
 import {
   CAMERA_LABELS,
   clampCameraFov,
@@ -392,8 +407,12 @@ import {
   DistrictTrafficProfile,
   DRONE_CORRIDORS,
   DRONE_MIN_SAFE_Z,
+  CROSS_CONNECTORS,
   eastbankRouteX,
   getDistrictAt,
+  lilongweRiverZ,
+  lingadziStreamZ,
+  railwayTrackX,
   SHUTTLE_STOPS,
   TrafficDensityTier,
   westernFreightX,
@@ -450,6 +469,23 @@ import {
   rollRandomPatrolDeployments,
   rollRandomRoadChecks,
 } from './randomTrafficChecks';
+import { buildScorchersStadium, type ScorchersStadiumRig } from './scorchersStadium';
+import {
+  buildResidentialEstates,
+  DRIVER_HOME,
+  type ResidentialEstatesRig,
+} from './residentialEstates';
+import {
+  createStadiumHideState,
+  SCORCHERS_STADIUM_CENTER,
+  stepStadiumState,
+} from './stadiumState';
+import {
+  computeRecklessSwerveOffset,
+  resolveRecklessProfile,
+  shouldRecklessRunSignal,
+  type RecklessDriverProfile,
+} from './recklessTraffic';
 
 const _weatherBaseColor = new THREE.Color();
 const _weatherEventColor = new THREE.Color();
@@ -581,6 +617,8 @@ interface TrafficActor {
   recoveryState?: TrafficRecoveryState;
   wheels?: THREE.Mesh[];
   regionalPath?: { fromX: number; fromZ: number; toX: number; toZ: number; progress: number; laneSide: -1 | 1; laneOffset: number; length: number; speedLimit: number };
+  recklessProfile?: RecklessDriverProfile;
+  recklessPhase?: number;
 }
 
 interface CargoRobotActor {
@@ -1286,6 +1324,10 @@ export class MalawiEngine {
   private handlingStatus: HandlingStatusKind = 'none';
   private handlingStatusTimer = 0;
   private hapticsEnabled = true;
+  private prevHapticBoosting = false;
+  private prevHapticPursuitLevel = 0;
+  private prevHapticPlateAlert = false;
+  private prevHapticAnprActive = false;
 
   // Progression & Pursuit state
   private cash = 25000;
@@ -1546,6 +1588,9 @@ export class MalawiEngine {
     lastZ: number;
   }> = [];
   private readonly continuousSimulation = new SimulationSystemPipeline();
+  private scorchersStadium: ScorchersStadiumRig | null = null;
+  private residentialEstates: ResidentialEstatesRig | null = null;
+  private stadiumState = createStadiumHideState();
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
@@ -1950,6 +1995,8 @@ export class MalawiEngine {
     // 3B. Lilongwe 2063 Open-World Districts & 6 Proximity-Streamed Sectors
     this.cityWorld = buildLilongwe2063City(this.textures, this.staticColliders);
     this.scene.add(this.cityWorld.root);
+    this.scorchersStadium = buildScorchersStadium(this.scene, this.staticColliders);
+    this.residentialEstates = buildResidentialEstates(this.scene, this.staticColliders);
     const oldTownSec = this.cityWorld.getSector('oldTown');
     const capitalSec = this.cityWorld.getSector('capitalCentre');
     const westRailSec = this.cityWorld.getSector('westRail');
@@ -2044,7 +2091,7 @@ export class MalawiEngine {
     this.airfieldAnimHooks = { windsockPivots: [], windsockCones: [] };
     buildChisambaAirfieldComplex(airstripSec, this.textures, tarmacRectMat, this.airfieldAnimHooks);
 
-    // Lakeshore Destination Runway (160m x 25m, RWY 05/23) + Escape Road Corridor
+    // Lakeshore Destination Runway (230m x 30m, RWY 05/23) + Escape Road Corridor
     this.destinationRunwayGroup = new THREE.Group();
     buildDestinationRunwayComplex('lakeside', this.destinationRunwayGroup, this.textures, this.airfieldAnimHooks);
     const lakesideExitRoad = makeAsphaltRect(15, 134, 70, 0.125, -75, tarmacRectMat);
@@ -2052,7 +2099,7 @@ export class MalawiEngine {
     this.destinationRunwayGroup.add(lakesideExitRoad, lakesideApronLink);
     eastbankSec.add(this.destinationRunwayGroup);
 
-    // Highland Plateau Destination Runway (104m x 21m at y = 13.5m, RWY 09/27) + Escape Road & Descent Ramp
+    // Highland Plateau Destination Runway (120m x 23m at y = 13.5m, RWY 09/27) + Escape Road & Descent Ramp
     this.highlandRunwayGroup = new THREE.Group();
     const hlSite = LANDING_SITES.highland;
     buildDestinationRunwayComplex('highland', this.highlandRunwayGroup, this.textures, this.airfieldAnimHooks);
@@ -2211,9 +2258,9 @@ export class MalawiEngine {
 
     // Recognizable directional signboards at each major turn & Chisamba Airstrip approach
     const dSignMarket = createDirectionSignBoard(this.textures.dirSignMarket);
-    dSignMarket.position.set(19, 0, 282);
+    dSignMarket.position.set(24.5, 0, 282);
     capitalSec.add(dSignMarket);
-    addPoleCollider(19, 282, 0.35, 4.5, 'road-sign-post');
+    addPoleCollider(24.5, 282, 0.35, 4.5, 'road-sign-post');
     const dSignHillside = createDirectionSignBoard(this.textures.dirSignHillside);
     dSignHillside.position.set(-16.5, 0, 158);
     westRailSec.add(dSignHillside);
@@ -2684,6 +2731,20 @@ export class MalawiEngine {
     });
 
     // 10. Instanced Jacaranda (violet), Msasa (broad flat-top savannah olive) & Mango (dense green) Trees + Roadside Props
+    const isTreeClear = (tx: number, tz: number, extraMargin = 6.5): boolean => {
+      if (isInLakeMalawiBasin(tx, tz)) return false;
+      if (getRoadSurfaceAt(tx, tz) === 'tarmac') return false;
+      if (isOnProceduralRoad(tx, tz, extraMargin) || isOnMountainRoad(tx, tz, extraMargin)) return false;
+      if (tz <= 262 && tz >= -24 && Math.abs(tx - westernFreightX(tz)) < 12) return false;
+      if (tz <= 255 && tz >= -24 && Math.abs(tx - eastbankRouteX(tz)) < 12) return false;
+      if (Math.abs(tx - railwayTrackX(tz)) < 10) return false;
+      if (tx >= -185 && tx <= 165 && Math.abs(tz - lilongweRiverZ(tx)) < 10) return false;
+      if (tx >= 40 && tx <= 165 && Math.abs(tz - lingadziStreamZ(tx)) < 8) return false;
+      for (const conn of CROSS_CONNECTORS) {
+        if (Math.abs(tz - conn.z) < 10 && tx >= conn.minX - 8 && tx <= conn.maxX + 8) return false;
+      }
+      return true;
+    };
     const treePositions: Array<{ x: number; y: number; z: number; kind: 0 | 1 | 2 }> = [];
     for (let i = 0; i < 195; i++) {
       const tz = 420 - i * 5.6;
@@ -2693,6 +2754,7 @@ export class MalawiEngine {
       if (tx > 134 || (tz < -345 && Math.abs(tx) < 66)) continue;
       if (tz > 205 && Math.abs(tx) < 55) continue;
       if (Math.abs(tx - hillsLoopX(tz)) < 14 || Math.abs(tx - lakeshoreLoopX(tz)) < 14) continue;
+      if (!isTreeClear(tx, tz, 6.5)) continue;
       const kind: 0 | 1 | 2 =
         tz > 110 && tz < 360 ? (i % 3 === 0 ? 1 : 0) : tz <= 110 && tz > -200 ? ((i % 3) as 0 | 1 | 2) : i % 2 === 0 ? 1 : 2;
       treePositions.push({ x: tx, y: groundHeightAt(tx, tz), z: tz, kind });
@@ -2797,6 +2859,7 @@ export class MalawiEngine {
         const radius = 2.2 + ((idx + shrub * 7) % 9) * 0.18;
         const x = tree.x + Math.cos(angle) * radius;
         const z = tree.z + Math.sin(angle) * radius;
+        if (!isTreeClear(x, z, 3.0)) continue;
         understoreySpots.push({ x, y: groundHeightAt(x, z), z, scale: 0.62 + ((idx * 3 + shrub * 5) % 8) * 0.055 });
       }
     });
@@ -2851,56 +2914,95 @@ export class MalawiEngine {
     grassMesh.computeBoundingSphere();
     this.scene.add(grassMesh);
 
-    // 10B. Instanced Roadside Street Furniture (Power Poles, Waste Bins & Telecom Kiosks)
+    // 10B. Instanced Roadside Street Furniture (Power Poles, Waste Bins & Telecom Kiosks — strictly off tarmac)
     const propSpots: Array<{ x: number; y: number; z: number; side: number }> = [];
     for (let pz = 395; pz >= -210; pz -= 36) {
       const side = ((Math.round(pz / 36) % 2) + 2) % 2 === 0 ? 1 : -1;
-      const px = roadCenterX(pz) + side * 14.2;
-      if (Math.abs(px - hillsLoopX(pz)) < 12) continue;
+      let px = roadCenterX(pz) + side * 14.2;
+      let foundClear = false;
+      for (let extra = 0; extra <= 16; extra++) {
+        const cx = roadCenterX(pz) + side * (14.2 + extra);
+        if (
+          Math.abs(cx - hillsLoopX(pz)) >= 12 &&
+          getRoadSurfaceAt(cx, pz) !== 'tarmac' &&
+          !isOnProceduralRoad(cx, pz, 2.5)
+        ) {
+          px = cx;
+          foundClear = true;
+          break;
+        }
+      }
+      if (!foundClear) continue;
       propSpots.push({ x: px, y: groundHeightAt(px, pz), z: pz, side });
     }
     if (propSpots.length > 0) {
+      const binCoords: Array<{ x: number; y: number; z: number; side: number }> = [];
+      const kioskCoords: Array<{ x: number; y: number; z: number; side: number }> = [];
+      propSpots.forEach((sp, i) => {
+        const bx = sp.x + sp.side * 0.9;
+        const bz = sp.z + 1.4;
+        if (getRoadSurfaceAt(bx, bz) !== 'tarmac' && !isOnProceduralRoad(bx, bz, 2.0)) {
+          binCoords.push({ x: bx, y: groundHeightAt(bx, bz), z: bz, side: sp.side });
+        }
+        if (i % 3 === 0) {
+          const kx = sp.x + sp.side * 1.4;
+          const kz = sp.z - 2.1;
+          if (getRoadSurfaceAt(kx, kz) !== 'tarmac' && !isOnProceduralRoad(kx, kz, 2.0)) {
+            kioskCoords.push({ x: kx, y: groundHeightAt(kx, kz), z: kz, side: sp.side });
+          }
+        }
+      });
       const powerPoles = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.11, 0.15, 7.6, 6).translate(0, 3.8, 0),
         new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.72, metalness: 0.35 }),
         propSpots.length,
       );
-      const streetBins = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.28, 0.24, 0.88, 8).translate(0, 0.44, 0),
-        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.58 }),
-        propSpots.length,
-      );
-      const airtimeKiosks = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(1.35, 2.15, 1.35).translate(0, 1.08, 0),
-        new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.55 }),
-        Math.max(1, Math.ceil(propSpots.length / 3)),
-      );
-      let kioskIdx = 0;
       propSpots.forEach((sp, i) => {
         _dummy.position.set(sp.x, sp.y, sp.z);
         _dummy.rotation.set(0, sp.side > 0 ? Math.PI : 0, 0);
         _dummy.scale.set(1, 1, 1);
         _dummy.updateMatrix();
         powerPoles.setMatrixAt(i, _dummy.matrix);
-
-        _dummy.position.set(sp.x - sp.side * 1.1, sp.y, sp.z + 1.4);
-        _dummy.updateMatrix();
-        streetBins.setMatrixAt(i, _dummy.matrix);
-
-        if (i % 3 === 0 && kioskIdx < airtimeKiosks.count) {
-          _dummy.position.set(sp.x + sp.side * 1.4, sp.y, sp.z - 2.1);
-          _dummy.updateMatrix();
-          airtimeKiosks.setMatrixAt(kioskIdx, _dummy.matrix);
-          _color.setHex(kioskIdx % 2 === 0 ? 0xeab308 : 0xdc2626);
-          airtimeKiosks.setColorAt(kioskIdx, _color);
-          kioskIdx++;
-        }
       });
       powerPoles.instanceMatrix.needsUpdate = true;
-      streetBins.instanceMatrix.needsUpdate = true;
-      airtimeKiosks.instanceMatrix.needsUpdate = true;
-      if (airtimeKiosks.instanceColor) airtimeKiosks.instanceColor.needsUpdate = true;
-      this.scene.add(powerPoles, streetBins, airtimeKiosks);
+      this.scene.add(powerPoles);
+
+      if (binCoords.length > 0) {
+        const streetBins = new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(0.28, 0.24, 0.88, 8).translate(0, 0.44, 0),
+          new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.58 }),
+          binCoords.length,
+        );
+        binCoords.forEach((sp, i) => {
+          _dummy.position.set(sp.x, sp.y, sp.z);
+          _dummy.rotation.set(0, sp.side > 0 ? Math.PI : 0, 0);
+          _dummy.scale.set(1, 1, 1);
+          _dummy.updateMatrix();
+          streetBins.setMatrixAt(i, _dummy.matrix);
+        });
+        streetBins.instanceMatrix.needsUpdate = true;
+        this.scene.add(streetBins);
+      }
+
+      if (kioskCoords.length > 0) {
+        const airtimeKiosks = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(1.35, 2.15, 1.35).translate(0, 1.08, 0),
+          new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.55 }),
+          kioskCoords.length,
+        );
+        kioskCoords.forEach((sp, i) => {
+          _dummy.position.set(sp.x, sp.y, sp.z);
+          _dummy.rotation.set(0, sp.side > 0 ? Math.PI : 0, 0);
+          _dummy.scale.set(1, 1, 1);
+          _dummy.updateMatrix();
+          airtimeKiosks.setMatrixAt(i, _dummy.matrix);
+          _color.setHex(i % 2 === 0 ? 0xeab308 : 0xdc2626);
+          airtimeKiosks.setColorAt(i, _color);
+        });
+        airtimeKiosks.instanceMatrix.needsUpdate = true;
+        if (airtimeKiosks.instanceColor) airtimeKiosks.instanceColor.needsUpdate = true;
+        this.scene.add(airtimeKiosks);
+      }
     }
 
     // 11. Roadblock & Random Check Props & Job Beacon & Shot Warning
@@ -3558,6 +3660,17 @@ export class MalawiEngine {
       { kind: 'ev', corridor: 'eastCapitalOuter', lockedCorridor: true, rushHourOnly: true, z: 435, dir: -1, laneSlot: 1 },
       { kind: 'sedan', corridor: 'southM1', lockedCorridor: true, rushHourOnly: true, z: 540, dir: -1, laneSlot: 1 },
       { kind: 'minibus', corridor: 'southBypass', lockedCorridor: true, rushHourOnly: true, z: -45, dir: 1, laneSlot: 1 },
+      // Match-day surge: extra buses, trucks, sedans & EVs across Lilongwe core corridors
+      { kind: 'minibus', corridor: 'main', z: 335, dir: -1, laneSlot: 1 },
+      { kind: 'minibus', corridor: 'main', z: 25, dir: 1, laneSlot: 0 },
+      { kind: 'truck', corridor: 'main', z: 280, dir: 1, laneSlot: 1 },
+      { kind: 'truck', corridor: 'eastbank', z: 60, dir: -1, laneSlot: 0 },
+      { kind: 'sedan', corridor: 'main', z: 300, dir: 1, laneSlot: 1 },
+      { kind: 'sedan', corridor: 'westRail', z: 215, dir: -1, laneSlot: 1 },
+      { kind: 'ev', corridor: 'main', z: 58, dir: -1, laneSlot: 1 },
+      { kind: 'ev', corridor: 'main', z: -120, dir: 1, laneSlot: 0 },
+      { kind: 'shuttle', corridor: 'westRail', z: 130, dir: 1, laneSlot: 0 },
+      { kind: 'sedan', corridor: 'main', z: -210, dir: 1, laneSlot: 1 },
       // All remaining Outer Districts, East-West Highways, South Bypass, North Ring, Hills & Lakeshore
       ...OUTER_TRAFFIC_DEFS.map((ot) => ({
         kind: ot.kind,
@@ -3610,8 +3723,9 @@ export class MalawiEngine {
       const flyoverOuterLane = td.flyoverId === 'northern-gateway-flyover' ? 4.8 : 4.2;
       const flyoverInnerLane = td.flyoverId === 'northern-gateway-flyover' ? 1.7 : 1.5;
       const laneOffset = (axis === 'x' ? -td.dir : td.dir) * (td.flyoverId ? (laneSlot === 1 ? flyoverOuterLane : flyoverInnerLane) : laneMag);
+      const recklessProfile = resolveRecklessProfile(td.kind, idx);
       const baseSpeed =
-        td.kind === 'bicycle'
+        (td.kind === 'bicycle'
           ? 5.2
           : td.kind === 'truck'
             ? 11.5
@@ -3623,7 +3737,7 @@ export class MalawiEngine {
                   ? 17.5
                   : td.kind === 'sedan'
                     ? 16.2
-                    : 14.5;
+                    : 14.5) * recklessProfile.speedMult;
       const centerCoord = td.flyoverId ? (td.flyoverCenterZ ?? td.z) : this.corridorCenterX(td.corridor, td.z);
       const tx = axis === 'x' ? td.z : centerCoord + laneOffset;
       const tz = axis === 'x' ? (td.flyoverCenterZ ?? centerCoord) + laneOffset : td.z;
@@ -3633,7 +3747,7 @@ export class MalawiEngine {
         axis === 'x'
           ? headingFromVelocityXZ(td.dir * 2, td.dir * dLatRoad)
           : headingFromVelocityXZ(td.dir * dLatRoad, td.dir * 2);
-      const active = Boolean(td.flyoverId) || idx < 18 || (Boolean(td.lockedCorridor) && !td.rushHourOnly);
+      const active = Boolean(td.flyoverId) || idx < 28 || (Boolean(td.lockedCorridor) && !td.rushHourOnly);
       const spawnFlyover = td.flyoverId ? getGradeSeparatedRoadSample(tx, tz) : null;
       mesh.position.set(tx, spawnFlyover?.elevation ?? groundHeightAt(tx, tz), tz);
       mesh.rotation.y = heading;
@@ -3667,6 +3781,8 @@ export class MalawiEngine {
         stunTimer: 0,
         hitCooldown: 0,
         stopPauseTimer: 0,
+        recklessProfile,
+        recklessPhase: idx * 1.73,
       });
     });
 
@@ -5575,12 +5691,15 @@ export class MalawiEngine {
 
   public setHapticsEnabled(enabled: boolean): void {
     this.hapticsEnabled = enabled;
+    applyHapticSettings({ hapticsEnabled: enabled });
+    if (!enabled) stopHaptics();
     this.emitTelemetry();
   }
 
   public setAssistSettings(settings: AssistSettings): void {
     const slowerChanged = this.assistSettings.slowerHazards !== settings.slowerHazards;
     this.assistSettings = { ...settings };
+    applyHapticSettings({ reducedMotion: settings.reducedMotion });
     if (slowerChanged) {
       this.rebalanceTrafficForDistrict(false);
     }
@@ -5697,6 +5816,10 @@ export class MalawiEngine {
       this.playerCameraMode = settings.cameraMode;
       this.camTransitionBlend = 1;
     }
+    applyHapticSettings({
+      hapticIntensity: settings.hapticIntensity ?? 1,
+      reducedMotion: this.assistSettings.reducedMotion,
+    });
   }
 
   public setShownHints(ids: string[]): void {
@@ -6418,9 +6541,15 @@ export class MalawiEngine {
 
   private vibrate(pattern: number | number[]): void {
     if (!this.hapticsEnabled) return;
+    const { hapticIntensity, reducedMotion } = getHapticSettings();
+    if (hapticIntensity <= 0) return;
+    const arr = Array.isArray(pattern) ? pattern : [pattern];
+    if (reducedMotion && Math.max(...arr) < 60) return;
+    const scaled = scaleHapticPattern(arr, hapticIntensity);
+    if (scaled.length === 0) return;
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
+        navigator.vibrate(scaled);
       }
     } catch {
       // Ignore vibration errors
@@ -6800,7 +6929,7 @@ export class MalawiEngine {
     soundEngine.playChime('radio');
     this.emitRadio(
       'Flight Nav',
-      `Destination set to ${cfg.nameEn} (${cfg.difficulty === 'easy' ? '160m wide runway, 88m car run' : '104m tight strip, 26m car run'}).`,
+      `Destination set to ${cfg.nameEn} (${cfg.runwayLengthM}m ${cfg.difficulty === 'easy' ? 'wide runway, 88m car run' : 'highland strip, 26m car run'}).`,
       `Mwasankha ${cfg.nameNy}.`,
       'info',
     );
@@ -7451,9 +7580,9 @@ export class MalawiEngine {
       if (this.careerLevel === 1) {
         this.jobBeacon.visible = true;
         this.jobBeacon.position.set(
-          CH1_LOCATIONS.starterCarBay.x,
-          groundHeightAt(CH1_LOCATIONS.starterCarBay.x, CH1_LOCATIONS.starterCarBay.z),
-          CH1_LOCATIONS.starterCarBay.z,
+          DRIVER_HOME.carBay.x,
+          groundHeightAt(DRIVER_HOME.carBay.x, DRIVER_HOME.carBay.z),
+          DRIVER_HOME.carBay.z,
         );
       } else if (this.careerLevel === 5) {
         this.callbacks.onCheckpointReached?.({
@@ -7501,8 +7630,8 @@ export class MalawiEngine {
       if (this.careerLevel === 1) {
         this.triggerOneTimeHint(
           'ch1_m1_flow',
-          'Walk to your car [E], then drive south onto M1 through the ANPR scanner',
-          'Yendani ku galimoto [E], kenako pitani pa M1 kudutsa kamera',
+          'Step down the driveway to your car [E], drive out the gate and head north to the M1 ANPR scanner',
+          'Tsikani ku galimoto yanu [E], tulukani pa geti kupita ku kamera ya M1',
           6.5,
         );
       } else if (this.careerLevel === 2) {
@@ -7521,12 +7650,15 @@ export class MalawiEngine {
         );
       }
     } else {
-      this.emitRadio(
-        'Radio Malawi 1',
-        'Free Roam active! Left-hand traffic in effect. Press [E] to enter/exit car or board aircraft, [J] for missions.',
-        'Ulendo Waufulu! Yendani kumanzere. Dinikizani [E] kulowa/kutuluka, [J] pa ntchito.',
-        'info',
-      );
+      const homeMsgEn =
+        this.playerRole === 'driver'
+          ? 'Start from your Area 43 home! Walk down the driveway to your car, press [E] to board, and pull out onto the road. [J] for missions.'
+          : 'Free Roam active! Left-hand traffic in effect. Press [E] to enter/exit car or board aircraft, [J] for missions.';
+      const homeMsgNy =
+        this.playerRole === 'driver'
+          ? 'Yambirani panyumba panu ku Area 43! Yendani ku galimoto yanu, dinikizani [E] kulowa, ndikutuluka pamsewu. [J] pa ntchito.'
+          : 'Ulendo Waufulu! Yendani kumanzere. Dinikizani [E] kulowa/kutuluka, [J] pa ntchito.';
+      this.emitRadio('Radio Malawi 1', homeMsgEn, homeMsgNy, 'info');
     }
     if (this.glbBundle && this.gameMode === 'career' && this.careerLevel >= 4) {
       void this.ensureAircraftGlbs(['dornier228']);
@@ -7554,6 +7686,7 @@ export class MalawiEngine {
     if (p) {
       this.clearAllInputs();
       soundEngine.silenceContinuous();
+      stopHaptics();
     }
   }
 
@@ -7778,16 +7911,21 @@ export class MalawiEngine {
       this.coopModeKind === 'coopConvoy' && this.coopRole === 'cargoLeader' ? 'truck' : 'car';
     const ch5CockpitStart =
       this.gameMode === 'career' && this.careerLevel === 5 && this.playerRole === 'driver';
+    const ch1Start = this.gameMode === 'career' && this.careerLevel === 1 && this.playerRole === 'driver';
+    const driverHomeStart =
+      !ch5CockpitStart &&
+      this.playerRole === 'driver' &&
+      (this.gameMode === 'freeRoam' || ch1Start);
     const startBesideCar =
       !ch5CockpitStart &&
       this.playerRole === 'driver' &&
-      (this.gameMode === 'career' ||
+      (driverHomeStart ||
+        this.gameMode === 'career' ||
         this.gameMode === 'coopEscape' ||
         this.gameMode === 'pursuitChallenge' ||
         this.gameMode === 'onlinePursuit');
     this.vehicleMode = ch5CockpitStart ? 'dornier228' : startBesideCar ? 'onFoot' : this.groundBodyChoice;
 
-    const ch1Start = this.gameMode === 'career' && this.careerLevel === 1 && this.playerRole === 'driver';
     const spawnOffsetX = this.coopModeKind === 'coopConvoy' && this.coopSlot === 2 ? -5.0 : 0;
     const spawnOffsetZ = this.coopModeKind === 'coopConvoy' && this.coopSlot === 2 ? -8.0 : 0;
     if (this.playerRole === 'police') {
@@ -7796,25 +7934,25 @@ export class MalawiEngine {
     } else if (this.playerRole === 'directorate') {
       this.parkedCarX = roadCenterX(195) + 3.5;
       this.parkedCarZ = 195;
-    } else if (ch1Start) {
-      this.parkedCarX = CH1_LOCATIONS.starterCarBay.x + spawnOffsetX;
-      this.parkedCarZ = CH1_LOCATIONS.starterCarBay.z + spawnOffsetZ;
+    } else if (driverHomeStart) {
+      this.parkedCarX = DRIVER_HOME.carBay.x + spawnOffsetX;
+      this.parkedCarZ = DRIVER_HOME.carBay.z + spawnOffsetZ;
     } else {
       this.parkedCarX = LANDMARKS.townSpawn.x + spawnOffsetX;
       this.parkedCarZ = LANDMARKS.townSpawn.z + spawnOffsetZ;
     }
     this.parkedCarY = groundHeightAt(this.parkedCarX, this.parkedCarZ);
-    this.parkedCarHeading = ch1Start ? CH1_LOCATIONS.starterCarBay.heading : 0;
+    this.parkedCarHeading = driverHomeStart ? DRIVER_HOME.carBay.heading : 0;
 
     if (ch5CockpitStart) {
       this.playerX = LANDMARKS.dornierPad.x;
       this.playerY = 0;
       this.playerZ = LANDMARKS.dornierPad.z;
       this.playerHeading = LANDMARKS.dornierPad.heading;
-    } else if (ch1Start) {
-      this.playerX = CH1_LOCATIONS.garageSpawn.x;
-      this.playerZ = CH1_LOCATIONS.garageSpawn.z;
-      this.playerY = this.marketPavementFloorY(this.playerX, this.playerZ);
+    } else if (driverHomeStart) {
+      this.playerX = DRIVER_HOME.porchSpawn.x;
+      this.playerZ = DRIVER_HOME.porchSpawn.z;
+      this.playerY = 0;
       this.playerHeading = Math.atan2(
         -(this.parkedCarX - this.playerX),
         -(this.parkedCarZ - this.playerZ),
@@ -8501,9 +8639,9 @@ export class MalawiEngine {
     this.jobBeacon.visible = true;
     if (this.gameMode === 'career' && this.careerLevel === 1 && this.playerRole === 'driver') {
       this.jobBeacon.position.set(
-        CH1_LOCATIONS.starterCarBay.x,
-        groundHeightAt(CH1_LOCATIONS.starterCarBay.x, CH1_LOCATIONS.starterCarBay.z),
-        CH1_LOCATIONS.starterCarBay.z,
+        DRIVER_HOME.carBay.x,
+        groundHeightAt(DRIVER_HOME.carBay.x, DRIVER_HOME.carBay.z),
+        DRIVER_HOME.carBay.z,
       );
       this.checkpointArchMesh.position.set(
         CH1_LOCATIONS.northGarageReturn.x,
@@ -10128,6 +10266,7 @@ export class MalawiEngine {
       this.cityWorld?.update(0, 355, this.elapsed, frameDt, this.graphicsPreset, this.timeOfDay, {
         altitudeM: 6,
       });
+      this.scorchersStadium?.update(frameDt, this.elapsed, this.stadiumState.match);
       this.wildlifeSystem?.update(frameDt, this.elapsed, 0, 355, this.graphicsPreset, false);
       this.vfx.update(frameDt, this.camera.quaternion);
       this.updateSunShadowTarget(0, 355);
@@ -10284,6 +10423,96 @@ export class MalawiEngine {
     this.continuousSimulation.register({ id: 'rain', update: (dt) => this.updateRain(dt) });
     this.continuousSimulation.register({ id: 'visual-effects', update: (dt) => this.vfx.update(dt, this.camera.quaternion) });
     this.continuousSimulation.register({ id: 'partner-visuals', update: (dt) => this.updatePartnerVisuals(dt) });
+    this.continuousSimulation.register({ id: 'scorchers-stadium', update: (dt) => this.updateScorchersStadium(dt) });
+    this.continuousSimulation.register({ id: 'haptic-signals', update: () => this.updatePursuitHaptics() });
+  }
+
+  private updatePursuitHaptics(): void {
+    const anprActive = this.anprScanOverlayTimer > 0;
+    const wantedDelta = this.pursuitLevel - this.prevHapticPursuitLevel;
+    hapticFromGameSignal({
+      boostingStart: this.boosting && !this.prevHapticBoosting,
+      absActive: this.lastAbsActive,
+      wantedDelta: wantedDelta !== 0 ? wantedDelta : undefined,
+      plateAlertStart: this.plateAlertActive && !this.prevHapticPlateAlert,
+      anprPhase: anprActive && !this.prevHapticAnprActive ? 'hit' : 'none',
+    });
+    this.prevHapticBoosting = this.boosting;
+    this.prevHapticPursuitLevel = this.pursuitLevel;
+    this.prevHapticPlateAlert = this.plateAlertActive;
+    this.prevHapticAnprActive = anprActive;
+  }
+
+  private updateScorchersStadium(dt: number): void {
+    const pursuitActive = this.pursuitLevel > 0 || this.plateAlertActive;
+    const ev = stepStadiumState(this.stadiumState, dt, this.playerX, this.playerZ, pursuitActive);
+    this.scorchersStadium?.update(dt, this.elapsed, this.stadiumState.match);
+
+    if (ev.enteredStadium) {
+      soundEngine.playChime('radio');
+      this.emitRadio(
+        'Bingu National Stadium',
+        'Live match: Malawi Scorchers vs Argentina! Watch from the stands or lie low inside.',
+        'Masewero ali mkati: Malawi Scorchers vs Argentina! Onerani kapena bisalani.',
+        'info',
+      );
+    }
+    if (ev.searchStarted) {
+      soundEngine.playChime('warning');
+      this.emitRadio(
+        'Police Dispatch 990',
+        'Suspect vanished near Bingu Stadium! Units searching perimeter — wait out the timeout.',
+        'Apolisi akufufuza kunja kwa Stadium — dikirani mpaka nthawi ithe.',
+        'warning',
+      );
+    }
+    if (ev.timeoutCompleted) {
+      this.pursuitLevel = 0;
+      this.plateAlertActive = false;
+      this.pursuitEscapeProgress = 0;
+      this.awarenessState = 'evaded';
+      this.evadedBannerTimer = 4.0;
+      this.incomingFireWarning = false;
+      this.shotWarningMesh.visible = false;
+      this.addStylePoints(750, 'STADIUM ESCAPE', 'MWAPULUMUKA PA STADIUM', true);
+      this.bankStylePoints('STADIUM_TIMEOUT');
+      soundEngine.playChime('success');
+      this.emitRadio(
+        'Stadium Control',
+        'Police search timed out! Exit the West or South Gate now and grab a fresh getaway car!',
+        'Apolisi achoka! Tulukani pa chipata cha Stadium ndikunyamula galimoto ina!',
+        'info',
+      );
+    }
+    if (ev.goalScoredBy && this.stadiumState.insideStadium) {
+      soundEngine.playChime('success');
+      if (ev.goalScoredBy === 'malawi') {
+        this.emitRadio(
+          'Stadium Commentary',
+          'GOAL!! Malawi Scorchers score! The crowd erupts in red, green, and black!',
+          'GOOLO!! Malawi Scorchers achita goolo!',
+          'info',
+        );
+      } else {
+        this.emitRadio(
+          'Stadium Commentary',
+          'GOAL! Argentina find the net — what a match in Lilongwe!',
+          'GOOLO! Argentina achita goolo ku Lilongwe!',
+          'info',
+        );
+      }
+    }
+  }
+
+  public toggleStadiumWatch(): void {
+    if (!this.stadiumState.insideStadium) return;
+    this.stadiumState.watchingMatch = !this.stadiumState.watchingMatch;
+    soundEngine.playChime('radio');
+    this.emitTelemetry();
+  }
+
+  public playOnlineInteractionChime(kind: string): void {
+    soundEngine.playChime(kind === 'race' || kind === 'honk' ? 'warning' : 'radio');
   }
 
   private stepSimulation(dt: number): void {
@@ -16555,9 +16784,9 @@ export class MalawiEngine {
       if (this.ch1Beat === 'leaveGarage') {
         this.jobBeacon.visible = true;
         this.jobBeacon.position.set(
-          CH1_LOCATIONS.starterCarBay.x,
-          groundHeightAt(CH1_LOCATIONS.starterCarBay.x, CH1_LOCATIONS.starterCarBay.z),
-          CH1_LOCATIONS.starterCarBay.z,
+          DRIVER_HOME.carBay.x,
+          groundHeightAt(DRIVER_HOME.carBay.x, DRIVER_HOME.carBay.z),
+          DRIVER_HOME.carBay.z,
         );
       } else if (this.ch1Beat === 'passScanner') {
         this.jobBeacon.visible = true;
@@ -17302,7 +17531,10 @@ export class MalawiEngine {
           : false;
         const effectiveAspect = aspect === 'green' && exitBlocked ? 'red' : aspect;
         const directive = getJunctionSignalDirective(t.x, t.z, t.heading, t.curSpeed, effectiveAspect, sig.x, sig.z);
-        if (effectiveAspect !== 'green' && directive.distanceToStopLine > -2) {
+        const recklessSkip =
+          t.recklessProfile?.reckless &&
+          shouldRecklessRunSignal(t.recklessProfile, idx, this.elapsed);
+        if (effectiveAspect !== 'green' && directive.distanceToStopLine > -2 && !recklessSkip) {
           approachingRed = true;
           signalSpeedLimit = Math.min(signalSpeedLimit, directive.speedLimit);
           break;
@@ -17368,9 +17600,13 @@ export class MalawiEngine {
       });
 
       if (plan.laneChanged) {
-        t.laneChangeCooldown = 2.6;
+        t.laneChangeCooldown = t.recklessProfile?.reckless ? 1.15 : 2.6;
       }
-      t.targetLaneOffset = plan.targetLaneOffset;
+      const recklessSwerve =
+        t.recklessProfile?.reckless && !approachingRed
+          ? computeRecklessSwerveOffset(t.recklessProfile, this.elapsed, t.recklessPhase ?? idx)
+          : 0;
+      t.targetLaneOffset = plan.targetLaneOffset + recklessSwerve;
       t.overtaking = plan.overtaking;
 
       // A same-direction emergency vehicle approaching from behind triggers a
@@ -18667,6 +18903,19 @@ export class MalawiEngine {
     const isAir = isAirVehicleMode(this.vehicleMode);
     const isFoot = this.vehicleMode === 'onFoot' || this.transitionKind !== 'none';
 
+    if (this.stadiumState.insideStadium && this.stadiumState.watchingMatch && !this.photoModeActive) {
+      const sx = SCORCHERS_STADIUM_CENTER.x - 42 + Math.sin(this.elapsed * 0.14) * 14;
+      const sy = 22 + Math.sin(this.elapsed * 0.22) * 1.6;
+      const sz = SCORCHERS_STADIUM_CENTER.z + 28;
+      this.camera.position.lerp(new THREE.Vector3(sx, sy, sz), Math.min(1, dt * 3.5));
+      this.camera.lookAt(
+        SCORCHERS_STADIUM_CENTER.x + Math.sin(this.elapsed * 0.4) * 18,
+        1.5,
+        SCORCHERS_STADIUM_CENTER.z,
+      );
+      return;
+    }
+
     const charRig = this.getActiveCharRig();
     const storyCloseup = Boolean(this.activeStoryBeat && this.running && !isAir);
     const speedNorm = THREE.MathUtils.clamp((Math.abs(this.playerSpeed) - 8) / 38, 0, 1);
@@ -19043,7 +19292,7 @@ export class MalawiEngine {
     const isCh1Driver = this.gameMode === 'career' && this.careerLevel === 1 && this.playerRole === 'driver';
     const ch1Target = isCh1Driver
       ? this.ch1Beat === 'leaveGarage'
-        ? CH1_LOCATIONS.starterCarBay
+        ? DRIVER_HOME.carBay
         : this.ch1Beat === 'passScanner'
           ? CH1_LOCATIONS.anprGantry
           : this.ch1Beat === 'chooseRoute' || this.ch1Beat === 'recoverEvidence'
@@ -19503,6 +19752,27 @@ export class MalawiEngine {
       nearAircraftPrompt,
       nearGaragePrompt,
       canLandOnPad,
+      stadium: {
+        phase: this.stadiumState.phase,
+        insideStadium: this.stadiumState.insideStadium,
+        watchingMatch: this.stadiumState.watchingMatch,
+        searchRemainingSec: Math.ceil(this.stadiumState.searchRemainingSec),
+        exitWindowSec: Math.ceil(this.stadiumState.exitWindowSec),
+        malawiGoals: this.stadiumState.match.malawiGoals,
+        argentinaGoals: this.stadiumState.match.argentinaGoals,
+        matchMinute: Math.min(90, Math.floor(this.stadiumState.match.minute)),
+        lastGoalTeam: this.stadiumState.match.lastGoalTeam,
+        lastGoalTimerSec: this.stadiumState.match.lastGoalTimerSec,
+        nearestGetawayDistM: (() => {
+          let best = Infinity;
+          for (const sc of this.spareCarActors) {
+            if (sc.taken || !sc.def.id.startsWith('spare-stadium')) continue;
+            const d = Math.hypot(this.playerX - sc.def.x, this.playerZ - sc.def.z);
+            if (d < best) best = d;
+          }
+          return Number.isFinite(best) ? Math.round(best) : null;
+        })(),
+      },
       activeAircraftLabel: airKind ? AIRCRAFT_PROFILES[airKind].label : null,
       isFixedWing: airKind ? isFixedWingKind(airKind) : false,
       isHelicopter: airKind ? isHelicopterKind(airKind) : false,
@@ -20953,6 +21223,7 @@ export class MalawiEngine {
       this.renderer.domElement.style.filter = '';
     }
     soundEngine.silenceContinuous();
+    stopHaptics();
     this.clearSkyRings();
     if (this.boostUnderglowMesh) {
       this.boostUnderglowMesh.geometry.dispose();
@@ -20972,6 +21243,10 @@ export class MalawiEngine {
     }
     this.cityWorld?.dispose();
     this.cityWorld = null;
+    this.scorchersStadium?.dispose();
+    this.scorchersStadium = null;
+    this.residentialEstates?.dispose();
+    this.residentialEstates = null;
     this.wildlifeSystem?.dispose();
     this.wildlifeSystem = null;
     this.vehicleLighting?.dispose();

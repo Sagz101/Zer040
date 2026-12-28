@@ -217,7 +217,7 @@ import { planTrafficLaneAndOvertake, type SolidObbBody } from '../src/game/traff
     'Starter unlocked roster must contain GT3, Hot Hatch, and Urban SUV',
   );
   const purchasable = PLAYER_CARS.filter((c) => c.unlockCostMk > 0);
-  assert.equal(purchasable.length, 8, 'Exactly 8 cars in the 11-car roster must require Kwacha unlock');
+  assert.equal(purchasable.length, 12, 'Exactly 12 cars in the 15-car roster must require Kwacha unlock');
 }
 
 // 4. District road graph pathing & sightline cover modifiers

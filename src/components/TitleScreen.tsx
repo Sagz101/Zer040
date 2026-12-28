@@ -19,6 +19,7 @@ import { DEFAULT_KEY_BINDINGS } from '../game/gameConfig';
 import { UI_CONFIG } from '../ui/design/uiConfig';
 import { LoadingTipsBar, RecentActivityStrip } from '../ui/screens';
 import { AndroidInstallButton } from './AndroidInstallButton';
+import { getProfileInitials, type GamerProfile } from '../game/playerProfile';
 import {
   ArrowLeft,
   BookOpen,
@@ -68,6 +69,8 @@ interface TitleScreenProps {
   onStart: () => void;
   onOpenCoopLobby: () => void;
   onOpenMapFleet: () => void;
+  profile?: GamerProfile;
+  onOpenProfile?: () => void;
 }
 
 export function TitleScreen({
@@ -98,6 +101,8 @@ export function TitleScreen({
   onStart,
   onOpenCoopLobby,
   onOpenMapFleet,
+  profile,
+  onOpenProfile,
 }: TitleScreenProps) {
   const [view, setView] = useState<'home' | 'play'>('home');
   const [attractIdle, setAttractIdle] = useState(false);
@@ -238,6 +243,22 @@ export function TitleScreen({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {profile && onOpenProfile && (
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#091218]/85 hover:bg-[#112029] pl-1.5 pr-3 min-h-[44px] text-xs font-display font-bold text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  aria-label={language === 'en' ? 'Edit gamer profile' : 'Sinthani mbiri'}
+                >
+                  <span
+                    className="flex h-7 w-7 items-center justify-center rounded-full border text-[10px] font-mono font-bold text-white shrink-0"
+                    style={{ borderColor: profile.accentHex, backgroundColor: `${profile.accentHex}33` }}
+                  >
+                    {getProfileInitials(profile.displayName)}
+                  </span>
+                  <span className="max-w-[96px] truncate hidden sm:inline">{profile.displayName}</span>
+                </button>
+              )}
               <AndroidInstallButton language={language} />
               <button
                 type="button"

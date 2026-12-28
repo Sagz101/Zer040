@@ -21,6 +21,11 @@ import {
 import { CH1_LOCATIONS } from '../game/ch1Mission';
 import { COLLECTIBLES } from '../game/progressionData';
 import {
+  DRIVER_HOME,
+  RESIDENTIAL_DISTRICTS,
+  RESIDENTIAL_HOMES,
+} from '../game/residentialEstates';
+import {
   createMapFilters,
   filterTelemetryBlips,
   mapTelemetryBlipKind,
@@ -46,10 +51,10 @@ interface PauseCommandMapProps {
   onSetWaypoint: (wp: WaypointCoords | null) => void;
 }
 
-const mapX = (wx: number) => 250 + wx * 0.21;
-const mapY = (wz: number) => 22 + ((wz + 1320) / 2450) * 494;
-const unmapX = (sx: number) => (sx - 250) / 0.21;
-const unmapZ = (sy: number) => ((sy - 22) / 494) * 2450 - 1320;
+const mapX = (wx: number) => 250 + wx * 0.165;
+const mapY = (wz: number) => 20 + ((wz + 1650) / 3100) * 500;
+const unmapX = (sx: number) => (sx - 250) / 0.165;
+const unmapZ = (sy: number) => ((sy - 20) / 500) * 3100 - 1650;
 
 function buildVerticalPath(fn: (z: number) => number, zStart: number, zEnd: number, steps = 34): string {
   const pts: string[] = [];
@@ -120,6 +125,14 @@ export function PauseCommandMap({
   const quickDestinations = useMemo(
     () => [
       {
+        id: 'driver_home',
+        label: language === 'en' ? "Driver's Home (Area 43)" : 'Nyumba Yanu (Area 43)',
+        sub: language === 'en' ? 'Two-storey villa & driveway' : 'Nyumba & msewu wagalimoto',
+        x: DRIVER_HOME.carBay.x,
+        z: DRIVER_HOME.carBay.z,
+        color: '#fbbf24',
+      },
+      {
         id: 'mercy_garage',
         label: language === 'en' ? "Mercy's Garage" : 'Garaji ya Mercy',
         sub: language === 'en' ? 'Safe house & repairs' : 'Malo obisala',
@@ -166,6 +179,14 @@ export function PauseCommandMap({
         x: 0,
         z: -560,
         color: '#38bdf8',
+      },
+      {
+        id: 'scorchers_stadium',
+        label: language === 'en' ? 'Bingu Stadium (Match)' : 'Bingu Stadium (Mpira)',
+        sub: language === 'en' ? 'Scorchers vs Argentina · Hideout' : 'Scorchers vs Argentina',
+        x: LANDMARKS.scorchersStadium.x,
+        z: LANDMARKS.scorchersStadium.z,
+        color: '#22c55e',
       },
     ],
     [language],
@@ -266,10 +287,10 @@ export function PauseCommandMap({
             <rect x="0" y="0" width="500" height="540" fill="#071016" />
 
             {/* Tactical grid */}
-            {[-900, -600, -300, 0, 300, 600, 900].map((gx) => (
+            {[-1200, -900, -600, -300, 0, 300, 600, 900, 1200].map((gx) => (
               <line key={`gx-${gx}`} x1={mapX(gx)} y1="0" x2={mapX(gx)} y2="540" stroke="rgba(148,163,184,0.09)" strokeWidth="0.6" />
             ))}
-            {[-1200, -900, -600, -300, 0, 300, 600, 900].map((gz) => (
+            {[-1500, -1200, -900, -600, -300, 0, 300, 600, 900, 1200].map((gz) => (
               <line key={`gz-${gz}`} x1="0" y1={mapY(gz)} x2="500" y2={mapY(gz)} stroke="rgba(148,163,184,0.09)" strokeWidth="0.6" />
             ))}
 
@@ -304,6 +325,61 @@ export function PauseCommandMap({
                 </g>
               );
             })}
+
+            {/* Modern Two-Storey Residential Estates (Area 43, Area 47, Stadium View) */}
+            {RESIDENTIAL_DISTRICTS.map((zone) => {
+              const x1 = mapX(zone.bounds.minX);
+              const x2 = mapX(zone.bounds.maxX);
+              const y1 = mapY(zone.bounds.minZ);
+              const y2 = mapY(zone.bounds.maxZ);
+              return (
+                <g key={zone.id}>
+                  <rect
+                    x={x1}
+                    y={y1}
+                    width={Math.max(8, x2 - x1)}
+                    height={Math.max(8, y2 - y1)}
+                    fill="rgba(251,191,36,0.085)"
+                    stroke="rgba(251,191,36,0.38)"
+                    strokeWidth="0.65"
+                    strokeDasharray="2.5 1.8"
+                  />
+                  <text
+                    x={(x1 + x2) * 0.5}
+                    y={y2 - 2.2}
+                    fill="rgba(253,230,138,0.72)"
+                    fontSize="4.1"
+                    fontWeight="700"
+                    textAnchor="middle"
+                  >
+                    {(language === 'en' ? zone.nameEn : zone.nameNy).toUpperCase()}
+                  </text>
+                </g>
+              );
+            })}
+            {RESIDENTIAL_HOMES.map((home) => (
+              <rect
+                key={home.id}
+                x={mapX(home.x) - (home.isDriverHome ? 2.8 : 1.7)}
+                y={mapY(home.z) - (home.isDriverHome ? 2.8 : 1.7)}
+                width={home.isDriverHome ? 5.6 : 3.4}
+                height={home.isDriverHome ? 5.6 : 3.4}
+                rx="0.5"
+                fill={home.isDriverHome ? '#fbbf24' : '#d6d3d1'}
+                stroke={home.isDriverHome ? '#090d11' : '#57534e'}
+                strokeWidth={home.isDriverHome ? '0.9' : '0.45'}
+              />
+            ))}
+            <text
+              x={mapX(DRIVER_HOME.lotX)}
+              y={mapY(DRIVER_HOME.lotZ) - 4.4}
+              fill="#fde68a"
+              fontSize="4.9"
+              fontWeight="800"
+              textAnchor="middle"
+            >
+              HOME
+            </text>
 
             {/* Lake Malawi */}
             <polygon points={lakePolygonPoints} fill="#0e4a69" opacity="0.86" stroke="#38bdf8" strokeWidth="1" />
@@ -410,6 +486,45 @@ export function PauseCommandMap({
                 {LANDMARKS.fuelStops.map((f) => (
                   <circle key={f.id} cx={mapX(f.x)} cy={mapY(f.z)} r="2.8" fill="#fb923c" stroke="#0b0f12" strokeWidth="0.6" />
                 ))}
+                {/* Bingu National Stadium — Scorchers vs Argentina */}
+                <g>
+                  <rect
+                    x={mapX(LANDMARKS.scorchersStadium.x) - 11}
+                    y={mapY(LANDMARKS.scorchersStadium.z) - 8.5}
+                    width="22"
+                    height="17"
+                    rx="2"
+                    fill="#14532d"
+                    stroke="#facc15"
+                    strokeWidth="1"
+                  />
+                  <line
+                    x1={mapX(LANDMARKS.scorchersStadium.x)}
+                    y1={mapY(LANDMARKS.scorchersStadium.z) - 7.5}
+                    x2={mapX(LANDMARKS.scorchersStadium.x)}
+                    y2={mapY(LANDMARKS.scorchersStadium.z) + 7.5}
+                    stroke="#bbf7d0"
+                    strokeWidth="0.6"
+                  />
+                  <circle
+                    cx={mapX(LANDMARKS.scorchersStadium.x)}
+                    cy={mapY(LANDMARKS.scorchersStadium.z)}
+                    r="2.4"
+                    fill="none"
+                    stroke="#bbf7d0"
+                    strokeWidth="0.6"
+                  />
+                  <text
+                    x={mapX(LANDMARKS.scorchersStadium.x)}
+                    y={mapY(LANDMARKS.scorchersStadium.z) - 11}
+                    fill="#86efac"
+                    fontSize="5.2"
+                    fontWeight="800"
+                    textAnchor="middle"
+                  >
+                    SCORCHERS STADIUM
+                  </text>
+                </g>
               </g>
             )}
 

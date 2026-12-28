@@ -77,6 +77,7 @@ export interface AccessibilitySettings {
   subtitlesEnabled: boolean;
   reducedShake: boolean;
   muteSafeCues: boolean;
+  hapticIntensity?: number; // 0 to 1
   analogDrivingSteer?: boolean;
   showFlightInstruments?: boolean;
   hudLayout?: HudLayoutPreferences;
@@ -147,7 +148,11 @@ export type QuickChatKey =
   | 'plateVerified'
   | 'suspectSpotted'
   | 'pullOverNow'
-  | 'handoffReady';
+  | 'handoffReady'
+  | 'meetStadium'
+  | 'cheerScorchers'
+  | 'cheerArgentina'
+  | 'raceMe';
 
 export interface MapPing {
   id: string;
@@ -308,7 +313,11 @@ export type PlayerCarId =
   | 'car_scout_4x4'
   | 'car_ranger_4x4'
   | 'car_truck'
-  | 'car_bus';
+  | 'car_bus'
+  | 'car_rally'
+  | 'car_supercar'
+  | 'car_sprinter_van'
+  | 'car_tanker';
 export type LawVehicleChoice = 'car' | 'hoverBike';
 
 export interface CosmeticLoadout {
@@ -834,6 +843,19 @@ export interface TelemetrySnapshot {
   nearAircraftPrompt: VehicleMode | null;
   nearGaragePrompt: boolean;
   canLandOnPad: boolean;
+  stadium?: {
+    phase: 'outside' | 'inside' | 'searching' | 'timeoutReady';
+    insideStadium: boolean;
+    watchingMatch: boolean;
+    searchRemainingSec: number;
+    exitWindowSec: number;
+    malawiGoals: number;
+    argentinaGoals: number;
+    matchMinute: number;
+    lastGoalTeam: 'malawi' | 'argentina' | null;
+    lastGoalTimerSec: number;
+    nearestGetawayDistM: number | null;
+  };
 
   cash: number;
   cleanBonusMultiplier: number;
@@ -1190,6 +1212,30 @@ export interface CoopPlayerState {
   captureProgress: number;
   directorateFleetId?: DirectorateFleetId;
   inGetawayCar?: boolean;
+  profileColor?: string;
+  profileTagline?: string;
+  profileTeam?: 'malawi' | 'argentina' | 'neutral';
+}
+
+export type DriverInteractionKind =
+  | 'honk'
+  | 'wave'
+  | 'race'
+  | 'stadium'
+  | 'cheerScorchers'
+  | 'cheerArgentina'
+  | 'gg'
+  | 'chat';
+
+export interface DriverInteractionEvent {
+  id: string;
+  senderSlot: 1 | 2 | 3;
+  senderName: string;
+  accentHex?: string;
+  teamSupport?: 'malawi' | 'argentina' | 'neutral';
+  kind: DriverInteractionKind;
+  message?: string;
+  createdAt: number;
 }
 
 export interface CoopHazardCallout {
@@ -1300,6 +1346,7 @@ export interface CoopRoomState {
   };
   pings: MapPing[];
   chat: QuickChatEvent[];
+  driverInteractions?: DriverInteractionEvent[];
   worldEvents?: CoopWorldChaosEvent[];
   lastHazardCallout: CoopHazardCallout | null;
   outcome: CoopRoomOutcome | null;
