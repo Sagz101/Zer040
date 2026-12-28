@@ -91,42 +91,44 @@ export interface GlbAssetBundle {
   dispose: () => void;
 }
 
+const GLB_ASSET_BASE_URL = import.meta.env?.BASE_URL ?? '/';
+
 const GLB_ASSET_MANIFEST: Array<[string, string]> = [
   // Ground vehicles (free CC0 / open-source 3D models)
-  ['car_gt3', `${import.meta.env.BASE_URL}models/car_gt3.glb`],
-  ['car_muscle', `${import.meta.env.BASE_URL}models/car_muscle.glb`],
-  ['car_police', `${import.meta.env.BASE_URL}models/car_police.glb`],
-  ['car_scout_4x4', `${import.meta.env.BASE_URL}models/car_scout_4x4.glb`],
-  ['car_ranger_4x4', `${import.meta.env.BASE_URL}models/car_ranger_4x4.glb`],
-  ['car_truck', `${import.meta.env.BASE_URL}models/car_truck.glb`],
-  ['car_sedan', `${import.meta.env.BASE_URL}models/car_sedan.glb`],
-  ['car_suv', `${import.meta.env.BASE_URL}models/car_suv.glb`],
-  ['car_taxi', `${import.meta.env.BASE_URL}models/car_taxi.glb`],
-  ['car_pickup', `${import.meta.env.BASE_URL}models/car_pickup.glb`],
-  ['car_bus', `${import.meta.env.BASE_URL}models/car_bus.glb`],
-  ['car_hatchback', `${import.meta.env.BASE_URL}models/car_hatchback.glb`],
-  ['police_990', `${import.meta.env.BASE_URL}models/police_990.glb`],
-  ['directorate_040', `${import.meta.env.BASE_URL}models/directorate_040.glb`],
-  ['dornier_228', `${import.meta.env.BASE_URL}models/dornier_228.glb`],
-  ['lilongwe_landmarks', `${import.meta.env.BASE_URL}models/lilongwe_landmarks.glb`],
+  ['car_gt3', `${GLB_ASSET_BASE_URL}models/car_gt3.glb`],
+  ['car_muscle', `${GLB_ASSET_BASE_URL}models/car_muscle.glb`],
+  ['car_police', `${GLB_ASSET_BASE_URL}models/car_police.glb`],
+  ['car_scout_4x4', `${GLB_ASSET_BASE_URL}models/car_scout_4x4.glb`],
+  ['car_ranger_4x4', `${GLB_ASSET_BASE_URL}models/car_ranger_4x4.glb`],
+  ['car_truck', `${GLB_ASSET_BASE_URL}models/car_truck.glb`],
+  ['car_sedan', `${GLB_ASSET_BASE_URL}models/car_sedan.glb`],
+  ['car_suv', `${GLB_ASSET_BASE_URL}models/car_suv.glb`],
+  ['car_taxi', `${GLB_ASSET_BASE_URL}models/car_taxi.glb`],
+  ['car_pickup', `${GLB_ASSET_BASE_URL}models/car_pickup.glb`],
+  ['car_bus', `${GLB_ASSET_BASE_URL}models/car_bus.glb`],
+  ['car_hatchback', `${GLB_ASSET_BASE_URL}models/car_hatchback.glb`],
+  ['police_990', `${GLB_ASSET_BASE_URL}models/police_990.glb`],
+  ['directorate_040', `${GLB_ASSET_BASE_URL}models/directorate_040.glb`],
+  ['dornier_228', `${GLB_ASSET_BASE_URL}models/dornier_228.glb`],
+  ['lilongwe_landmarks', `${GLB_ASSET_BASE_URL}models/lilongwe_landmarks.glb`],
 
   // Flyable Fixed-Wing Airplanes (9)
-  ['regional_turboprop', `${import.meta.env.BASE_URL}models/regional_turboprop.glb`],
-  ['light_cessna', `${import.meta.env.BASE_URL}models/light_cessna.glb`],
-  ['twin_piston', `${import.meta.env.BASE_URL}models/twin_piston.glb`],
-  ['business_jet', `${import.meta.env.BASE_URL}models/business_jet.glb`],
-  ['fighter_f15', `${import.meta.env.BASE_URL}models/fighter_f15.glb`],
-  ['fighter_prop', `${import.meta.env.BASE_URL}models/fighter_prop.glb`],
-  ['cargo_freighter', `${import.meta.env.BASE_URL}models/cargo_freighter.glb`],
-  ['airliner_a320', `${import.meta.env.BASE_URL}models/airliner_a320.glb`],
-  ['glider', `${import.meta.env.BASE_URL}models/glider.glb`],
+  ['regional_turboprop', `${GLB_ASSET_BASE_URL}models/regional_turboprop.glb`],
+  ['light_cessna', `${GLB_ASSET_BASE_URL}models/light_cessna.glb`],
+  ['twin_piston', `${GLB_ASSET_BASE_URL}models/twin_piston.glb`],
+  ['business_jet', `${GLB_ASSET_BASE_URL}models/business_jet.glb`],
+  ['fighter_f15', `${GLB_ASSET_BASE_URL}models/fighter_f15.glb`],
+  ['fighter_prop', `${GLB_ASSET_BASE_URL}models/fighter_prop.glb`],
+  ['cargo_freighter', `${GLB_ASSET_BASE_URL}models/cargo_freighter.glb`],
+  ['airliner_a320', `${GLB_ASSET_BASE_URL}models/airliner_a320.glb`],
+  ['glider', `${GLB_ASSET_BASE_URL}models/glider.glb`],
 
   // Flyable Helicopters & VTOL Rotorcraft (5)
-  ['heli_light', `${import.meta.env.BASE_URL}models/heli_light.glb`],
-  ['heli_heavy', `${import.meta.env.BASE_URL}models/heli_heavy.glb`],
-  ['heli_medevac', `${import.meta.env.BASE_URL}models/heli_medevac.glb`],
-  ['evtol', `${import.meta.env.BASE_URL}models/evtol.glb`],
-  ['heavy_drone', `${import.meta.env.BASE_URL}models/heavy_drone.glb`],
+  ['heli_light', `${GLB_ASSET_BASE_URL}models/heli_light.glb`],
+  ['heli_heavy', `${GLB_ASSET_BASE_URL}models/heli_heavy.glb`],
+  ['heli_medevac', `${GLB_ASSET_BASE_URL}models/heli_medevac.glb`],
+  ['evtol', `${GLB_ASSET_BASE_URL}models/evtol.glb`],
+  ['heavy_drone', `${GLB_ASSET_BASE_URL}models/heavy_drone.glb`],
 ];
 
 export const AIRCRAFT_GLB_SPECS: Record<
