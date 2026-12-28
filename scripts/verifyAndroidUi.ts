@@ -54,8 +54,8 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   assert.ok(html.includes('viewport-fit=cover'), 'Missing viewport-fit=cover for Android punch-hole/gesture safe areas');
   assert.ok(html.includes('name="theme-color"'), 'Missing theme-color meta');
   assert.ok(html.includes('name="mobile-web-app-capable"'), 'Missing mobile-web-app-capable meta');
-  assert.ok(html.includes('href="/manifest.webmanifest"'), 'Missing manifest link');
-  assert.ok(html.includes('href="/apple-touch-icon.png"'), 'Missing PNG apple-touch-icon link');
+  assert.ok(html.includes('href="./manifest.webmanifest"'), 'Missing manifest link');
+  assert.ok(html.includes('href="./apple-touch-icon.png"'), 'Missing PNG apple-touch-icon link');
 }
 
 // 4. CSS Android shell ergonomics (100dvh, overscroll-behavior, touch-action, short-landscape)
