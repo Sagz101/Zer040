@@ -1981,6 +1981,7 @@ console.log('[OK] OnboardingModal (EN/NY, 3 steps, adaptive inputs), bilingual T
 // Cinematic presentation layer must be loaded and retain responsive/reduced-motion safeguards.
 const cinematicCssPath = path.resolve(process.cwd(), 'src/ui/design/cinematic-ui.css');
 assert(fs.existsSync(cinematicCssPath), 'Cinematic UI stylesheet missing');
+assert(fs.readFileSync(path.resolve(process.cwd(), 'src/main.tsx'), 'utf8').includes("import './ui/design/cinematic-ui.css';"), 'Cinematic UI stylesheet is not wired into the app entry point');
 const cinematicCss = fs.readFileSync(cinematicCssPath, 'utf8');
 for (const marker of [
   '[data-ui-screen="title-home"]',
@@ -1992,7 +1993,6 @@ for (const marker of [
 ]) {
   assert(cinematicCss.includes(marker), `Cinematic UI missing responsive/presentation rule: ${marker}`);
 }
-assert(!cinematicCss.includes('pointer-events: none') || cinematicCss.includes('pointer-events: none;'), 'Cinematic UI stylesheet should remain presentation-only');
 console.log('[OK] Cinematic UI layer, gameplay HUD, pause, mobile and reduced-motion styles verified');
 
 console.log('ALL UI REDESIGN ASSERTIONS PASSED.');
