@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './ui/design/tokens.css';
+import './ui/design/cinematic-ui.css';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
