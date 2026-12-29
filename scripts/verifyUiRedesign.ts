@@ -1987,7 +1987,7 @@ for (const marker of [
   '[data-ui-screen="title-home"]',
   '[data-ui-screen="mission-setup"]',
   '[data-ui-screen="game-hud"]',
-  '[data-ui-screen="pause"]',
+  '[data-testid="pause-command-center"]',
   '@media (max-width: 760px)',
   '@media (prefers-reduced-motion: reduce)',
 ]) {
