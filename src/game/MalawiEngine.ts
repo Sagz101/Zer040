@@ -8761,12 +8761,21 @@ export class MalawiEngine {
     this.jobBeacon.visible = true;
     this.jobBeacon.position.set(first.x, groundHeightAt(first.x, first.z), first.z);
     soundEngine.playChime('radio');
-    this.emitRadio(
-      'Malawi Dispatch',
-      `${job.titleEn}: Head to ${first.label}.`,
-      `${job.titleNy}: Pitani ku ${first.label}.`,
-      'info',
-    );
+    if (job.id === 'mission_ridge_clearance') {
+      this.emitRadio(
+        'Auntie Mercy',
+        'Ridge Clearance is live. The cloned-plate network is using this highland camp as a logistics node. Fly the Gazelle from Chisamba, identify the HQ, fuel yard and aircraft pad, then extract at the Highland Strip. Keep moving and watch your remaining time.',
+        'Ntchito ya Ridge Clearance yayamba. Gwiritsani ntchito Gazelle kuchokera ku Chisamba, pezani likulu, malo amafuta ndi bwalo la ndege, kenako mubwerere ku Highland Strip.',
+        'alert',
+      );
+    } else {
+      this.emitRadio(
+        'Malawi Dispatch',
+        `${job.titleEn}: Head to ${first.label}.`,
+        `${job.titleNy}: Pitani ku ${first.label}.`,
+        'info',
+      );
+    }
     this.emitTelemetry();
   }
 
