@@ -11,6 +11,7 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './ui/design/tokens.css';
 import './index.css';
+import './ui/design/cinematic-ui.css';
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
