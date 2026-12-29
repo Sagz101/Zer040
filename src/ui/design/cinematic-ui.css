@@ -238,6 +238,30 @@
   color: #f4ce7b;
 }
 
+
+/* Actual full-screen pause command centre root (the modal is data-testid scoped). */
+[data-testid="pause-command-center"] {
+  background:
+    radial-gradient(ellipse at 78% 0%, rgba(28,103,122,.13), transparent 42%),
+    rgba(3,8,12,.9);
+  backdrop-filter: blur(18px) saturate(125%);
+}
+[data-testid="pause-command-center"] > header {
+  border-bottom-color: rgba(233,185,79,.24);
+  background: linear-gradient(90deg, rgba(233,185,79,.09), rgba(5,11,16,.96) 45%);
+}
+[data-testid="pause-command-center"] .chitenje-strip {
+  background: linear-gradient(90deg, #ce1126 0 33.33%, #f5b51b 33.33% 66.66%, #238b45 66.66%);
+}
+[data-testid="pause-command-center"] [data-testid^="pause-tab-"] {
+  border-radius: 3px 9px 3px 9px;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+[role="dialog"] {
+  border-color: rgba(233,185,79,.3);
+  box-shadow: 0 30px 100px rgba(0,0,0,.62), inset 0 1px rgba(255,255,255,.05);
+}
+
 /* Consistent action controls and modal hierarchy without changing component behaviour. */
 [role="dialog"] {
   border-color: rgba(233,185,79,.24);
