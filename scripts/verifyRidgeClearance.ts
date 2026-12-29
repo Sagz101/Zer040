@@ -10,7 +10,7 @@ if (!ridgeClearance.triggersFlightStep) throw new Error('Ridge Clearance must be
 if (ridgeClearance.stops[0].label !== 'Chisamba Forward Helipad — launch') {
   throw new Error('Ridge Clearance must begin at the Chisamba forward helipad.');
 }
-if (!ridgeClearance.stops.at(-1)?.label.includes('extraction')) {
+if (!ridgeClearance.stops[ridgeClearance.stops.length - 1]?.label.includes('extraction')) {
   throw new Error('Ridge Clearance must finish at an extraction point.');
 }
 
