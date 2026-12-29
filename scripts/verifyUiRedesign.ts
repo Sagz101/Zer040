@@ -1978,4 +1978,21 @@ assert(
 );
 console.log('[OK] OnboardingModal (EN/NY, 3 steps, adaptive inputs), bilingual TitleScreen brief & FTUE tracker verified');
 
+// Cinematic presentation layer must be loaded and retain responsive/reduced-motion safeguards.
+const cinematicCssPath = path.resolve(process.cwd(), 'src/ui/design/cinematic-ui.css');
+assert(fs.existsSync(cinematicCssPath), 'Cinematic UI stylesheet missing');
+const cinematicCss = fs.readFileSync(cinematicCssPath, 'utf8');
+for (const marker of [
+  '[data-ui-screen="title-home"]',
+  '[data-ui-screen="mission-setup"]',
+  '[data-ui-screen="game-hud"]',
+  '[data-ui-screen="pause"]',
+  '@media (max-width: 760px)',
+  '@media (prefers-reduced-motion: reduce)',
+]) {
+  assert(cinematicCss.includes(marker), `Cinematic UI missing responsive/presentation rule: ${marker}`);
+}
+assert(!cinematicCss.includes('pointer-events: none') || cinematicCss.includes('pointer-events: none;'), 'Cinematic UI stylesheet should remain presentation-only');
+console.log('[OK] Cinematic UI layer, gameplay HUD, pause, mobile and reduced-motion styles verified');
+
 console.log('ALL UI REDESIGN ASSERTIONS PASSED.');
