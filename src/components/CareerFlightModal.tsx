@@ -57,7 +57,8 @@ export function CareerFlightModal({
               <button
                 key={m.id}
                 onClick={() => onStartMission(m.id)}
-                className="text-left rounded-xl border border-white/10 bg-[#0b1115] hover:border-emerald-400/60 p-3 transition-colors cursor-pointer"
+                disabled={m.id === 'mission_ridge_clearance' && !progress.completedLevels?.[1]}
+                className="text-left rounded-xl border border-white/10 bg-[#0b1115] hover:border-emerald-400/60 p-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-white/10"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-sm font-bold text-emerald-300">
@@ -71,6 +72,11 @@ export function CareerFlightModal({
                 {m.id === 'mission_ridge_clearance' && (
                   <div className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] p-2">
                     <div className="text-[10px] font-bold tracking-[0.16em] text-amber-300">SPECIAL AIR OPERATION</div>
+                    {!progress.completedLevels?.[1] && (
+                      <div className="mt-1 text-[10px] font-bold text-rose-300">
+                        {language === 'en' ? 'UNLOCKS AFTER CHAPTER 1' : 'IMATSEGULIDWA MUTATHA CHAPTER 1'}
+                      </div>
+                    )}
                     <div className="mt-1 text-[10px] leading-relaxed text-stone-300">
                       {language === 'en'
                         ? 'Briefing: Mercy has located the cloned-plate camp. Launch from Chisamba, identify the HQ, fuel yard and aircraft pad, then extract at the Highland Strip. Fly the Gazelle or another helicopter.'
