@@ -68,6 +68,19 @@ export function CareerFlightModal({
                 <p className="mt-1 text-[11px] text-stone-400 leading-snug">
                   {language === 'en' ? m.subtitleEn : m.subtitleNy}
                 </p>
+                {m.id === 'mission_ridge_clearance' && (
+                  <div className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] p-2">
+                    <div className="text-[10px] font-bold tracking-[0.16em] text-amber-300">SPECIAL AIR OPERATION</div>
+                    <div className="mt-1 text-[10px] leading-relaxed text-stone-300">
+                      {language === 'en'
+                        ? 'Briefing: Mercy has located the cloned-plate camp. Launch from Chisamba, identify the HQ, fuel yard and aircraft pad, then extract at the Highland Strip. Fly the Gazelle or another helicopter.'
+                        : 'Malangizo: Mercy wapeza msasa wa manambala abodza. Yambani ku Chisamba, pezani likulu, malo amafuta ndi bwalo la ndege, kenako mubwerere ku Highland Strip.'}
+                    </div>
+                    <div className="mt-1 text-[10px] text-amber-200/80">
+                      {language === 'en' ? '12-minute operation · 6 route objectives · MK 85,000 base reward' : 'Mphindi 12 · zolinga 6 · mphotho MK 85,000'}
+                    </div>
+                  </div>
+                )}
                 <div className="mt-1.5 text-[11px] font-mono-tabular text-amber-300">
                   MK {m.basePay.toLocaleString()} · {m.stops.length} stops
                 </div>
