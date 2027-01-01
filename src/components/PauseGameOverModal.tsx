@@ -86,6 +86,8 @@ interface PauseGameOverModalProps {
   onResume: () => void;
   onRestart: () => void;
   onBackToTitle: () => void;
+  onOpenRidgeBriefing?: () => void;
+  onAbortRidgeClearance?: () => void;
 }
 
 export function PauseGameOverModal({
@@ -128,6 +130,8 @@ export function PauseGameOverModal({
   onResume,
   onRestart,
   onBackToTitle,
+  onOpenRidgeBriefing,
+  onAbortRidgeClearance,
 }: PauseGameOverModalProps) {
   const t = TRANSLATIONS[language];
   const [activeTab, setActiveTab] = useState<PauseTab>(initialShowObjective ? 'case' : 'map');
@@ -240,7 +244,7 @@ export function PauseGameOverModal({
   // GAME OVER SCREEN (sharp utilitarian card preserving full debrief metrics)
   if (mode === 'gameOver') {
     return (
-      <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070a]/88 backdrop-blur-sm p-4 pointer-events-auto safe-area-hud">
+      <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070a]/92 p-4 pointer-events-auto safe-area-hud">
         <div className="w-full max-w-md rounded-[3px] border border-white/20 bg-[#080e13] overflow-hidden text-center shadow-2xl max-h-[92vh] flex flex-col">
           <div className="chitenje-strip shrink-0 h-[3px]" />
           <div className="p-5 sm:p-6 overflow-y-auto">
@@ -381,7 +385,7 @@ export function PauseGameOverModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex flex-col bg-[#04080b]/82 backdrop-blur-md pointer-events-auto"
+      className="fixed inset-0 z-40 flex flex-col bg-[#04080b]/92 pointer-events-auto"
       data-testid="pause-command-center"
       role="dialog"
       aria-modal="true"
@@ -547,6 +551,47 @@ export function PauseGameOverModal({
                   ))}
                 </div>
               </div>
+
+              {(onOpenRidgeBriefing || telemetry?.ridgeClearance?.active) && (
+                <div className="border-t border-white/12 pt-4">
+                  <div className="rounded-xl border border-amber-400/40 bg-[#18130a] p-3.5">
+                    <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-amber-400">
+                      {language === 'en' ? 'DEBT OF THE PLATE • SPECIAL OP' : 'NGONGOLA YA PLATE • NTCHITO'}
+                    </div>
+                    <div className="mt-1 font-display text-base font-bold text-white">
+                      {language === 'en' ? 'Op: Ridge Clearance' : 'Ntchito: Ridge Clearance'}
+                    </div>
+                    <p className="mt-1 text-xs text-stone-300 leading-relaxed">
+                      {telemetry?.ridgeClearance?.active
+                        ? language === 'en'
+                          ? `In progress (${telemetry.ridgeClearance.wave.replace('_', ' ')}). Debt left: MK ${telemetry.ridgeClearance.debtRemainingMk.toLocaleString()}.`
+                          : `Ikupitilira. Ngongole yotsala: MK ${telemetry.ridgeClearance.debtRemainingMk.toLocaleString()}.`
+                        : language === 'en'
+                          ? 'Highland Gazelle helicopter strike on the clone-plate camp north of the west crest. Limited Hellfires, no-fire village rule.'
+                          : 'Ntchito ya helikopita ku msasa wa ku phiri kumpoto.'}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {telemetry?.ridgeClearance?.active && onAbortRidgeClearance ? (
+                        <button
+                          type="button"
+                          onClick={onAbortRidgeClearance}
+                          className="min-h-[40px] rounded-lg border border-red-400/50 bg-red-900/50 px-3 py-1.5 text-xs font-bold uppercase text-red-200 hover:bg-red-800/60"
+                        >
+                          {language === 'en' ? 'Abort Ridge Op' : 'Siyani Ntchito'}
+                        </button>
+                      ) : onOpenRidgeBriefing ? (
+                        <button
+                          type="button"
+                          onClick={onOpenRidgeBriefing}
+                          className="min-h-[40px] rounded-lg border border-amber-300/60 bg-amber-500 px-3.5 py-1.5 text-xs font-bold uppercase text-slate-950 hover:bg-amber-400"
+                        >
+                          {language === 'en' ? 'Open Op Briefing' : 'Tsegulani Malangizo'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="border-t border-white/12 pt-4">
                 <div className="flex items-center gap-2 text-[10px] font-mono-tabular uppercase tracking-[0.18em] text-stone-400 mb-2">

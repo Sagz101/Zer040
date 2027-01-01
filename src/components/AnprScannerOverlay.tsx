@@ -12,7 +12,7 @@ export function AnprScannerOverlay({ payload, language }: AnprScannerOverlayProp
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-14 z-20 flex justify-center px-3">
-      <div className="w-full max-w-sm rounded-lg border border-amber-400/45 bg-[#0c1317]/78 backdrop-blur-md px-3 py-1.5 shadow-lg">
+      <div className="w-full max-w-sm rounded-lg border border-amber-400/45 bg-[#0c1317]/92 px-3 py-1.5 shadow-lg">
         <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular">
           <div className="flex items-center gap-1 font-bold text-amber-300 truncate">
             <ScanLine className="w-3 h-3 text-amber-400 shrink-0" />

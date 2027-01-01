@@ -60,18 +60,18 @@ export function getRenderQualityProfile(
 ): RenderQualityProfile {
   const high = preset === 'high';
   const medium = preset === 'medium';
-  const weatherExposure = weather === 'rain' || weather === 'fog' ? 0.98 : 1.0;
-  const timeExposure = timeOfDay === 'night' ? 1.12 : timeOfDay === 'dawn' ? 1.07 : 1.0;
+  const weatherExposure = weather === 'rain' || weather === 'fog' ? 0.94 : 1.0;
+  const timeExposure = timeOfDay === 'night' ? 1.15 : timeOfDay === 'dawn' ? 1.08 : 1.04;
   return {
     skyResolutionScale: high ? 2 : 1,
     shadowMapSize: high ? 4096 : medium ? 2048 : 0,
     ssaoSamples: high ? 20 : medium ? 8 : 0,
     ssaoRadius: high ? 6.2 : medium ? 3.8 : 0,
-    bloomStrength: beforeVariant ? 0.12 : timeOfDay === 'night' ? 0.30 : high ? 0.21 : medium ? 0.16 : 0.11,
-    exposure: beforeVariant ? 1.0 : THREE.MathUtils.clamp(timeExposure * weatherExposure, 0.88, 1.18),
-    saturation: high ? 1.10 : medium ? 1.055 : 1.02,
-    contrast: high ? 1.055 : medium ? 1.03 : 1.015,
-    highlightCompression: high ? 0.24 : medium ? 0.18 : 0.12,
+    bloomStrength: beforeVariant ? 0.12 : timeOfDay === 'night' ? 0.30 : high ? 0.22 : medium ? 0.16 : 0.11,
+    exposure: beforeVariant ? 1.0 : THREE.MathUtils.clamp(timeExposure * weatherExposure, 0.9, 1.18),
+    saturation: high ? 1.13 : medium ? 1.08 : 1.03,
+    contrast: high ? 1.07 : medium ? 1.045 : 1.02,
+    highlightCompression: high ? 0.28 : medium ? 0.22 : 0.14,
   };
 }
 
@@ -212,12 +212,12 @@ const MalawiGradeSharpenShader = {
   uniforms: {
     tDiffuse: { value: null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
-    uSharpen: { value: 0.2 },
-    uVignette: { value: 0.14 },
-    uWarmth: { value: 0.04 },
-    uSaturation: { value: 1.055 },
-    uContrast: { value: 1.03 },
-    uHighlightCompression: { value: 0.18 },
+    uSharpen: { value: 0.24 },
+    uVignette: { value: 0.12 },
+    uWarmth: { value: 0.012 },
+    uSaturation: { value: 1.08 },
+    uContrast: { value: 1.045 },
+    uHighlightCompression: { value: 0.22 },
     uNightLift: { value: 0.0 },
     uTime: { value: 0.0 },
     uHeatHaze: { value: 0.0 },
@@ -319,6 +319,10 @@ const MalawiGradeSharpenShader = {
 
       // Preserve soft shadow legibility at night
       col += vec3(0.008, 0.011, 0.018) * uNightLift * (1.0 - smoothstep(0.0, 0.35, luma));
+
+      // Subtle screen-space interleaved gradient dither prevents 8-bit sky & vignette banding
+      float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      col += (dither - 0.5) / 255.0;
 
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
@@ -443,100 +447,145 @@ function buildProceduralSkyCanvas(timeOfDay: TimeOfDay, weather: WeatherMode, be
   const ctx = c.getContext('2d')!;
   ctx.scale(resolutionScale, resolutionScale);
 
-  let zenith = '#3876b8';
-  let midSky = '#8abae0';
-  let horizon = '#e7cda5';
-  let ground = '#8c4e32';
-  let sunColor = 'rgba(255, 232, 184, 0.85)';
+  // Crisp sunlit coastal daylight sky inspired by clear high-altitude Rayleigh scattering
+  let zenith = '#1f5fad';
+  let upperSky = '#3e84cd';
+  let midSky = '#7cb6e6';
+  let horizon = '#cde2f3';
+  let groundTop = '#4b6b7d';
+  let groundBot = '#2a3538';
+  let sunColor = 'rgba(255, 248, 224, 0.96)';
 
   if (beforeVariant) {
     zenith = '#6aa7db';
+    upperSky = '#8abce2';
     midSky = '#a8cce6';
     horizon = '#dcc9a7';
-    ground = '#8f5236';
+    groundTop = '#8f5236';
+    groundBot = '#3a2216';
   } else if (timeOfDay === 'dawn') {
-    zenith = '#2d4778';
-    midSky = '#8d6e8f';
-    horizon = '#f0a672';
-    ground = '#6f3e28';
-    sunColor = 'rgba(255, 182, 112, 0.92)';
+    zenith = '#233c6e';
+    upperSky = '#525f8c';
+    midSky = '#9e7590';
+    horizon = '#f4b078';
+    groundTop = '#6c412d';
+    groundBot = '#2c1b14';
+    sunColor = 'rgba(255, 198, 132, 0.95)';
   } else if (timeOfDay === 'night') {
-    zenith = '#050b16';
-    midSky = '#0b182a';
-    horizon = '#17273b';
-    ground = '#11161c';
-    sunColor = 'rgba(182, 208, 245, 0.42)';
+    zenith = '#040914';
+    upperSky = '#081224';
+    midSky = '#0d1b30';
+    horizon = '#182b42';
+    groundTop = '#0f161f';
+    groundBot = '#070b10';
+    sunColor = 'rgba(196, 218, 250, 0.5)';
   }
 
   if (weather === 'rain') {
     if (timeOfDay === 'night') {
       zenith = '#05080d';
+      upperSky = '#080c14';
       midSky = '#0b1119';
       horizon = '#151e28';
     } else {
-      zenith = '#4c5c68';
-      midSky = '#6c7c88';
-      horizon = '#8a99a3';
-      ground = '#5b3927';
-      sunColor = 'rgba(220, 232, 240, 0.25)';
+      zenith = '#465766';
+      upperSky = '#5b6c7a';
+      midSky = '#72828f';
+      horizon = '#94a3ae';
+      groundTop = '#4d504d';
+      groundBot = '#2b2d2c';
+      sunColor = 'rgba(226, 236, 244, 0.28)';
     }
   } else if (weather === 'fog') {
     if (timeOfDay === 'night') {
       horizon = '#1e2c3a';
     } else {
       zenith = '#8d9ca6';
+      upperSky = '#a3b0b8';
       midSky = '#b8c3ca';
-      horizon = '#cfd6da';
-      sunColor = 'rgba(255, 244, 224, 0.35)';
+      horizon = '#d5dce0';
+      sunColor = 'rgba(255, 246, 230, 0.38)';
     }
   }
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0.0, zenith);
-  grad.addColorStop(0.32, midSky);
-  grad.addColorStop(0.5, horizon);
-  grad.addColorStop(0.54, ground);
-  grad.addColorStop(1.0, '#3a2216');
+  grad.addColorStop(0.18, upperSky);
+  grad.addColorStop(0.36, midSky);
+  grad.addColorStop(0.495, horizon);
+  grad.addColorStop(0.515, groundTop);
+  grad.addColorStop(1.0, groundBot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Soft sun / moon halo on eastern horizon + atmospheric rift haze band
+  // Subtle horizon atmospheric scattering glow band
+  if (timeOfDay !== 'night' && weather !== 'rain') {
+    const hazeGrad = ctx.createLinearGradient(0, 108, 0, 134);
+    hazeGrad.addColorStop(0, 'rgba(220, 236, 250, 0)');
+    hazeGrad.addColorStop(0.7, timeOfDay === 'dawn' ? 'rgba(255, 198, 150, 0.28)' : 'rgba(232, 243, 255, 0.34)');
+    hazeGrad.addColorStop(1, 'rgba(220, 236, 250, 0)');
+    ctx.fillStyle = hazeGrad;
+    ctx.fillRect(0, 108, 512, 26);
+  }
+
+  // Crisp luminous sun / moon disc + Mie scattering corona (bright spot powers car clearcoat reflections)
   const sunX = 365;
-  const sunY = timeOfDay === 'dawn' ? 114 : timeOfDay === 'night' ? 76 : 94;
-  const sunRad = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 94);
+  const sunY = timeOfDay === 'dawn' ? 114 : timeOfDay === 'night' ? 76 : 82;
+  const sunRad = ctx.createRadialGradient(sunX, sunY, 3, sunX, sunY, 104);
   sunRad.addColorStop(0, sunColor);
-  sunRad.addColorStop(0.28, sunColor.replace(/[\d.]+\)$/, '0.38)'));
-  sunRad.addColorStop(0.65, sunColor.replace(/[\d.]+\)$/, '0.12)'));
+  sunRad.addColorStop(0.1, sunColor.replace(/[\d.]+\)$/, '0.72)'));
+  sunRad.addColorStop(0.28, sunColor.replace(/[\d.]+\)$/, '0.32)'));
+  sunRad.addColorStop(0.65, sunColor.replace(/[\d.]+\)$/, '0.09)'));
   sunRad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = sunRad;
-  ctx.fillRect(sunX - 96, sunY - 96, 192, 192);
+  ctx.fillRect(sunX - 106, sunY - 106, 212, 212);
 
-  // Subtle distant Dzalanyama / Dedza mountain silhouettes painted cleanly onto horizon band
+  // Two-layer distant atmospheric coastal/highland mountain silhouettes for crisp aerial perspective
   const horizonBandY = 128;
-  ctx.fillStyle =
+  const drawRidge = (color: string, amp: number, freq: number, phase: number, baseLift: number) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonBandY + 2);
+    for (let px = 0; px <= 512; px += 4) {
+      const h =
+        baseLift +
+        Math.sin(px * freq + phase) * amp +
+        Math.cos(px * freq * 2.35 + phase * 1.7) * (amp * 0.52) +
+        Math.sin(px * freq * 4.9 - phase) * (amp * 0.24);
+      ctx.lineTo(px, horizonBandY - Math.max(0, h));
+    }
+    ctx.lineTo(512, horizonBandY + 4);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawRidge(
     timeOfDay === 'night'
-      ? 'rgba(14, 24, 38, 0.72)'
+      ? 'rgba(18, 32, 50, 0.65)'
       : timeOfDay === 'dawn'
-        ? 'rgba(72, 46, 54, 0.38)'
+        ? 'rgba(104, 72, 92, 0.30)'
         : weather === 'rain'
-          ? 'rgba(54, 66, 76, 0.42)'
-          : 'rgba(66, 86, 108, 0.32)';
-  ctx.beginPath();
-  ctx.moveTo(0, horizonBandY);
-  for (let px = 0; px <= 512; px += 8) {
-    const ridgeH =
-      4 +
-      Math.sin(px * 0.025) * 4.5 +
-      Math.cos(px * 0.062 + 1.1) * 2.8 +
-      Math.sin(px * 0.13) * 1.2;
-    ctx.lineTo(px, horizonBandY - Math.max(0, ridgeH));
-  }
-  ctx.lineTo(512, horizonBandY + 4);
-  ctx.lineTo(0, horizonBandY + 4);
-  ctx.closePath();
-  ctx.fill();
+          ? 'rgba(68, 82, 94, 0.38)'
+          : 'rgba(110, 146, 178, 0.34)',
+    5.6,
+    0.021,
+    0.4,
+    4.5,
+  );
+  drawRidge(
+    timeOfDay === 'night'
+      ? 'rgba(12, 22, 36, 0.78)'
+      : timeOfDay === 'dawn'
+        ? 'rgba(72, 48, 58, 0.38)'
+        : weather === 'rain'
+          ? 'rgba(54, 66, 76, 0.44)'
+          : 'rgba(84, 118, 148, 0.30)',
+    3.6,
+    0.032,
+    2.1,
+    2.2,
+  );
 
-  // Procedural Malawi dry-season high cumulus or stars at night
+  // Soft sunlit cirrus wisps & subtle high cumulus (never harsh blobs) or clear night starfield
   let s = 13379;
   const rand = () => {
     s = (s * 1664525 + 1013904223) >>> 0;
@@ -544,28 +593,44 @@ function buildProceduralSkyCanvas(timeOfDay: TimeOfDay, weather: WeatherMode, be
   };
 
   if (timeOfDay === 'night' && weather === 'clear') {
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 160; i++) {
       const sx = rand() * 512;
       const sy = rand() * 108;
-      const a = 0.25 + rand() * 0.65;
+      const a = 0.25 + rand() * 0.7;
+      const sz = rand() > 0.88 ? 2 : 1.2;
       ctx.fillStyle = `rgba(226, 238, 255, ${a.toFixed(2)})`;
-      ctx.fillRect(sx, sy, 1.5, 1.5);
+      ctx.fillRect(sx, sy, sz, sz);
     }
   } else {
-    const cloudAlpha = weather === 'rain' ? 0.32 : timeOfDay === 'night' ? 0.08 : 0.24;
-    const cloudRgb = timeOfDay === 'dawn' ? '255, 212, 178' : weather === 'rain' ? '72, 84, 96' : '255, 248, 236';
-    for (let i = 0; i < 28; i++) {
+    const cloudCount = weather === 'rain' ? 38 : 22;
+    const cloudAlpha = weather === 'rain' ? 0.34 : timeOfDay === 'night' ? 0.06 : 0.20;
+    const cloudTop = timeOfDay === 'dawn' ? '255, 224, 194' : weather === 'rain' ? '106, 118, 130' : '255, 255, 255';
+    const cloudBase = timeOfDay === 'dawn' ? '168, 122, 136' : weather === 'rain' ? '64, 76, 88' : '188, 212, 235';
+    for (let i = 0; i < cloudCount; i++) {
       const cx = rand() * 512;
-      const cy = 48 + rand() * 68;
-      const rx = 24 + rand() * 58;
-      const ry = 5 + rand() * 11;
-      const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
-      cg.addColorStop(0, `rgba(${cloudRgb}, ${cloudAlpha})`);
-      cg.addColorStop(1, `rgba(${cloudRgb}, 0)`);
+      const cy = 44 + rand() * 68;
+      const rx = 28 + rand() * 68;
+      const ry = 3.5 + rand() * 8.5;
+      // Soft cool underside
+      ctx.save();
+      ctx.translate(cx, cy + ry * 0.35);
+      ctx.scale(1, ry / rx);
+      const underG = ctx.createRadialGradient(0, 0, 1, 0, 0, rx);
+      underG.addColorStop(0, `rgba(${cloudBase}, ${(cloudAlpha * 0.72).toFixed(3)})`);
+      underG.addColorStop(1, `rgba(${cloudBase}, 0)`);
+      ctx.fillStyle = underG;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // Sunlit top wisp
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.scale(1, ry / rx);
-      ctx.fillStyle = cg;
+      ctx.scale(1, (ry * 0.9) / rx);
+      const topG = ctx.createRadialGradient(0, 0, 1, 0, 0, rx);
+      topG.addColorStop(0, `rgba(${cloudTop}, ${cloudAlpha.toFixed(3)})`);
+      topG.addColorStop(1, `rgba(${cloudTop}, 0)`);
+      ctx.fillStyle = topG;
       ctx.beginPath();
       ctx.arc(0, 0, rx, 0, Math.PI * 2);
       ctx.fill();
@@ -830,9 +895,9 @@ export class RenderPipeline {
       this.bloomPass.threshold = timeOfDay === 'night' ? 0.72 : 0.88;
     }
     if (this.gradePass) {
-      this.gradePass.uniforms.uWarmth.value = beforeVariant ? 0.0 : timeOfDay === 'dawn' ? 0.075 : 0.04;
+      this.gradePass.uniforms.uWarmth.value = beforeVariant ? 0.0 : timeOfDay === 'dawn' ? 0.068 : 0.012;
       this.gradePass.uniforms.uNightLift.value = timeOfDay === 'night' ? 1.0 : 0.0;
-      this.gradePass.uniforms.uVignette.value = beforeVariant ? 0.04 : 0.14;
+      this.gradePass.uniforms.uVignette.value = beforeVariant ? 0.04 : 0.12;
       this.gradePass.uniforms.uSaturation.value = beforeVariant ? 1.0 : profile.saturation;
       this.gradePass.uniforms.uContrast.value = beforeVariant ? 1.0 : profile.contrast;
       this.gradePass.uniforms.uHighlightCompression.value = profile.highlightCompression;
@@ -854,7 +919,7 @@ export class RenderPipeline {
       this.bloomPass.strength = beforeVariant ? baseBloom : baseBloom + bloomBoost;
     }
     if (this.gradePass) {
-      const baseWarmth = beforeVariant ? 0.0 : timeOfDay === 'dawn' ? 0.075 : 0.04;
+      const baseWarmth = beforeVariant ? 0.0 : timeOfDay === 'dawn' ? 0.068 : 0.012;
       this.gradePass.uniforms.uWarmth.value = beforeVariant ? 0.0 : baseWarmth + warmthShift;
       this.gradePass.uniforms.uTime.value = timeSec;
       this.gradePass.uniforms.uHeatHaze.value = beforeVariant ? 0.0 : heatHazeStrength;
@@ -897,7 +962,7 @@ export class RenderPipeline {
         this.resolutionSpec.renderHeight,
       );
       this.gradePass.uniforms.uSharpen.value =
-        this.preset === 'high' ? 0.26 : this.preset === 'medium' ? 0.18 : 0.12;
+        this.preset === 'high' ? 0.30 : this.preset === 'medium' ? 0.22 : 0.14;
     }
   }
 
@@ -983,7 +1048,7 @@ export class RenderPipeline {
       this.resolutionSpec.renderWidth,
       this.resolutionSpec.renderHeight,
     );
-    grade.uniforms.uSharpen.value = this.preset === 'high' ? 0.26 : this.preset === 'medium' ? 0.18 : 0.12;
+    grade.uniforms.uSharpen.value = this.preset === 'high' ? 0.30 : this.preset === 'medium' ? 0.22 : 0.14;
     grade.uniforms.uSaturation.value = quality.saturation;
     grade.uniforms.uContrast.value = quality.contrast;
     grade.uniforms.uHighlightCompression.value = quality.highlightCompression;

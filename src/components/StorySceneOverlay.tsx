@@ -143,8 +143,8 @@ export function StorySceneOverlay({
       <div
         className={`w-full pointer-events-auto shadow-[0_18px_48px_rgba(0,0,0,0.48)] ${
           hasChoices
-            ? 'max-w-2xl rounded-xl border border-amber-400/40 bg-[#081218]/95 backdrop-blur-md p-4 sm:p-5'
-            : 'relative overflow-hidden max-w-xl rounded-lg border border-white/15 bg-[#081218]/86 backdrop-blur-md px-4 py-2.5'
+            ? 'max-w-2xl rounded-xl border border-amber-400/40 bg-[#081218]/96 p-4 sm:p-5'
+            : 'relative overflow-hidden max-w-xl rounded-lg border border-white/15 bg-[#081218]/94 px-4 py-2.5'
         }`}
       >
         <div className={`flex items-center justify-between gap-3 ${hasChoices ? 'mb-2.5' : 'mb-1.5'}`}>

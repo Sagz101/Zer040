@@ -1068,10 +1068,10 @@ export function createMercyCharacter(): PlayerCharacterRig {
 
   // Gold hoop earrings + articulated rugged diagnostic tablet in right forearm/hand
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.88 });
-  for (const sx of [-0.142, 0.142]) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0032, 6, 12), goldMat);
+  for (const sx of [-0.105, 0.105]) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.0028, 6, 12), goldMat);
     hoop.rotation.y = Math.PI / 2;
-    hoop.position.set(sx, 0.008, -0.004);
+    hoop.position.set(sx, 0.002, 0.002);
     rig.headGroup.add(hoop);
   }
 
@@ -1123,21 +1123,22 @@ export function createPlayerCar(
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintHex,
     roughnessMap: textures.vehicleRoughness,
-    roughness: 0.24,
-    metalness: 0.38,
-    clearcoat: enableClearcoat ? 0.94 : 0.62,
-    clearcoatRoughness: enableClearcoat ? 0.09 : 0.16,
-    envMapIntensity: 1.25,
+    roughness: 0.16,
+    metalness: 0.48,
+    clearcoat: enableClearcoat ? 1.0 : 0.78,
+    clearcoatRoughness: enableClearcoat ? 0.05 : 0.11,
+    envMapIntensity: 1.65,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x1a1e22,
-    roughness: 0.78,
-    metalness: 0.12,
+    color: 0x161a1f,
+    roughness: 0.72,
+    metalness: 0.16,
   });
   const chromeMat = new THREE.MeshStandardMaterial({
-    color: 0xd4dbe2,
-    roughness: 0.2,
-    metalness: 0.9,
+    color: 0xe2e8f0,
+    roughness: 0.14,
+    metalness: 0.94,
+    envMapIntensity: 1.5,
   });
   const interiorMat = new THREE.MeshStandardMaterial({
     color: 0x1d2228,
@@ -1149,14 +1150,14 @@ export function createPlayerCar(
     roughness: 0.76,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x8fb8cc,
-    roughness: 0.075,
-    metalness: 0.16,
-    envMapIntensity: 1.4,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.055,
+    color: 0x3b6078,
+    roughness: 0.045,
+    metalness: 0.24,
+    envMapIntensity: 1.85,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.42,
     depthWrite: false,
   });
 
@@ -4760,9 +4761,10 @@ export function createPedestrian(shirtColor: number, variantIndex = 0): THREE.Gr
   rig.root.userData.basketMesh = basketGroup;
   rig.root.userData.hasHeadBasket = false;
 
-  // Small deterministic height variation prevents the crowd reading as repeated clones.
-  const stature = preset.outfitKind === 'school' ? 0.92 : [0.97, 1.0, 1.03, 0.99, 1.01][index % 5];
-  rig.root.scale.set(stature, stature, stature);
+  // Subtle deterministic height + shoulder/build variation prevents crowds reading as clones.
+  const stature = preset.outfitKind === 'school' ? 0.91 + (index % 3) * 0.02 : [0.95, 0.99, 1.03, 0.97, 1.01, 1.05][index % 6];
+  const buildX = preset.outfitKind === 'school' ? 0.95 : [0.95, 1.0, 1.04, 0.93, 1.02, 0.98][Math.floor(index / 2) % 6];
+  rig.root.scale.set(stature * buildX, stature, stature * (0.97 + (buildX - 1.0) * 0.5));
   rig.root.userData.baseStature = stature;
   rig.root.userData.charRig = rig;
   rig.root.userData.pedestrianVariant = index;

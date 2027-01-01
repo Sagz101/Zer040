@@ -111,7 +111,7 @@ export const SHARED_SKINNED_CHAR_MAT = new THREE.MeshStandardMaterial({
   metalness: 0.05,
 });
 
-SHARED_SKINNED_CHAR_MAT.customProgramCacheKey = () => 'char-pbr-realism-v2';
+SHARED_SKINNED_CHAR_MAT.customProgramCacheKey = () => 'char-pbr-realism-v3';
 SHARED_SKINNED_CHAR_MAT.onBeforeCompile = (shader) => {
   shader.vertexShader = shader.vertexShader
     .replace(
@@ -138,7 +138,14 @@ varying vec3 vCharObjPos;`,
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-if (vCharMat.z > 1.5) {
+if (vCharMat.z > 2.5) {
+  // Natural coiled / braided hair strand micro-texture with deep root shadow crevices
+  float strandA = sin(vCharObjPos.x * 290.0 + sin(vCharObjPos.y * 110.0) * 1.4);
+  float strandB = sin(vCharObjPos.z * 260.0 + vCharObjPos.y * 165.0);
+  float coil = 0.5 + 0.5 * strandA * strandB;
+  float crownAo = mix(0.76, 1.08, smoothstep(1.50, 1.70, vCharObjPos.y));
+  diffuseColor.rgb *= (0.84 + coil * 0.28) * crownAo;
+} else if (vCharMat.z > 1.5) {
   // Authentic Malawian geometric Chitenje wax-print fabric motif with interlocking diamond & rosette pattern
   float cx = vCharObjPos.x * 28.0 + vCharObjPos.z * 15.0;
   float cy = vCharObjPos.y * 30.0;
@@ -147,35 +154,48 @@ if (vCharMat.z > 1.5) {
   float ring = smoothstep(0.30, 0.35, diamond) - smoothstep(0.45, 0.49, diamond);
   float innerRing = smoothstep(0.16, 0.19, diamond) - smoothstep(0.24, 0.27, diamond);
   float dotMask = smoothstep(0.14, 0.08, length(cell));
-  vec3 goldHighlight = clamp(diffuseColor.rgb * 1.48 + vec3(0.24, 0.15, 0.03), 0.0, 1.0);
-  vec3 deepIndigo = diffuseColor.rgb * 0.56;
+  vec3 goldHighlight = clamp(diffuseColor.rgb * 1.42 + vec3(0.22, 0.14, 0.03), 0.0, 1.0);
+  vec3 deepIndigo = diffuseColor.rgb * 0.54;
+  float foldShade = 0.92 + 0.08 * sin(vCharObjPos.x * 58.0 + vCharObjPos.y * 14.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, deepIndigo, clamp(ring * 0.68 + innerRing * 0.4, 0.0, 0.85));
-  diffuseColor.rgb = mix(diffuseColor.rgb, goldHighlight, dotMask * 0.78);
+  diffuseColor.rgb = mix(diffuseColor.rgb, goldHighlight, dotMask * 0.76);
+  diffuseColor.rgb *= foldShade;
 } else if (vCharMat.z > 0.5) {
-  // Tailored woven twill/denim micro-weave + garment waist/shoulder seam ambient occlusion
-  float weave = sin(vCharObjPos.x * 220.0 + vCharObjPos.z * 220.0) * sin(vCharObjPos.y * 220.0);
-  float waistSeamAo = 1.0 - 0.08 * smoothstep(0.055, 0.0, abs(vCharObjPos.y - 0.94));
-  float shoulderSeamAo = 1.0 - 0.05 * smoothstep(0.05, 0.0, abs(vCharObjPos.y - 1.38));
-  diffuseColor.rgb *= (0.965 + weave * 0.035) * waistSeamAo * shoulderSeamAo;
-} else if (vCharMat.x > 0.45 && vCharMat.x < 0.62) {
-  // Subsurface scattering wrap glow + dermal micro-pore breakup
-  float pores = sin(vCharObjPos.x * 410.0) * sin(vCharObjPos.y * 410.0) * sin(vCharObjPos.z * 410.0);
+  // Tailored woven cotton/twill/denim micro-weave + garment fold creases & seam AO
+  float weave = sin(vCharObjPos.x * 240.0 + vCharObjPos.z * 240.0) * sin(vCharObjPos.y * 240.0);
+  float drapeFold = sin(vCharObjPos.y * 42.0 + vCharObjPos.x * 18.0) * 0.025;
+  float waistSeamAo = 1.0 - 0.10 * smoothstep(0.055, 0.0, abs(vCharObjPos.y - 0.94));
+  float shoulderSeamAo = 1.0 - 0.07 * smoothstep(0.05, 0.0, abs(vCharObjPos.y - 1.38));
+  float underArmAo = 1.0 - 0.09 * smoothstep(0.09, 0.0, abs(vCharObjPos.y - 1.25)) * smoothstep(0.14, 0.24, abs(vCharObjPos.x));
+  diffuseColor.rgb *= (0.96 + weave * 0.032 + drapeFold) * waistSeamAo * shoulderSeamAo * underArmAo;
+} else if (vCharMat.x > 0.45 && vCharMat.x < 0.66) {
+  // Melanin-preserving warm dermal subsurface scattering + subtle under-chin/neck AO + fine pore breakup
+  float pores = sin(vCharObjPos.x * 460.0) * sin(vCharObjPos.y * 460.0) * sin(vCharObjPos.z * 460.0);
   float ndotv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
-  float sssRim = pow(1.0 - ndotv, 2.2);
-  diffuseColor.rgb = diffuseColor.rgb * (0.985 + pores * 0.015) + vec3(0.036, 0.011, 0.005) * (0.28 + sssRim * 0.52);
+  float sssRim = pow(1.0 - ndotv, 2.35);
+  float neckAo = 1.0 - 0.12 * smoothstep(0.055, 0.0, abs(vCharObjPos.y - 1.485)) * smoothstep(0.14, 0.0, abs(vCharObjPos.x));
+  float eyeSocketAo = 1.0 - 0.08 * smoothstep(0.042, 0.0, length(vec2(abs(vCharObjPos.x) - 0.036, vCharObjPos.y - 1.572))) * step(vCharObjPos.z, -0.05);
+  // Multiply warm amber-crimson tint into skin tone so deep ebony through golden bronze all stay rich (never ashy)
+  vec3 warmSss = diffuseColor.rgb * vec3(0.28, 0.09, 0.03) * (0.22 + sssRim * 0.72);
+  diffuseColor.rgb = (diffuseColor.rgb * (0.985 + pores * 0.015) + warmSss) * neckAo * eyeSocketAo;
 } else if (vCharMat.x > 0.22 && vCharMat.x < 0.36) {
   // Pebble-grain leather micro-texture
-  float grain = sin(vCharObjPos.x * 260.0 + vCharObjPos.z * 190.0) * cos(vCharObjPos.y * 260.0);
-  diffuseColor.rgb *= (0.96 + grain * 0.045);
+  float grain = sin(vCharObjPos.x * 280.0 + vCharObjPos.z * 210.0) * cos(vCharObjPos.y * 280.0);
+  diffuseColor.rgb *= (0.955 + grain * 0.045);
 }`,
     )
     .replace(
       '#include <roughnessmap_fragment>',
       `float roughnessFactor = clamp(vCharMat.x, 0.06, 0.96);
-if (vCharMat.x > 0.45 && vCharMat.x < 0.62) {
-  // Subtle skin T-zone & cheekbone specular sheen
-  float tZone = smoothstep(0.16, 0.0, abs(vCharObjPos.x)) * smoothstep(1.48, 1.62, vCharObjPos.y);
-  roughnessFactor = mix(roughnessFactor, 0.48, tZone * 0.42);
+if (vCharMat.z > 2.5) {
+  // Natural subtle hair oil sheen along crown curves
+  float strandHi = 0.5 + 0.5 * sin(vCharObjPos.x * 240.0 + vCharObjPos.z * 240.0);
+  roughnessFactor = mix(0.72, 0.48, strandHi * 0.55);
+} else if (vCharMat.x > 0.45 && vCharMat.x < 0.66) {
+  // Realistic forehead / nose-bridge / cheekbone T-zone specular breakup
+  float tZone = smoothstep(0.11, 0.0, abs(vCharObjPos.x)) * smoothstep(1.50, 1.63, vCharObjPos.y) * step(vCharObjPos.z, -0.03);
+  float cheekHi = smoothstep(0.05, 0.0, length(vec2(abs(vCharObjPos.x) - 0.052, vCharObjPos.y - 1.545))) * step(vCharObjPos.z, -0.04);
+  roughnessFactor = mix(roughnessFactor, 0.42, clamp(tZone * 0.48 + cheekHi * 0.36, 0.0, 0.68));
 } else if (vCharMat.z > 1.5) {
   // Satin wax-print sheen
   roughnessFactor = 0.72;
@@ -203,101 +223,114 @@ const SHARED_CHAR_SHADOW_MAT = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
-const HERO_BROW_GEO = new THREE.CapsuleGeometry(0.0058, 0.038, 4, 8);
+const HERO_BROW_GEO = new THREE.CapsuleGeometry(0.0042, 0.032, 4, 8);
 HERO_BROW_GEO.rotateZ(Math.PI / 2);
-const HERO_MOUTH_GEO = new THREE.CapsuleGeometry(0.0068, 0.044, 4, 8);
+const HERO_MOUTH_GEO = new THREE.CapsuleGeometry(0.0052, 0.036, 4, 8);
 HERO_MOUTH_GEO.rotateZ(Math.PI / 2);
-const HERO_EYELID_GEO = new THREE.SphereGeometry(0.022, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
+const HERO_EYELID_GEO = new THREE.SphereGeometry(0.0155, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
 
 // Material classification constants for aCharMat: [roughness, metalness, patternKind]
-type CharMatKind = 'skin' | 'fabric' | 'chitenje' | 'leather' | 'metal' | 'gloss';
+type CharMatKind = 'skin' | 'fabric' | 'chitenje' | 'hair' | 'leather' | 'metal' | 'gloss';
 const CHAR_MAT_ATTR: Record<CharMatKind, [number, number, number]> = {
-  skin: [0.60, 0.01, 0],
-  fabric: [0.87, 0.03, 1],
-  chitenje: [0.82, 0.03, 2],
+  skin: [0.58, 0.01, 0],
+  fabric: [0.88, 0.02, 1],
+  chitenje: [0.80, 0.03, 2],
+  hair: [0.64, 0.04, 3],
   leather: [0.28, 0.12, 0],
   metal: [0.16, 0.88, 0],
-  gloss: [0.08, 0.16, 0],
+  gloss: [0.07, 0.18, 0],
 };
 
-// Reusable high-definition sculpted anatomical geometries (shared across cached skinned builds)
+// Reusable sculpted anatomical geometries (realistic ~7.3-head adult proportions)
 const PRIM = {
-  pelvis: makeSculptedLathe([[0.001, -0.092], [0.160, -0.075], [0.194, 0.0], [0.176, 0.08], [0.001, 0.092]], 16),
-  belt: new THREE.CylinderGeometry(0.196, 0.196, 0.052, 18),
-  buckle: new THREE.BoxGeometry(0.068, 0.048, 0.026),
-  waist: makeSculptedLathe([[0.001, -0.115], [0.174, -0.10], [0.164, 0.0], [0.186, 0.10], [0.001, 0.115]], 16),
-  chest: makeSculptedLathe([[0.001, -0.175], [0.176, -0.16], [0.212, -0.02], [0.226, 0.08], [0.186, 0.16], [0.001, 0.175]], 18),
-  pectoral: new THREE.SphereGeometry(0.092, 12, 10),
-  shoulders: new THREE.CapsuleGeometry(0.104, 0.305, 6, 14),
-  collar: new THREE.CylinderGeometry(0.086, 0.116, 0.074, 16),
-  jacketHem: new THREE.CylinderGeometry(0.204, 0.214, 0.042, 18),
-  chestStripe: new THREE.CylinderGeometry(0.218, 0.201, 0.072, 18),
-  chestBadge: new THREE.CylinderGeometry(0.034, 0.034, 0.022, 12),
-  lapel: new THREE.CapsuleGeometry(0.024, 0.165, 4, 8),
-  pocket: new THREE.BoxGeometry(0.09, 0.096, 0.024),
-  pocketFlap: new THREE.BoxGeometry(0.096, 0.028, 0.03),
-  buttonStud: new THREE.CylinderGeometry(0.011, 0.011, 0.016, 8),
-  chitenjeSkirt: makeSculptedLathe([[0.001, -0.28], [0.244, -0.26], [0.226, 0.0], [0.198, 0.26], [0.001, 0.28]], 20),
-  chitenjeBand: new THREE.CylinderGeometry(0.214, 0.226, 0.11, 20),
-  sash: new THREE.CapsuleGeometry(0.068, 0.32, 5, 10),
-  pack: new THREE.CapsuleGeometry(0.136, 0.22, 6, 12),
-  packPocket: new THREE.BoxGeometry(0.18, 0.12, 0.065),
-  strap: new THREE.CapsuleGeometry(0.018, 0.34, 4, 8),
-  radio: new THREE.BoxGeometry(0.048, 0.115, 0.042),
-  antenna: new THREE.CylinderGeometry(0.005, 0.008, 0.13, 8),
-  neck: makeSculptedLathe([[0.001, -0.065], [0.078, -0.055], [0.062, 0.01], [0.064, 0.058], [0.001, 0.064]], 14),
-  cranium: new THREE.SphereGeometry(0.128, 18, 16),
-  jaw: makeSculptedLathe([[0.001, -0.052], [0.050, -0.044], [0.088, 0.0], [0.102, 0.044], [0.001, 0.052]], 16),
-  cheekbone: new THREE.SphereGeometry(0.032, 10, 8),
-  noseBridge: new THREE.CapsuleGeometry(0.010, 0.034, 4, 8),
-  nose: new THREE.SphereGeometry(0.015, 10, 8),
-  eyelidRim: new THREE.CapsuleGeometry(0.0042, 0.026, 3, 6),
-  sclera: new THREE.SphereGeometry(0.014, 12, 12),
-  eye: new THREE.SphereGeometry(0.0098, 12, 12),
-  iris: new THREE.SphereGeometry(0.0068, 12, 12),
-  pupil: new THREE.SphereGeometry(0.0040, 10, 10),
-  eyeGlint: new THREE.SphereGeometry(0.0020, 8, 8),
-  nostril: new THREE.SphereGeometry(0.0038, 8, 8),
-  lip: new THREE.CapsuleGeometry(0.0062, 0.035, 4, 8),
-  brow: new THREE.CapsuleGeometry(0.0068, 0.036, 4, 8),
-  ear: new THREE.SphereGeometry(0.027, 10, 10),
-  earInner: new THREE.SphereGeometry(0.016, 8, 8),
-  hairCap: new THREE.SphereGeometry(0.150, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.64),
-  hairFade: new THREE.CylinderGeometry(0.145, 0.138, 0.042, 18),
-  afro: new THREE.SphereGeometry(0.184, 18, 16),
-  afroLobe: new THREE.SphereGeometry(0.075, 10, 8),
-  braidRow: new THREE.CapsuleGeometry(0.020, 0.155, 5, 8),
-  braidBead: new THREE.CylinderGeometry(0.012, 0.012, 0.018, 8),
-  headwrapCrown: makeSculptedLathe([[0.001, -0.07], [0.152, -0.06], [0.168, 0.0], [0.148, 0.06], [0.001, 0.072]], 18),
-  headwrapFold: new THREE.TorusGeometry(0.146, 0.022, 6, 18),
-  headwrapKnot: new THREE.SphereGeometry(0.066, 12, 10),
-  capCrown: makeSculptedLathe([[0.001, -0.05], [0.144, -0.045], [0.150, 0.02], [0.115, 0.055], [0.001, 0.065]], 18),
-  capBand: new THREE.CylinderGeometry(0.145, 0.145, 0.034, 18),
-  capBadge: new THREE.CylinderGeometry(0.024, 0.024, 0.018, 12),
-  beretCrown: makeSculptedLathe([[0.001, -0.028], [0.154, -0.02], [0.174, 0.014], [0.148, 0.044], [0.001, 0.05]], 18),
-  beretBand: new THREE.CylinderGeometry(0.144, 0.144, 0.026, 18),
-  beretBadge: new THREE.CylinderGeometry(0.020, 0.020, 0.016, 12),
-  vestReflectBand: new THREE.CylinderGeometry(0.220, 0.207, 0.034, 18),
-  vestReflectShoulder: new THREE.CapsuleGeometry(0.016, 0.20, 4, 8),
-  visor: new THREE.CylinderGeometry(0.148, 0.152, 0.018, 16, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
-  shadesLens: new THREE.CapsuleGeometry(0.022, 0.056, 5, 10),
-  shadesRim: new THREE.TorusGeometry(0.027, 0.0036, 6, 14),
-  shadesBridge: new THREE.CylinderGeometry(0.006, 0.006, 0.045, 8),
-  upperArm: makeSculptedLathe([[0.001, -0.14], [0.048, -0.13], [0.064, 0.01], [0.068, 0.10], [0.001, 0.14]], 14),
-  cuff: new THREE.CylinderGeometry(0.055, 0.051, 0.042, 14),
-  forearm: makeSculptedLathe([[0.001, -0.13], [0.036, -0.12], [0.051, 0.03], [0.053, 0.10], [0.001, 0.13]], 14),
-  watchBand: new THREE.CylinderGeometry(0.042, 0.042, 0.022, 12),
-  watchDial: new THREE.CylinderGeometry(0.018, 0.018, 0.012, 12),
-  hand: new THREE.CapsuleGeometry(0.034, 0.042, 5, 10),
-  thumb: new THREE.CapsuleGeometry(0.011, 0.028, 4, 6),
-  fingers: new THREE.BoxGeometry(0.054, 0.048, 0.024),
-  thigh: makeSculptedLathe([[0.001, -0.19], [0.068, -0.17], [0.089, 0.02], [0.095, 0.14], [0.001, 0.19]], 14),
-  calf: makeSculptedLathe([[0.001, -0.18], [0.045, -0.16], [0.069, 0.04], [0.066, 0.14], [0.001, 0.18]], 14),
-  bootShaft: makeSculptedLathe([[0.001, -0.07], [0.069, -0.065], [0.062, 0.02], [0.064, 0.07], [0.001, 0.075]], 14),
-  bootUpper: new THREE.CapsuleGeometry(0.058, 0.105, 5, 10),
-  bootMidsole: new THREE.CapsuleGeometry(0.062, 0.112, 5, 10),
-  bootSole: new THREE.CapsuleGeometry(0.064, 0.116, 5, 10),
-  shoeTongue: new THREE.BoxGeometry(0.052, 0.055, 0.022),
+  pelvis: makeSculptedLathe([[0.001, -0.095], [0.148, -0.078], [0.178, 0.0], [0.158, 0.082], [0.001, 0.094]], 18),
+  belt: new THREE.CylinderGeometry(0.168, 0.172, 0.044, 20),
+  buckle: new THREE.BoxGeometry(0.056, 0.040, 0.020),
+  waist: makeSculptedLathe([[0.001, -0.115], [0.152, -0.10], [0.144, 0.0], [0.166, 0.10], [0.001, 0.115]], 18),
+  chest: makeSculptedLathe([[0.001, -0.178], [0.158, -0.162], [0.194, -0.02], [0.208, 0.08], [0.170, 0.16], [0.001, 0.176]], 20),
+  pectoral: new THREE.SphereGeometry(0.084, 14, 10),
+  trapezius: makeSculptedLathe([[0.001, -0.048], [0.155, -0.036], [0.122, 0.014], [0.074, 0.048], [0.001, 0.052]], 16),
+  deltoid: new THREE.SphereGeometry(0.078, 14, 12),
+  shoulders: new THREE.CapsuleGeometry(0.086, 0.29, 8, 16),
+  collar: new THREE.CylinderGeometry(0.072, 0.104, 0.068, 18),
+  jacketHem: new THREE.CylinderGeometry(0.180, 0.190, 0.040, 20),
+  chestStripe: new THREE.CylinderGeometry(0.198, 0.184, 0.068, 20),
+  chestBadge: new THREE.CylinderGeometry(0.030, 0.030, 0.018, 12),
+  lapel: new THREE.CapsuleGeometry(0.020, 0.162, 4, 8),
+  pocket: new THREE.BoxGeometry(0.082, 0.088, 0.020),
+  pocketFlap: new THREE.BoxGeometry(0.088, 0.024, 0.026),
+  buttonStud: new THREE.CylinderGeometry(0.0095, 0.0095, 0.014, 8),
+  chitenjeSkirt: makeSculptedLathe([[0.001, -0.29], [0.232, -0.27], [0.208, -0.02], [0.182, 0.25], [0.001, 0.28]], 22),
+  chitenjeBand: new THREE.CylinderGeometry(0.190, 0.202, 0.095, 22),
+  sash: new THREE.CapsuleGeometry(0.058, 0.30, 6, 10),
+  pack: new THREE.CapsuleGeometry(0.128, 0.21, 6, 12),
+  packPocket: new THREE.BoxGeometry(0.168, 0.11, 0.060),
+  strap: new THREE.CapsuleGeometry(0.016, 0.33, 4, 8),
+  radio: new THREE.BoxGeometry(0.044, 0.108, 0.038),
+  antenna: new THREE.CylinderGeometry(0.004, 0.007, 0.12, 8),
+  neck: makeSculptedLathe([[0.001, -0.068], [0.066, -0.058], [0.052, 0.008], [0.055, 0.062], [0.001, 0.068]], 16),
+  cranium: new THREE.SphereGeometry(0.118, 22, 18),
+  jaw: makeSculptedLathe([[0.001, -0.056], [0.040, -0.048], [0.078, -0.004], [0.092, 0.042], [0.001, 0.052]], 18),
+  chin: new THREE.SphereGeometry(0.028, 12, 10),
+  browRidge: new THREE.CapsuleGeometry(0.012, 0.088, 5, 10),
+  cheekbone: new THREE.SphereGeometry(0.028, 12, 10),
+  noseBridge: new THREE.CapsuleGeometry(0.0085, 0.038, 5, 8),
+  nose: new THREE.SphereGeometry(0.0135, 12, 10),
+  noseWing: new THREE.SphereGeometry(0.0085, 8, 8),
+  eyelidRim: new THREE.CapsuleGeometry(0.0034, 0.024, 4, 8),
+  sclera: new THREE.SphereGeometry(0.012, 12, 12),
+  eye: new THREE.SphereGeometry(0.0086, 12, 12),
+  iris: new THREE.SphereGeometry(0.0062, 12, 12),
+  pupil: new THREE.SphereGeometry(0.0036, 10, 10),
+  eyeGlint: new THREE.SphereGeometry(0.0018, 8, 8),
+  nostril: new THREE.SphereGeometry(0.0032, 8, 8),
+  upperLip: new THREE.CapsuleGeometry(0.0046, 0.028, 4, 8),
+  lowerLip: new THREE.CapsuleGeometry(0.0054, 0.026, 4, 8),
+  brow: new THREE.CapsuleGeometry(0.0045, 0.032, 4, 8),
+  ear: new THREE.SphereGeometry(0.024, 12, 10),
+  earInner: new THREE.SphereGeometry(0.013, 8, 8),
+  earLobe: new THREE.SphereGeometry(0.009, 8, 8),
+  hairCap: new THREE.SphereGeometry(0.132, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.63),
+  hairFade: new THREE.CylinderGeometry(0.128, 0.120, 0.038, 20),
+  afro: new THREE.SphereGeometry(0.156, 20, 16),
+  afroLobe: new THREE.SphereGeometry(0.062, 10, 8),
+  braidRow: new THREE.CapsuleGeometry(0.014, 0.165, 5, 8),
+  braidCrown: new THREE.CapsuleGeometry(0.012, 0.11, 4, 8),
+  braidBead: new THREE.CylinderGeometry(0.010, 0.010, 0.016, 8),
+  headwrapCrown: makeSculptedLathe([[0.001, -0.065], [0.134, -0.056], [0.149, 0.0], [0.132, 0.056], [0.001, 0.068]], 20),
+  headwrapFold: new THREE.TorusGeometry(0.128, 0.020, 8, 20),
+  headwrapKnot: new THREE.SphereGeometry(0.056, 12, 10),
+  capCrown: makeSculptedLathe([[0.001, -0.048], [0.128, -0.042], [0.133, 0.02], [0.104, 0.052], [0.001, 0.060]], 20),
+  capBand: new THREE.CylinderGeometry(0.129, 0.129, 0.030, 20),
+  capBadge: new THREE.CylinderGeometry(0.022, 0.022, 0.016, 12),
+  beretCrown: makeSculptedLathe([[0.001, -0.026], [0.138, -0.018], [0.156, 0.012], [0.132, 0.040], [0.001, 0.046]], 20),
+  beretBand: new THREE.CylinderGeometry(0.128, 0.128, 0.024, 20),
+  beretBadge: new THREE.CylinderGeometry(0.018, 0.018, 0.014, 12),
+  vestReflectBand: new THREE.CylinderGeometry(0.200, 0.188, 0.032, 20),
+  vestReflectShoulder: new THREE.CapsuleGeometry(0.014, 0.19, 4, 8),
+  visor: new THREE.CylinderGeometry(0.132, 0.136, 0.016, 18, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
+  shadesLens: new THREE.CapsuleGeometry(0.019, 0.044, 5, 10),
+  shadesRim: new THREE.TorusGeometry(0.022, 0.0030, 6, 14),
+  shadesBridge: new THREE.CylinderGeometry(0.005, 0.005, 0.036, 8),
+  upperArm: makeSculptedLathe([[0.001, -0.14], [0.042, -0.13], [0.056, 0.01], [0.062, 0.10], [0.001, 0.138]], 16),
+  elbow: new THREE.SphereGeometry(0.044, 10, 8),
+  cuff: new THREE.CylinderGeometry(0.049, 0.045, 0.036, 16),
+  forearm: makeSculptedLathe([[0.001, -0.128], [0.030, -0.118], [0.044, 0.03], [0.046, 0.10], [0.001, 0.126]], 16),
+  watchBand: new THREE.CylinderGeometry(0.036, 0.036, 0.020, 14),
+  watchDial: new THREE.CylinderGeometry(0.015, 0.015, 0.010, 12),
+  hand: new THREE.CapsuleGeometry(0.028, 0.034, 6, 10),
+  thumb: new THREE.CapsuleGeometry(0.0085, 0.026, 4, 6),
+  finger: new THREE.CapsuleGeometry(0.0068, 0.032, 4, 6),
+  thigh: makeSculptedLathe([[0.001, -0.195], [0.060, -0.175], [0.080, 0.02], [0.088, 0.145], [0.001, 0.195]], 16),
+  knee: new THREE.SphereGeometry(0.056, 12, 10),
+  calf: makeSculptedLathe([[0.001, -0.18], [0.039, -0.16], [0.061, 0.045], [0.058, 0.14], [0.001, 0.18]], 16),
+  bootShaft: makeSculptedLathe([[0.001, -0.065], [0.058, -0.060], [0.050, 0.02], [0.052, 0.066], [0.001, 0.072]], 16),
+  bootUpper: new THREE.CapsuleGeometry(0.050, 0.112, 6, 12),
+  bootToeCap: new THREE.SphereGeometry(0.044, 12, 8),
+  bootHeel: new THREE.BoxGeometry(0.076, 0.058, 0.055),
+  bootMidsole: new THREE.CapsuleGeometry(0.053, 0.118, 5, 12),
+  bootSole: new THREE.CapsuleGeometry(0.055, 0.122, 5, 12),
+  shoeTongue: new THREE.BoxGeometry(0.046, 0.052, 0.020),
 };
 
 interface SkinnedPartSpec {
@@ -362,21 +395,28 @@ function buildSkinnedCharGeometry(opts: CharacterBuildOpts): THREE.BufferGeometr
   // thighR(0.125,0.86,0), calfR(0.125,0.48,0)
   const parts: SkinnedPartSpec[] = [];
 
+  const isFemaleSilhouette = outfitKind === 'chitenje' || outfitKind === 'mercy';
+  const torsoWidthScale = isFemaleSilhouette ? 0.91 : 1.0;
+  const hipWidthScale = isFemaleSilhouette ? 1.09 : 1.0;
+
   // Pelvis & Belt
   parts.push(
-    { geo: PRIM.pelvis, colorHex: opts.pantsHex, matKind: 'fabric', pos: [0, 0.88, 0], scale: [1.18, 1, 0.74], boneA: BONE_HIPS, weightA: 0.85, boneB: BONE_SPINE, weightB: 0.15 },
-    { geo: PRIM.belt, colorHex: bootHex, matKind: 'leather', pos: [0, 0.94, 0], scale: [1.22, 1, 0.78], boneA: BONE_HIPS, weightA: 0.65, boneB: BONE_SPINE, weightB: 0.35 },
-    { geo: PRIM.buckle, colorHex: opts.badgeHex, matKind: 'metal', pos: [0, 0.94, -0.156], boneA: BONE_HIPS, weightA: 0.65, boneB: BONE_SPINE, weightB: 0.35 },
+    { geo: PRIM.pelvis, colorHex: opts.pantsHex, matKind: 'fabric', pos: [0, 0.88, 0], scale: [1.14 * hipWidthScale, 1, 0.78], boneA: BONE_HIPS, weightA: 0.85, boneB: BONE_SPINE, weightB: 0.15 },
+    { geo: PRIM.belt, colorHex: bootHex, matKind: 'leather', pos: [0, 0.942, 0], scale: [1.12 * hipWidthScale, 1, 0.80], boneA: BONE_HIPS, weightA: 0.65, boneB: BONE_SPINE, weightB: 0.35 },
+    { geo: PRIM.buckle, colorHex: opts.badgeHex, matKind: 'metal', pos: [0, 0.942, -0.142], boneA: BONE_HIPS, weightA: 0.65, boneB: BONE_SPINE, weightB: 0.35 },
   );
 
-  // Waist & Upper Torso (with sculpted pectorals & collar tailoring)
+  // Waist & Upper Torso (with trapezius slope, sculpted deltoids, pectorals & collar tailoring)
   parts.push(
-    { geo: PRIM.waist, colorHex: vestHex, matKind: 'fabric', pos: [0, 1.07, 0], scale: [1.14, 1, 0.72], boneA: BONE_SPINE, weightA: 0.75, boneB: BONE_CHEST, weightB: 0.25 },
-    { geo: PRIM.chest, colorHex: vestHex, matKind: 'fabric', pos: [0, 1.24, 0], scale: [1.18, 1, 0.74], boneA: BONE_CHEST, weightA: 0.85, boneB: BONE_SPINE, weightB: 0.15 },
-    { geo: PRIM.pectoral, colorHex: vestHex, matKind: 'fabric', pos: [-0.088, 1.27, -0.105], scale: [1.05, 0.86, 0.56], boneA: BONE_CHEST, weightA: 0.92, boneB: BONE_SPINE, weightB: 0.08 },
-    { geo: PRIM.pectoral, colorHex: vestHex, matKind: 'fabric', pos: [0.088, 1.27, -0.105], scale: [1.05, 0.86, 0.56], boneA: BONE_CHEST, weightA: 0.92, boneB: BONE_SPINE, weightB: 0.08 },
-    { geo: PRIM.shoulders, colorHex: opts.jacketHex, matKind: 'fabric', pos: [0, 1.36, 0], rot: [0, 0, Math.PI / 2], scale: [0.92, 1, 0.85], boneA: BONE_CHEST, weightA: 1 },
-    { geo: PRIM.collar, colorHex: opts.shirtHex, matKind: 'fabric', pos: [0, 1.42, 0], boneA: BONE_CHEST, weightA: 0.85, boneB: BONE_HEAD, weightB: 0.15 },
+    { geo: PRIM.waist, colorHex: vestHex, matKind: 'fabric', pos: [0, 1.07, 0], scale: [1.08 * torsoWidthScale, 1, 0.75], boneA: BONE_SPINE, weightA: 0.75, boneB: BONE_CHEST, weightB: 0.25 },
+    { geo: PRIM.chest, colorHex: vestHex, matKind: 'fabric', pos: [0, 1.24, 0], scale: [1.14 * torsoWidthScale, 1, 0.76], boneA: BONE_CHEST, weightA: 0.85, boneB: BONE_SPINE, weightB: 0.15 },
+    { geo: PRIM.pectoral, colorHex: vestHex, matKind: 'fabric', pos: [-0.078 * torsoWidthScale, 1.27, -0.095], scale: [1.0, isFemaleSilhouette ? 0.92 : 0.82, isFemaleSilhouette ? 0.64 : 0.50], boneA: BONE_CHEST, weightA: 0.92, boneB: BONE_SPINE, weightB: 0.08 },
+    { geo: PRIM.pectoral, colorHex: vestHex, matKind: 'fabric', pos: [0.078 * torsoWidthScale, 1.27, -0.095], scale: [1.0, isFemaleSilhouette ? 0.92 : 0.82, isFemaleSilhouette ? 0.64 : 0.50], boneA: BONE_CHEST, weightA: 0.92, boneB: BONE_SPINE, weightB: 0.08 },
+    { geo: PRIM.trapezius, colorHex: opts.jacketHex, matKind: 'fabric', pos: [0, 1.40, 0.005], scale: [1.08 * torsoWidthScale, 1, 0.76], boneA: BONE_CHEST, weightA: 0.78, boneB: BONE_HEAD, weightB: 0.22 },
+    { geo: PRIM.shoulders, colorHex: opts.jacketHex, matKind: 'fabric', pos: [0, 1.36, 0], rot: [0, 0, Math.PI / 2], scale: [0.92, 0.92 * torsoWidthScale, 0.84], boneA: BONE_CHEST, weightA: 1 },
+    { geo: PRIM.deltoid, colorHex: opts.jacketHex, matKind: 'fabric', pos: [-0.215 * torsoWidthScale, 1.355, 0], scale: [0.92, 1.05, 0.92], boneA: BONE_ARM_L, weightA: 0.62, boneB: BONE_CHEST, weightB: 0.38 },
+    { geo: PRIM.deltoid, colorHex: opts.jacketHex, matKind: 'fabric', pos: [0.215 * torsoWidthScale, 1.355, 0], scale: [0.92, 1.05, 0.92], boneA: BONE_ARM_R, weightA: 0.62, boneB: BONE_CHEST, weightB: 0.38 },
+    { geo: PRIM.collar, colorHex: opts.shirtHex, matKind: 'fabric', pos: [0, 1.425, 0], boneA: BONE_CHEST, weightA: 0.82, boneB: BONE_HEAD, weightB: 0.18 },
   );
 
   if (outfitKind === 'hero' || outfitKind === 'police' || outfitKind === 'directorate' || outfitKind === 'mercy') {
@@ -434,125 +474,149 @@ function buildSkinnedCharGeometry(opts: CharacterBuildOpts): THREE.BufferGeometr
     );
   }
 
-  // Head & Sculpted Facial Anatomy (cheekbones, nasal bridge, upper eyelid creases, concha ears)
+  // Head & Sculpted Realistic Facial Anatomy (jawline, chin, brow ridge, recessed eyes, nostril wings, two-part natural lips, helix ears)
+  const lipColor = new THREE.Color(opts.skinHex).multiplyScalar(0.76).lerp(new THREE.Color(0x8e4c44), 0.36).getHex();
   parts.push(
-    { geo: PRIM.neck, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.47, 0], boneA: BONE_HEAD, weightA: 0.55, boneB: BONE_CHEST, weightB: 0.45 },
-    { geo: PRIM.cranium, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.56, 0], scale: [0.89, 1.04, 0.96], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.jaw, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.505, -0.018], scale: [0.88, 0.98, 0.94], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.cheekbone, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.064, 1.542, -0.094], scale: [1.0, 0.85, 0.82], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.cheekbone, colorHex: opts.skinHex, matKind: 'skin', pos: [0.064, 1.542, -0.094], scale: [1.0, 0.85, 0.82], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.noseBridge, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.562, -0.119], rot: [-0.22, 0, 0], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.nose, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.542, -0.129], scale: [1.05, 0.78, 0.88], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.ear, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.114, 1.558, 0.004], scale: [0.52, 0.94, 0.76], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.ear, colorHex: opts.skinHex, matKind: 'skin', pos: [0.114, 1.558, 0.004], scale: [0.52, 0.94, 0.76], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.earInner, colorHex: 0x3b2218, matKind: 'skin', pos: [-0.117, 1.557, 0.0], scale: [0.32, 0.78, 0.6], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.earInner, colorHex: 0x3b2218, matKind: 'skin', pos: [0.117, 1.557, 0.0], scale: [0.32, 0.78, 0.6], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.eyelidRim, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.042, 1.58, -0.114], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.eyelidRim, colorHex: opts.skinHex, matKind: 'skin', pos: [0.042, 1.58, -0.114], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.sclera, colorHex: 0xedeae2, matKind: 'gloss', pos: [-0.042, 1.57, -0.110], scale: [1.18, 0.68, 0.45], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.sclera, colorHex: 0xedeae2, matKind: 'gloss', pos: [0.042, 1.57, -0.110], scale: [1.18, 0.68, 0.45], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [-0.042, 1.57, -0.114], scale: [1.0, 0.88, 0.55], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [0.042, 1.57, -0.114], scale: [1.0, 0.88, 0.55], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.iris, colorHex: 0x452b19, matKind: 'gloss', pos: [-0.042, 1.57, -0.118], scale: [0.9, 0.9, 0.5], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.iris, colorHex: 0x452b19, matKind: 'gloss', pos: [0.042, 1.57, -0.118], scale: [0.9, 0.9, 0.5], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.pupil, colorHex: 0x100d0b, matKind: 'gloss', pos: [-0.042, 1.57, -0.121], scale: [1.0, 1.0, 0.55], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.pupil, colorHex: 0x100d0b, matKind: 'gloss', pos: [0.042, 1.57, -0.121], scale: [1.0, 1.0, 0.55], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.eyeGlint, colorHex: 0xfff8e8, matKind: 'gloss', pos: [-0.044, 1.573, -0.123], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.eyeGlint, colorHex: 0xfff8e8, matKind: 'gloss', pos: [0.040, 1.573, -0.123], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.nostril, colorHex: 0x3b2218, matKind: 'skin', pos: [-0.011, 1.539, -0.133], boneA: BONE_HEAD, weightA: 1 },
-    { geo: PRIM.nostril, colorHex: 0x3b2218, matKind: 'skin', pos: [0.011, 1.539, -0.133], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.neck, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.472, 0.002], boneA: BONE_HEAD, weightA: 0.52, boneB: BONE_CHEST, weightB: 0.48 },
+    { geo: PRIM.cranium, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.568, 0.004], scale: [0.85, 0.99, 0.94], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.jaw, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.512, -0.015], scale: [0.84, 0.96, 0.92], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.chin, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.472, -0.088], scale: [0.92, 0.72, 0.84], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.browRidge, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.592, -0.095], rot: [0, 0, Math.PI / 2], scale: [0.85, 1.0, 0.65], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.cheekbone, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.056, 1.545, -0.086], scale: [1.0, 0.82, 0.78], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.cheekbone, colorHex: opts.skinHex, matKind: 'skin', pos: [0.056, 1.545, -0.086], scale: [1.0, 0.82, 0.78], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.noseBridge, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.564, -0.106], rot: [-0.26, 0, 0], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.nose, colorHex: opts.skinHex, matKind: 'skin', pos: [0, 1.540, -0.118], scale: [1.02, 0.74, 0.88], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.noseWing, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.012, 1.538, -0.114], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.noseWing, colorHex: opts.skinHex, matKind: 'skin', pos: [0.012, 1.538, -0.114], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.ear, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.099, 1.560, 0.004], scale: [0.48, 0.92, 0.72], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.ear, colorHex: opts.skinHex, matKind: 'skin', pos: [0.099, 1.560, 0.004], scale: [0.48, 0.92, 0.72], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.earInner, colorHex: new THREE.Color(opts.skinHex).multiplyScalar(0.68).getHex(), matKind: 'skin', pos: [-0.103, 1.560, 0.0], scale: [0.30, 0.72, 0.56], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.earInner, colorHex: new THREE.Color(opts.skinHex).multiplyScalar(0.68).getHex(), matKind: 'skin', pos: [0.103, 1.560, 0.0], scale: [0.30, 0.72, 0.56], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.earLobe, colorHex: opts.skinHex, matKind: 'skin', pos: [-0.099, 1.540, 0.002], scale: [0.65, 0.85, 0.72], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.earLobe, colorHex: opts.skinHex, matKind: 'skin', pos: [0.099, 1.540, 0.002], scale: [0.65, 0.85, 0.72], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eyelidRim, colorHex: 0x16110e, matKind: 'hair', pos: [-0.036, 1.578, -0.103], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eyelidRim, colorHex: 0x16110e, matKind: 'hair', pos: [0.036, 1.578, -0.103], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.sclera, colorHex: 0xe0dbd0, matKind: 'gloss', pos: [-0.036, 1.572, -0.098], scale: [1.14, 0.62, 0.42], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.sclera, colorHex: 0xe0dbd0, matKind: 'gloss', pos: [0.036, 1.572, -0.098], scale: [1.14, 0.62, 0.42], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [-0.036, 1.572, -0.101], scale: [0.96, 0.86, 0.52], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eye, colorHex: eyeHex, matKind: 'gloss', pos: [0.036, 1.572, -0.101], scale: [0.96, 0.86, 0.52], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.iris, colorHex: 0x3b2314, matKind: 'gloss', pos: [-0.036, 1.572, -0.104], scale: [0.88, 0.88, 0.48], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.iris, colorHex: 0x3b2314, matKind: 'gloss', pos: [0.036, 1.572, -0.104], scale: [0.88, 0.88, 0.48], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.pupil, colorHex: 0x0d0a08, matKind: 'gloss', pos: [-0.036, 1.572, -0.106], scale: [0.96, 0.96, 0.52], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.pupil, colorHex: 0x0d0a08, matKind: 'gloss', pos: [0.036, 1.572, -0.106], scale: [0.96, 0.96, 0.52], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eyeGlint, colorHex: 0xfffaf0, matKind: 'gloss', pos: [-0.038, 1.575, -0.108], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.eyeGlint, colorHex: 0xfffaf0, matKind: 'gloss', pos: [0.034, 1.575, -0.108], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.nostril, colorHex: 0x2f1b13, matKind: 'skin', pos: [-0.009, 1.535, -0.120], boneA: BONE_HEAD, weightA: 1 },
+    { geo: PRIM.nostril, colorHex: 0x2f1b13, matKind: 'skin', pos: [0.009, 1.535, -0.120], boneA: BONE_HEAD, weightA: 1 },
   );
   if (!opts.isHero) {
-    parts.push({
-      geo: PRIM.lip,
-      colorHex: 0x6f3e34,
-      matKind: 'skin',
-      pos: [0, 1.498, -0.114],
-      rot: [0, 0, Math.PI / 2],
-      boneA: BONE_HEAD,
-      weightA: 1,
-    });
     parts.push(
-      { geo: PRIM.brow, colorHex: hairHex, matKind: 'fabric', pos: [-0.042, 1.592, -0.114], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.brow, colorHex: hairHex, matKind: 'fabric', pos: [0.042, 1.592, -0.114], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.upperLip, colorHex: lipColor, matKind: 'skin', pos: [0, 1.508, -0.101], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.lowerLip, colorHex: lipColor, matKind: 'skin', pos: [0, 1.499, -0.100], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.brow, colorHex: hairHex, matKind: 'hair', pos: [-0.036, 1.592, -0.103], rot: [0, 0, Math.PI / 2 - 0.08], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.brow, colorHex: hairHex, matKind: 'hair', pos: [0.036, 1.592, -0.103], rot: [0, 0, Math.PI / 2 + 0.08], boneA: BONE_HEAD, weightA: 1 },
     );
   }
 
-  // Hair / Headwear diversity
+  // Hair / Headwear diversity (dedicated 'hair' material shader for organic strand sheen)
   if (hairStyle === 'cap') {
     parts.push(
-      { geo: PRIM.capCrown, colorHex: opts.capHex, matKind: 'fabric', pos: [0, 1.65, 0], scale: [0.95, 1, 1.05], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.capBand, colorHex: opts.accentHex, matKind: 'fabric', pos: [0, 1.6, 0], scale: [0.96, 1, 1.06], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.capBadge, colorHex: opts.badgeHex, matKind: 'metal', pos: [0, 1.64, -0.15], rot: [Math.PI / 2, 0, 0], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.visor, colorHex: visorHex, matKind: 'gloss', pos: [0, 1.588, -0.07], rot: [0.14, Math.PI, 0], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.capCrown, colorHex: opts.capHex, matKind: 'fabric', pos: [0, 1.648, 0.004], scale: [0.95, 1, 1.05], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.capBand, colorHex: opts.accentHex, matKind: 'fabric', pos: [0, 1.602, 0.004], scale: [0.96, 1, 1.06], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.capBadge, colorHex: opts.badgeHex, matKind: 'metal', pos: [0, 1.640, -0.132], rot: [Math.PI / 2, 0, 0], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.visor, colorHex: visorHex, matKind: 'gloss', pos: [0, 1.592, -0.062], rot: [0.14, Math.PI, 0], boneA: BONE_HEAD, weightA: 1 },
     );
   } else if (hairStyle === 'beret') {
     parts.push(
-      { geo: PRIM.beretBand, colorHex: 0x0b1220, matKind: 'leather', pos: [0, 1.616, 0.005], scale: [0.96, 1, 1.05], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.beretCrown, colorHex: opts.capHex, matKind: 'fabric', pos: [0.022, 1.654, 0.006], rot: [0.08, 0, -0.22], scale: [1.02, 1, 1.06], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.beretBadge, colorHex: opts.badgeHex, matKind: 'metal', pos: [-0.048, 1.646, -0.145], rot: [Math.PI / 2, 0, 0], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.beretBand, colorHex: 0x0b1220, matKind: 'leather', pos: [0, 1.618, 0.006], scale: [0.96, 1, 1.05], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.beretCrown, colorHex: opts.capHex, matKind: 'fabric', pos: [0.020, 1.652, 0.006], rot: [0.08, 0, -0.22], scale: [1.02, 1, 1.06], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.beretBadge, colorHex: opts.badgeHex, matKind: 'metal', pos: [-0.042, 1.644, -0.129], rot: [Math.PI / 2, 0, 0], boneA: BONE_HEAD, weightA: 1 },
     );
   } else if (hairStyle === 'headwrap') {
     parts.push(
-      { geo: PRIM.headwrapCrown, colorHex: opts.capHex, matKind: 'chitenje', pos: [0, 1.64, 0.01], scale: [0.97, 1, 1.04], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.headwrapFold, colorHex: chitenjeHex, matKind: 'chitenje', pos: [0, 1.62, 0.005], rot: [Math.PI / 2 + 0.14, 0.1, 0], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.capBand, colorHex: chitenjeHex, matKind: 'chitenje', pos: [0, 1.6, 0], scale: [1.0, 1, 1.07], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.headwrapKnot, colorHex: opts.capHex, matKind: 'chitenje', pos: [0.06, 1.69, -0.06], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.headwrapCrown, colorHex: opts.capHex, matKind: 'chitenje', pos: [0, 1.642, 0.012], scale: [0.97, 1, 1.04], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.headwrapFold, colorHex: chitenjeHex, matKind: 'chitenje', pos: [0, 1.622, 0.008], rot: [Math.PI / 2 + 0.14, 0.1, 0], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.headwrapFold, colorHex: opts.capHex, matKind: 'chitenje', pos: [0, 1.648, 0.012], rot: [Math.PI / 2 - 0.16, -0.08, 0], scale: [0.94, 0.94, 0.85], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.capBand, colorHex: chitenjeHex, matKind: 'chitenje', pos: [0, 1.602, 0.004], scale: [0.99, 1, 1.05], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.headwrapKnot, colorHex: opts.capHex, matKind: 'chitenje', pos: [0.056, 1.688, -0.052], boneA: BONE_HEAD, weightA: 1 },
     );
   } else if (hairStyle === 'afro') {
+    // Organic multi-lobe natural coiled crown halo
     parts.push(
-      { geo: PRIM.afro, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.62, 0.02], scale: [1.0, 0.96, 1.04], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.afroLobe, colorHex: hairHex, matKind: 'fabric', pos: [-0.11, 1.65, -0.04], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.afroLobe, colorHex: hairHex, matKind: 'fabric', pos: [0.11, 1.65, -0.04], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.afroLobe, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.70, 0.06], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.afro, colorHex: hairHex, matKind: 'hair', pos: [0, 1.622, 0.022], scale: [1.0, 0.94, 1.04], boneA: BONE_HEAD, weightA: 1 },
     );
+    const lobes: Array<[number, number, number, number]> = [
+      [-0.095, 1.652, -0.028, 1.0],
+      [0.095, 1.652, -0.028, 1.0],
+      [-0.075, 1.688, 0.048, 0.96],
+      [0.075, 1.688, 0.048, 0.96],
+      [0, 1.702, 0.010, 1.08],
+      [-0.105, 1.605, 0.068, 0.92],
+      [0.105, 1.605, 0.068, 0.92],
+      [0, 1.635, 0.118, 0.98],
+    ];
+    for (const [lx, ly, lz, ls] of lobes) {
+      parts.push({ geo: PRIM.afroLobe, colorHex: hairHex, matKind: 'hair', pos: [lx, ly, lz], scale: [ls, ls * 0.92, ls], boneA: BONE_HEAD, weightA: 1 });
+    }
   } else if (hairStyle === 'braids') {
+    // 9 cascading cornrow/box-braid strands draped from crown over neck & shoulders
     parts.push(
-      { geo: PRIM.hairCap, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.58, 0.01], scale: [0.96, 1.02, 1.02], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.hairCap, colorHex: hairHex, matKind: 'hair', pos: [0, 1.588, 0.012], scale: [0.95, 1.01, 1.01], boneA: BONE_HEAD, weightA: 1 },
     );
-    for (let i = -2; i <= 2; i++) {
+    for (let i = -4; i <= 4; i++) {
+      const f = i / 4;
+      const absF = Math.abs(f);
+      parts.push({
+        geo: PRIM.braidCrown,
+        colorHex: hairHex,
+        matKind: 'hair',
+        pos: [i * 0.024, 1.672 - absF * 0.022, -0.008 + absF * 0.022],
+        rot: [Math.PI * 0.48, 0, -f * 0.18],
+        boneA: BONE_HEAD,
+        weightA: 1,
+      });
       parts.push({
         geo: PRIM.braidRow,
         colorHex: hairHex,
-        matKind: 'fabric',
-        pos: [i * 0.045, 1.52, 0.135 - Math.abs(i) * 0.02],
-        rot: [0.18, 0, i * 0.06],
+        matKind: 'hair',
+        pos: [i * 0.026, 1.515 - (1 - absF) * 0.015, 0.112 - absF * 0.042],
+        rot: [0.16, 0, f * 0.14],
         boneA: BONE_HEAD,
-        weightA: 0.85,
+        weightA: 0.82,
         boneB: BONE_CHEST,
-        weightB: 0.15,
+        weightB: 0.18,
       });
       if (i % 2 === 0) {
         parts.push({
           geo: PRIM.braidBead,
           colorHex: opts.badgeHex,
           matKind: 'metal',
-          pos: [i * 0.048, 1.44, 0.148 - Math.abs(i) * 0.02],
+          pos: [i * 0.028, 1.430 - (1 - absF) * 0.012, 0.124 - absF * 0.042],
           boneA: BONE_HEAD,
-          weightA: 0.85,
+          weightA: 0.82,
           boneB: BONE_CHEST,
-          weightB: 0.15,
+          weightB: 0.18,
         });
       }
     }
   } else {
     parts.push(
-      { geo: PRIM.hairCap, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.58, 0.005], scale: [0.95, 1.02, 1.02], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.hairFade, colorHex: hairHex, matKind: 'fabric', pos: [0, 1.59, 0.015], scale: [0.92, 1, 0.99], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.hairCap, colorHex: hairHex, matKind: 'hair', pos: [0, 1.588, 0.008], scale: [0.95, 1.01, 1.02], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.hairFade, colorHex: hairHex, matKind: 'hair', pos: [0, 1.592, 0.016], scale: [0.90, 1, 0.96], boneA: BONE_HEAD, weightA: 1 },
     );
   }
 
   if (opts.hasShades) {
     parts.push(
-      { geo: PRIM.shadesLens, colorHex: visorHex, matKind: 'gloss', pos: [-0.056, 1.570, -0.140], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.shadesLens, colorHex: visorHex, matKind: 'gloss', pos: [0.056, 1.570, -0.140], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.shadesRim, colorHex: 0xcbd5e1, matKind: 'metal', pos: [-0.054, 1.570, -0.144], scale: [1.3, 0.92, 0.7], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.shadesRim, colorHex: 0xcbd5e1, matKind: 'metal', pos: [0.054, 1.570, -0.144], scale: [1.3, 0.92, 0.7], boneA: BONE_HEAD, weightA: 1 },
-      { geo: PRIM.shadesBridge, colorHex: 0x94a3b8, matKind: 'metal', pos: [0, 1.572, -0.145], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.shadesLens, colorHex: visorHex, matKind: 'gloss', pos: [-0.044, 1.572, -0.122], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.shadesLens, colorHex: visorHex, matKind: 'gloss', pos: [0.044, 1.572, -0.122], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.shadesRim, colorHex: 0xcbd5e1, matKind: 'metal', pos: [-0.043, 1.572, -0.125], scale: [1.26, 0.90, 0.7], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.shadesRim, colorHex: 0xcbd5e1, matKind: 'metal', pos: [0.043, 1.572, -0.125], scale: [1.26, 0.90, 0.7], boneA: BONE_HEAD, weightA: 1 },
+      { geo: PRIM.shadesBridge, colorHex: 0x94a3b8, matKind: 'metal', pos: [0, 1.574, -0.126], rot: [0, 0, Math.PI / 2], boneA: BONE_HEAD, weightA: 1 },
     );
   }
 
-  // Left & Right Arms (articulated shoulder -> elbow -> forearm -> wristwatch -> palm/thumb/fingers)
+  // Left & Right Arms (seamless deltoid -> upper arm -> elbow -> forearm -> palm + 4 sculpted individual fingers & thumb)
   const handHex = opts.hasBackpack ? bootHex : opts.skinHex;
   const handMatKind: CharMatKind = opts.hasBackpack ? 'leather' : 'skin';
   const sleeveHex = outfitKind === 'chitenje' ? opts.shirtHex : opts.jacketHex;
@@ -560,39 +624,62 @@ function buildSkinnedCharGeometry(opts: CharacterBuildOpts): THREE.BufferGeometr
   const forearmMatKind: CharMatKind = outfitKind === 'work' || outfitKind === 'chitenje' || outfitKind === 'casual' ? 'skin' : 'fabric';
 
   for (const side of ['L', 'R'] as const) {
-    const sx = side === 'L' ? -0.28 : 0.28;
+    const sign = side === 'L' ? -1 : 1;
+    const sx = sign * 0.246 * torsoWidthScale;
     const boneUpper = side === 'L' ? BONE_ARM_L : BONE_ARM_R;
     const boneFore = side === 'L' ? BONE_FOREARM_L : BONE_FOREARM_R;
     parts.push(
-      { geo: PRIM.upperArm, colorHex: sleeveHex, matKind: 'fabric', pos: [sx, 1.24, 0], boneA: boneUpper, weightA: 0.88, boneB: BONE_CHEST, weightB: 0.12 },
-      { geo: PRIM.cuff, colorHex: opts.accentHex, matKind: 'fabric', pos: [sx, 1.12, -0.01], boneA: boneUpper, weightA: 0.5, boneB: boneFore, weightB: 0.5 },
-      { geo: PRIM.forearm, colorHex: forearmHex, matKind: forearmMatKind, pos: [sx, 1.02, -0.02], boneA: boneFore, weightA: 0.9, boneB: boneUpper, weightB: 0.1 },
-      { geo: PRIM.hand, colorHex: handHex, matKind: handMatKind, pos: [sx, 0.885, -0.024], scale: [0.82, 0.92, 0.82], boneA: boneFore, weightA: 1 },
-      { geo: PRIM.fingers, colorHex: handHex, matKind: handMatKind, pos: [sx, 0.838, -0.028], boneA: boneFore, weightA: 1 },
-      { geo: PRIM.thumb, colorHex: handHex, matKind: handMatKind, pos: [sx + (side === 'L' ? 0.024 : -0.024), 0.875, -0.05], rot: [0.32, 0, side === 'L' ? -0.45 : 0.45], boneA: boneFore, weightA: 1 },
+      { geo: PRIM.upperArm, colorHex: sleeveHex, matKind: 'fabric', pos: [sx, 1.238, 0], boneA: boneUpper, weightA: 0.86, boneB: BONE_CHEST, weightB: 0.14 },
+      { geo: PRIM.elbow, colorHex: sleeveHex, matKind: 'fabric', pos: [sx, 1.112, -0.008], boneA: boneUpper, weightA: 0.5, boneB: boneFore, weightB: 0.5 },
+      { geo: PRIM.cuff, colorHex: opts.accentHex, matKind: 'fabric', pos: [sx, 1.116, -0.008], boneA: boneUpper, weightA: 0.45, boneB: boneFore, weightB: 0.55 },
+      { geo: PRIM.forearm, colorHex: forearmHex, matKind: forearmMatKind, pos: [sx, 1.015, -0.018], boneA: boneFore, weightA: 0.9, boneB: boneUpper, weightB: 0.1 },
+      { geo: PRIM.hand, colorHex: handHex, matKind: handMatKind, pos: [sx, 0.888, -0.022], scale: [0.80, 0.92, 0.68], boneA: boneFore, weightA: 1 },
+      { geo: PRIM.thumb, colorHex: handHex, matKind: handMatKind, pos: [sx - sign * 0.022, 0.880, -0.044], rot: [0.36, 0, -sign * 0.42], boneA: boneFore, weightA: 1 },
     );
+    // 4 sculpted individual fingers (index, middle, ring, pinky) in a relaxed natural curve
+    const fingerSpecs: Array<[number, number, number]> = [
+      [-0.018, 0.842, 0.96],
+      [-0.006, 0.836, 1.08],
+      [0.006, 0.840, 1.00],
+      [0.018, 0.848, 0.84],
+    ];
+    for (const [fOff, fy, fScale] of fingerSpecs) {
+      parts.push({
+        geo: PRIM.finger,
+        colorHex: handHex,
+        matKind: handMatKind,
+        pos: [sx + fOff * -sign, fy, -0.027],
+        rot: [0.16, 0, 0],
+        scale: [1, fScale, 1],
+        boneA: boneFore,
+        weightA: 1,
+      });
+    }
     if (side === 'L' && (opts.isHero || outfitKind === 'work')) {
       parts.push(
-        { geo: PRIM.watchBand, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.935, -0.022], boneA: boneFore, weightA: 1 },
-        { geo: PRIM.watchDial, colorHex: opts.badgeHex, matKind: 'metal', pos: [sx - 0.036, 0.935, -0.026], rot: [0, 0, Math.PI / 2], boneA: boneFore, weightA: 1 },
+        { geo: PRIM.watchBand, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.935, -0.020], boneA: boneFore, weightA: 1 },
+        { geo: PRIM.watchDial, colorHex: opts.badgeHex, matKind: 'metal', pos: [sx - 0.032, 0.935, -0.024], rot: [0, 0, Math.PI / 2], boneA: boneFore, weightA: 1 },
       );
     }
   }
 
-  // Left & Right Legs (articulated hip -> thigh -> knee -> calf -> multi-layered midsole/upper/sole footwear)
-  const midsoleHex = outfitKind === 'casual' || outfitKind === 'hero' ? 0xe2e8f0 : 0x1e293b;
+  // Left & Right Legs (hip -> thigh -> sculpted knee -> calf -> contoured toe/heel/midsole/sole footwear)
+  const midsoleHex = outfitKind === 'casual' || outfitKind === 'hero' ? 0xe5e7eb : 0x1e293b;
   for (const side of ['L', 'R'] as const) {
-    const sx = side === 'L' ? -0.125 : 0.125;
+    const sx = side === 'L' ? -0.112 : 0.112;
     const boneThigh = side === 'L' ? BONE_THIGH_L : BONE_THIGH_R;
     const boneCalf = side === 'L' ? BONE_CALF_L : BONE_CALF_R;
     parts.push(
-      { geo: PRIM.thigh, colorHex: opts.pantsHex, matKind: 'fabric', pos: [sx, 0.66, 0], boneA: boneThigh, weightA: 0.9, boneB: BONE_HIPS, weightB: 0.1 },
+      { geo: PRIM.thigh, colorHex: opts.pantsHex, matKind: 'fabric', pos: [sx, 0.665, 0], boneA: boneThigh, weightA: 0.88, boneB: BONE_HIPS, weightB: 0.12 },
+      { geo: PRIM.knee, colorHex: opts.pantsHex, matKind: 'fabric', pos: [sx, 0.485, -0.012], scale: [0.96, 1.0, 0.92], boneA: boneThigh, weightA: 0.5, boneB: boneCalf, weightB: 0.5 },
       { geo: PRIM.calf, colorHex: opts.pantsHex, matKind: 'fabric', pos: [sx, 0.34, 0], boneA: boneCalf, weightA: 0.88, boneB: boneThigh, weightB: 0.12 },
-      { geo: PRIM.bootShaft, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.15, 0], boneA: boneCalf, weightA: 1 },
-      { geo: PRIM.bootUpper, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.088, -0.038], rot: [Math.PI / 2, 0, 0], scale: [1.02, 1, 0.68], boneA: boneCalf, weightA: 1 },
-      { geo: PRIM.bootMidsole, colorHex: midsoleHex, matKind: 'gloss', pos: [sx, 0.056, -0.04], rot: [Math.PI / 2, 0, 0], scale: [1.06, 1.02, 0.34], boneA: boneCalf, weightA: 1 },
-      { geo: PRIM.bootSole, colorHex: 0x090b0f, matKind: 'fabric', pos: [sx, 0.036, -0.04], rot: [Math.PI / 2, 0, 0], scale: [1.08, 1.04, 0.28], boneA: boneCalf, weightA: 1 },
-      { geo: PRIM.shoeTongue, colorHex: opts.accentHex, matKind: 'fabric', pos: [sx, 0.125, -0.068], rot: [-0.35, 0, 0], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.bootShaft, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.145, 0], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.bootUpper, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.082, -0.042], rot: [Math.PI / 2, 0, 0], scale: [1.0, 1.0, 0.66], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.bootToeCap, colorHex: bootHex, matKind: 'leather', pos: [sx, 0.070, -0.098], scale: [1.02, 0.66, 0.92], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.bootHeel, colorHex: opts.accentHex, matKind: 'fabric', pos: [sx, 0.074, 0.022], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.bootMidsole, colorHex: midsoleHex, matKind: 'gloss', pos: [sx, 0.052, -0.042], rot: [Math.PI / 2, 0, 0], scale: [1.04, 1.02, 0.32], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.bootSole, colorHex: 0x090b0f, matKind: 'fabric', pos: [sx, 0.032, -0.042], rot: [Math.PI / 2, 0, 0], scale: [1.06, 1.04, 0.26], boneA: boneCalf, weightA: 1 },
+      { geo: PRIM.shoeTongue, colorHex: opts.accentHex, matKind: 'fabric', pos: [sx, 0.118, -0.068], rot: [-0.36, 0, 0], boneA: boneCalf, weightA: 1 },
     );
   }
 
@@ -839,42 +926,42 @@ function buildCharacterSkeleton(): {
 
   const armL = new THREE.Bone();
   armL.name = BONE_NAMES[BONE_ARM_L];
-  armL.position.set(-0.28, 0.14, 0);
+  armL.position.set(-0.246, 0.14, 0);
   chest.add(armL);
 
   const forearmL = new THREE.Bone();
   forearmL.name = BONE_NAMES[BONE_FOREARM_L];
-  forearmL.position.set(0, -0.26, 0);
+  forearmL.position.set(0, -0.25, 0);
   armL.add(forearmL);
 
   const armR = new THREE.Bone();
   armR.name = BONE_NAMES[BONE_ARM_R];
-  armR.position.set(0.28, 0.14, 0);
+  armR.position.set(0.246, 0.14, 0);
   chest.add(armR);
 
   const forearmR = new THREE.Bone();
   forearmR.name = BONE_NAMES[BONE_FOREARM_R];
-  forearmR.position.set(0, -0.26, 0);
+  forearmR.position.set(0, -0.25, 0);
   armR.add(forearmR);
 
   const thighL = new THREE.Bone();
   thighL.name = BONE_NAMES[BONE_THIGH_L];
-  thighL.position.set(-0.125, 0, 0);
+  thighL.position.set(-0.112, 0, 0);
   hips.add(thighL);
 
   const calfL = new THREE.Bone();
   calfL.name = BONE_NAMES[BONE_CALF_L];
-  calfL.position.set(0, -0.38, 0);
+  calfL.position.set(0, -0.375, 0);
   thighL.add(calfL);
 
   const thighR = new THREE.Bone();
   thighR.name = BONE_NAMES[BONE_THIGH_R];
-  thighR.position.set(0.125, 0, 0);
+  thighR.position.set(0.112, 0, 0);
   hips.add(thighR);
 
   const calfR = new THREE.Bone();
   calfR.name = BONE_NAMES[BONE_CALF_R];
-  calfR.position.set(0, -0.38, 0);
+  calfR.position.set(0, -0.375, 0);
   thighR.add(calfR);
 
   const bones = [
@@ -958,35 +1045,38 @@ export function buildAnatomicalCharacterRig(opts: CharacterBuildOpts): PlayerCha
 
   let expressionMeshes: PlayerCharacterRig['expressionMeshes'];
   {
+    const naturalLipColor = new THREE.Color(opts.skinHex).multiplyScalar(0.76).lerp(new THREE.Color(0x8e4c44), 0.36);
     const browMat = new THREE.MeshStandardMaterial({
       color: opts.hairHex ?? 0x161311,
-      roughness: 0.72,
+      roughness: 0.76,
     });
     const mouthMat = new THREE.MeshStandardMaterial({
-      color: 0x3b2019,
-      roughness: 0.58,
+      color: naturalLipColor,
+      roughness: 0.56,
     });
     const eyelidMat = new THREE.MeshStandardMaterial({
       color: opts.skinHex,
-      roughness: 0.56,
+      roughness: 0.58,
     });
     const browL = new THREE.Mesh(HERO_BROW_GEO, browMat);
     browL.userData.sharedGeo = true;
-    browL.position.set(-0.042, 0.052, -0.116);
+    browL.position.set(-0.036, 0.052, -0.104);
+    browL.rotation.z = -0.08;
     const browR = new THREE.Mesh(HERO_BROW_GEO, browMat);
     browR.userData.sharedGeo = true;
-    browR.position.set(0.042, 0.052, -0.116);
+    browR.position.set(0.036, 0.052, -0.104);
+    browR.rotation.z = 0.08;
     const mouth = new THREE.Mesh(HERO_MOUTH_GEO, mouthMat);
     mouth.userData.sharedGeo = true;
-    mouth.position.set(0, -0.032, -0.114);
+    mouth.position.set(0, -0.036, -0.101);
     const eyelidL = new THREE.Mesh(HERO_EYELID_GEO, eyelidMat);
     eyelidL.userData.sharedGeo = true;
-    eyelidL.position.set(-0.042, 0.032, -0.114);
-    eyelidL.scale.set(0.84, 0.12, 0.62);
+    eyelidL.position.set(-0.036, 0.032, -0.101);
+    eyelidL.scale.set(0.76, 0.14, 0.52);
     const eyelidR = new THREE.Mesh(HERO_EYELID_GEO, eyelidMat);
     eyelidR.userData.sharedGeo = true;
-    eyelidR.position.set(0.042, 0.032, -0.114);
-    eyelidR.scale.set(0.84, 0.12, 0.62);
+    eyelidR.position.set(0.036, 0.032, -0.101);
+    eyelidR.scale.set(0.76, 0.14, 0.52);
     skelParts.head.add(browL, browR, mouth, eyelidL, eyelidR);
     expressionMeshes = { browL, browR, mouth, eyelidL, eyelidR };
   }
@@ -1345,8 +1435,8 @@ export interface PedestrianDiversityPreset {
   chitenjeHex: number;
 }
 
-const SKIN_TONES = [0x3b2114, 0x4a2c1d, 0x54301f, 0x5d3926, 0x67402a, 0x6e432c, 0x75472e, 0x805137];
-const HAIR_TONES = [0x100d0b, 0x1b1410, 0x2a1c16, 0x35231b];
+const SKIN_TONES = [0x351d11, 0x432617, 0x4f2e1d, 0x5b3622, 0x67402a, 0x734a31, 0x81553a, 0x916446, 0x9e7152];
+const HAIR_TONES = [0x0f0c0a, 0x18120e, 0x261a14, 0x35241b];
 const CHITENJE_PRINTS = [0xd94e28, 0x0f766e, 0xeab308, 0x9333ea, 0x1d4ed8, 0xbe123c, 0x15803d, 0xc0842d];
 
 export function getPedestrianDiversityPreset(variantIndex: number, baseShirtHex: number): PedestrianDiversityPreset {

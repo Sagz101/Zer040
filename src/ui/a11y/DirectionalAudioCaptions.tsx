@@ -64,7 +64,7 @@ export function DirectionalAudioCaptions({
       {cues.slice(0, 2).map((cue, idx) => (
         <div
           key={`${cue.arrow}-${idx}`}
-          className={`flex items-center gap-2 rounded-[var(--ds-radius-xs)] border px-3 py-1 text-xs font-mono-tabular shadow-lg backdrop-blur-sm ${cue.tone}`}
+          className={`flex items-center gap-2 rounded-[var(--ds-radius-xs)] border px-3 py-1 text-xs font-mono-tabular shadow-lg ${cue.tone}`}
         >
           <span aria-hidden="true" className="font-bold">{cue.arrow}</span>
           <span>[{cue.text}]</span>

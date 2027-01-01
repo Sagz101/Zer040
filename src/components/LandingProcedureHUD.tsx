@@ -21,7 +21,7 @@ export function LandingProcedureHUD({ telemetry, language }: Props) {
       ? 'Check runway alignment, approach speed and landing gear.'
       : 'Reduce lateral drift and control descent before touchdown.';
   return (
-    <aside data-testid="landing-procedure-hud" className={`pointer-events-none fixed right-3 top-24 z-[78] w-[min(290px,calc(100vw-24px))] overflow-hidden rounded-xl border backdrop-blur-xl shadow-xl ${warning ? 'border-amber-300/60 bg-[#241706]/92' : 'border-sky-300/25 bg-[#071722]/90'}`}>
+    <aside data-testid="landing-procedure-hud" className={`pointer-events-none fixed right-3 top-24 z-[78] w-[min(290px,calc(100vw-24px))] overflow-hidden rounded-xl border shadow-xl ${warning ? 'border-amber-300/60 bg-[#241706]/95' : 'border-sky-300/25 bg-[#071722]/94'}`}>
       <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <span className={`text-[10px] font-black tracking-[.18em] ${warning ? 'text-amber-200' : 'text-sky-200'}`}>FLIGHT DECK · LANDING</span>
         <span className="font-mono text-[10px] text-slate-300">{Math.round(nearest.distFromPlayerM)} m</span>

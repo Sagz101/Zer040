@@ -108,7 +108,7 @@ export function OnboardingModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04090d]/84 backdrop-blur-md p-3 sm:p-6 pointer-events-auto overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04090d]/92 p-3 sm:p-6 pointer-events-auto overflow-y-auto"
     >
       <div className="w-full max-w-3xl rounded-xl border border-white/15 bg-[#091218]/98 shadow-[0_32px_90px_rgba(0,0,0,0.68)] overflow-hidden flex flex-col max-h-[92vh]">
         <div className="chitenje-strip h-1 w-full shrink-0" />

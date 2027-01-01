@@ -15,6 +15,8 @@ interface FinePaymentModalProps {
   language: Language;
   onPaySuccess: (resolution: FineResolution) => void;
   onAcceptEmergencyJob: () => void;
+  ridgeOfferAvailable?: boolean;
+  onOpenRidgeBriefing?: () => void;
 }
 
 export function FinePaymentModal({
@@ -26,6 +28,8 @@ export function FinePaymentModal({
   language,
   onPaySuccess,
   onAcceptEmergencyJob,
+  ridgeOfferAvailable = false,
+  onOpenRidgeBriefing,
 }: FinePaymentModalProps) {
   const t = TRANSLATIONS[language];
   const [provider, setProvider] = useState<'kwachapay' | 'nyasawallet'>('kwachapay');
@@ -52,7 +56,7 @@ export function FinePaymentModal({
     <div
       data-ui-screen="fine-payment"
       style={{ zIndex: Z_INDEX.modals }}
-      className="fixed inset-0 flex items-center justify-center bg-[#060c11]/88 backdrop-blur-md p-4 pointer-events-auto"
+      className="fixed inset-0 flex items-center justify-center bg-[#060c11]/92 p-4 pointer-events-auto"
     >
       <div className="ds-panel w-full max-w-lg rounded-[var(--ds-radius-md)] border border-[var(--ds-border-strong)] bg-[#0b1319] overflow-hidden shadow-2xl">
         <div className="chitenje-strip h-1 w-full" />
@@ -206,6 +210,30 @@ export function FinePaymentModal({
                   className="mt-3 w-full rounded-lg bg-emerald-500 hover:bg-emerald-400 py-2.5 font-display text-sm font-bold text-[#09140e] cursor-pointer"
                 >
                   {t.acceptEmergencyJob} (+MK 1,500)
+                </button>
+              </div>
+            )}
+
+            {(ridgeOfferAvailable || !canAfford || ambushFineTotalMk + payableTotal >= 40_000) && onOpenRidgeBriefing && (
+              <div className="mt-4 rounded-xl border border-amber-400/45 bg-[#1b160c] p-3.5 text-left">
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
+                  {language === 'en' ? 'DEBT OF THE PLATE • JOINT TASKING' : 'NGONGOLA YA PLATE'}
+                </div>
+                <div className="mt-1 font-display text-sm font-bold text-white">
+                  {language === 'en' ? 'Work It Off: Op: Ridge Clearance' : 'Chotsani Ngongole: Ridge Clearance'}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-stone-300">
+                  {language === 'en'
+                    ? 'Mercy says the clone network is funding a highland camp north of the crest. Take a Gazelle helicopter, clear the camp, and wipe your plate debt.'
+                    : 'Mercy akuti msasa wa ku phiri ukugwiritsa ntchito ndalama za plate yanu. Ulukani ndi Gazelle, uwonongeni kuti ngongole ichotsedwe.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenRidgeBriefing}
+                  className="mt-2.5 min-h-[44px] w-full rounded-xl border border-amber-300/60 bg-amber-500/20 px-3 py-2 font-display text-xs font-bold uppercase tracking-wider text-amber-200 transition hover:bg-amber-500/30 cursor-pointer"
+                  data-testid="fine-open-ridge-btn"
+                >
+                  {language === 'en' ? 'Review Air Op Briefing →' : 'Onani Malangizo a Ndege →'}
                 </button>
               </div>
             )}

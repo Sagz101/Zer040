@@ -358,11 +358,12 @@ export function buildLilongwe2063City(
     roughness: 0.9,
   });
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0e7490,
-    roughness: 0.14,
-    metalness: 0.35,
-    emissive: 0x083344,
-    emissiveIntensity: 0.25,
+    color: 0x117a9c,
+    roughness: 0.085,
+    metalness: 0.4,
+    envMapIntensity: 1.5,
+    emissive: 0x06344a,
+    emissiveIntensity: 0.22,
   });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.72 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82 });

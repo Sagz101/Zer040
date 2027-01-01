@@ -117,16 +117,16 @@ function makeAsphaltTexture(anisotropy: number, withCrossPatches: boolean, resol
   const ctx = c.getContext('2d')!;
   ctx.scale(scale, scale);
 
-  ctx.fillStyle = '#31353a';
+  ctx.fillStyle = '#363b42';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Fine mineral aggregate
-  for (let i = 0; i < 9000; i++) {
+  // Fine high-contrast mineral aggregate grain for sharp daylight grazing read
+  for (let i = 0; i < 12000; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
-    const v = 36 + Math.floor(rand() * 38);
-    ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-    ctx.fillRect(x, y, 2, 2);
+    const v = 36 + Math.floor(rand() * 52);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 4})`;
+    ctx.fillRect(x, y, rand() > 0.72 ? 2.2 : 1.4, rand() > 0.72 ? 2.2 : 1.4);
   }
 
   // Darker repaired bitumen patches
@@ -182,20 +182,20 @@ function makeAsphaltTexture(anisotropy: number, withCrossPatches: boolean, resol
   ctx.fillStyle = rightGrad;
   ctx.fillRect(466, 0, 46, 512);
 
-  // Worn painted edge lines
-  ctx.fillStyle = 'rgba(235, 230, 218, 0.85)';
-  ctx.fillRect(34, 0, 8, 512);
-  ctx.fillRect(470, 0, 8, 512);
-  for (let i = 0; i < 38; i++) {
-    ctx.fillStyle = 'rgba(49, 53, 58, 0.55)';
-    ctx.fillRect(34, rand() * 512, 9, 4 + rand() * 10);
-    ctx.fillRect(470, rand() * 512, 9, 4 + rand() * 10);
+  // Crisp weathered white edge lines
+  ctx.fillStyle = 'rgba(244, 242, 236, 0.92)';
+  ctx.fillRect(34, 0, 9, 512);
+  ctx.fillRect(469, 0, 9, 512);
+  for (let i = 0; i < 28; i++) {
+    ctx.fillStyle = 'rgba(54, 59, 66, 0.42)';
+    ctx.fillRect(34, rand() * 512, 9, 4 + rand() * 8);
+    ctx.fillRect(469, rand() * 512, 9, 4 + rand() * 8);
   }
 
-  // Yellow centre broken line
-  ctx.fillStyle = '#eab308';
-  for (let y = 14; y < 512; y += 64) {
-    ctx.fillRect(250, y, 12, 34);
+  // Crisp double-yellow / golden centre broken line
+  ctx.fillStyle = '#f5b818';
+  for (let y = 12; y < 512; y += 64) {
+    ctx.fillRect(249, y, 14, 36);
   }
 
   return finalizeColorTexture(c, anisotropy, 1, 1);
@@ -563,17 +563,42 @@ function makeTerrainTexture(anisotropy: number): THREE.CanvasTexture {
   c.height = 512;
   const ctx = c.getContext('2d')!;
 
-  ctx.fillStyle = '#9c5838';
+  ctx.fillStyle = '#73824c';
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 480; i++) {
+  // Soft natural olive-grass, dry scrub, and warm mineral earth washes (no harsh circles)
+  for (let i = 0; i < 320; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
-    const r = 10 + rand() * 34;
-    ctx.fillStyle = rand() > 0.42 ? 'rgba(104, 134, 62, 0.28)' : 'rgba(130, 66, 39, 0.28)';
+    const r = 14 + rand() * 44;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    const pick = rand();
+    const col =
+      pick > 0.58
+        ? '94, 124, 58'
+        : pick > 0.28
+          ? '148, 126, 78'
+          : '138, 92, 60';
+    g.addColorStop(0, `rgba(${col}, 0.28)`);
+    g.addColorStop(1, `rgba(${col}, 0)`);
+    ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Fine organic turf/soil micro-speckle for crisp foreground ground texture
+  for (let i = 0; i < 11000; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const v = rand();
+    ctx.fillStyle =
+      v > 0.6
+        ? 'rgba(130, 152, 76, 0.24)'
+        : v > 0.25
+          ? 'rgba(84, 96, 48, 0.24)'
+          : 'rgba(168, 146, 108, 0.22)';
+    ctx.fillRect(x, y, 2, 2);
   }
 
   return finalizeColorTexture(c, anisotropy, 26, 38);
@@ -690,7 +715,7 @@ function makePavementConcreteTexture(anisotropy: number): THREE.CanvasTexture {
   c.height = 256;
   const ctx = c.getContext('2d')!;
 
-  ctx.fillStyle = '#b4aca0';
+  ctx.fillStyle = '#c4bfb4';
   ctx.fillRect(0, 0, 256, 256);
 
   // Slab joints

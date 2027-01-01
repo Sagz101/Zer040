@@ -402,7 +402,7 @@ export function TitleScreen({
           {/* Desktop Operation Intel & Bilingual Deployment Brief */}
           <aside
             data-ui-panel="operation-intel"
-            className="hidden lg:flex w-[min(36vw,440px)] flex-col gap-4 rounded-xl border border-white/12 bg-[#071117]/78 p-6 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.45)]"
+            className="hidden lg:flex w-[min(36vw,440px)] flex-col gap-4 rounded-xl border border-white/12 bg-[#071117]/92 p-6 shadow-[0_24px_70px_rgba(0,0,0,0.48)]"
           >
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3 font-mono-tabular text-[11px] uppercase tracking-[0.2em]">
               <span className="text-teal-300 truncate">{t.fieldOpsLabel}</span>
@@ -489,7 +489,7 @@ export function TitleScreen({
 
         {/* Mobile First Deployment Brief */}
         <section data-ui-panel="first-deployment" className="w-full max-w-lg pb-2 lg:hidden shrink-0">
-          <div className="rounded-xl border border-white/12 bg-[#071117]/88 p-4 backdrop-blur-xl space-y-3">
+          <div className="rounded-xl border border-white/12 bg-[#071117]/94 p-4 space-y-3">
             <div className="flex items-center justify-between gap-3 font-mono-tabular text-[10px] uppercase tracking-[0.2em]">
               <span className="text-teal-300">{t.briefKicker}</span>
               <span className="text-amber-200">CH.0{selectedLevel} · 0{completedChapterCount}/05</span>
@@ -523,7 +523,7 @@ export function TitleScreen({
   const isFreeRoamCluster = selectedMode === 'freeRoam' || selectedMode === 'pursuitChallenge';
 
   return (
-    <div data-ui-screen="mission-setup" className="absolute inset-0 z-20 flex flex-col justify-between bg-[#0b1215]/95 backdrop-blur-[2px] pointer-events-auto overflow-y-auto overscroll-contain safe-area-hud">
+    <div data-ui-screen="mission-setup" className="absolute inset-0 z-20 flex flex-col justify-between bg-[#0b1215]/96 pointer-events-auto overflow-y-auto overscroll-contain safe-area-hud">
       <div className="chitenje-strip h-1.5 w-full rounded-full max-w-5xl mx-auto mb-2 shrink-0" />
 
       {/* Top Bar: Back + Header + Secondary Shortcuts */}

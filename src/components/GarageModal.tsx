@@ -237,7 +237,7 @@ export function GarageModal({
     <div
       data-ui-screen="garage"
       style={{ zIndex: Z_INDEX.modals }}
-      className="fixed inset-0 flex flex-col bg-[#060c11]/94 backdrop-blur-md pointer-events-auto text-[var(--ds-text-primary)] overflow-hidden"
+      className="fixed inset-0 flex flex-col bg-[#060c11]/96 pointer-events-auto text-[var(--ds-text-primary)] overflow-hidden"
     >
       <div className="chitenje-strip h-1 w-full shrink-0" />
 

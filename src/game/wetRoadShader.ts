@@ -130,8 +130,11 @@ if (roadWetClamped > 0.005) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
+// Subtle dry-day specular sheen variation across worn asphalt & concrete lanes
+float dryPatchSheen = smoothstep(0.42, 0.78, roadPuddleNoise);
+roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.56), dryPatchSheen * 0.42);
 if (roadWetClamped > 0.005) {
-  float dampRoughness = mix(roughnessFactor, min(roughnessFactor, 0.36), roadWetClamped * 0.78);
+  float dampRoughness = mix(roughnessFactor, min(roughnessFactor, 0.34), roadWetClamped * 0.8);
   roughnessFactor = mix(dampRoughness, 0.045, roadPuddleMask);
 }`,
       )

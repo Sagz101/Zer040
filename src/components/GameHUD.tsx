@@ -1688,7 +1688,7 @@ export function GameHUD({
         style={hudStyleVars(pursuitCfg)}
         className={`${
           pursuitMoved ? 'z40-pursuit-bar-floating ' : 'z40-pursuit-bar-inline '
-        }ds-animate flex items-center justify-center gap-1.5 rounded-lg border backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-display font-bold tracking-wider shadow ${toneClass}`}
+        }ds-animate flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-[10px] font-display font-bold tracking-wider shadow ${toneClass}`}
       >
         <span className="z40-pursuit-dot" aria-hidden="true" />
         <span>{label}</span>
@@ -1871,7 +1871,7 @@ export function GameHUD({
             return (
               <div
                 data-testid="crash-seatbelt-hud"
-                className={`w-[228px] sm:w-[258px] rounded-xl border px-2.5 py-1.5 text-[10px] backdrop-blur-sm shadow-md flex items-center justify-between gap-2 ${
+                className={`w-[228px] sm:w-[258px] rounded-xl border px-2.5 py-1.5 text-[10px] shadow-md flex items-center justify-between gap-2 ${
                   danger
                     ? 'border-rose-400/55 bg-[#1b0b0d]/90 text-rose-100'
                     : 'border-white/15 bg-[#0a1318]/85 text-stone-200'
@@ -1980,7 +1980,7 @@ export function GameHUD({
               }
 
               return (
-                <div className={`max-w-[196px] sm:max-w-[220px] rounded-lg border bg-[#0b1318]/78 backdrop-blur-sm px-2 py-1 text-[9px] shadow pointer-events-none ${stateToneClass}`}>
+                <div className={`max-w-[196px] sm:max-w-[220px] rounded-lg border bg-[#0b1318]/92 px-2 py-1 text-[9px] shadow pointer-events-none ${stateToneClass}`}>
                   <div className="flex items-center justify-between gap-1.5 font-mono-tabular">
                     <span className="font-bold tracking-wide">{stateLabel}</span>
                     <span className="text-stone-200">Evidence {evPct}%</span>
@@ -2439,7 +2439,7 @@ export function GameHUD({
                 onClick={onCycleCamera}
                 title={showKeyHints ? 'Cycle Camera [N]' : 'Cycle Camera'}
                 aria-label="Cycle Camera Mode"
-                className="flex items-center gap-1.5 px-2.5 min-h-[44px] min-w-[44px] rounded-xl border border-white/15 bg-[#0c1317]/72 hover:bg-[#17252d] text-stone-200 backdrop-blur-sm shadow-lg cursor-pointer touch-btn whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 px-2.5 min-h-[44px] min-w-[44px] rounded-xl border border-white/15 bg-[#0c1317]/90 hover:bg-[#17252d] text-stone-200 shadow-lg cursor-pointer touch-btn whitespace-nowrap shrink-0"
               >
                 <Camera className="w-3.5 h-3.5 shrink-0 text-amber-300" />
                 <span className="font-mono-tabular text-[10px] font-bold tracking-wider uppercase">
@@ -2475,7 +2475,7 @@ export function GameHUD({
                   minimalHud
                     ? 'flex items-center gap-1.5 px-2.5 min-h-[44px] min-w-[44px] bg-[#0c1317]/65 hover:bg-[#17252d]/90 text-amber-200 border-amber-400/40'
                     : 'flex items-center justify-center min-w-[44px] min-h-[44px] bg-[#0c1317]/72 hover:bg-[#17252d] text-stone-300 border-white/15'
-                } rounded-xl border backdrop-blur-sm shadow-lg cursor-pointer touch-btn transition-opacity`}
+                } rounded-xl border shadow-lg cursor-pointer touch-btn transition-opacity`}
               >
                 {minimalHud ? <Eye className="w-4 h-4 shrink-0" /> : <EyeOff className="w-4 h-4 shrink-0" />}
                 {minimalHud && (
@@ -2529,6 +2529,41 @@ export function GameHUD({
                 <span className="z40-cash-currency">MK</span>
                 <span>{telemetry.cash.toLocaleString()}</span>
               </div>
+              {telemetry.worldLife &&
+                telemetry.vehicleMode === 'car' &&
+                (telemetry.worldLife.isRefuelling ||
+                  telemetry.worldLife.isWashing ||
+                  telemetry.worldLife.fuelPct <= 30 ||
+                  telemetry.worldLife.fareState === 'carrying' ||
+                  telemetry.worldLife.raceActive) && (
+                  <div
+                    data-testid="hud-world-life"
+                    className="mt-1 rounded-xl border border-emerald-400/35 bg-[#0b1318]/92 px-2.5 py-1.5 text-right shadow-lg font-mono-tabular text-[10px] space-y-0.5 pointer-events-none"
+                  >
+                    {(telemetry.worldLife.isRefuelling || telemetry.worldLife.fuelPct <= 30) && (
+                      <div className="flex items-center justify-end gap-2 text-amber-300 font-bold">
+                        <span>{telemetry.worldLife.isRefuelling ? 'REFUELLING' : 'LOW FUEL'}</span>
+                        <span>{Math.round(telemetry.worldLife.fuelPct)}%</span>
+                      </div>
+                    )}
+                    {telemetry.worldLife.isWashing && (
+                      <div className="flex items-center justify-end gap-2 text-sky-300 font-bold">
+                        <span>CAR WASH</span>
+                        <span>{Math.round(100 - telemetry.worldLife.dirtPct)}%</span>
+                      </div>
+                    )}
+                    {telemetry.worldLife.fareState === 'carrying' && (
+                      <div className="text-amber-300 font-bold">
+                        FARE → {telemetry.worldLife.fareLabel.toUpperCase()} · {telemetry.worldLife.fareDistM}m · {telemetry.worldLife.fareTimeLeftSec}s
+                      </div>
+                    )}
+                    {telemetry.worldLife.raceActive && (
+                      <div className="text-cyan-300 font-bold">
+                        TRIAL {telemetry.worldLife.raceCheckpointIndex}/{telemetry.worldLife.raceTotalCheckpoints - 1} · {telemetry.worldLife.raceElapsedSec.toFixed(1)}s
+                      </div>
+                    )}
+                  </div>
+                )}
             </div>
           )}
 
@@ -2599,7 +2634,7 @@ export function GameHUD({
           {telemetry.pickupToast && (
             <div
               data-testid="pickup-toast"
-              className="flex items-center gap-1.5 rounded-lg border border-amber-400/45 bg-[#0b1215]/78 backdrop-blur-sm px-2.5 py-0.5 text-[11px] font-display font-bold text-amber-200 shadow"
+              className="flex items-center gap-1.5 rounded-lg border border-amber-400/45 bg-[#0b1215]/92 px-2.5 py-0.5 text-[11px] font-display font-bold text-amber-200 shadow"
             >
               <span>{language === 'en' ? telemetry.pickupToast.labelEn : telemetry.pickupToast.labelNy}</span>
               {telemetry.pickupToast.amountText && (
@@ -2609,7 +2644,7 @@ export function GameHUD({
           )}
 
           {achievementToast && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-amber-400/45 bg-[#1c1609]/80 backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-bold text-amber-200 shadow">
+            <div className="flex items-center gap-1.5 rounded-lg border border-amber-400/45 bg-[#1c1609]/92 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 shadow">
               <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
               <span>{achievementToast.title}</span>
               {achievementToast.rewardMk > 0 && (
@@ -2623,14 +2658,14 @@ export function GameHUD({
           {accessibility.subtitlesEnabled &&
             radio &&
             radio.textEn !== telemetry.mercyCalloutEn && (
-              <div className="flex items-center gap-1.5 rounded-lg bg-[#091014]/72 backdrop-blur-sm px-2.5 py-0.5 text-[10px] text-stone-200 max-w-md truncate">
+              <div className="flex items-center gap-1.5 rounded-lg bg-[#091014]/90 px-2.5 py-0.5 text-[10px] text-stone-200 max-w-md truncate">
                 <Radio className="w-3 h-3 text-amber-400 shrink-0" />
                 <span className="truncate">{language === 'en' ? radio.textEn : radio.textNy}</span>
               </div>
             )}
 
           {!accessibility.hintsDisabled && telemetry.oneTimeHintEn && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-teal-400/35 bg-[#081c1e]/78 backdrop-blur-sm px-2.5 py-0.5 text-[10px] text-teal-100 shadow max-w-md pointer-events-auto">
+            <div className="flex items-center gap-1.5 rounded-lg border border-teal-400/35 bg-[#081c1e]/92 px-2.5 py-0.5 text-[10px] text-teal-100 shadow max-w-md pointer-events-auto">
               <span className="truncate">{language === 'en' ? telemetry.oneTimeHintEn : telemetry.oneTimeHintNy ?? telemetry.oneTimeHintEn}</span>
               {onDismissOneTimeHint && telemetry.oneTimeHintId && (
                 <button
@@ -2648,7 +2683,7 @@ export function GameHUD({
           {starterHintVisible && (
             <div
               data-testid="ftue-starter-tracker"
-              className="flex items-center gap-2.5 rounded-lg border border-amber-400/35 bg-[#081218]/88 backdrop-blur-md px-3 py-1.5 text-[11px] text-stone-100 shadow-lg max-w-lg pointer-events-auto"
+              className="flex items-center gap-2.5 rounded-lg border border-amber-400/35 bg-[#081218]/94 px-3 py-1.5 text-[11px] text-stone-100 shadow-lg max-w-lg pointer-events-auto"
             >
               <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5 min-w-0">
                 <span className="font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-amber-300 shrink-0">
@@ -2683,7 +2718,7 @@ export function GameHUD({
           )}
 
           {telemetry.glbLoadingLabel && (
-            <div className="flex items-center gap-1.5 rounded-lg bg-[#0b1720]/75 backdrop-blur-sm px-2 py-0.5 text-[10px] font-mono-tabular text-sky-200">
+            <div className="flex items-center gap-1.5 rounded-lg bg-[#0b1720]/90 px-2 py-0.5 text-[10px] font-mono-tabular text-sky-200">
               <Plane className="w-3 h-3 text-sky-300 shrink-0" />
               <span>
                 {language === 'en' ? 'Loading' : 'Kuyika'} {telemetry.glbLoadingLabel}…
@@ -2692,7 +2727,7 @@ export function GameHUD({
           )}
 
           {nextPrompt && (
-            <div className="mx-auto rounded-lg border border-white/12 bg-[#091116]/76 backdrop-blur-sm px-3 py-0.5 text-[11px] font-display font-semibold text-amber-200 shadow text-center">
+            <div className="mx-auto rounded-lg border border-white/12 bg-[#091116]/90 px-3 py-0.5 text-[11px] font-display font-semibold text-amber-200 shadow text-center">
               {nextPrompt}
             </div>
           )}
