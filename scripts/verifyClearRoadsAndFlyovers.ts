@@ -128,7 +128,7 @@ const capitalCentreX = roadCenterX(185);
 for (const [label, point] of [
   ['northwest cloverleaf', { x: northGatewayX - 34, z: 28 }],
   ['northeast cloverleaf', { x: northGatewayX + 34, z: 28 }],
-  ['southwest cloverleaf', { x: northGatewayX - 22, z: 63 }],
+  ['southwest cloverleaf', { x: northGatewayX - 4.4, z: 65 }],
   ['southeast cloverleaf', { x: northGatewayX + 34, z: 62 }],
   ['northwest diamond', { x: capitalCentreX - 49, z: 202 }],
   ['northeast diamond', { x: capitalCentreX + 49, z: 202 }],
