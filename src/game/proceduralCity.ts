@@ -315,8 +315,8 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
     [northGatewayX + 40, 40], [northGatewayX + 16, 44.5],
   ], 3.1, 'northeast_cloverleaf');
   addBezierRamp([
-    [northGatewayX - 9.5, 74], [northGatewayX - 34, 78],
-    [northGatewayX - 40, 50], [northGatewayX - 16, 45.5],
+    [northGatewayX - 9.5, 74], [northGatewayX - 22, 78],
+    [northGatewayX - 28, 50], [northGatewayX - 16, 45.5],
   ], 3.1, 'southwest_cloverleaf');
   addBezierRamp([
     [northGatewayX + 9.5, 74], [northGatewayX + 34, 78],
