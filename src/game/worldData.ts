@@ -706,6 +706,26 @@ export function calculateSpeedingFine(overKmh: number): 50 | 120 | 350 | 650 {
 
 export const SIGNATURE_MISSIONS: DrivingJob[] = [
   {
+    id: 'mission_ridge_clearance',
+    region: 'highlands',
+    titleEn: 'Ridge Clearance',
+    titleNy: 'Kuyeretsa Msasa wa ku Mapiri',
+    subtitleEn: 'Auntie Mercy has traced the cloned-plate network to a highland camp. Fly the Gazelle from Chisamba, follow the ridge operation route, confirm each target area and extract at the highland strip. Limited time: 12 minutes.',
+    subtitleNy: 'Auntie Mercy wapeza msasa wa gulu la manambala abodza kumapiri. Yendetsani Gazelle kuchokera ku Chisamba, tsatirani njira ya ntchito, ndipo mubwerere ku bwalo la ndege.',
+    stops: [
+      { label: 'Chisamba Forward Helipad — launch', x: 34, z: -435 },
+      { label: 'Ridge Approach — identify the camp', x: -98, z: -165 },
+      { label: 'Camp HQ — confirm primary objective', x: -128, z: -218 },
+      { label: 'Fuel & Ammunition Yard — confirm secondary objective', x: -154, z: -246 },
+      { label: 'Aircraft Pad — intercept window', x: -118, z: -282 },
+      { label: 'Highland Strip — extraction', x: -148, z: -172 },
+    ],
+    basePay: 85000,
+    timeLimitSec: 720,
+    triggersFlightStep: true,
+    type: 'signature',
+  },
+  {
     id: 'mission_runway_escape',
     region: 'highlands',
     titleEn: 'Road to Runway (Market -> Highway -> Hillside -> Chisamba)',
