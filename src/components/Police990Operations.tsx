@@ -94,7 +94,7 @@ export function Police990Operations({ telemetry, language, onDispatch, onVerifyP
   };
   const buttonClass = 'rounded-lg border border-cyan-300/35 bg-cyan-300/10 px-3 py-2 text-xs font-bold text-cyan-100 hover:bg-cyan-300/20 disabled:cursor-not-allowed disabled:opacity-40';
   return (
-    <section data-testid="police-990-operations" className="pointer-events-auto fixed left-3 top-24 z-[80] w-[min(340px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#07151c]/95 text-white shadow-[0_18px_60px_rgba(0,0,0,.48)] backdrop-blur-xl">
+    <section data-testid="police-990-operations" className="pointer-events-auto fixed left-3 top-24 z-[80] w-[min(340px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#07151c]/96 text-white shadow-[0_18px_60px_rgba(0,0,0,.52)]">
       <header className="flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-cyan-950/90 to-slate-900/90 px-4 py-3">
         <div><div className="text-[10px] font-bold tracking-[.22em] text-cyan-300">MALAWI POLICE · 990</div><div className="mt-0.5 text-sm font-black tracking-wide">OPERATIONS CONTROL</div></div>
         <span className="rounded-md border border-cyan-300/30 bg-cyan-300/10 px-2 py-1 font-mono text-[10px] text-cyan-200">{stageLabel[operation.stage]}</span>

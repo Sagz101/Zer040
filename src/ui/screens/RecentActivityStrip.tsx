@@ -36,7 +36,7 @@ export function RecentActivityStrip({
       aria-label={language === 'en' ? 'Recent Activity' : 'Zochitika Zaposachedwa'}
       className="w-full max-w-2xl grid grid-cols-2 sm:grid-cols-4 gap-2"
     >
-      <div className="rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/76 px-3 py-2 backdrop-blur-md">
+      <div className="rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/92 px-3 py-2">
         <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular uppercase tracking-wider text-[var(--ds-text-muted)]">
           <IconCheckCircle size={13} className="text-[var(--ds-success-text)] shrink-0" />
           <span>{language === 'en' ? 'Chapters' : 'Mitu'}</span>
@@ -49,7 +49,7 @@ export function RecentActivityStrip({
       <button
         type="button"
         onClick={onOpenGarage}
-        className="ds-focus-ring text-left rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/76 hover:bg-[#10202a]/85 px-3 py-2 backdrop-blur-md transition-colors cursor-pointer"
+        className="ds-focus-ring text-left rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/92 hover:bg-[#10202a]/96 px-3 py-2 transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular uppercase tracking-wider text-[var(--ds-text-muted)]">
           <IconCar size={13} className="text-[var(--ds-accent-text)] shrink-0" />
@@ -60,7 +60,7 @@ export function RecentActivityStrip({
         </div>
       </button>
 
-      <div className="rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/76 px-3 py-2 backdrop-blur-md">
+      <div className="rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/92 px-3 py-2">
         <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular uppercase tracking-wider text-[var(--ds-text-muted)]">
           <IconMap size={13} className="text-sky-300 shrink-0" />
           <span>{language === 'en' ? 'Balance' : 'Ndalama'}</span>
@@ -73,7 +73,7 @@ export function RecentActivityStrip({
       <button
         type="button"
         onClick={onOpenAchievements}
-        className="ds-focus-ring text-left rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/76 hover:bg-[#10202a]/85 px-3 py-2 backdrop-blur-md transition-colors cursor-pointer"
+        className="ds-focus-ring text-left rounded-[var(--ds-radius-sm)] border border-white/12 bg-[#071117]/92 hover:bg-[#10202a]/96 px-3 py-2 transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular uppercase tracking-wider text-[var(--ds-text-muted)]">
           <IconShieldAlert size={13} className="text-teal-300 shrink-0" />

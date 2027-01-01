@@ -55,10 +55,10 @@ export function EscapeRouteOverlay({
       : 'ESCAPE ROUTE';
 
   const borderTone = isOkabeSafe
-    ? 'border-cyan-400/55 bg-[#071921]/80 backdrop-blur-sm text-cyan-50'
+    ? 'border-cyan-400/55 bg-[#071921]/92 text-cyan-50'
     : esc.urgency === 'plateAlert' && !holdingCover
-      ? 'border-amber-400/55 bg-[#1e1507]/80 backdrop-blur-sm text-amber-50'
-      : 'border-emerald-400/55 bg-[#071b13]/80 backdrop-blur-sm text-emerald-50';
+      ? 'border-amber-400/55 bg-[#1e1507]/92 text-amber-50'
+      : 'border-emerald-400/55 bg-[#071b13]/92 text-emerald-50';
 
   const badgeTone = isOkabeSafe
     ? 'bg-cyan-500/20 text-cyan-300'

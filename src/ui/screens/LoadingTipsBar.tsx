@@ -49,7 +49,7 @@ export function LoadingTipsBar({ language, intervalMs = 6500 }: LoadingTipsBarPr
   return (
     <div
       data-testid="loading-tips-bar"
-      className="flex items-center gap-2 rounded-[var(--ds-radius-xs)] border border-white/10 bg-[#071117]/72 px-3 py-1.5 text-[11px] text-[var(--ds-text-secondary)] max-w-2xl backdrop-blur-sm"
+      className="flex items-center gap-2 rounded-[var(--ds-radius-xs)] border border-white/10 bg-[#071117]/90 px-3 py-1.5 text-[11px] text-[var(--ds-text-secondary)] max-w-2xl"
     >
       <IconInfo size={14} className="text-[var(--ds-accent-text)] shrink-0" />
       <span className="truncate">{language === 'en' ? tip.en : tip.ny}</span>

@@ -34,7 +34,7 @@ export const WEATHER_EVENT_SPECS: Record<DynamicWeatherEvent, WeatherEventSpec> 
     windMultiplier: 1.0,
     baseWindMs: 2.2,
     fogDensityBoost: 0,
-    fogTintDay: 0xdcc39b,
+    fogTintDay: 0xbfd7ec,
     fogTintDawn: 0xe4a782,
     fogTintNight: 0x101c28,
     sunIntensityScale: 1.0,

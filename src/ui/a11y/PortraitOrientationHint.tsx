@@ -42,7 +42,7 @@ export function PortraitOrientationHint({ language }: PortraitOrientationHintPro
         left: 'max(0.75rem, env(safe-area-inset-left))',
         right: 'max(0.75rem, env(safe-area-inset-right))',
       }}
-      className="fixed flex items-center justify-between gap-3 rounded-[var(--ds-radius-sm)] border border-[var(--ds-accent)]/55 bg-[#09131a]/95 px-3.5 py-2.5 shadow-2xl pointer-events-auto backdrop-blur-md"
+      className="fixed flex items-center justify-between gap-3 rounded-[var(--ds-radius-sm)] border border-[var(--ds-accent)]/55 bg-[#09131a]/96 px-3.5 py-2.5 shadow-2xl pointer-events-auto"
     >
       <span className="text-xs text-[var(--ds-text-primary)] leading-snug">
         {language === 'en'

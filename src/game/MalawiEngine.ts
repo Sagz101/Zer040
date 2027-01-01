@@ -15,15 +15,56 @@ import { VFXSystem } from './vfxSystem';
 import { createWetRoadUniforms, patchSceneRoadMaterials, WetRoadUniforms } from './wetRoadShader';
 import { getCapitalStreetlampPositions } from './roadVisuals';
 import { PursuitSpillTarget, StreetlampLightTarget, VehicleLightingFX } from './vehicleLightingFX';
+import { CharacterLifeController } from './characterLifeProps';
+import {
+  applyVehicleInteriorAndWearVisuals,
+  attachVehicleInteriorAndWear,
+  createVehicleWearState,
+  disposeVehicleInteriorAndWear,
+  stepVehicleWear,
+  VehicleInteriorRig,
+} from './vehicleInteriorAndWear';
+import { AtmosphereFXSystem } from './atmosphereFX';
+import { ActivitiesTelemetry, OpenWorldActivitiesSystem } from './openWorldActivities';
+import { SpatialCityAudio } from './spatialCityAudio';
+import { ALL_FUEL_AND_WASH_STOPS, MalawiLandmarksAndLife } from './malawiLandmarksAndLife';
+import { buildRealisticMalawiMountainHorizon } from './realisticMountains';
+import {
+  TunnelLightPool,
+  getTunnelRespawnPose,
+  getTunnelSurfaceGrip,
+  isPointInsideAnyTunnel,
+  resolveTunnelWallSlide,
+  sampleTunnelAt,
+} from './mountainTunnels';
 import { advanceFixedSteps } from './fixedStepSimulation';
 import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import {
   applyHapticSettings,
   getHapticSettings,
+  haptic,
   hapticFromGameSignal,
   scaleHapticPattern,
   stopHaptics,
 } from './hapticPatterns';
+import {
+  RIDGE_WORLD_LAYOUT,
+  RidgeClearanceOutcomeSummary,
+  RidgeClearanceState,
+  RidgeDifficulty,
+  buildRidgeTelemetry,
+  createIdleRidgeState,
+  deployRidgeFlare,
+  finishRidgeClearance,
+  fireRidgeGun,
+  fireRidgeHellfire,
+  startRidgeClearanceState,
+  stepRidgeClearance,
+} from './ridgeClearance/ridgeClearanceMission';
+import {
+  RidgeClearanceRig,
+  buildRidgeClearanceScene,
+} from './ridgeClearance/ridgeClearanceScene';
 import { computeVehicleSteeringEffects } from './vehicleHandlingPhysics';
 import { computeVehiclePlanarMotion } from './vehiclePlanarMotion';
 import { resolvePlanarVehicleCollision } from './vehicleCollisionImpulse';
@@ -573,6 +614,7 @@ export interface EngineCallbacks {
   onTogglePause?: () => void;
   onGamepadRoleAction?: (action: 'policePullOver' | 'directorateHandoff', pos?: { x: number; z: number }) => void;
   onAmbushPersist?: (state: PersistedAmbushSaveState) => void;
+  onRidgeClearanceEnd?: (summary: RidgeClearanceOutcomeSummary) => void;
   onCoopWorldEvent?: (payload: {
     kind: PedestrianChaosKind;
     x: number;
@@ -1591,6 +1633,47 @@ export class MalawiEngine {
   private scorchersStadium: ScorchersStadiumRig | null = null;
   private residentialEstates: ResidentialEstatesRig | null = null;
   private stadiumState = createStadiumHideState();
+  private ridgeState: RidgeClearanceState = createIdleRidgeState();
+  private ridgeScene: RidgeClearanceRig | null = null;
+  private ridgeGunBtnHeld = false;
+  private ridgeSavedReturnState: {
+    x: number;
+    y: number;
+    z: number;
+    heading: number;
+    vehicleMode: VehicleMode;
+  } | null = null;
+  private ridgeOutcomeDelivered = false;
+  private characterLife = new CharacterLifeController();
+  private playerCarInterior: VehicleInteriorRig | null = null;
+  private vehicleWear = createVehicleWearState();
+  private atmosphereFX: AtmosphereFXSystem | null = null;
+  private openWorldActivities: OpenWorldActivitiesSystem | null = null;
+  private spatialCityAudio = new SpatialCityAudio();
+  private malawiLandmarks: MalawiLandmarksAndLife | null = null;
+  private horizonMountains: THREE.Group | null = null;
+  private tunnelLightPool: TunnelLightPool | null = null;
+  private inTunnel = false;
+  private activeTunnelCode: string | null = null;
+  private activeTunnelWet = false;
+  private tunnelGripMult = 1.0;
+  private tunnelStuckTimer = 0;
+  private goldenHourEnabled = false;
+  private lastActivitiesTelemetry: ActivitiesTelemetry = {
+    fareState: 'pickupReady',
+    fareLabel: 'Capital Centre',
+    fareDistM: 0,
+    fareRewardKw: 0,
+    fareTimeLeftSec: 0,
+    raceActive: false,
+    raceCheckpointIndex: 0,
+    raceTotalCheckpoints: 6,
+    raceElapsedSec: 0,
+    raceBestSec: null,
+    raceDistM: 0,
+    fireworksActive: false,
+    honkWaveActive: false,
+  };
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
@@ -1618,6 +1701,10 @@ export class MalawiEngine {
     this.initAmbushSystem();
     applySceneVisualQuality(this.scene, this.renderer, this.graphicsPreset);
     this.buildRainSystem();
+    this.atmosphereFX = new AtmosphereFXSystem(this.scene);
+    this.atmosphereFX.indexBuildingWindows();
+    this.openWorldActivities = new OpenWorldActivitiesSystem(this.scene, this.assistSettings.reducedMotion);
+    this.malawiLandmarks = new MalawiLandmarksAndLife(this.scene);
     this.updateRainBudget();
     this.registerContinuousSimulationSystems();
     this.applyAtmosphere();
@@ -1648,8 +1735,8 @@ export class MalawiEngine {
     const height = Math.max(1, this.container.clientHeight);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xdcc39b);
-    this.scene.fog = new THREE.FogExp2(0xdcc39b, 0.00085);
+    this.scene.background = new THREE.Color(0xbad5ec);
+    this.scene.fog = new THREE.FogExp2(0xbad5ec, 0.00056);
 
     this.camera = new THREE.PerspectiveCamera(62, width / height, 0.4, 2400);
     this.camera.position.set(16, 10, LANDMARKS.townSpawn.z + 18);
@@ -1669,18 +1756,18 @@ export class MalawiEngine {
     const skyProbe = new Sky();
     skyProbe.scale.setScalar(450000);
     const skyUniforms = skyProbe.material.uniforms;
-    skyUniforms['turbidity'].value = 7.5;
-    skyUniforms['rayleigh'].value = 1.8;
-    skyUniforms['mieCoefficient'].value = 0.004;
-    skyUniforms['mieDirectionalG'].value = 0.82;
+    skyUniforms['turbidity'].value = 4.2;
+    skyUniforms['rayleigh'].value = 2.6;
+    skyUniforms['mieCoefficient'].value = 0.0028;
+    skyUniforms['mieDirectionalG'].value = 0.84;
     const sunPosition = new THREE.Vector3();
-    sunPosition.setFromSphericalCoords(1, THREE.MathUtils.degToRad(72), THREE.MathUtils.degToRad(132));
+    sunPosition.setFromSphericalCoords(1, THREE.MathUtils.degToRad(62), THREE.MathUtils.degToRad(132));
     skyUniforms['sunPosition'].value.copy(sunPosition);
     const skyScene = new THREE.Scene();
     skyScene.add(skyProbe);
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     pmremGenerator.compileEquirectangularShader();
-    this.environmentTarget = pmremGenerator.fromScene(skyScene, 0.04);
+    this.environmentTarget = pmremGenerator.fromScene(skyScene, 0.035);
     this.scene.environment = this.environmentTarget.texture;
     skyProbe.geometry.dispose();
     skyProbe.material.dispose();
@@ -1690,12 +1777,12 @@ export class MalawiEngine {
     this.vehicleLighting = new VehicleLightingFX(this.scene);
     this.initCrashDamageSystem();
 
-    this.hemiLight = new THREE.HemisphereLight(0x8ec5ea, 0xa85d3b, 0.78);
+    this.hemiLight = new THREE.HemisphereLight(0x9cd0ff, 0x7a6e5a, 0.94);
     this.scene.add(this.hemiLight);
 
-    // Late-afternoon golden-hour sun with tight texel-snapped shadow frustum
-    this.sunLight = new THREE.DirectionalLight(0xffd9a0, 2.25);
-    this.sunLight.position.set(95, 58, 360);
+    // Crisp sunlit coastal daylight sun with tight texel-snapped shadow frustum
+    this.sunLight = new THREE.DirectionalLight(0xfff5e2, 2.75);
+    this.sunLight.position.set(112, 86, 360);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 2048;
     this.sunLight.shadow.mapSize.height = 2048;
@@ -1827,64 +1914,191 @@ export class MalawiEngine {
     }
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(terrainColors, 3));
     terrainGeo.computeVertexNormals();
-    const terrain = new THREE.Mesh(
-      terrainGeo,
-      new THREE.MeshStandardMaterial({
-        map: this.textures.terrain,
-        vertexColors: true,
-        roughness: 0.92,
-        metalness: 0.02,
-      }),
-    );
+    const terrainMat = new THREE.MeshStandardMaterial({
+      map: this.textures.terrain,
+      vertexColors: true,
+      roughness: 0.91,
+      metalness: 0.02,
+    });
+    terrainMat.customProgramCacheKey = () => 'zero40-terrain-tribiome-v1';
+    terrainMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vTerrainWorldPos;
+varying vec3 vTerrainWorldNormal;`,
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+vec4 terWp = vec4(transformed, 1.0);
+vTerrainWorldPos = (modelMatrix * terWp).xyz;
+vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vTerrainWorldPos;
+varying vec3 vTerrainWorldNormal;
+
+float terHash(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+float terNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(terHash(i), terHash(i + vec2(1.0, 0.0)), u.x),
+    mix(terHash(i + vec2(0.0, 1.0)), terHash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+float terFbm(vec2 p) {
+  float v = 0.0;
+  v += 0.52 * terNoise(p);
+  v += 0.28 * terNoise(p * 2.13 + vec2(7.3, -4.1));
+  v += 0.14 * terNoise(p * 4.47 + vec2(-3.2, 11.8));
+  v += 0.06 * terNoise(p * 9.1 + vec2(5.1, 2.7));
+  return v;
+}`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+vec3 terN = normalize(vTerrainWorldNormal);
+float terSlope = 1.0 - clamp(abs(terN.y), 0.0, 1.0);
+float terMacro = terFbm(vTerrainWorldPos.xz * 0.011);
+float terDetail = terNoise(vTerrainWorldPos.xz * 0.14) * 0.6 + terNoise(vTerrainWorldPos.xz * 0.42) * 0.4;
+float terStrata = sin(vTerrainWorldPos.y * 0.58 + terMacro * 5.2) * 0.5 + 0.5;
+
+// Rich coastal grass / olive scrub / warm dry earth / stratified rock cliff palette
+vec3 grassLush = vec3(0.32, 0.45, 0.21);
+vec3 grassDry = vec3(0.49, 0.46, 0.26);
+vec3 scrubEarth = vec3(0.56, 0.44, 0.30);
+vec3 rockWarm = vec3(0.58, 0.50, 0.39);
+vec3 rockSlate = vec3(0.40, 0.40, 0.38);
+vec3 beachSand = vec3(0.76, 0.68, 0.52);
+
+vec3 groundCol = mix(grassLush, grassDry, smoothstep(0.32, 0.72, terMacro));
+groundCol = mix(groundCol, scrubEarth, smoothstep(0.62, 0.9, terMacro + (terDetail - 0.5) * 0.35) * 0.62);
+vec3 rockCol = mix(rockSlate, rockWarm, terStrata * 0.65 + terDetail * 0.25);
+
+float rockMask = smoothstep(0.16, 0.42, terSlope) + smoothstep(38.0, 74.0, vTerrainWorldPos.y) * 0.55;
+rockMask = clamp(rockMask, 0.0, 1.0);
+float sandMask = 1.0 - smoothstep(0.15, 2.8, vTerrainWorldPos.y);
+float lakeShoreBand = smoothstep(195.0, 224.0, vTerrainWorldPos.x) * (1.0 - smoothstep(232.0, 285.0, vTerrainWorldPos.x));
+sandMask *= clamp(lakeShoreBand + step(vTerrainWorldPos.y, -0.05), 0.0, 1.0);
+
+vec3 bioCol = mix(groundCol, rockCol, rockMask);
+bioCol = mix(bioCol, beachSand, sandMask * 0.78);
+bioCol *= (0.86 + terDetail * 0.28);
+
+// Blend gracefully with baked terrain texture & vertex biome colors so urban ground stays faithful
+float hillWeight = smoothstep(0.8, 9.0, vTerrainWorldPos.y) + rockMask * 0.65 + sandMask * 0.5;
+diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + terDetail * 0.12), bioCol, clamp(hillWeight * 0.78 + 0.18, 0.0, 0.88));`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.78, clamp(rockMask * 0.55, 0.0, 0.55));`,
+        );
+    };
+
+    const terrain = new THREE.Mesh(terrainGeo, terrainMat);
     terrain.receiveShadow = true;
     this.scene.add(terrain);
 
     // 2. Lake Malawi bay water plane (bounded west by x=218, east by Cape Maclear headland, north by z=-910, south by z=215)
+    const lakeMat = new THREE.MeshStandardMaterial({
+      color: 0x157094,
+      roughness: 0.075,
+      metalness: 0.42,
+      envMapIntensity: 1.65,
+    });
+    const lakeTimeUniform = this.wetRoadUniforms.uRoadTime;
+    lakeMat.customProgramCacheKey = () => 'zero40-lake-malawi-water-v1';
+    lakeMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uLakeTime = lakeTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vLakeWorldPos;
+varying vec3 vLakeUpView;
+varying vec3 vLakeRightView;
+varying vec3 vLakeFwdView;`,
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+vLakeWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vLakeUpView = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));
+vLakeRightView = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+vLakeFwdView = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uLakeTime;
+varying vec3 vLakeWorldPos;
+varying vec3 vLakeUpView;
+varying vec3 vLakeRightView;
+varying vec3 vLakeFwdView;`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+vec2 wp = vLakeWorldPos.xz;
+float shoreDistW = max(0.0, wp.x - 218.0);
+float shoreDistS = max(0.0, 215.0 - wp.y);
+float shoreDist = min(shoreDistW, shoreDistS);
+float depthT = smoothstep(0.0, 95.0, shoreDist);
+vec3 shallowCol = vec3(0.08, 0.56, 0.68);
+vec3 midCol = vec3(0.05, 0.36, 0.58);
+vec3 deepCol = vec3(0.025, 0.19, 0.38);
+vec3 waterCol = mix(shallowCol, midCol, smoothstep(0.0, 0.38, depthT));
+waterCol = mix(waterCol, deepCol, smoothstep(0.32, 1.0, depthT));
+
+float w1 = sin(wp.x * 0.24 + wp.y * 0.13 + uLakeTime * 1.45);
+float w2 = sin(wp.x * -0.17 + wp.y * 0.29 + uLakeTime * 1.15);
+float foamBand = (1.0 - smoothstep(1.2, 11.5, shoreDist)) * (0.48 + 0.52 * sin(shoreDist * 0.85 - uLakeTime * 1.8 + w1 * 1.8));
+float crestFoam = smoothstep(1.62, 1.95, w1 + w2) * 0.12;
+waterCol = mix(waterCol, vec3(0.86, 0.93, 0.98), clamp(foamBand * 0.52 + crestFoam, 0.0, 0.65));
+diffuseColor.rgb = waterCol;`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+vec2 wpp = vLakeWorldPos.xz;
+float dx = cos(wpp.x * 0.28 + wpp.y * 0.14 + uLakeTime * 1.6) * 0.095
+         + cos(wpp.x * -0.46 + wpp.y * 0.33 - uLakeTime * 2.15) * 0.06
+         + cos(wpp.x * 0.92 - wpp.y * 0.64 + uLakeTime * 2.8) * 0.035;
+float dz = sin(wpp.x * 0.21 + wpp.y * 0.31 + uLakeTime * 1.35) * 0.09
+         + sin(wpp.x * 0.42 + wpp.y * -0.52 - uLakeTime * 2.0) * 0.055
+         + sin(wpp.x * -0.78 + wpp.y * 0.88 + uLakeTime * 2.65) * 0.032;
+normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
+        );
+    };
+
     const lake = new THREE.Mesh(
       new THREE.PlaneGeometry(660, 1140),
-      new THREE.MeshStandardMaterial({
-        color: 0x166d8c,
-        roughness: 0.14,
-        metalness: 0.35,
-        envMapIntensity: 1.25,
-      }),
+      lakeMat,
     );
     lake.rotation.x = -Math.PI / 2;
     lake.position.set(548, -1.15, -348);
     this.scene.add(lake);
 
-    // 2B. Distant horizon massif ring beyond extended world bounds (1 draw call InstancedMesh)
-    const ridgeCount = 64;
-    const ridgeGeo = new THREE.ConeGeometry(132, 126, 6);
-    const ridgeMat = new THREE.MeshStandardMaterial({
-      color: 0x3b5266,
-      roughness: 0.94,
-      metalness: 0.02,
-      flatShading: true,
-    });
-    const ridgeInst = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
-    const rPos = new THREE.Vector3();
-    const rUp = new THREE.Vector3(0, 1, 0);
-    const rQuat = new THREE.Quaternion();
-    const rScale = new THREE.Vector3();
-    const rMat = new THREE.Matrix4();
-    for (let i = 0; i < ridgeCount; i++) {
-      const ang = (i / ridgeCount) * Math.PI * 2;
-      const rad = 1280 + ((i * 47) % 150);
-      const rx = Math.cos(ang) * rad;
-      const rz = -100 + Math.sin(ang) * rad;
-      const sx = 0.9 + ((i * 19) % 7) * 0.16;
-      const sy = 0.68 + Math.abs(Math.sin(ang * 3 + 0.6)) * 0.98;
-      const sz = 0.9 + ((i * 23) % 5) * 0.16;
-      rPos.set(rx, (sy * 126) * 0.36 - 6, rz);
-      rQuat.setFromAxisAngle(rUp, ang + i * 0.4);
-      rScale.set(sx, sy, sz);
-      rMat.compose(rPos, rQuat, rScale);
-      ridgeInst.setMatrixAt(i, rMat);
-    }
-    ridgeInst.instanceMatrix.needsUpdate = true;
-    ridgeInst.frustumCulled = false;
-    this.scene.add(ridgeInst);
+    // 2B. Realistic layered Malawi highland horizon mountain ranges (replaces pyramid ConeGeometry ring)
+    this.horizonMountains = buildRealisticMalawiMountainHorizon();
+    this.scene.add(this.horizonMountains);
+    this.tunnelLightPool = new TunnelLightPool(this.scene);
 
     this.marketSharedCache = createMarketSharedCache(this.textures);
 
@@ -3112,6 +3326,7 @@ export class MalawiEngine {
     this.playerCar.root.position.set(this.playerX, 0, this.playerZ);
     this.playerCar.seatMount.add(this.playerChar.root);
     posePlayerCharacter(this.playerChar, 'sit', 0, 0, false);
+    this.playerCarInterior = attachVehicleInteriorAndWear(this.playerCar);
     this.scene.add(this.playerCar.root);
 
     // Boost neon underglow plane (soft procedural radial glow beneath active car during nitrous boost)
@@ -3930,6 +4145,10 @@ export class MalawiEngine {
         reactionCooldown: 0,
       });
     });
+    this.pedestrians.forEach((ped, idx) => {
+      const rig = ped.mesh.userData.charRig as PlayerCharacterRig | undefined;
+      if (rig) this.characterLife.registerRig(rig, idx, ped.x, ped.z);
+    });
     this.updateAgentGraphicsBudget();
 
     // Driving Rings (Blue Route, Gold Skill, Purple Bonus Branch)
@@ -4088,15 +4307,15 @@ export class MalawiEngine {
     hemiGroundHex: number;
     sunColor: number;
   } {
-    // Malawi's high-altitude daylight: cleaner blue sky, neutral sun and warm
-    // ground bounce. Dawn and night are deliberately distinct lighting states.
-    let skyHex = 0x8eb9d4;
-    let fogDensity = 0.00072;
-    let sunIntensity = 2.45;
-    let hemiIntensity = 0.82;
-    let hemiSkyHex = 0xa8d5f2;
-    let hemiGroundHex = 0x78634f;
-    let sunColor = 0xfff0d4;
+    // Crisp sunlit coastal daylight: vivid blue sky, clean neutral-warm sun,
+    // cool sky bounce and balanced aerial perspective. Dawn and night remain distinct.
+    let skyHex = 0xbad5ec;
+    let fogDensity = 0.00056;
+    let sunIntensity = 2.75;
+    let hemiIntensity = 0.94;
+    let hemiSkyHex = 0x9cd0ff;
+    let hemiGroundHex = 0x7a6e5a;
+    let sunColor = 0xfff5e2;
 
     if (this.showcaseActive && this.showcaseVariant === 'before') {
       skyHex = 0xdcc9a7;
@@ -4133,6 +4352,15 @@ export class MalawiEngine {
     } else if (this.weather === 'fog') {
       skyHex = this.timeOfDay === 'night' ? 0x16222c : 0xcbd2d6;
       fogDensity = 0.0056;
+    }
+
+    if (this.goldenHourEnabled && this.timeOfDay !== 'night') {
+      skyHex = 0xe8a46f;
+      sunColor = 0xffb366;
+      sunIntensity *= 1.12;
+      hemiSkyHex = 0xf4be8d;
+      hemiGroundHex = 0x6b4b3e;
+      fogDensity = Math.max(fogDensity, 0.00095);
     }
 
     return {
@@ -4314,6 +4542,16 @@ export class MalawiEngine {
       isHelicopterKind(this.vehicleMode)
     ) {
       this.manualCollectiveTarget = null;
+    }
+    if (!e.repeat && this.ridgeState.active && !this.paused && this.ridgeState.phase !== 'debrief') {
+      if (e.code === 'KeyJ') {
+        this.fireRidgeHellfireAction();
+        return;
+      }
+      if (e.code === 'KeyG') {
+        this.deployRidgeFlareAction();
+        return;
+      }
     }
     if (!e.repeat && isAirVehicleMode(this.vehicleMode) && isFixedWingKind(this.vehicleMode)) {
       if (this.matchesBoundKey(e.code, 'trimUp') || e.code === 'BracketLeft') this.adjustPitchTrim(-0.025);
@@ -6040,11 +6278,29 @@ export class MalawiEngine {
     }
   }
 
+  public setGoldenHourEnabled(enabled: boolean): void {
+    if (this.goldenHourEnabled === enabled) return;
+    this.goldenHourEnabled = enabled;
+    this.applyAtmosphere();
+  }
+
+  public isGoldenHourEnabled(): boolean {
+    return this.goldenHourEnabled;
+  }
+
   public setPhotoMode(active: boolean, filter: PhotoFilter = this.photoFilter, fov = this.photoFov): void {
     this.photoModeActive = active;
     this.photoFilter = filter;
     this.photoFov = THREE.MathUtils.clamp(fov, 35, 85);
     this.paused = active;
+    const wantGolden = active && filter === 'golden';
+    if (wantGolden !== this.goldenHourEnabled && active) {
+      this.goldenHourEnabled = wantGolden;
+      this.applyAtmosphere();
+    } else if (!active && this.goldenHourEnabled) {
+      this.goldenHourEnabled = false;
+      this.applyAtmosphere();
+    }
     if (this.renderer?.domElement?.style) {
       this.renderer.domElement.style.filter = active ? this.getPhotoFilterCss(filter) : '';
     }
@@ -7518,6 +7774,7 @@ export class MalawiEngine {
     this.physicsAccum = 0;
     this.lastTime = performance.now();
     this.clearAllInputs();
+    this.vehicleWear = createVehicleWearState();
     this.resetWorldPositions();
     this.ambushSystem?.reset(true);
     this.ambushPursuitSuppressSec = 0;
@@ -9085,6 +9342,15 @@ export class MalawiEngine {
    */
   public exitOrEnterVehicle(): void {
     if (this.transitionKind !== 'none' || this.paused) return;
+    if (this.ridgeState.active && this.ridgeState.phase !== 'debrief') {
+      this.emitRadio(
+        'Mercy',
+        'Cannot bail out mid-operation — finish targets or use Abort in Pause.',
+        'Simungatuluke pakati pa ntchito — malizani kapena siyani mu Pause.',
+        'warning',
+      );
+      return;
+    }
 
     const charRig = this.getActiveCharRig();
     const activeRig = this.getActiveGroundRig();
@@ -9944,9 +10210,15 @@ export class MalawiEngine {
       const ahead = aheadDir === -1 ? z < this.playerZ - 55 : z > this.playerZ + 55;
       if (!ahead) return false;
       if (maxAheadZ !== null && z <= maxAheadZ + 30) return false;
+      if (isPointInsideAnyTunnel(roadCenterX(z), z, 28)) return false;
       return true;
     });
-    const pool = candidates.length > 0 ? candidates : SUITABLE_ROADBLOCK_ZS.filter((z) => z < this.playerZ - 40);
+    const pool =
+      candidates.length > 0
+        ? candidates
+        : SUITABLE_ROADBLOCK_ZS.filter(
+            (z) => z < this.playerZ - 40 && !isPointInsideAnyTunnel(roadCenterX(z), z, 28),
+          );
     const picked =
       pool.length > 0
         ? pool[Math.floor(Math.random() * pool.length)]
@@ -10493,6 +10765,10 @@ export class MalawiEngine {
         'info',
       );
     }
+    if (ev.goalScoredBy) {
+      this.openWorldActivities?.triggerStadiumFireworks(ev.goalScoredBy === 'malawi' ? 7 : 4);
+      this.spatialCityAudio.playCue('firework');
+    }
     if (ev.goalScoredBy && this.stadiumState.insideStadium) {
       soundEngine.playChime('success');
       if (ev.goalScoredBy === 'malawi') {
@@ -10724,6 +11000,147 @@ export class MalawiEngine {
     this.updateLakeBoats();
     const rainWetness =
       this.weather === 'rain' ? Math.max(0.65, this.lastAppliedWeatherMods.intensity) : 0;
+    const nightFactor = this.timeOfDay === 'night' ? 1 : this.timeOfDay === 'dawn' ? 0.35 : 0;
+    const goldenFactor = this.goldenHourEnabled ? 1 : this.timeOfDay === 'dawn' ? 0.45 : 0;
+    const surfaceNow = getDrivableSurfaceDetail(this.playerX, this.playerZ);
+    const drivingCarNow = this.vehicleMode === 'car';
+    const nearServiceBay = ALL_FUEL_AND_WASH_STOPS.some(
+      (s) => Math.hypot(this.playerX - s.x, this.playerZ - s.z) < 8.5,
+    );
+
+    // Living characters: crowd props, rain umbrellas, blinking, head-tracking & reactions
+    this.characterLife.update({
+      dt,
+      elapsed: this.elapsed,
+      playerX: this.playerX,
+      playerY: this.playerY,
+      playerZ: this.playerZ,
+      playerSpeedMs: this.playerSpeed,
+      isRaining: this.weather === 'rain',
+      sirenNearby: this.pursuitLevel > 0 || (this.playerRole !== 'driver' && this.boosting),
+      stadiumGoalTeam:
+        this.stadiumState.match.lastGoalTimerSec > 0 ? this.stadiumState.match.lastGoalTeam : null,
+      stadiumCenterX: SCORCHERS_STADIUM_CENTER.x,
+      stadiumCenterZ: SCORCHERS_STADIUM_CENTER.z,
+      getPos: (idx) => {
+        const ped = this.pedestrians[idx];
+        return ped
+          ? {
+              x: ped.x,
+              y: ped.mesh.position.y,
+              z: ped.z,
+              heading: ped.mesh.rotation.y,
+              visible: ped.active && ped.mesh.visible,
+            }
+          : { x: 0, y: 0, z: 0, heading: 0, visible: false };
+      },
+    });
+
+    // Vehicle interior glow, fuel economy, mud/dust buildup & fuel/wash bay service
+    const wearEv = stepVehicleWear(this.vehicleWear, {
+      dt,
+      speedMs: this.playerSpeed,
+      surface: surfaceNow,
+      isRaining: this.weather === 'rain',
+      drivingCar: drivingCarNow,
+      boosting: this.boosting,
+      nearFuelStation: nearServiceBay,
+    });
+    if (wearEv.fuelCostKw > 0 && this.cash >= wearEv.fuelCostKw) {
+      this.cash -= wearEv.fuelCostKw;
+    }
+    if (wearEv.completedRefuel) {
+      this.spatialCityAudio.playCue('fuel');
+      this.emitRadio('Service Bay', 'Tank topped up! Safe travels across Lilongwe.', 'Mafuta adzala! Yendani bwino.', 'info');
+    }
+    if (wearEv.completedWash) {
+      this.spatialCityAudio.playCue('wash');
+      this.emitRadio('Car Wash Complete', 'All mountain dust and mud washed spotless!', 'Galimoto yanu yayera kwambiri!', 'info');
+    }
+    if (this.playerCarInterior) {
+      applyVehicleInteriorAndWearVisuals(this.playerCarInterior, this.vehicleWear, {
+        nightFactor,
+        goldenFactor,
+        playerSpeedMs: this.playerSpeed,
+      });
+    }
+
+    // Atmosphere FX: slanted rain streaks, wet-road tire spray, gravel dust plumes & night windows
+    this.atmosphereFX?.update({
+      dt,
+      playerX: this.playerX,
+      playerY: this.playerY,
+      playerZ: this.playerZ,
+      playerHeading: this.playerHeading,
+      playerSpeedMs: this.playerSpeed,
+      isRaining: this.weather === 'rain',
+      roadWetness: Math.max(rainWetness, this.roadWetnessLevel),
+      surface: surfaceNow,
+      nightFactor,
+      goldenFactor,
+      windX: this.lastAppliedWeatherMods.activeEvent === 'lakeBreeze' ? -6.5 : -1.8,
+      windZ: 0.9,
+      drivingCar: drivingCarNow,
+    });
+
+    // Open-world activities: passenger fares, mountain pass time trial + ghost car, stadium fireworks
+    if (this.openWorldActivities && !this.showcaseActive) {
+      this.lastActivitiesTelemetry = this.openWorldActivities.update({
+        dt,
+        elapsed: this.elapsed,
+        playerX: this.playerX,
+        playerY: this.playerY,
+        playerZ: this.playerZ,
+        playerHeading: this.playerHeading,
+        playerSpeedMs: this.playerSpeed,
+        drivingCar: drivingCarNow,
+        onCashAward: (amountKw, title, msg) => {
+          if (amountKw > 0) this.cash += amountKw;
+          this.emitRadio(title, msg, msg, 'info');
+        },
+        onEventCue: (cue) => {
+          this.spatialCityAudio.playCue(cue);
+        },
+      });
+    }
+
+    // Mountain tunnel zone detection & pooled ceiling lights (<= 4 active lights total)
+    const tunnelSample = sampleTunnelAt(this.playerX, this.playerY, this.playerZ);
+    this.inTunnel = tunnelSample.inTunnel;
+    this.activeTunnelCode = tunnelSample.inTunnel && tunnelSample.tunnel ? tunnelSample.tunnel.code : null;
+    this.activeTunnelWet = Boolean(tunnelSample.inTunnel && tunnelSample.tunnel?.wet);
+    this.tunnelGripMult = getTunnelSurfaceGrip(tunnelSample);
+    this.tunnelLightPool?.update(this.playerX, this.playerZ);
+
+    // Spatial ambient audio & surface-specific tire audio
+    this.spatialCityAudio.setMuted(soundEngine.isMuted());
+    if (this.running && !this.paused && !soundEngine.isMuted()) {
+      this.spatialCityAudio.unlock();
+    }
+    this.spatialCityAudio.update({
+      playerX: this.playerX,
+      playerZ: this.playerZ,
+      playerSpeedMs: this.playerSpeed,
+      surface: Math.max(rainWetness, this.roadWetnessLevel) > 0.35 ? 'wet' : surfaceNow,
+      drivingCar: drivingCarNow,
+      nightFactor,
+      paused: this.paused || !this.running,
+      goalSurge: this.stadiumState.match.lastGoalTimerSec > 0 || this.lastActivitiesTelemetry.honkWaveActive,
+      inTunnel: this.inTunnel,
+      tunnelWet: this.activeTunnelWet,
+    });
+
+    // Lake Malawi sailing dhows & dynamic civic/match-day/weather highway billboards
+    this.malawiLandmarks?.update({
+      elapsed: this.elapsed,
+      malawiGoals: this.stadiumState.match.malawiGoals,
+      argentinaGoals: this.stadiumState.match.argentinaGoals,
+      matchMinute: this.stadiumState.match.minute,
+      weather: this.weather,
+      activeWeatherEvent: this.lastAppliedWeatherMods.activeEvent,
+      nightFactor,
+    });
+
     this.cityWorld?.update(this.playerX, this.playerZ, this.elapsed, dt, this.graphicsPreset, this.timeOfDay, {
       altitudeM: this.playerY,
       rainWetness,
@@ -11078,6 +11495,9 @@ export class MalawiEngine {
 
     if (!this.showcaseActive) {
       this.stepAmbushSystem(dt);
+    }
+    if (this.ridgeState.active) {
+      this.stepRidgeClearanceSystem(dt);
     }
 
     this.telemetryAccum += dt;
@@ -12404,7 +12824,7 @@ export class MalawiEngine {
       (surface === 'gravel'
         ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0) * (surfaceDetail === 'mountainGravel' ? 1.06 : 1.0)
         : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
-      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip;
+      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip * this.tunnelGripMult;
     const surfaceMuBase = hoverRig ? 1.0 : pursuitSurfaceGrip(surface === 'gravel' ? 'gravel' : 'tarmac', false);
 
     const longitudinal = stepVehiclePowertrain(this.vehiclePowertrain, {
@@ -12664,6 +13084,47 @@ export class MalawiEngine {
         this.playerX = resolved.x;
         this.playerZ = resolved.z;
       }
+
+      // Spline-aligned mountain tunnel wall sliding & safe-fail anti-softlock respawn
+      const tSlide = resolveTunnelWallSlide(
+        this.playerX,
+        this.playerY,
+        this.playerZ,
+        vx,
+        vz,
+        pColSpec.sweptRadius,
+      );
+      if (tSlide.hit) {
+        const rightX = Math.cos(this.playerHeading);
+        const rightZ = -Math.sin(this.playerHeading);
+        this.playerX = tSlide.x;
+        this.playerZ = tSlide.z;
+        this.playerSpeed = tSlide.vx * fwdX + tSlide.vz * fwdZ;
+        this.playerLateralSpeed = tSlide.vx * rightX + tSlide.vz * rightZ;
+        if (tSlide.impactSpeedMs > 1.8) {
+          this.shakeIntensity = Math.min(0.22, this.shakeIntensity + Math.min(0.12, tSlide.impactSpeedMs * 0.015));
+          this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.52, this.playerZ, 3);
+          soundEngine.playImpact('scrape');
+        }
+      }
+      if (this.inTunnel && Math.abs(this.playerSpeed) < 0.8 && accelInput > 0.25) {
+        this.tunnelStuckTimer += dt;
+        if (this.tunnelStuckTimer >= 2.8) {
+          const ts = sampleTunnelAt(this.playerX, this.playerY, this.playerZ);
+          if (ts.tunnel) {
+            const safe = getTunnelRespawnPose(ts.tunnel, ts.distAlongM);
+            this.playerX = safe.x;
+            this.playerY = safe.y + 0.05;
+            this.playerZ = safe.z;
+            this.playerHeading = safe.headingRad;
+            this.playerSpeed = 0;
+            this.playerLateralSpeed = 0;
+          }
+          this.tunnelStuckTimer = 0;
+        }
+      } else {
+        this.tunnelStuckTimer = 0;
+      }
     }
 
     this.prevPlayerY = this.playerY;
@@ -12894,7 +13355,7 @@ export class MalawiEngine {
     const headlightMat = rig.root.userData.headlightMat as THREE.MeshStandardMaterial | undefined;
     if (headlightMat) {
       const baseHeadlightIntensity =
-        this.timeOfDay === 'night' || this.weather === 'rain' || this.weather === 'fog'
+        this.inTunnel || this.timeOfDay === 'night' || this.weather === 'rain' || this.weather === 'fog'
           ? 2.2
           : this.timeOfDay === 'dawn'
             ? 1.55
@@ -14124,12 +14585,20 @@ export class MalawiEngine {
     if (fs.grounded && (this.wasAirborneThisFlight || fs.lastTouchdownSinkMs > 0)) {
       if (rawGroundY < -0.5) {
         fs.lastTouchdownSinkMs = 0;
+        if (this.ridgeState.active && this.ridgeState.phase !== 'debrief') {
+          this.handleRidgeOutcome(finishRidgeClearance(this.ridgeState, 'fail'));
+          return;
+        }
         this.endRunWithResult('crash', speedKmh);
         return;
       }
       const sink = fs.lastTouchdownSinkMs;
       fs.lastTouchdownSinkMs = 0;
       if (sink > profile.safeTouchdownSinkMs * 2.5) {
+        if (this.ridgeState.active && this.ridgeState.phase !== 'debrief') {
+          this.handleRidgeOutcome(finishRidgeClearance(this.ridgeState, 'fail'));
+          return;
+        }
         this.endRunWithResult('crash', speedKmh);
         return;
       }
@@ -16018,15 +16487,17 @@ export class MalawiEngine {
             this.spikeCooldown = (this.hardMode ? 12 : 17) + kachingweDelay;
             const sz = THREE.MathUtils.clamp(this.playerZ - 54, -330, 340);
             const sx = roadCenterX(sz) - 3.2;
-            freeStrip.x = sx;
-            freeStrip.z = sz;
-            freeStrip.ttl = 14;
-            freeStrip.dodged = false;
-            freeStrip.active = true;
-            freeStrip.mesh.position.set(sx, groundHeightAt(sx, sz) + 0.04, sz);
-            freeStrip.mesh.rotation.y = roadTangentAngle(sz);
-            freeStrip.mesh.visible = true;
-            this.setAlertReason('Police deployed a spike strip ahead on the left lane!', 3.8);
+            if (!isPointInsideAnyTunnel(sx, sz, 22)) {
+              freeStrip.x = sx;
+              freeStrip.z = sz;
+              freeStrip.ttl = 14;
+              freeStrip.dodged = false;
+              freeStrip.active = true;
+              freeStrip.mesh.position.set(sx, groundHeightAt(sx, sz) + 0.04, sz);
+              freeStrip.mesh.rotation.y = roadTangentAngle(sz);
+              freeStrip.mesh.visible = true;
+              this.setAlertReason('Police deployed a spike strip ahead on the left lane!', 3.8);
+            }
           }
         }
       }
@@ -17585,7 +18056,8 @@ export class MalawiEngine {
               ? [laneSign * (multiLaneCorr ? 6.8 : 5.6), laneSign * 3.5]
               : [laneSign * 3.5, laneSign * (multiLaneCorr ? 6.8 : 5.6)];
 
-      const desiredCruise = t.speed * hazardSlowFactor;
+      const inTunnelTraffic = isPointInsideAnyTunnel(t.x, t.z, 6);
+      const desiredCruise = t.speed * hazardSlowFactor * (inTunnelTraffic ? 0.78 : 1.0);
       const plan = planTrafficLaneAndOvertake({
         selfIndex: this.trafficObbIdx[idx],
         selfKind: t.kind,
@@ -17601,7 +18073,7 @@ export class MalawiEngine {
         desiredCruiseSpeed: desiredCruise,
         currentSpeed: t.curSpeed,
         laneChangeCooldown: t.laneChangeCooldown ?? 0,
-        multiLaneAllowed: true,
+        multiLaneAllowed: !inTunnelTraffic,
         roadCenterAtZ: centerNowLat,
         candidateLanes,
         vehicles: this.solidObbScratch,
@@ -19063,7 +19535,22 @@ export class MalawiEngine {
       targetZ + backZ,
     );
 
-    const rawBaseFov = (isAir ? 68 : isFoot ? 58 : isCinematic ? 54 : isFarChase ? 64 : 60) - (storyCloseup ? 8 : 0);
+    // Pull camera cleanly inside tunnel walls/ceiling and subtly tighten FOV inside tunnels
+    if (!isAir) {
+      const camTunnel = sampleTunnelAt(_camGoal.x, _camGoal.y - 1.0, _camGoal.z);
+      if (camTunnel.inTunnel && camTunnel.tunnel) {
+        const maxCamLat = Math.max(2.0, camTunnel.tunnel.driveableHalfWidthM - 0.85);
+        const clampedLat = THREE.MathUtils.clamp(camTunnel.lateralOffsetM, -maxCamLat, maxCamLat);
+        _camGoal.x = camTunnel.nearestPoint.x + camTunnel.right.x * clampedLat;
+        _camGoal.z = camTunnel.nearestPoint.z + camTunnel.right.z * clampedLat;
+        _camGoal.y = Math.min(_camGoal.y, camTunnel.nearestPoint.y + camTunnel.tunnel.clearanceHeightM - 1.05);
+      }
+    }
+
+    const rawBaseFov =
+      (isAir ? 68 : isFoot ? 58 : isCinematic ? 54 : isFarChase ? 64 : 60) -
+      (storyCloseup ? 8 : 0) -
+      (this.inTunnel && !isAir ? 3.5 : 0);
     const baseFov = !isAir && !isFoot && !storyCloseup ? clampCameraFov(this.accessibility.cameraFovDeg, rawBaseFov) : rawBaseFov;
     const targetFov = baseFov + boostFov + nearMissFov + speedFov;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
@@ -19782,6 +20269,24 @@ export class MalawiEngine {
           return Number.isFinite(best) ? Math.round(best) : null;
         })(),
       },
+      worldLife: {
+        fuelPct: Math.round(this.vehicleWear.fuelLevel),
+        dirtPct: Math.round(this.vehicleWear.dirtLevel * 100),
+        isRefuelling: this.vehicleWear.isRefuelling,
+        isWashing: this.vehicleWear.isWashing,
+        goldenHourActive: this.goldenHourEnabled,
+        fareState: this.lastActivitiesTelemetry.fareState,
+        fareLabel: this.lastActivitiesTelemetry.fareLabel,
+        fareDistM: this.lastActivitiesTelemetry.fareDistM,
+        fareRewardKw: this.lastActivitiesTelemetry.fareRewardKw,
+        fareTimeLeftSec: this.lastActivitiesTelemetry.fareTimeLeftSec,
+        raceActive: this.lastActivitiesTelemetry.raceActive,
+        raceCheckpointIndex: this.lastActivitiesTelemetry.raceCheckpointIndex,
+        raceTotalCheckpoints: this.lastActivitiesTelemetry.raceTotalCheckpoints,
+        raceElapsedSec: this.lastActivitiesTelemetry.raceElapsedSec,
+        raceBestSec: this.lastActivitiesTelemetry.raceBestSec,
+        raceDistM: this.lastActivitiesTelemetry.raceDistM,
+      },
       activeAircraftLabel: airKind ? AIRCRAFT_PROFILES[airKind].label : null,
       isFixedWing: airKind ? isFixedWingKind(airKind) : false,
       isHelicopter: airKind ? isHelicopterKind(airKind) : false,
@@ -19915,6 +20420,8 @@ export class MalawiEngine {
       })(),
       heliSpotterSearching: this.heliSpotterActive,
       inCanopyCover: this.inCanopyCover,
+      inTunnel: this.inTunnel,
+      activeTunnelCode: this.activeTunnelCode,
       activeCollectibleNearby: this.activeCollectibleNearby,
       muteSafeCueIcon:
         this.samWarningActive
@@ -20117,6 +20624,13 @@ export class MalawiEngine {
           ambush:
             this.lastAmbushTickOutput?.telemetryState ??
             this.ambushSystem?.buildTelemetryState(this.assistSettings.steeringAssist),
+          ridgeClearance: this.ridgeState.active
+            ? buildRidgeTelemetry(
+                this.ridgeState,
+                { x: this.playerX, y: this.playerY, z: this.playerZ },
+                this.playerHeading,
+              )
+            : null,
           crash: this.crashDamage.getTelemetrySummary(),
         };
       })(),
@@ -21030,6 +21544,247 @@ export class MalawiEngine {
     this.callbacks.onAmbushPersist?.(this.ambushSystem.serialize());
   }
 
+  // ==================== DEBT OF THE PLATE — OP: RIDGE CLEARANCE ====================
+
+  public isRidgeClearanceActive(): boolean {
+    return this.ridgeState.active;
+  }
+
+  public getOutstandingDebtMk(): number {
+    const fineDebt = this.offences.reduce((sum, o) => sum + o.fineAmount, 0);
+    const ambushDebt = this.ambushSystem?.ledger.getOutstandingMk() ?? 0;
+    return fineDebt + ambushDebt;
+  }
+
+  public startRidgeClearance(
+    difficulty: RidgeDifficulty,
+    opts?: { autoExtract?: boolean; replayCount?: number; overrideDebtMk?: number },
+  ): void {
+    soundEngine.unlock();
+    if (!this.ridgeScene) {
+      this.ridgeScene = buildRidgeClearanceScene((x, z) => Math.max(0, groundHeightAt(x, z)));
+      this.scene.add(this.ridgeScene.root);
+    }
+    this.ridgeSavedReturnState = {
+      x: this.playerX,
+      y: this.playerY,
+      z: this.playerZ,
+      heading: this.playerHeading,
+      vehicleMode: this.vehicleMode,
+    };
+    const debtMk = opts?.overrideDebtMk ?? Math.max(40_000, this.getOutstandingDebtMk());
+    this.ridgeState = startRidgeClearanceState({
+      difficulty,
+      debtMk,
+      autoExtract: opts?.autoExtract ?? this.ridgeState.autoExtract,
+      replayCount: opts?.replayCount ?? this.ridgeState.replayCount,
+      heightAt: (x, z) => Math.max(0, groundHeightAt(x, z)),
+    });
+    this.ridgeOutcomeDelivered = false;
+    this.ridgeGunBtnHeld = false;
+
+    // Clear pursuit distractions so the highland op reads as a crisp set-piece
+    this.pursuitLevel = 0;
+    this.plateAlertActive = false;
+    this.running = true;
+    this.paused = false;
+    this.wasAirborneThisFlight = false;
+
+    // Stage Gazelle helicopter at forward foothold pad facing north toward camp
+    const sx = RIDGE_WORLD_LAYOUT.spawnPad.x;
+    const sz = RIDGE_WORLD_LAYOUT.spawnPad.z;
+    const sy = Math.max(0, groundHeightAt(sx, sz)) + 16;
+    const headingNorth = Math.PI; // facing -Z toward (-460, -1350)
+    this.aircraftPositions.gazelle = { x: sx, y: sy, z: sz, h: headingNorth };
+    this.gazellePos = { x: sx, y: sy, z: sz, h: headingNorth };
+    this.boardAircraft('gazelle');
+    this.aircraftEngineState.gazelle = 'running';
+    const fs = this.flightStates.gazelle;
+    fs.x = sx;
+    fs.y = sy;
+    fs.z = sz;
+    fs.heading = headingNorth;
+    fs.pitch = 0;
+    fs.roll = 0;
+    fs.vx = 0;
+    fs.vy = 0;
+    fs.vz = 0;
+    fs.airspeedMs = 0;
+    fs.grounded = false;
+    fs.collectivePct = 56;
+    this.playerX = sx;
+    this.playerY = sy;
+    this.playerZ = sz;
+    this.playerHeading = headingNorth;
+    this.playerHealth = 100;
+    this.gazelleRig.root.position.set(sx, sy, sz);
+    this.gazelleRig.root.rotation.set(0, headingNorth, 0);
+    soundEngine.playEngineStart('gazelle');
+    this.ridgeScene.sync(this.ridgeState, this.elapsed, 0.016);
+    this.emitTelemetry();
+  }
+
+  public abortRidgeClearance(): void {
+    if (!this.ridgeState.active || this.ridgeState.phase === 'debrief') return;
+    const summary = finishRidgeClearance(this.ridgeState, 'abort');
+    this.handleRidgeOutcome(summary);
+  }
+
+  public dismissRidgeClearanceDebrief(): void {
+    if (!this.ridgeState.active) return;
+    this.ridgeState.active = false;
+    this.ridgeState.phase = 'idle';
+    this.ridgeGunBtnHeld = false;
+    if (this.ridgeScene) {
+      this.ridgeScene.root.visible = false;
+    }
+    const ret = this.ridgeSavedReturnState;
+    this.ridgeSavedReturnState = null;
+    if (ret) {
+      this.playerX = ret.x;
+      this.playerY = ret.y;
+      this.playerZ = ret.z;
+      this.playerHeading = ret.heading;
+      this.vehicleMode = ret.vehicleMode === 'gazelle' ? 'car' : ret.vehicleMode;
+    } else {
+      this.vehicleMode = 'car';
+    }
+    this.emitTelemetry();
+  }
+
+  public setRidgeGunHeld(held: boolean): void {
+    this.ridgeGunBtnHeld = held;
+  }
+
+  public setRidgeAutoExtract(autoExtract: boolean): void {
+    this.ridgeState.autoExtract = autoExtract;
+  }
+
+  private getRidgeAimDirection(): { x: number; y: number; z: number } {
+    // Forward direction aligned with helicopter heading and slight nose-down pitch for ground strikes
+    const sinH = Math.sin(this.playerHeading);
+    const cosH = Math.cos(this.playerHeading);
+    const pitch = this.playerPitch - 0.16;
+    const cosP = Math.cos(pitch);
+    return {
+      x: sinH * cosP,
+      y: Math.sin(pitch),
+      z: cosH * cosP,
+    };
+  }
+
+  public fireRidgeHellfireAction(): boolean {
+    if (!this.ridgeState.active || this.ridgeState.phase === 'debrief') return false;
+    const ok = fireRidgeHellfire(
+      this.ridgeState,
+      { x: this.playerX, y: this.playerY, z: this.playerZ },
+      this.getRidgeAimDirection(),
+    );
+    if (ok) {
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.22);
+      soundEngine.playChime('warning');
+    }
+    return ok;
+  }
+
+  public deployRidgeFlareAction(): boolean {
+    if (!this.ridgeState.active || this.ridgeState.phase === 'debrief') return false;
+    const ok = deployRidgeFlare(this.ridgeState);
+    if (ok) {
+      soundEngine.playChime('success');
+      this.playerHealth = Math.min(100, Math.round((this.ridgeState.heliHp / this.ridgeState.heliMaxHp) * 100));
+    }
+    return ok;
+  }
+
+  private handleRidgeOutcome(summary: RidgeClearanceOutcomeSummary): void {
+    if (this.ridgeOutcomeDelivered) return;
+    this.ridgeOutcomeDelivered = true;
+    this.ridgeGunBtnHeld = false;
+
+    if (summary.outcome === 'clean_clear') {
+      this.offences = [];
+      this.pursuitLevel = 0;
+      this.plateAlertActive = false;
+      this.cash += summary.cashAwardMk;
+    } else if (summary.outcome === 'partial') {
+      this.offences = this.offences.map((o) => ({
+        ...o,
+        fineAmount: Math.max(0, Math.round(o.fineAmount * 0.45)),
+      }));
+      this.cash += summary.cashAwardMk;
+    } else if (summary.penaltyMk > 0) {
+      this.recordOffence('unauthorizedTakeoff', summary.penaltyMk, 'Ridge Clearance Op', false);
+    }
+    this.callbacks.onRidgeClearanceEnd?.(summary);
+    this.emitTelemetry();
+  }
+
+  private stepRidgeClearanceSystem(dt: number): void {
+    if (!this.ridgeState.active) return;
+
+    const gunPressed =
+      this.ridgeGunBtnHeld || this.keys.has('KeyF');
+    if (gunPressed && this.ridgeState.phase !== 'debrief') {
+      fireRidgeGun(
+        this.ridgeState,
+        { x: this.playerX, y: this.playerY, z: this.playerZ },
+        this.getRidgeAimDirection(),
+      );
+    }
+
+    const fs = this.flightStates.gazelle;
+    const outcome = stepRidgeClearance(
+      this.ridgeState,
+      dt,
+      { x: this.playerX, y: this.playerY, z: this.playerZ },
+      { x: fs.vx ?? 0, y: fs.vy ?? 0, z: fs.vz ?? 0 },
+      this.getRidgeAimDirection(),
+      fs.grounded,
+      Math.max(0, fs.airspeedMs),
+      (x, z) => Math.max(0, groundHeightAt(x, z)),
+    );
+
+    // Sync playerHealth bar with helicopter hull HP
+    this.playerHealth = Math.round((this.ridgeState.heliHp / this.ridgeState.heliMaxHp) * 100);
+
+    // Drain VFX explosions
+    while (this.ridgeState.pendingExplosions.length > 0) {
+      const ex = this.ridgeState.pendingExplosions.shift()!;
+      this.vfx.emitExplosionBurst(ex.x, ex.y, ex.z);
+      if (ex.big) {
+        this.vfx.emitFireFlame(ex.x, ex.y + 1, ex.z);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.45);
+      }
+    }
+
+    // Drain radio callouts
+    while (this.ridgeState.pendingRadio.length > 0) {
+      const r = this.ridgeState.pendingRadio.shift()!;
+      this.emitRadio(r.channel, r.textEn, r.textNy, r.tone);
+    }
+
+    // Drain haptics
+    while (this.ridgeState.pendingHaptics.length > 0) {
+      const h = this.ridgeState.pendingHaptics.shift()!;
+      haptic(h);
+    }
+
+    // Drain sound cues
+    while (this.ridgeState.pendingSfx.length > 0) {
+      const s = this.ridgeState.pendingSfx.shift()!;
+      if (s === 'explosion' || s === 'warning') soundEngine.playChime('warning');
+      else if (s === 'complete') soundEngine.playChime('success');
+      else if (s === 'rocket' || s === 'flare') soundEngine.playChime('radio');
+    }
+
+    this.ridgeScene?.sync(this.ridgeState, this.elapsed, dt);
+
+    if (outcome) {
+      this.handleRidgeOutcome(outcome);
+    }
+  }
+
   private initCrashDamageSystem(): void {
     this.crashDamage.setCallbacks({
       onVehicleImpact: (payload) => {
@@ -21256,9 +22011,37 @@ export class MalawiEngine {
     this.scorchersStadium = null;
     this.residentialEstates?.dispose();
     this.residentialEstates = null;
+    this.ridgeScene?.dispose();
+    this.ridgeScene = null;
     this.wildlifeSystem?.dispose();
     this.wildlifeSystem = null;
     this.vehicleLighting?.dispose();
+    this.characterLife.dispose();
+    this.atmosphereFX?.dispose();
+    this.atmosphereFX = null;
+    this.openWorldActivities?.dispose();
+    this.openWorldActivities = null;
+    this.spatialCityAudio.dispose();
+    this.malawiLandmarks?.dispose();
+    this.malawiLandmarks = null;
+    if (this.playerCarInterior) {
+      disposeVehicleInteriorAndWear(this.playerCarInterior);
+      this.playerCarInterior = null;
+    }
+    if (this.horizonMountains) {
+      this.horizonMountains.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry?.dispose();
+          const m = obj.material;
+          if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
+          else m?.dispose();
+        }
+      });
+      this.scene.remove(this.horizonMountains);
+      this.horizonMountains = null;
+    }
+    this.tunnelLightPool?.dispose();
+    this.tunnelLightPool = null;
     this.rainDropTex?.dispose();
     this.rainDropTex = null;
     this.vfx?.dispose();

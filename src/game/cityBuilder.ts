@@ -38,10 +38,13 @@ import { addDistrictSignatureArchitecture } from './districtSignatureArchitectur
 import { addLilongweDistrictSkyline } from './districtSkyline';
 import { addLilongweRoadEngineering, addLilongweRoadLighting } from './districtRoadEngineering';
 import { addLilongweGradeSeparatedInterchanges } from './gradeSeparatedInterchanges';
+import { addHighwayInterchangeExpansion } from './highwayInterchangeExpansion';
+import { addMalawiMountainRoadTunnels } from './mountainTunnels';
 import { addLilongweDistrictLandscape } from './districtLandscape';
 import { addLilongweStreetLife } from './streetLife';
 import { buildMalawiRegionalSettlements, getRegionalStreamingThresholds, RegionalStreamSector } from './regionalWorld';
 import { addMountainRoadsAndScenery } from './mountainScenery';
+import { addAfricanVegetationAndMountainForest } from './africanVegetation';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -358,11 +361,12 @@ export function buildLilongwe2063City(
     roughness: 0.9,
   });
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0e7490,
-    roughness: 0.14,
-    metalness: 0.35,
-    emissive: 0x083344,
-    emissiveIntensity: 0.25,
+    color: 0x117a9c,
+    roughness: 0.085,
+    metalness: 0.4,
+    envMapIntensity: 1.5,
+    emissive: 0x06344a,
+    emissiveIntensity: 0.22,
   });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.72 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82 });
@@ -437,6 +441,8 @@ export function buildLilongwe2063City(
   addLilongweRoadNetworkDetail(infrastructureGroup, staticColliders);
   addLilongweRoadEngineering(infrastructureGroup);
   addLilongweGradeSeparatedInterchanges(infrastructureGroup, arterialMat, staticColliders);
+  addHighwayInterchangeExpansion(infrastructureGroup, arterialMat, staticColliders);
+  addMalawiMountainRoadTunnels(infrastructureGroup, staticColliders);
   const nightRoadGlow = addLilongweRoadLighting(infrastructureGroup);
   addLilongweTransitShelters(infrastructureGroup, SHUTTLE_STOPS, staticColliders);
 
@@ -1607,6 +1613,8 @@ export function buildLilongwe2063City(
   addLilongweDistrictLandscape(procCityGroup.group, procBuildings, staticColliders, getActiveProceduralSeed());
   // Extended mountain passes (Dedza, Mulanje gravel pass, Chikangawa Crest, Cape Maclear Coastal) + boulders & hillside cottages.
   addMountainRoadsAndScenery(infrastructureGroup, textures, staticColliders);
+  // Rich instanced African flora across mountains, valleys, coastal headland & savanna verges (strictly off road/tunnel/water/runways).
+  addAfricanVegetationAndMountainForest(infrastructureGroup, staticColliders, getActiveProceduralSeed() + 40);
   populateOuterDistrictVendors(infrastructureGroup, staticColliders);
   // Regional trading centres and their connected highway ribbons stream around the player.
   const regionalSectors = buildMalawiRegionalSettlements(root, staticColliders);

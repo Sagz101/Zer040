@@ -98,6 +98,13 @@ import { ChallengeLeaderboardModal } from './components/ChallengeLeaderboardModa
 import { PhotoModeBar } from './components/PhotoModeBar';
 import { Police990Operations } from './components/Police990Operations';
 import { LandingProcedureHUD } from './components/LandingProcedureHUD';
+import { RidgeClearanceModal } from './components/RidgeClearanceModal';
+import { RidgeClearanceHUD } from './components/RidgeClearanceHUD';
+import {
+  RidgeClearanceOutcomeSummary,
+  RidgeDifficulty,
+  shouldOfferRidgeClearance,
+} from './game/ridgeClearance/ridgeClearanceMission';
 const OnboardingModal = lazy(() =>
   import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })),
 );
@@ -209,6 +216,8 @@ export default function App() {
     fineBreakdown: null,
   });
   const [airSummary, setAirSummary] = useState<AirEscapeSummary | null>(null);
+  const [ridgeBriefingOpen, setRidgeBriefingOpen] = useState<boolean>(false);
+  const [ridgeDebrief, setRidgeDebrief] = useState<RidgeClearanceOutcomeSummary | null>(null);
   const [gameOverReason, setGameOverReason] = useState<GameOverReason>('wrecked');
   const [runResultDetails, setRunResultDetails] = useState<RunResultDetails | null>(null);
   const [showcaseVariant, setShowcaseVariant] = useState<ShowcaseVariant>('after');
@@ -1074,6 +1083,50 @@ export default function App() {
           ambushState,
         }));
       },
+      onRidgeClearanceEnd: (summary: RidgeClearanceOutcomeSummary) => {
+        setRidgeDebrief(summary);
+        setSave((prev) => {
+          const prevRc = prev.ridgeClearance ?? {
+            completed: false,
+            replayCount: 0,
+            bestOutcome: null,
+            scarredInterceptorUnlocked: false,
+            declinedCount: 0,
+            cooldownUntilMs: 0,
+            autoExtract: false,
+            difficulty: 'normal' as const,
+            evidenceFragments: 0,
+          };
+          const won = summary.outcome === 'clean_clear' || summary.outcome === 'partial';
+          const bestOutcome =
+            summary.outcome === 'clean_clear'
+              ? 'clean_clear'
+              : prevRc.bestOutcome === 'clean_clear'
+                ? 'clean_clear'
+                : won
+                  ? 'partial'
+                  : prevRc.bestOutcome ?? summary.outcome;
+          return {
+            ...prev,
+            progress: {
+              ...prev.progress,
+              cash: Math.max(0, prev.progress.cash + summary.cashAwardMk),
+            },
+            ridgeClearance: {
+              ...prevRc,
+              completed: prevRc.completed || summary.outcome === 'clean_clear',
+              replayCount: prevRc.replayCount + (won ? 1 : 0),
+              bestOutcome,
+              scarredInterceptorUnlocked:
+                prevRc.scarredInterceptorUnlocked || summary.scarredInterceptorUnlocked,
+              cooldownUntilMs:
+                summary.outcome === 'abort' ? Date.now() + 120_000 : prevRc.cooldownUntilMs,
+              difficulty: summary.difficulty,
+              evidenceFragments: prevRc.evidenceFragments + (summary.evidenceFragment ? 1 : 0),
+            },
+          };
+        });
+      },
     });
 
     engineRef.current = engine;
@@ -1473,7 +1526,8 @@ export default function App() {
         curScreen !== 'accessibility' &&
         curScreen !== 'challenges' &&
         curScreen !== 'photoMode' &&
-        !coopRoomRef.current
+        !coopRoomRef.current &&
+        !telemetryRef.current?.ridgeClearance?.active
       ) {
         handleRestart();
         return;
@@ -1504,6 +1558,7 @@ export default function App() {
       } else if (e.code === 'KeyE') {
         engineRef.current?.exitOrEnterVehicle();
       } else if (e.code === 'KeyF') {
+        if (telemetryRef.current?.ridgeClearance?.active) return;
         const snap = telemetryRef.current;
         if (snap?.aircraftCanStartEngine) {
           engineRef.current?.startAircraftEngine();
@@ -1517,10 +1572,13 @@ export default function App() {
           }, 680);
         }
       } else if (e.code === 'KeyG') {
+        if (telemetryRef.current?.ridgeClearance?.active) return;
         engineRef.current?.tryInteractContext();
       } else if (e.code === 'KeyB') {
+        if (telemetryRef.current?.ridgeClearance?.active) return;
         engineRef.current?.activateRocketFlight();
       } else if (e.code === 'KeyJ') {
+        if (telemetryRef.current?.ridgeClearance?.active) return;
         engineRef.current?.startNextDrivingJob();
       } else if (e.code === 'KeyL' && !coopRoomRef.current) {
         engineRef.current?.setPaused(true);
@@ -2153,6 +2211,101 @@ export default function App() {
         <AnprScannerOverlay payload={telemetry.anprScanOverlay} language={language} />
       )}
 
+      {screen === 'playing' && telemetry?.ridgeClearance?.active && !ridgeDebrief && (
+        <RidgeClearanceHUD
+          telemetry={telemetry.ridgeClearance}
+          language={language}
+          onFireHellfire={() => engineRef.current?.fireRidgeHellfireAction()}
+          onGunHold={(held) => engineRef.current?.setRidgeGunHeld(held)}
+          onDeployFlare={() => engineRef.current?.deployRidgeFlareAction()}
+          onAbort={() => engineRef.current?.abortRidgeClearance()}
+        />
+      )}
+
+      {ridgeBriefingOpen && (
+        <RidgeClearanceModal
+          mode="briefing"
+          language={language}
+          debtMk={Math.max(
+            40_000,
+            (telemetry?.offences?.reduce((s, o) => s + o.fineAmount, 0) ?? 0) +
+              (telemetry?.ambush?.ambushFineTotalMk ?? save.ambushState?.ledger?.outstandingMk ?? 0),
+          )}
+          defaultDifficulty={save.ridgeClearance?.difficulty ?? 'normal'}
+          defaultAutoExtract={save.ridgeClearance?.autoExtract ?? false}
+          alreadyCompleted={save.ridgeClearance?.completed ?? false}
+          scarredInterceptorUnlocked={save.ridgeClearance?.scarredInterceptorUnlocked ?? false}
+          onAccept={(difficulty: RidgeDifficulty, autoExtract: boolean) => {
+            setRidgeBriefingOpen(false);
+            setRidgeDebrief(null);
+            setSave((prev) => ({
+              ...prev,
+              ridgeClearance: {
+                ...(prev.ridgeClearance ?? {
+                  completed: false,
+                  replayCount: 0,
+                  bestOutcome: null,
+                  scarredInterceptorUnlocked: false,
+                  declinedCount: 0,
+                  cooldownUntilMs: 0,
+                  autoExtract: false,
+                  difficulty: 'normal',
+                  evidenceFragments: 0,
+                }),
+                difficulty,
+                autoExtract,
+              },
+            }));
+            setScreen('playing');
+            engineRef.current?.startRidgeClearance(difficulty, {
+              autoExtract,
+              replayCount: save.ridgeClearance?.replayCount ?? 0,
+            });
+          }}
+          onDecline={() => {
+            setRidgeBriefingOpen(false);
+            setSave((prev) => ({
+              ...prev,
+              ridgeClearance: {
+                ...(prev.ridgeClearance ?? {
+                  completed: false,
+                  replayCount: 0,
+                  bestOutcome: null,
+                  scarredInterceptorUnlocked: false,
+                  declinedCount: 0,
+                  cooldownUntilMs: 0,
+                  autoExtract: false,
+                  difficulty: 'normal',
+                  evidenceFragments: 0,
+                }),
+                declinedCount: (prev.ridgeClearance?.declinedCount ?? 0) + 1,
+              },
+            }));
+          }}
+        />
+      )}
+
+      {ridgeDebrief && (
+        <RidgeClearanceModal
+          mode="debrief"
+          language={language}
+          summary={ridgeDebrief}
+          onRetry={(difficulty) => {
+            setRidgeDebrief(null);
+            setScreen('playing');
+            engineRef.current?.startRidgeClearance(difficulty, {
+              autoExtract: save.ridgeClearance?.autoExtract ?? false,
+              replayCount: save.ridgeClearance?.replayCount ?? 0,
+            });
+          }}
+          onClose={() => {
+            setRidgeDebrief(null);
+            engineRef.current?.dismissRidgeClearanceDebrief();
+            setScreen('playing');
+          }}
+        />
+      )}
+
       {screen === 'playing' &&
         activeStoryBeat &&
         (!minimalHud || Boolean(activeStoryBeat.choices && activeStoryBeat.choices.length > 0)) && (
@@ -2196,6 +2349,22 @@ export default function App() {
           onAcceptEmergencyJob={() => {
             engineRef.current?.startEmergencyFineJob();
             setScreen('playing');
+          }}
+          ridgeOfferAvailable={shouldOfferRidgeClearance({
+            unpaidFinesMk: fineData.offences.reduce((s, o) => s + o.fineAmount, 0),
+            ambushDebtMk: telemetry?.ambush?.ambushFineTotalMk ?? save.ambushState?.ledger?.outstandingMk ?? 0,
+            offenceCount: fineData.offences.length,
+            cashMk: telemetry ? telemetry.cash : progress.cash,
+            careerLevel: selectedLevel,
+            cooldownRemainingSec: Math.max(
+              0,
+              ((save.ridgeClearance?.cooldownUntilMs ?? 0) - Date.now()) / 1000,
+            ),
+            completed: save.ridgeClearance?.completed,
+          })}
+          onOpenRidgeBriefing={() => {
+            setScreen('playing');
+            setRidgeBriefingOpen(true);
           }}
         />
         </Suspense>
@@ -2451,6 +2620,15 @@ export default function App() {
           onOpenPhotoMode={handleOpenPhotoMode}
           onOpenSettings={() => openModalFrom('accessibility', 'paused')}
           onResumeCheckpoint={handleResumeCheckpoint}
+          onOpenRidgeBriefing={() => {
+            engineRef.current?.setPaused(true);
+            setRidgeBriefingOpen(true);
+          }}
+          onAbortRidgeClearance={() => {
+            engineRef.current?.setPaused(false);
+            engineRef.current?.abortRidgeClearance();
+            setScreen('playing');
+          }}
           onReturnCoopLobby={() => {
             coopClientRef.current?.rematchLobby();
             setScreen('coopLobby');

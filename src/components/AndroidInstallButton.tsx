@@ -40,7 +40,7 @@ export function AndroidInstallButton({ language = 'en' }: AndroidInstallButtonPr
           <span>{language === 'en' ? 'Add App' : 'Ikani App'}</span>
         </button>
         {showIOSGuide && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4">
             <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0b1318] p-5 text-stone-100 shadow-2xl space-y-3">
               <h3 className="font-display text-base font-bold text-amber-300">
                 {language === 'en' ? 'Install ZERO40' : 'Ikani ZERO40'}

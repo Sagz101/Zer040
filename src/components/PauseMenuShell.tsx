@@ -177,8 +177,7 @@ export const PAUSE_MENU_SHELL_CSS = `
 }
 .z40-pause-backdrop {
   position: absolute; inset: 0;
-  background: rgba(0,0,0,.55);
-  backdrop-filter: blur(6px);
+  background: rgba(3,7,11,.78);
 }
 .z40-pause-panel {
   position: relative; z-index: 1;

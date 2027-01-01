@@ -806,6 +806,8 @@ export interface TelemetrySnapshot {
   livestockAheadDistM: number | null;
   heliSpotterSearching: boolean;
   inCanopyCover: boolean;
+  inTunnel?: boolean;
+  activeTunnelCode?: string | null;
   activeCollectibleNearby: string | null;
   muteSafeCueIcon: 'none' | 'siren' | 'warning' | 'sam' | 'stall' | 'radio' | 'collectible' | 'fire' | 'scan' | 'pullover';
   upgradesNormalizedPvp: boolean;
@@ -855,6 +857,24 @@ export interface TelemetrySnapshot {
     lastGoalTeam: 'malawi' | 'argentina' | null;
     lastGoalTimerSec: number;
     nearestGetawayDistM: number | null;
+  };
+  worldLife?: {
+    fuelPct: number;
+    dirtPct: number;
+    isRefuelling: boolean;
+    isWashing: boolean;
+    goldenHourActive: boolean;
+    fareState: 'idle' | 'pickupReady' | 'carrying';
+    fareLabel: string;
+    fareDistM: number;
+    fareRewardKw: number;
+    fareTimeLeftSec: number;
+    raceActive: boolean;
+    raceCheckpointIndex: number;
+    raceTotalCheckpoints: number;
+    raceElapsedSec: number;
+    raceBestSec: number | null;
+    raceDistM: number;
   };
 
   cash: number;
@@ -1009,6 +1029,9 @@ export interface TelemetrySnapshot {
 
   // Rural Bandit Ambush Telemetry
   ambush?: AmbushTelemetryState;
+
+  // Debt of the Plate — Op: Ridge Clearance Telemetry
+  ridgeClearance?: import('../game/ridgeClearance/ridgeClearanceMission').RidgeClearanceTelemetry | null;
 
   // Unified Crash & Fall Damage Telemetry
   crash?: {

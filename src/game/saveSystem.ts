@@ -91,6 +91,62 @@ export interface Zero40SaveV2 {
   shownHints: string[];
   flipSidesUnlocked: boolean;
   ambushState?: PersistedAmbushSaveState;
+  ridgeClearance?: RidgeClearanceSaveData;
+}
+
+export interface RidgeClearanceSaveData {
+  completed: boolean;
+  replayCount: number;
+  bestOutcome: 'clean_clear' | 'partial' | 'abort' | 'fail' | 'friendly_fire_fail' | null;
+  scarredInterceptorUnlocked: boolean;
+  declinedCount: number;
+  cooldownUntilMs: number;
+  autoExtract: boolean;
+  difficulty: 'easy' | 'normal' | 'hard';
+  evidenceFragments: number;
+}
+
+export function createDefaultRidgeClearanceSave(): RidgeClearanceSaveData {
+  return {
+    completed: false,
+    replayCount: 0,
+    bestOutcome: null,
+    scarredInterceptorUnlocked: false,
+    declinedCount: 0,
+    cooldownUntilMs: 0,
+    autoExtract: false,
+    difficulty: 'normal',
+    evidenceFragments: 0,
+  };
+}
+
+export function sanitizeRidgeClearanceSave(raw: unknown): RidgeClearanceSaveData {
+  const def = createDefaultRidgeClearanceSave();
+  const obj = recordOf(raw);
+  if (Object.keys(obj).length === 0) return def;
+  const bo = String(obj.bestOutcome ?? '');
+  const bestOutcome: RidgeClearanceSaveData['bestOutcome'] =
+    bo === 'clean_clear' ||
+    bo === 'partial' ||
+    bo === 'abort' ||
+    bo === 'fail' ||
+    bo === 'friendly_fire_fail'
+      ? bo
+      : null;
+  const diff = String(obj.difficulty ?? 'normal');
+  const difficulty: RidgeClearanceSaveData['difficulty'] =
+    diff === 'easy' || diff === 'hard' ? diff : 'normal';
+  return {
+    completed: obj.completed === true,
+    replayCount: finiteWhole(obj.replayCount, 0, 0, 10_000),
+    bestOutcome,
+    scarredInterceptorUnlocked: obj.scarredInterceptorUnlocked === true,
+    declinedCount: finiteWhole(obj.declinedCount, 0, 0, 10_000),
+    cooldownUntilMs: finiteWhole(obj.cooldownUntilMs, 0, 0, 9_999_999_999_999),
+    autoExtract: obj.autoExtract === true,
+    difficulty,
+    evidenceFragments: finiteWhole(obj.evidenceFragments, 0, 0, 999),
+  };
 }
 
 export function createDefaultAmbushState(): PersistedAmbushSaveState {
@@ -417,6 +473,7 @@ export function createDefaultSaveV2(): Zero40SaveV2 {
     shownHints: [],
     flipSidesUnlocked: false,
     ambushState: createDefaultAmbushState(),
+    ridgeClearance: createDefaultRidgeClearanceSave(),
   };
 }
 
@@ -655,6 +712,7 @@ function sanitizeLoadedSave(input: Zero40SaveV2): Zero40SaveV2 {
       : [],
     flipSidesUnlocked: input.flipSidesUnlocked === true || completedLevels[2] || completedLevels[3] || completedLevels[4] || completedLevels[5],
     ambushState: sanitizeAmbushState(input.ambushState),
+    ridgeClearance: sanitizeRidgeClearanceSave(input.ridgeClearance),
   };
 }
 
@@ -782,6 +840,7 @@ export function migrateRawSave(
             parsed.progress?.completedLevels?.[5],
         ),
         ambushState: sanitizeAmbushState(parsed.ambushState),
+        ridgeClearance: sanitizeRidgeClearanceSave(parsed.ridgeClearance),
       };
       // Ensure finite numbers for cash and stats
       if (!Number.isFinite(merged.progress.cash) || merged.progress.cash < 0) {

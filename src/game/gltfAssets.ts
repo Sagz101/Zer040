@@ -1245,7 +1245,7 @@ export async function loadGlbAssetBundle(initialKeys?: string[]): Promise<GlbAss
         } catch (error) {
           // Missing or failed assets should be visible during development instead of silently
           // leaving the game on placeholder geometry.
-          if (import.meta.env.DEV) {
+          if (import.meta.env?.DEV) {
             console.warn(`[ZERO40] Could not load 3D asset "${key}" from ${url}.`, error);
           }
           return null;
@@ -1553,10 +1553,10 @@ function buildNormalizedGlbWrapper(
         const phys = new THREE.MeshPhysicalMaterial();
         copyStandardMaterialProps(baseStd, phys);
         phys.clearcoat = options.clearcoat!;
-        phys.clearcoatRoughness = 0.08;
-        phys.roughness = options.paintRoughness ?? 0.18;
-        phys.metalness = 0.44;
-        phys.envMapIntensity = 1.5;
+        phys.clearcoatRoughness = 0.045;
+        phys.roughness = options.paintRoughness ?? 0.14;
+        phys.metalness = 0.48;
+        phys.envMapIntensity = 1.75;
         phys.userData.sharedMat = false;
         if (phys.vertexColors) {
           attachVehiclePbrAndWeatherShader(phys, carUniforms, true);

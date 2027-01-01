@@ -412,7 +412,7 @@ export function Modal({
       aria-modal="true"
       aria-labelledby={headingId}
       style={{ zIndex: 'var(--ds-z-modal)' }}
-      className="fixed inset-0 flex items-center justify-center bg-[var(--ds-surface-scrim)] backdrop-blur-sm p-3 sm:p-6 pointer-events-auto overflow-y-auto"
+      className="fixed inset-0 flex items-center justify-center bg-[#04090d]/92 p-3 sm:p-6 pointer-events-auto overflow-y-auto"
     >
       <div className={`ds-panel w-full ${maxWidthClass} rounded-[var(--ds-radius-md)] shadow-2xl flex flex-col max-h-[92vh] overflow-hidden`}>
         <div className="flex items-start justify-between gap-4 border-b border-[var(--ds-border-subtle)] px-5 py-4">
