@@ -506,8 +506,14 @@ export class OpenWorldActivitiesSystem {
   }
 
   public dispose(): void {
-    this.fwPoints.geometry.dispose();
-    (this.fwPoints.material as THREE.Material).dispose();
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+        obj.geometry?.dispose();
+        const mat = obj.material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else mat?.dispose();
+      }
+    });
     this.scene.remove(this.group);
   }
 }

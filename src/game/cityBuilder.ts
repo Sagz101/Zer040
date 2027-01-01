@@ -38,6 +38,8 @@ import { addDistrictSignatureArchitecture } from './districtSignatureArchitectur
 import { addLilongweDistrictSkyline } from './districtSkyline';
 import { addLilongweRoadEngineering, addLilongweRoadLighting } from './districtRoadEngineering';
 import { addLilongweGradeSeparatedInterchanges } from './gradeSeparatedInterchanges';
+import { addHighwayInterchangeExpansion } from './highwayInterchangeExpansion';
+import { addMalawiMountainRoadTunnels } from './mountainTunnels';
 import { addLilongweDistrictLandscape } from './districtLandscape';
 import { addLilongweStreetLife } from './streetLife';
 import { buildMalawiRegionalSettlements, getRegionalStreamingThresholds, RegionalStreamSector } from './regionalWorld';
@@ -438,6 +440,8 @@ export function buildLilongwe2063City(
   addLilongweRoadNetworkDetail(infrastructureGroup, staticColliders);
   addLilongweRoadEngineering(infrastructureGroup);
   addLilongweGradeSeparatedInterchanges(infrastructureGroup, arterialMat, staticColliders);
+  addHighwayInterchangeExpansion(infrastructureGroup, arterialMat, staticColliders);
+  addMalawiMountainRoadTunnels(infrastructureGroup, staticColliders);
   const nightRoadGlow = addLilongweRoadLighting(infrastructureGroup);
   addLilongweTransitShelters(infrastructureGroup, SHUTTLE_STOPS, staticColliders);
 

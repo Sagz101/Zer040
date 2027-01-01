@@ -806,6 +806,8 @@ export interface TelemetrySnapshot {
   livestockAheadDistM: number | null;
   heliSpotterSearching: boolean;
   inCanopyCover: boolean;
+  inTunnel?: boolean;
+  activeTunnelCode?: string | null;
   activeCollectibleNearby: string | null;
   muteSafeCueIcon: 'none' | 'siren' | 'warning' | 'sam' | 'stall' | 'radio' | 'collectible' | 'fire' | 'scan' | 'pullover';
   upgradesNormalizedPvp: boolean;

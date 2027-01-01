@@ -20,6 +20,7 @@ import {
   applyVehicleInteriorAndWearVisuals,
   attachVehicleInteriorAndWear,
   createVehicleWearState,
+  disposeVehicleInteriorAndWear,
   stepVehicleWear,
   VehicleInteriorRig,
 } from './vehicleInteriorAndWear';
@@ -27,6 +28,15 @@ import { AtmosphereFXSystem } from './atmosphereFX';
 import { ActivitiesTelemetry, OpenWorldActivitiesSystem } from './openWorldActivities';
 import { SpatialCityAudio } from './spatialCityAudio';
 import { ALL_FUEL_AND_WASH_STOPS, MalawiLandmarksAndLife } from './malawiLandmarksAndLife';
+import { buildRealisticMalawiMountainHorizon } from './realisticMountains';
+import {
+  TunnelLightPool,
+  getTunnelRespawnPose,
+  getTunnelSurfaceGrip,
+  isPointInsideAnyTunnel,
+  resolveTunnelWallSlide,
+  sampleTunnelAt,
+} from './mountainTunnels';
 import { advanceFixedSteps } from './fixedStepSimulation';
 import { SimulationSystemPipeline } from './simulationSystemPipeline';
 import {
@@ -1641,6 +1651,13 @@ export class MalawiEngine {
   private openWorldActivities: OpenWorldActivitiesSystem | null = null;
   private spatialCityAudio = new SpatialCityAudio();
   private malawiLandmarks: MalawiLandmarksAndLife | null = null;
+  private horizonMountains: THREE.Group | null = null;
+  private tunnelLightPool: TunnelLightPool | null = null;
+  private inTunnel = false;
+  private activeTunnelCode: string | null = null;
+  private activeTunnelWet = false;
+  private tunnelGripMult = 1.0;
+  private tunnelStuckTimer = 0;
   private goldenHourEnabled = false;
   private lastActivitiesTelemetry: ActivitiesTelemetry = {
     fareState: 'pickupReady',
@@ -2078,38 +2095,10 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
     lake.position.set(548, -1.15, -348);
     this.scene.add(lake);
 
-    // 2B. Distant horizon massif ring beyond extended world bounds (1 draw call InstancedMesh)
-    const ridgeCount = 64;
-    const ridgeGeo = new THREE.ConeGeometry(132, 126, 7);
-    const ridgeMat = new THREE.MeshStandardMaterial({
-      color: 0x5c7f9e,
-      roughness: 0.95,
-      metalness: 0.02,
-      flatShading: false,
-    });
-    const ridgeInst = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
-    const rPos = new THREE.Vector3();
-    const rUp = new THREE.Vector3(0, 1, 0);
-    const rQuat = new THREE.Quaternion();
-    const rScale = new THREE.Vector3();
-    const rMat = new THREE.Matrix4();
-    for (let i = 0; i < ridgeCount; i++) {
-      const ang = (i / ridgeCount) * Math.PI * 2;
-      const rad = 1280 + ((i * 47) % 150);
-      const rx = Math.cos(ang) * rad;
-      const rz = -100 + Math.sin(ang) * rad;
-      const sx = 0.9 + ((i * 19) % 7) * 0.16;
-      const sy = 0.68 + Math.abs(Math.sin(ang * 3 + 0.6)) * 0.98;
-      const sz = 0.9 + ((i * 23) % 5) * 0.16;
-      rPos.set(rx, (sy * 126) * 0.36 - 6, rz);
-      rQuat.setFromAxisAngle(rUp, ang + i * 0.4);
-      rScale.set(sx, sy, sz);
-      rMat.compose(rPos, rQuat, rScale);
-      ridgeInst.setMatrixAt(i, rMat);
-    }
-    ridgeInst.instanceMatrix.needsUpdate = true;
-    ridgeInst.frustumCulled = false;
-    this.scene.add(ridgeInst);
+    // 2B. Realistic layered Malawi highland horizon mountain ranges (replaces pyramid ConeGeometry ring)
+    this.horizonMountains = buildRealisticMalawiMountainHorizon();
+    this.scene.add(this.horizonMountains);
+    this.tunnelLightPool = new TunnelLightPool(this.scene);
 
     this.marketSharedCache = createMarketSharedCache(this.textures);
 
@@ -7785,6 +7774,7 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
     this.physicsAccum = 0;
     this.lastTime = performance.now();
     this.clearAllInputs();
+    this.vehicleWear = createVehicleWearState();
     this.resetWorldPositions();
     this.ambushSystem?.reset(true);
     this.ambushPursuitSuppressSec = 0;
@@ -10211,9 +10201,15 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
       const ahead = aheadDir === -1 ? z < this.playerZ - 55 : z > this.playerZ + 55;
       if (!ahead) return false;
       if (maxAheadZ !== null && z <= maxAheadZ + 30) return false;
+      if (isPointInsideAnyTunnel(roadCenterX(z), z, 28)) return false;
       return true;
     });
-    const pool = candidates.length > 0 ? candidates : SUITABLE_ROADBLOCK_ZS.filter((z) => z < this.playerZ - 40);
+    const pool =
+      candidates.length > 0
+        ? candidates
+        : SUITABLE_ROADBLOCK_ZS.filter(
+            (z) => z < this.playerZ - 40 && !isPointInsideAnyTunnel(roadCenterX(z), z, 28),
+          );
     const picked =
       pool.length > 0
         ? pool[Math.floor(Math.random() * pool.length)]
@@ -11099,6 +11095,14 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
       });
     }
 
+    // Mountain tunnel zone detection & pooled ceiling lights (<= 4 active lights total)
+    const tunnelSample = sampleTunnelAt(this.playerX, this.playerY, this.playerZ);
+    this.inTunnel = tunnelSample.inTunnel;
+    this.activeTunnelCode = tunnelSample.inTunnel && tunnelSample.tunnel ? tunnelSample.tunnel.code : null;
+    this.activeTunnelWet = Boolean(tunnelSample.inTunnel && tunnelSample.tunnel?.wet);
+    this.tunnelGripMult = getTunnelSurfaceGrip(tunnelSample);
+    this.tunnelLightPool?.update(this.playerX, this.playerZ);
+
     // Spatial ambient audio & surface-specific tire audio
     this.spatialCityAudio.setMuted(soundEngine.isMuted());
     if (this.running && !this.paused && !soundEngine.isMuted()) {
@@ -11113,6 +11117,8 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
       nightFactor,
       paused: this.paused || !this.running,
       goalSurge: this.stadiumState.match.lastGoalTimerSec > 0 || this.lastActivitiesTelemetry.honkWaveActive,
+      inTunnel: this.inTunnel,
+      tunnelWet: this.activeTunnelWet,
     });
 
     // Lake Malawi sailing dhows & dynamic civic/match-day/weather highway billboards
@@ -12809,7 +12815,7 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
       (surface === 'gravel'
         ? mult.gravelGripMult * (carSpec ? carSpec.gravelGripMult : 1.0) * (surfaceDetail === 'mountainGravel' ? 1.06 : 1.0)
         : mult.tarmacGripMult * (carSpec ? carSpec.tarmacGripMult : 1.0)) *
-      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip;
+      (carSpec ? carSpec.steerMult : 1.0) * damageMods.tyreGrip * wheelMods.grip * this.tunnelGripMult;
     const surfaceMuBase = hoverRig ? 1.0 : pursuitSurfaceGrip(surface === 'gravel' ? 'gravel' : 'tarmac', false);
 
     const longitudinal = stepVehiclePowertrain(this.vehiclePowertrain, {
@@ -13069,6 +13075,47 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
         this.playerX = resolved.x;
         this.playerZ = resolved.z;
       }
+
+      // Spline-aligned mountain tunnel wall sliding & safe-fail anti-softlock respawn
+      const tSlide = resolveTunnelWallSlide(
+        this.playerX,
+        this.playerY,
+        this.playerZ,
+        vx,
+        vz,
+        pColSpec.sweptRadius,
+      );
+      if (tSlide.hit) {
+        const rightX = Math.cos(this.playerHeading);
+        const rightZ = -Math.sin(this.playerHeading);
+        this.playerX = tSlide.x;
+        this.playerZ = tSlide.z;
+        this.playerSpeed = tSlide.vx * fwdX + tSlide.vz * fwdZ;
+        this.playerLateralSpeed = tSlide.vx * rightX + tSlide.vz * rightZ;
+        if (tSlide.impactSpeedMs > 1.8) {
+          this.shakeIntensity = Math.min(0.22, this.shakeIntensity + Math.min(0.12, tSlide.impactSpeedMs * 0.015));
+          this.vfx.emitCollisionSparks(this.playerX, this.playerY + 0.52, this.playerZ, 3);
+          soundEngine.playImpact('scrape');
+        }
+      }
+      if (this.inTunnel && Math.abs(this.playerSpeed) < 0.8 && accelInput > 0.25) {
+        this.tunnelStuckTimer += dt;
+        if (this.tunnelStuckTimer >= 2.8) {
+          const ts = sampleTunnelAt(this.playerX, this.playerY, this.playerZ);
+          if (ts.tunnel) {
+            const safe = getTunnelRespawnPose(ts.tunnel, ts.distAlongM);
+            this.playerX = safe.x;
+            this.playerY = safe.y + 0.05;
+            this.playerZ = safe.z;
+            this.playerHeading = safe.headingRad;
+            this.playerSpeed = 0;
+            this.playerLateralSpeed = 0;
+          }
+          this.tunnelStuckTimer = 0;
+        }
+      } else {
+        this.tunnelStuckTimer = 0;
+      }
     }
 
     this.prevPlayerY = this.playerY;
@@ -13299,7 +13346,7 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
     const headlightMat = rig.root.userData.headlightMat as THREE.MeshStandardMaterial | undefined;
     if (headlightMat) {
       const baseHeadlightIntensity =
-        this.timeOfDay === 'night' || this.weather === 'rain' || this.weather === 'fog'
+        this.inTunnel || this.timeOfDay === 'night' || this.weather === 'rain' || this.weather === 'fog'
           ? 2.2
           : this.timeOfDay === 'dawn'
             ? 1.55
@@ -16431,15 +16478,17 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
             this.spikeCooldown = (this.hardMode ? 12 : 17) + kachingweDelay;
             const sz = THREE.MathUtils.clamp(this.playerZ - 54, -330, 340);
             const sx = roadCenterX(sz) - 3.2;
-            freeStrip.x = sx;
-            freeStrip.z = sz;
-            freeStrip.ttl = 14;
-            freeStrip.dodged = false;
-            freeStrip.active = true;
-            freeStrip.mesh.position.set(sx, groundHeightAt(sx, sz) + 0.04, sz);
-            freeStrip.mesh.rotation.y = roadTangentAngle(sz);
-            freeStrip.mesh.visible = true;
-            this.setAlertReason('Police deployed a spike strip ahead on the left lane!', 3.8);
+            if (!isPointInsideAnyTunnel(sx, sz, 22)) {
+              freeStrip.x = sx;
+              freeStrip.z = sz;
+              freeStrip.ttl = 14;
+              freeStrip.dodged = false;
+              freeStrip.active = true;
+              freeStrip.mesh.position.set(sx, groundHeightAt(sx, sz) + 0.04, sz);
+              freeStrip.mesh.rotation.y = roadTangentAngle(sz);
+              freeStrip.mesh.visible = true;
+              this.setAlertReason('Police deployed a spike strip ahead on the left lane!', 3.8);
+            }
           }
         }
       }
@@ -17998,7 +18047,8 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
               ? [laneSign * (multiLaneCorr ? 6.8 : 5.6), laneSign * 3.5]
               : [laneSign * 3.5, laneSign * (multiLaneCorr ? 6.8 : 5.6)];
 
-      const desiredCruise = t.speed * hazardSlowFactor;
+      const inTunnelTraffic = isPointInsideAnyTunnel(t.x, t.z, 6);
+      const desiredCruise = t.speed * hazardSlowFactor * (inTunnelTraffic ? 0.78 : 1.0);
       const plan = planTrafficLaneAndOvertake({
         selfIndex: this.trafficObbIdx[idx],
         selfKind: t.kind,
@@ -18014,7 +18064,7 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
         desiredCruiseSpeed: desiredCruise,
         currentSpeed: t.curSpeed,
         laneChangeCooldown: t.laneChangeCooldown ?? 0,
-        multiLaneAllowed: true,
+        multiLaneAllowed: !inTunnelTraffic,
         roadCenterAtZ: centerNowLat,
         candidateLanes,
         vehicles: this.solidObbScratch,
@@ -19476,7 +19526,22 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
       targetZ + backZ,
     );
 
-    const rawBaseFov = (isAir ? 68 : isFoot ? 58 : isCinematic ? 54 : isFarChase ? 64 : 60) - (storyCloseup ? 8 : 0);
+    // Pull camera cleanly inside tunnel walls/ceiling and subtly tighten FOV inside tunnels
+    if (!isAir) {
+      const camTunnel = sampleTunnelAt(_camGoal.x, _camGoal.y - 1.0, _camGoal.z);
+      if (camTunnel.inTunnel && camTunnel.tunnel) {
+        const maxCamLat = Math.max(2.0, camTunnel.tunnel.driveableHalfWidthM - 0.85);
+        const clampedLat = THREE.MathUtils.clamp(camTunnel.lateralOffsetM, -maxCamLat, maxCamLat);
+        _camGoal.x = camTunnel.nearestPoint.x + camTunnel.right.x * clampedLat;
+        _camGoal.z = camTunnel.nearestPoint.z + camTunnel.right.z * clampedLat;
+        _camGoal.y = Math.min(_camGoal.y, camTunnel.nearestPoint.y + camTunnel.tunnel.clearanceHeightM - 1.05);
+      }
+    }
+
+    const rawBaseFov =
+      (isAir ? 68 : isFoot ? 58 : isCinematic ? 54 : isFarChase ? 64 : 60) -
+      (storyCloseup ? 8 : 0) -
+      (this.inTunnel && !isAir ? 3.5 : 0);
     const baseFov = !isAir && !isFoot && !storyCloseup ? clampCameraFov(this.accessibility.cameraFovDeg, rawBaseFov) : rawBaseFov;
     const targetFov = baseFov + boostFov + nearMissFov + speedFov;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
@@ -20346,6 +20411,8 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
       })(),
       heliSpotterSearching: this.heliSpotterActive,
       inCanopyCover: this.inCanopyCover,
+      inTunnel: this.inTunnel,
+      activeTunnelCode: this.activeTunnelCode,
       activeCollectibleNearby: this.activeCollectibleNearby,
       muteSafeCueIcon:
         this.samWarningActive
@@ -21948,6 +22015,24 @@ normal = normalize(vLakeUpView + vLakeRightView * dx + vLakeFwdView * dz);`,
     this.spatialCityAudio.dispose();
     this.malawiLandmarks?.dispose();
     this.malawiLandmarks = null;
+    if (this.playerCarInterior) {
+      disposeVehicleInteriorAndWear(this.playerCarInterior);
+      this.playerCarInterior = null;
+    }
+    if (this.horizonMountains) {
+      this.horizonMountains.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry?.dispose();
+          const m = obj.material;
+          if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
+          else m?.dispose();
+        }
+      });
+      this.scene.remove(this.horizonMountains);
+      this.horizonMountains = null;
+    }
+    this.tunnelLightPool?.dispose();
+    this.tunnelLightPool = null;
     this.rainDropTex?.dispose();
     this.rainDropTex = null;
     this.vfx?.dispose();

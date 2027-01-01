@@ -10,6 +10,7 @@ import {
   MOUNTAIN_POLYLINES,
   lakeMalawiEastShoreX,
 } from '../game/mountainRoads';
+import { getMountainTunnels } from '../game/mountainTunnels';
 import {
   CROSS_CONNECTORS,
   RIVER_BRIDGES,
@@ -246,6 +247,58 @@ export function Minimap({
       }
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Mountain Road Tunnels rendered as crisp dashed passages through ridges (never a gap!)
+    const mountainTunnels = getMountainTunnels();
+    for (let i = 0; i < mountainTunnels.length; i++) {
+      const tun = mountainTunnels[i];
+      if (
+        tun.bounds.maxX < telemetry.playerX - w / (2 * scale) - 20 ||
+        tun.bounds.minX > telemetry.playerX + w / (2 * scale) + 20 ||
+        tun.bounds.maxZ < telemetry.playerZ - h / (2 * scale) - 20 ||
+        tun.bounds.minZ > telemetry.playerZ + h / (2 * scale) + 20
+      ) {
+        continue;
+      }
+      ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#090e12';
+      ctx.lineWidth = 6.8;
+      ctx.beginPath();
+      for (let p = 0; p < tun.centerline.length; p++) {
+        const [sx, sy] = toScreen(tun.centerline[p].x, tun.centerline[p].z);
+        if (p === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = tun.wet ? '#7dd3fc' : '#f8fafc';
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let p = 0; p < tun.centerline.length; p++) {
+        const [sx, sy] = toScreen(tun.centerline[p].x, tun.centerline[p].z);
+        if (p === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Portal bracket ticks at both ends
+      for (const portal of [tun.portalA, tun.portalB]) {
+        const [px, py] = toScreen(portal.x, portal.z);
+        const rx = -portal.nz * 4.2;
+        const ry = portal.nx * 4.2;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(px - rx, py - ry);
+        ctx.lineTo(px + rx, py + ry);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Expanded Procedural City Avenues, Ring Roads & Street Grid

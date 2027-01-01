@@ -16,6 +16,8 @@ export class SpatialCityAudio {
   private stadiumGain: GainNode | null = null;
   private tireGain: GainNode | null = null;
   private tireFilter: BiquadFilterNode | null = null;
+  private tunnelHumGain: GainNode | null = null;
+  private tunnelHumFilter: BiquadFilterNode | null = null;
   private unlocked = false;
   private muted = false;
 
@@ -97,6 +99,11 @@ export class SpatialCityAudio {
       this.tireGain = tire.gain;
       this.tireFilter = tire.filter;
 
+      // 6. Enclosed mountain tunnel resonance / air-hum reflection bed
+      const tunnelHum = makeNoiseBed('lowpass', 240, 1.8);
+      this.tunnelHumGain = tunnelHum.gain;
+      this.tunnelHumFilter = tunnelHum.filter;
+
       this.unlocked = true;
     } catch {
       // Ignore Web Audio creation issues
@@ -119,40 +126,56 @@ export class SpatialCityAudio {
     nightFactor: number;
     paused: boolean;
     goalSurge: boolean;
+    inTunnel?: boolean;
+    tunnelWet?: boolean;
   }): void {
     if (!this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const activeScale = opts.paused || this.muted ? 0 : 1;
+    const inTunnel = Boolean(opts.inTunnel);
+    // Duck exterior world ambiance when enclosed inside rock walls
+    const exteriorScale = activeScale * (inTunnel ? 0.22 : 1.0);
 
     // Distance to Capital / Waterfront markets
     const dCapMkt = Math.hypot(opts.playerX - LANDMARKS.markets[0].x, opts.playerZ - LANDMARKS.markets[0].z);
     const dShoreMkt = Math.hypot(opts.playerX - LANDMARKS.markets[1].x, opts.playerZ - LANDMARKS.markets[1].z);
     const mktProx = Math.max(0, 1 - Math.min(dCapMkt, dShoreMkt) / 95);
-    this.marketGain?.gain.setTargetAtTime(mktProx * 0.095 * activeScale, now, 0.25);
+    this.marketGain?.gain.setTargetAtTime(mktProx * 0.095 * exteriorScale, now, 0.25);
 
     // Distance to Lake Malawi shoreline (x ~ 218 eastbound)
     const lakeProx = opts.playerX > 120 ? Math.min(1, (opts.playerX - 120) / 110) : 0;
-    this.lakeGain?.gain.setTargetAtTime(lakeProx * 0.14 * activeScale, now, 0.35);
+    this.lakeGain?.gain.setTargetAtTime(lakeProx * 0.14 * exteriorScale, now, 0.35);
 
     // Distance to Scorchers Stadium
     const dStad = Math.hypot(opts.playerX - SCORCHERS_STADIUM_CENTER.x, opts.playerZ - SCORCHERS_STADIUM_CENTER.z);
     const stadProx = Math.max(0, 1 - dStad / 240);
-    const stadVol = stadProx * (opts.goalSurge ? 0.32 : 0.12) * activeScale;
+    const stadVol = stadProx * (opts.goalSurge ? 0.32 : 0.12) * exteriorScale;
     this.stadiumGain?.gain.setTargetAtTime(stadVol, now, 0.2);
 
     // Highland crickets at night / elevated hills
     const inHighlands = opts.playerX < -85 || opts.playerZ < -260 ? 1 : 0.35;
-    const cricketVol = opts.nightFactor * inHighlands * 0.025 * activeScale;
+    const cricketVol = opts.nightFactor * inHighlands * 0.025 * exteriorScale;
     this.cricketGain?.gain.setTargetAtTime(cricketVol, now, 0.3);
 
-    // Surface-specific continuous tire sound
+    // Enclosed tunnel acoustic resonance + engine/air reflection swell
     const absSpeed = Math.abs(opts.playerSpeedMs);
+    if (inTunnel && activeScale > 0) {
+      const speedNorm = Math.min(1, absSpeed / 36);
+      const humVol = (0.065 + speedNorm * 0.11) * activeScale;
+      const humFreq = opts.tunnelWet ? 280 + speedNorm * 220 : 210 + speedNorm * 190;
+      this.tunnelHumFilter?.frequency.setTargetAtTime(humFreq, now, 0.14);
+      this.tunnelHumGain?.gain.setTargetAtTime(humVol, now, 0.14);
+    } else {
+      this.tunnelHumGain?.gain.setTargetAtTime(0, now, 0.18);
+    }
+
+    // Surface-specific continuous tire sound (boosted reflection inside tunnels)
     if (opts.drivingCar && absSpeed > 1.2 && activeScale > 0) {
       const speedNorm = Math.min(1, absSpeed / 36);
       let freq = 950;
       let q = 0.9;
       let vol = 0.045 * speedNorm;
-      if (opts.surface === 'wet') {
+      if (opts.surface === 'wet' || (inTunnel && opts.tunnelWet)) {
         freq = 2400;
         q = 0.65;
         vol = 0.11 * speedNorm;
@@ -164,6 +187,11 @@ export class SpatialCityAudio {
         freq = 680;
         q = 1.4;
         vol = 0.095 * speedNorm;
+      }
+      if (inTunnel) {
+        freq *= 0.86;
+        vol *= 1.45;
+        q = Math.min(2.4, q + 0.5);
       }
       this.tireFilter?.frequency.setTargetAtTime(freq, now, 0.08);
       this.tireFilter?.Q.setTargetAtTime(q, now, 0.08);
@@ -217,6 +245,15 @@ export class SpatialCityAudio {
       // Ignore close error
     }
     this.ctx = null;
+    this.masterGain = null;
+    this.marketGain = null;
+    this.cricketGain = null;
+    this.lakeGain = null;
+    this.stadiumGain = null;
+    this.tireGain = null;
+    this.tireFilter = null;
+    this.tunnelHumGain = null;
+    this.tunnelHumFilter = null;
     this.unlocked = false;
   }
 }

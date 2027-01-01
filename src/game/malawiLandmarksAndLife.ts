@@ -29,12 +29,12 @@ export const ALL_FUEL_AND_WASH_STOPS = [
   EXTRA_FUEL_BAY,
 ] as const;
 
-const BILLBOARD_POSITIONS: ReadonlyArray<{ x: number; z: number; rotY: number }> = [
-  { x: 16, z: 220, rotY: 0 },
-  { x: -18, z: 120, rotY: Math.PI * 0.08 },
-  { x: 642, z: 465, rotY: Math.PI / 2 },
-  { x: 132, z: -25, rotY: -Math.PI * 0.35 },
-  { x: -16, z: -260, rotY: 0 },
+export const BILLBOARD_POSITIONS: ReadonlyArray<{ x: number; z: number; rotY: number }> = [
+  { x: 24, z: 220, rotY: -Math.PI * 0.08 },
+  { x: -44, z: 120, rotY: Math.PI * 0.08 },
+  { x: 634, z: 446, rotY: Math.PI * 0.45 },
+  { x: 148, z: -22, rotY: -Math.PI * 0.35 },
+  { x: -36, z: -260, rotY: Math.PI * 0.06 },
 ];
 
 /** Builds a traditional wooden Lake Malawi lateen-sail dhow. */
@@ -327,10 +327,28 @@ export class MalawiLandmarksAndLife {
   }
 
   public dispose(): void {
+    const disposedMats = new Set<THREE.Material>();
+    const disposedGeos = new Set<THREE.BufferGeometry>();
     for (const b of this.billboards) {
       b.texture.dispose();
+      disposedMats.add(b.screenMat);
       b.screenMat.dispose();
     }
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+          disposedGeos.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !disposedMats.has(m)) {
+            disposedMats.add(m);
+            m.dispose();
+          }
+        }
+      }
+    });
     this.scene.remove(this.group);
   }
 }

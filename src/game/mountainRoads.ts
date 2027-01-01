@@ -364,8 +364,8 @@ export interface MountainRoadSample {
 }
 
 export function sampleMountainRoadAt(x: number, z: number): MountainRoadSample | null {
-  // Fast early out inside the central urban basin
-  if (x > -560 && x < 490 && z > -805 && z < 715) return null;
+  // Fast early out inside the central urban basin (keep mulanje_south_ring_link z=690..740 inside sampling!)
+  if (x > -560 && x < 490 && z > -805 && z < 675) return null;
 
   let bestDistSq = Infinity;
   let bestSample: MountainRoadSample | null = null;
@@ -452,7 +452,7 @@ export function getMountainTerrainHeight(x: number, z: number): number {
       Math.abs(Math.sin(x * 0.017 - z * 0.013)) * 8.0;
     baseHeight += undulation * envelope;
 
-    // Granite mountain peaks with directional ridgelines
+    // Natural Mulanje/Nyika-inspired granite massifs with broad shoulders, flat plateaus & stepped ridges (no conical spikes)
     for (let i = 0; i < MOUNTAIN_PEAKS.length; i++) {
       const pk = MOUNTAIN_PEAKS[i];
       const dx = x - pk.x;
@@ -463,9 +463,13 @@ export function getMountainTerrainHeight(x: number, z: number): number {
       const rz = dx * sinA + dz * cosA;
       const d = Math.hypot(rx, rz);
       if (d >= pk.radius) continue;
-      const falloff = 1 - smoothstep(0, pk.radius, d);
-      const crag = 0.84 + 0.16 * Math.abs(Math.sin(rx * 0.045 + rz * 0.032));
-      baseHeight += pk.height * Math.pow(falloff, 1.55) * crag;
+      const u = 1 - smoothstep(0, pk.radius, d);
+      // Broad sweeping shoulder with softened flat-topped granite plateau cap
+      const broadSlope = Math.pow(u, 0.92);
+      const plateauShape = Math.min(broadSlope, 0.78 + (broadSlope - 0.78) * 0.28);
+      const strata = Math.sin(plateauShape * Math.PI * 3.5) * 0.045 * u;
+      const crag = 0.86 + 0.14 * Math.abs(Math.sin(rx * 0.031 + rz * 0.024) * Math.cos(rz * 0.019 - rx * 0.014));
+      baseHeight += pk.height * Math.max(0, plateauShape + strata) * crag;
     }
   }
 
