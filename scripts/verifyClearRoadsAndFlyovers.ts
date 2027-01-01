@@ -117,6 +117,53 @@ assert.equal(getRoadSurfaceAt(24.5, 282), 'gravel', 'dSignMarket must sit off ta
 
 // 5. All procedural road segments (including trumpet slip ramps & Chisamba M1 extension) connect with zero dangling ends
 const roads = generateProceduralRoadNetwork(2063);
+
+const drivableRampRoads = roads.filter((road) => road.kind === 'ramp');
+assert.ok(
+  drivableRampRoads.length >= 200,
+  `Expected the two northern connectors plus eight fully drivable interchange ramps (>= 200 sampled road sections), got ${drivableRampRoads.length}`,
+);
+const northGatewayX = roadCenterX(45);
+const capitalCentreX = roadCenterX(185);
+for (const [label, point] of [
+  ['northwest cloverleaf', { x: northGatewayX - 34, z: 28 }],
+  ['northeast cloverleaf', { x: northGatewayX + 34, z: 28 }],
+  ['southwest cloverleaf', { x: northGatewayX - 4.4, z: 65 }],
+  ['southeast cloverleaf', { x: northGatewayX + 34, z: 62 }],
+  ['northwest diamond', { x: capitalCentreX - 49, z: 202 }],
+  ['northeast diamond', { x: capitalCentreX + 49, z: 202 }],
+  ['southwest diamond', { x: capitalCentreX - 62, z: 202 }],
+  ['southeast diamond', { x: capitalCentreX + 49, z: 202 }],
+] as const) {
+  assert.equal(
+    isOnProceduralRoad(point.x, point.z, 0.5),
+    true,
+    `${label} must be part of the authoritative drivable road surface`,
+  );
+}
+for (const [label, x, z] of [
+  ['northwest cloverleaf entry', northGatewayX - 9.5, 16],
+  ['northeast cloverleaf entry', northGatewayX + 9.5, 16],
+  ['southwest cloverleaf entry', northGatewayX - 9.5, 74],
+  ['southeast cloverleaf entry', northGatewayX + 9.5, 74],
+  ['northwest diamond motorway entry', capitalCentreX - 11.5, 138],
+  ['northeast diamond motorway entry', capitalCentreX + 11.5, 138],
+  ['southwest diamond motorway entry', capitalCentreX - 11.5, 232],
+  ['southeast diamond motorway entry', capitalCentreX + 11.5, 232],
+] as const) {
+  assert.ok(
+    Math.abs(x - roadCenterX(z)) <= 18,
+    `${label} must meet the existing M1 carriageway`,
+  );
+}
+const capitalCrossConnector = CROSS_CONNECTORS.find((connector) => Math.abs(connector.z - 185) <= 1);
+assert.ok(capitalCrossConnector, 'Capital Centre diamond ramps require an existing cross-street connector');
+for (const x of [capitalCentreX - 50, capitalCentreX + 50]) {
+  assert.ok(
+    x >= capitalCrossConnector!.minX - 3 && x <= capitalCrossConnector!.maxX + 3,
+    'Capital Centre diamond ramp exit must land on the existing cross-street',
+  );
+}
 const distToSeg = (px: number, pz: number, s: { x1: number; z1: number; x2: number; z2: number }) => {
   const vx = s.x2 - s.x1;
   const vz = s.z2 - s.z1;

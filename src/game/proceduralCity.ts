@@ -297,6 +297,51 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   addBezierRamp([[-95.82, 58], [-68, 80], [-14, 82], [23.0, 78]], 5.8, 'west_trumpet');
   addBezierRamp([[23.0, 78], [52, 82], [78, 76], [92.12, 58]], 5.8, 'east_trumpet');
 
+  // Fully drivable interchange ramps. These are added to the authoritative procedural
+  // road set (not just the decorative interchange ribbons), so road-surface queries,
+  // vehicle handling, collision clearance and AI road checks all recognise them.
+  // Match the established M1 centerline at the Northern Gateway and Capital Centre.
+  const northGatewayX = 32;
+  const capitalCentreX = 0;
+
+  // Four ground-level cloverleaf loops. Both ends of each curve land on the M1
+  // carriageways; the outside arc gives traffic a continuous U-turn/connector path.
+  addBezierRamp([
+    [northGatewayX - 9.5, 16], [northGatewayX - 34, 12],
+    [northGatewayX - 40, 40], [northGatewayX - 16, 44.5],
+  ], 3.1, 'northwest_cloverleaf');
+  addBezierRamp([
+    [northGatewayX + 9.5, 16], [northGatewayX + 34, 12],
+    [northGatewayX + 40, 40], [northGatewayX + 16, 44.5],
+  ], 3.1, 'northeast_cloverleaf');
+  addBezierRamp([
+    [northGatewayX - 9.5, 74], [northGatewayX + 0, 78],
+    [northGatewayX - 4, 50], [northGatewayX - 16, 45.5],
+  ], 3.1, 'southwest_cloverleaf');
+  addBezierRamp([
+    [northGatewayX + 9.5, 74], [northGatewayX + 34, 78],
+    [northGatewayX + 40, 50], [northGatewayX + 16, 45.5],
+  ], 3.1, 'southeast_cloverleaf');
+
+  // Four diamond-interchange ramps connect the M1 approaches to the cross-street
+  // at Capital Centre. Their endpoints sit on existing drivable road surfaces.
+  addBezierRamp([
+    [capitalCentreX - 11.5, 138], [capitalCentreX - 58, 162],
+    [capitalCentreX - 52, 178], [capitalCentreX - 50, 184],
+  ], 2.9, 'capital_diamond_nw');
+  addBezierRamp([
+    [capitalCentreX + 11.5, 138], [capitalCentreX + 58, 162],
+    [capitalCentreX + 52, 178], [capitalCentreX + 50, 184],
+  ], 2.9, 'capital_diamond_ne');
+  addBezierRamp([
+    [capitalCentreX - 11.5, 232], [capitalCentreX - 78, 208],
+    [capitalCentreX - 70, 192], [capitalCentreX - 50, 186],
+  ], 2.9, 'capital_diamond_sw');
+  addBezierRamp([
+    [capitalCentreX + 11.5, 232], [capitalCentreX + 58, 208],
+    [capitalCentreX + 52, 192], [capitalCentreX + 50, 186],
+  ], 2.9, 'capital_diamond_se');
+
   // 2. SEEDED RANDOM CITY STREETS, DIAGONAL BOULEVARDS & NEIGHBOURHOOD GRIDS (ALL SNAPPED TO INTERSECTIONS)
   // Randomized West Metropolis north-south connectors (fixed anchor endpoints on orbital rings)
   const westGridXs: number[] = [];
