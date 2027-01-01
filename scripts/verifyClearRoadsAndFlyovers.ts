@@ -132,8 +132,8 @@ for (const [label, point] of [
   ['southeast cloverleaf', { x: northGatewayX + 34, z: 62 }],
   ['northwest diamond', { x: capitalCentreX - 25, z: 166 }],
   ['northeast diamond', { x: capitalCentreX + 25, z: 166 }],
-  ['southwest diamond', { x: capitalCentreX - 25, z: 206 }],
-  ['southeast diamond', { x: capitalCentreX + 25, z: 206 }],
+  ['southwest diamond', { x: capitalCentreX - 23.5, z: 202 }],
+  ['southeast diamond', { x: capitalCentreX + 23.5, z: 202 }],
 ] as const) {
   assert.equal(
     isOnProceduralRoad(point.x, point.z, 0.5),
