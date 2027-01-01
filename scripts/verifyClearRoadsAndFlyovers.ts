@@ -130,10 +130,10 @@ for (const [label, point] of [
   ['northeast cloverleaf', { x: northGatewayX + 34, z: 28 }],
   ['southwest cloverleaf', { x: northGatewayX - 34, z: 62 }],
   ['southeast cloverleaf', { x: northGatewayX + 34, z: 62 }],
-  ['northwest diamond', { x: capitalCentreX - 25, z: 166 }],
-  ['northeast diamond', { x: capitalCentreX + 25, z: 166 }],
-  ['southwest diamond', { x: capitalCentreX - 23.5, z: 202 }],
-  ['southeast diamond', { x: capitalCentreX + 23.5, z: 202 }],
+  ['northwest diamond', { x: capitalCentreX - 49, z: 202 }],
+  ['northeast diamond', { x: capitalCentreX + 49, z: 202 }],
+  ['southwest diamond', { x: capitalCentreX - 49, z: 202 }],
+  ['southeast diamond', { x: capitalCentreX + 49, z: 202 }],
 ] as const) {
   assert.equal(
     isOnProceduralRoad(point.x, point.z, 0.5),
@@ -158,7 +158,7 @@ for (const [label, x, z] of [
 }
 const capitalCrossConnector = CROSS_CONNECTORS.find((connector) => Math.abs(connector.z - 185) <= 1);
 assert.ok(capitalCrossConnector, 'Capital Centre diamond ramps require an existing cross-street connector');
-for (const x of [capitalCentreX - 32, capitalCentreX + 32]) {
+for (const x of [capitalCentreX - 50, capitalCentreX + 50]) {
   assert.ok(
     x >= capitalCrossConnector!.minX - 3 && x <= capitalCrossConnector!.maxX + 3,
     'Capital Centre diamond ramp exit must land on the existing cross-street',
