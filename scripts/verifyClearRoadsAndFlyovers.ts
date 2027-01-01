@@ -132,7 +132,7 @@ for (const [label, point] of [
   ['southeast cloverleaf', { x: northGatewayX + 34, z: 62 }],
   ['northwest diamond', { x: capitalCentreX - 49, z: 202 }],
   ['northeast diamond', { x: capitalCentreX + 49, z: 202 }],
-  ['southwest diamond', { x: capitalCentreX - 49, z: 202 }],
+  ['southwest diamond', { x: capitalCentreX - 62, z: 202 }],
   ['southeast diamond', { x: capitalCentreX + 49, z: 202 }],
 ] as const) {
   assert.equal(
