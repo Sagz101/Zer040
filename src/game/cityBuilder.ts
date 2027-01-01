@@ -44,6 +44,7 @@ import { addLilongweDistrictLandscape } from './districtLandscape';
 import { addLilongweStreetLife } from './streetLife';
 import { buildMalawiRegionalSettlements, getRegionalStreamingThresholds, RegionalStreamSector } from './regionalWorld';
 import { addMountainRoadsAndScenery } from './mountainScenery';
+import { addAfricanVegetationAndMountainForest } from './africanVegetation';
 import {
   OUTER_SHOPFRONT_SPECS,
   OUTER_VENDOR_SLOTS,
@@ -1612,6 +1613,8 @@ export function buildLilongwe2063City(
   addLilongweDistrictLandscape(procCityGroup.group, procBuildings, staticColliders, getActiveProceduralSeed());
   // Extended mountain passes (Dedza, Mulanje gravel pass, Chikangawa Crest, Cape Maclear Coastal) + boulders & hillside cottages.
   addMountainRoadsAndScenery(infrastructureGroup, textures, staticColliders);
+  // Rich instanced African flora across mountains, valleys, coastal headland & savanna verges (strictly off road/tunnel/water/runways).
+  addAfricanVegetationAndMountainForest(infrastructureGroup, staticColliders, getActiveProceduralSeed() + 40);
   populateOuterDistrictVendors(infrastructureGroup, staticColliders);
   // Regional trading centres and their connected highway ribbons stream around the player.
   const regionalSectors = buildMalawiRegionalSettlements(root, staticColliders);

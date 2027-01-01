@@ -190,11 +190,60 @@ export function buildRealisticMalawiMountainHorizon(): THREE.Group {
     angularSegments: 112,
     maxHeight: 215,
     seedOffset: 1.7,
-    baseColorHex: 0x455f47, // Miombo highland scrub
-    rockColorHex: 0x6f757b, // Weathered granite cliff
-    topColorHex: 0x6b7f5d,  // Nyika/Mulanje montane plateau grass
+    baseColorHex: 0x3b583d, // Dense Miombo highland woodland base
+    rockColorHex: 0x6b7278, // Weathered granite cliff
+    topColorHex: 0x5c754d,  // Nyika/Mulanje montane plateau grass & cedar scrub
     roughness: 0.94,
   });
+
+  // Instanced distant highland forest canopy belt hugging the lower/mid slopes of the near escarpment (1 draw call)
+  const posAttr = nearRange.geometry.attributes.position as THREE.BufferAttribute;
+  const treeSpots: Array<{ x: number; y: number; z: number; s: number; tone: number }> = [];
+  for (let i = 0; i < posAttr.count; i++) {
+    const wx = posAttr.getX(i);
+    const wy = posAttr.getY(i);
+    const wz = posAttr.getZ(i);
+    if (wy < 6 || wy > 98) continue;
+    // Skip Lake Malawi east gap slightly
+    const h = hash2(wx * 0.13, wz * 0.13);
+    if (h < 0.18) continue;
+    treeSpots.push({
+      x: wx + (hash2(wx, wz + 11) - 0.5) * 24,
+      y: wy - 2.2,
+      z: wz + (hash2(wx + 19, wz) - 0.5) * 24,
+      s: 9.5 + hash2(wx + 3, wz + 7) * 14.0,
+      tone: Math.floor(h * 4) % 4,
+    });
+  }
+  if (treeSpots.length > 0) {
+    const crownGeo = new THREE.IcosahedronGeometry(1.0, 0);
+    crownGeo.scale(1.25, 0.72, 1.2);
+    const crownMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.95,
+      metalness: 0.01,
+    });
+    const forestBelt = new THREE.InstancedMesh(crownGeo, crownMat, treeSpots.length);
+    forestBelt.name = 'malawi-horizon-mountain-forest';
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    const palette = [0x2d4e34, 0x3b603d, 0x486942, 0x566d3e];
+    for (let i = 0; i < treeSpots.length; i++) {
+      const ts = treeSpots[i];
+      dummy.position.set(ts.x, ts.y, ts.z);
+      dummy.rotation.set(0, (i * 2.39996) % (Math.PI * 2), 0);
+      dummy.scale.set(ts.s, ts.s * (0.72 + (i % 3) * 0.16), ts.s);
+      dummy.updateMatrix();
+      forestBelt.setMatrixAt(i, dummy.matrix);
+      col.setHex(palette[ts.tone]);
+      forestBelt.setColorAt(i, col);
+    }
+    forestBelt.instanceMatrix.needsUpdate = true;
+    if (forestBelt.instanceColor) forestBelt.instanceColor.needsUpdate = true;
+    forestBelt.computeBoundingSphere();
+    forestBelt.frustumCulled = false;
+    group.add(forestBelt);
+  }
 
   // Outer distant hazy blue-slate massif silhouette for epic atmospheric depth
   const farRange = buildMountainRingMesh({
