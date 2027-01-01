@@ -334,8 +334,8 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
     [capitalCentreX + 52, 178], [capitalCentreX + 50, 184],
   ], 2.9, 'capital_diamond_ne');
   addBezierRamp([
-    [capitalCentreX - 11.5, 232], [capitalCentreX - 58, 208],
-    [capitalCentreX - 52, 192], [capitalCentreX - 50, 186],
+    [capitalCentreX - 11.5, 232], [capitalCentreX - 78, 208],
+    [capitalCentreX - 70, 192], [capitalCentreX - 50, 186],
   ], 2.9, 'capital_diamond_sw');
   addBezierRamp([
     [capitalCentreX + 11.5, 232], [capitalCentreX + 58, 208],
