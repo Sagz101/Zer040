@@ -300,8 +300,9 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   // Fully drivable interchange ramps. These are added to the authoritative procedural
   // road set (not just the decorative interchange ribbons), so road-surface queries,
   // vehicle handling, collision clearance and AI road checks all recognise them.
-  const northGatewayX = roadCenterX(45);
-  const capitalCentreX = roadCenterX(185);
+  // Match the established M1 centerline at the Northern Gateway and Capital Centre.
+  const northGatewayX = 32;
+  const capitalCentreX = 0;
 
   // Four ground-level cloverleaf loops. Both ends of each curve land on the M1
   // carriageways; the outside arc gives traffic a continuous U-turn/connector path.
