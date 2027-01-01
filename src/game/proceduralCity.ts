@@ -326,20 +326,20 @@ export function generateProceduralRoadNetwork(seed = 2063): ProceduralRoadSegmen
   // Four diamond-interchange ramps connect the M1 approaches to the cross-street
   // at Capital Centre. Their endpoints sit on existing drivable road surfaces.
   addBezierRamp([
-    [capitalCentreX - 11.5, 138], [capitalCentreX - 20, 162],
-    [capitalCentreX - 28, 178], [capitalCentreX - 32, 184],
+    [capitalCentreX - 11.5, 138], [capitalCentreX - 58, 162],
+    [capitalCentreX - 52, 178], [capitalCentreX - 50, 184],
   ], 2.9, 'capital_diamond_nw');
   addBezierRamp([
-    [capitalCentreX + 11.5, 138], [capitalCentreX + 20, 162],
-    [capitalCentreX + 28, 178], [capitalCentreX + 32, 184],
+    [capitalCentreX + 11.5, 138], [capitalCentreX + 58, 162],
+    [capitalCentreX + 52, 178], [capitalCentreX + 50, 184],
   ], 2.9, 'capital_diamond_ne');
   addBezierRamp([
-    [capitalCentreX - 11.5, 232], [capitalCentreX - 20, 208],
-    [capitalCentreX - 28, 192], [capitalCentreX - 32, 186],
+    [capitalCentreX - 11.5, 232], [capitalCentreX - 58, 208],
+    [capitalCentreX - 52, 192], [capitalCentreX - 50, 186],
   ], 2.9, 'capital_diamond_sw');
   addBezierRamp([
-    [capitalCentreX + 11.5, 232], [capitalCentreX + 20, 208],
-    [capitalCentreX + 28, 192], [capitalCentreX + 32, 186],
+    [capitalCentreX + 11.5, 232], [capitalCentreX + 58, 208],
+    [capitalCentreX + 52, 192], [capitalCentreX + 50, 186],
   ], 2.9, 'capital_diamond_se');
 
   // 2. SEEDED RANDOM CITY STREETS, DIAGONAL BOULEVARDS & NEIGHBOURHOOD GRIDS (ALL SNAPPED TO INTERSECTIONS)
